@@ -1,0 +1,305 @@
+//! Takes pictures of the models without a window.
+//!
+//! `cargo run -p tool_models --example preview -- mallet craft_knife`
+//!
+//! Options: `--out <folder>`, `--size <width>x<height>`, `--only <view>,<view>`.
+//! Views: `rest` (on the bench), `work` (as in use) and all views of the model.
+//! `all` as the model name takes all tools.
+
+use std::f32::consts::PI;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+use bevy::app::ScheduleRunnerPlugin;
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::RenderTarget;
+use bevy::light::{CascadeShadowConfigBuilder, GeneratedEnvironmentMapLight};
+use bevy::prelude::*;
+use bevy::render::render_resource::{
+    Extent3d, PipelineCache, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
+    TextureViewDimension,
+};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
+use bevy::render::{Render, RenderApp, RenderSystems};
+use bevy::window::ExitCondition;
+use bevy::winit::WinitPlugin;
+use tool_models::{Model, Surface, ToolKind, ToolMaterial, ToolModelsPlugin, build};
+
+struct Shot {
+    model: Model,
+    file: PathBuf,
+    place: Transform,
+    at: Vec3,
+    from: Vec3,
+    width: f32,
+}
+
+#[derive(Resource)]
+struct Plan {
+    shots: Vec<Shot>,
+    next: usize,
+    wait: u32,
+    taken: Arc<AtomicU32>,
+    size: UVec2,
+}
+
+#[derive(Resource)]
+struct Target(Handle<Image>);
+
+#[derive(Resource, Clone, Default)]
+struct Compiling(Arc<AtomicBool>);
+
+fn main() {
+    let mut out = PathBuf::from("test-output/tools");
+    let mut size = UVec2::new(1120, 700);
+    let mut only: Option<Vec<String>> = None;
+    let mut models = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().expect("this option needs a value");
+        match arg.as_str() {
+            "--out" => out = value().into(),
+            "--only" => only = Some(value().split(',').map(String::from).collect()),
+            "--size" => {
+                let text = value();
+                let (w, h) = text.split_once('x').expect("use 1280x800");
+                size = UVec2::new(w.parse().unwrap(), h.parse().unwrap());
+            }
+            "all" => models.extend(ToolKind::ALL.map(Model::Tool)),
+            id => models.push(Model::from_id(id).unwrap_or_else(|| panic!("no model {id}"))),
+        }
+    }
+    std::fs::create_dir_all(&out).expect("cannot make the output folder");
+
+    let aspect = size.x as f32 / size.y as f32;
+    let mut shots = Vec::new();
+    for model in models {
+        let tool = build(model);
+        println!("{}: {} triangles", model.id(), tool.triangle_count());
+        let mut add = |name: &str, place: Transform, at: Vec3, from: Vec3, width: f32| {
+            if only.as_ref().is_none_or(|o| o.iter().any(|n| n == name)) {
+                let file = out.join(format!("{}-{name}.png", model.id()));
+                shots.push(Shot { model, file, place, at, from, width });
+            }
+        };
+        let (low, high) = tool.bounds(tool.lies);
+        let half = (high - low) / 2.0;
+        let wide = (half.x * 2.1).max(half.z * 2.6 * aspect).max(half.y * 3.0 * aspect);
+        let middle = Vec3::new(0.0, half.y, 0.0);
+        add("rest", tool.rest(), middle, Vec3::new(-0.25, 1.0, 0.75), wide * 1.1);
+        let (low, high) = tool.bounds(Quat::IDENTITY);
+        let work = Transform::from_xyz(0.0, -low.y, 0.0);
+        let (half, middle) = ((high - low) / 2.0, (high + low) / 2.0);
+        let wide = (half.x.hypot(half.z) * 2.2).max(half.y * 2.3 * aspect);
+        add("work", work, middle + work.translation, Vec3::new(0.55, 0.45, 1.0), wide);
+        for v in &tool.views {
+            add(v.name, work, v.at + work.translation, v.from, v.width);
+        }
+    }
+    if shots.is_empty() {
+        return;
+    }
+
+    let compiling = Compiling::default();
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb(0.16, 0.15, 0.14)))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: None,
+                    exit_condition: ExitCondition::DontExit,
+                    ..default()
+                })
+                .disable::<WinitPlugin>(),
+        )
+        .add_plugins(ScheduleRunnerPlugin::default())
+        .add_plugins(ToolModelsPlugin)
+        .insert_resource(Plan { shots, next: 0, wait: 0, taken: Arc::default(), size })
+        .insert_resource(compiling.clone())
+        .add_systems(Startup, studio)
+        .add_systems(Update, take_pictures);
+    app.sub_app_mut(RenderApp)
+        .insert_resource(compiling)
+        .add_systems(Render, find_compiling.in_set(RenderSystems::Cleanup));
+    app.run();
+}
+
+fn find_compiling(cache: Res<PipelineCache>, compiling: Res<Compiling>) {
+    compiling.0.store(cache.waiting_pipelines().next().is_some(), Ordering::Relaxed);
+}
+
+/// A room with one large window, a warm lamp and dark walls.
+fn room(direction: Vec3) -> Vec3 {
+    let d = direction.normalize();
+    let mut light = Vec3::new(0.20, 0.18, 0.16).lerp(Vec3::new(0.42, 0.40, 0.38), d.y * 0.5 + 0.5);
+    if d.y < 0.0 {
+        light = light.lerp(Vec3::new(0.11, 0.075, 0.05), (-d.y * 3.0).min(1.0));
+    }
+    let soft = |x: f32, half: f32, edge: f32| 1.0 - ((x.abs() - half) / edge).clamp(0.0, 1.0);
+    let window = Vec3::new(-0.75, 0.55, -0.35).normalize();
+    let side = window.cross(Vec3::Y).normalize();
+    let up = side.cross(window);
+    let front = d.dot(window);
+    if front > 0.0 {
+        let (x, y) = (d.dot(side) / front, d.dot(up) / front);
+        let bars = 1.0 - 0.8 * soft(x, 0.02, 0.02).max(soft(y, 0.02, 0.02));
+        light += Vec3::new(7.5, 8.2, 9.2) * soft(x, 0.55, 0.06) * soft(y, 0.40, 0.06) * bars;
+    }
+    let lamp = Vec3::new(0.7, 0.75, 0.3).normalize();
+    let near = ((d.dot(lamp) - 0.955) / 0.02).clamp(0.0, 1.0);
+    light += Vec3::new(9.0, 6.0, 3.4) * near;
+    let card = Vec3::new(0.35, 0.25, 0.9).normalize();
+    light + Vec3::splat(0.9) * ((d.dot(card) - 0.86) / 0.08).clamp(0.0, 1.0)
+}
+
+fn room_image() -> Image {
+    const N: u32 = 256;
+    let mut data = Vec::with_capacity((N * N * 6 * 8) as usize);
+    for face in 0..6 {
+        for y in 0..N {
+            for x in 0..N {
+                let u = 2.0 * (x as f32 + 0.5) / N as f32 - 1.0;
+                let v = 2.0 * (y as f32 + 0.5) / N as f32 - 1.0;
+                let d = match face {
+                    0 => Vec3::new(1.0, -v, -u),
+                    1 => Vec3::new(-1.0, -v, u),
+                    2 => Vec3::new(u, 1.0, v),
+                    3 => Vec3::new(u, -1.0, -v),
+                    4 => Vec3::new(u, -v, 1.0),
+                    _ => Vec3::new(-u, -v, -1.0),
+                };
+                // Cube maps look from inside, so z is the other way.
+                let c = room(Vec3::new(d.x, d.y, -d.z));
+                for value in [c.x, c.y, c.z, 1.0] {
+                    data.extend(half(value).to_le_bytes());
+                }
+            }
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: N, height: N, depth_or_array_layers: 6 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba16Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_view_descriptor =
+        Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
+    image
+}
+
+/// A positive number as a 16 bit float.
+fn half(value: f32) -> u16 {
+    let bits = value.max(6.2e-5).to_bits();
+    ((((bits >> 23) as i32 - 112) as u16) << 10) | ((bits >> 13) & 0x3ff) as u16
+}
+
+fn studio(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ToolMaterial>>,
+    plan: Res<Plan>,
+) {
+    let mut target =
+        Image::new_target_texture(plan.size.x, plan.size.y, TextureFormat::Rgba8UnormSrgb, None);
+    target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = images.add(target);
+    commands.insert_resource(Target(target.clone()));
+    commands.spawn((
+        Camera3d::default(),
+        RenderTarget::Image(target.into()),
+        Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.5, ..default() }),
+        Msaa::Sample4,
+        GeneratedEnvironmentMapLight {
+            environment_map: images.add(room_image()),
+            intensity: 520.0,
+            ..default()
+        },
+    ));
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 4_200.0,
+            color: Color::srgb(0.93, 0.97, 1.0),
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_xyz(-0.75, 0.75, -0.35).looking_at(Vec3::ZERO, Vec3::Y),
+        Sun,
+    ));
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(400.0, 400.0))),
+        MeshMaterial3d(materials.add(
+            Surface::walnut().along(Vec3::X).gloss(0.1).roughness(0.6).age(0.5).to_material(),
+        )),
+    ));
+}
+
+const FOV: f32 = 26.0 / 180.0 * PI;
+
+#[derive(Component)]
+struct Sun;
+
+fn take_pictures(
+    mut commands: Commands,
+    mut plan: ResMut<Plan>,
+    target: Res<Target>,
+    compiling: Res<Compiling>,
+    models: Query<Entity, With<Model>>,
+    mut camera: Single<&mut Transform, With<Camera3d>>,
+    sun: Single<Entity, With<Sun>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if plan.next > 0 && plan.wait == 0 && plan.taken.load(Ordering::Relaxed) < plan.next as u32 {
+        return;
+    }
+    let plan = &mut *plan;
+    let Some(shot) = plan.shots.get(plan.next) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    if plan.wait == 0 {
+        for entity in &models {
+            commands.entity(entity).despawn();
+        }
+        commands.spawn((shot.model, shot.place));
+        let aspect = plan.size.x as f32 / plan.size.y as f32;
+        let distance = shot.width / aspect / 2.0 / (FOV / 2.0).tan();
+        let eye = shot.at + shot.from.normalize() * distance;
+        **camera = Transform::from_translation(eye).looking_at(shot.at, Vec3::Y);
+        commands.entity(*sun).insert(
+            CascadeShadowConfigBuilder {
+                num_cascades: 2,
+                minimum_distance: distance * 0.3,
+                maximum_distance: distance * 1.8 + 5.0,
+                first_cascade_far_bound: distance * 1.05,
+                ..default()
+            }
+            .build(),
+        );
+        plan.wait = 1;
+        return;
+    }
+    // The first frames make the shader programs and the soft room light.
+    let enough = if plan.next == 0 { 12 } else { 4 };
+    plan.wait += 1;
+    if plan.wait < enough || compiling.0.load(Ordering::Relaxed) {
+        return;
+    }
+    let (file, taken) = (shot.file.clone(), plan.taken.clone());
+    commands.spawn(Screenshot::image(target.0.clone())).observe(
+        move |captured: On<ScreenshotCaptured>| {
+            match captured.image.clone().try_into_dynamic() {
+                Ok(image) => match image.to_rgb8().save(&file) {
+                    Ok(()) => println!("{}", file.display()),
+                    Err(error) => eprintln!("cannot save {}: {error}", file.display()),
+                },
+                Err(error) => eprintln!("cannot read the picture: {error}"),
+            }
+            taken.fetch_add(1, Ordering::Relaxed);
+        },
+    );
+    plan.next += 1;
+    plan.wait = 0;
+}
