@@ -1,4 +1,4 @@
-//! The first hour of a beginner with the first three items. The minutes are from the item data.
+//! The first hours of a beginner. The minutes are from the item data, not from a real player.
 
 mod common;
 
@@ -138,5 +138,107 @@ fn a_beginner_makes_new_items_in_the_first_hour() {
             assert!(card_holder <= if spends { 40 } else { 25 }, "{card_holder} min");
             assert!(player.minutes <= 90, "{} min", player.minutes);
         }
+    }
+}
+
+/// The items that the game shows now.
+const ITEMS: [&str; 9] = [
+    "key_fob",
+    "bookmark",
+    "card_holder",
+    "coin_pouch",
+    "glasses_case",
+    "passport_cover",
+    "folding_wallet",
+    "clutch",
+    "zip_wallet",
+];
+
+impl Beginner {
+    /// The cheapest new sheets for this item. `None` when the stock has enough leather.
+    fn missing_sheets(&self, item: &str, leather: &str) -> Option<(u32, String, usize)> {
+        let pieces = pieces_mm(&self.catalog, item, leather);
+        let stock: Vec<_> = self.shop.sheets().iter().filter(|s| s.leather == leather).collect();
+        if find_layout(&stock, pieces).is_some() {
+            return None;
+        }
+        let sizes = self.catalog.prices().leathers[leather].sheets.iter();
+        let options = sizes.filter_map(|size| {
+            let count = self.catalog.sheets_needed(item, leather, size)?;
+            let cost = self.catalog.sheet_cost(leather, size, Grade::Standard)?;
+            Some((cost * count as u32, size.clone(), count))
+        });
+        options.min()
+    }
+
+    fn missing_tools(&self, item: &str, leather: &str) -> Vec<String> {
+        let tools = &self.catalog.facts().items[item].leathers[leather].tools;
+        tools.iter().filter(|tool| self.shop.tool_level(tool).is_none()).cloned().collect()
+    }
+
+    fn cost(&self, item: &str, leather: &str) -> u32 {
+        let tools = self.missing_tools(item, leather);
+        let tools = tools.iter().map(|t| self.catalog.tool_cost(t, ToolLevel::Basic).unwrap());
+        tools.sum::<u32>() + self.missing_sheets(item, leather).map_or(0, |sheets| sheets.0)
+    }
+
+    /// Buys what is missing, then makes and sells the item. False: too few coins.
+    fn buy_and_make(&mut self, item: &str, leather: &str) -> bool {
+        if self.cost(item, leather) > self.shop.coins() {
+            return false;
+        }
+        for tool in self.missing_tools(item, leather) {
+            assert!(self.buy_tool(&tool, ToolLevel::Basic));
+        }
+        if let Some((_, size, count)) = self.missing_sheets(item, leather) {
+            for _ in 0..count {
+                let (leather, size) = (leather.to_string(), size.clone());
+                self.act(ShopAction::BuySheet { leather, size, grade: Grade::Standard }).unwrap();
+            }
+        }
+        assert!(self.make(item, leather), "{item} in {leather}");
+        true
+    }
+}
+
+/// The player makes each new item one time. When the coins are too few, the player makes an item
+/// again.
+#[test]
+fn a_careful_player_makes_all_items_without_much_repetition() {
+    let c = catalog();
+    let tier = |item: &str| c.facts().items[item].tier;
+    for (quality, leather) in [(60, "veg_tan"), (75, "veg_tan"), (75, "pull_up"), (75, "carpincho")]
+    {
+        let mut player = Beginner::new(quality);
+        let mut again = [0; 5];
+        let mut known: Vec<&str> = Vec::new();
+        while known.len() < ITEMS.len() {
+            assert!(player.minutes < 900, "too slow: {:#?}", player.log);
+            let open = player.shop.open_tier();
+            let mut new: Vec<_> =
+                ITEMS.into_iter().filter(|i| tier(i) <= open && !known.contains(i)).collect();
+            new.sort_by_key(|item| (tier(item), player.cost(item, leather)));
+            let made = new.iter().find(|item| player.buy_and_make(item, leather));
+            if let Some(item) = made {
+                println!(
+                    "quality {quality}, {leather}: {} min, {} items, {item}, {} coins",
+                    player.minutes,
+                    player.made,
+                    player.shop.coins()
+                );
+                known.push(item);
+                continue;
+            }
+            again[usize::from(open)] += 1;
+            // An item of the open tier also opens the next tier.
+            known.sort_by_key(|item| std::cmp::Reverse(tier(item)));
+            if !known.iter().any(|item| player.buy_and_make(item, leather)) {
+                player.make_free_key_fob();
+            }
+        }
+        println!("quality {quality}, {leather}: made again in each tier: {:?}", &again[1..]);
+        // Tier 3 has only one item, and tier 4 needs two. So the player makes the wallet again.
+        assert!(again.iter().all(|count| *count <= 1), "{again:?}");
+        assert!(player.minutes <= 270, "{} min", player.minutes);
     }
 }
