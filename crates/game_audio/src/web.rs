@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    AudioBuffer, AudioBufferSourceNode, AudioContext, Blob, BlobPropertyBag, GainNode,
-    HtmlAudioElement, OfflineAudioContext, Url,
+    AudioBuffer, AudioBufferSourceNode, AudioContext, AudioScheduledSourceNode, Blob,
+    BlobPropertyBag, GainNode, HtmlAudioElement, OfflineAudioContext, Url,
 };
 
 use crate::pick::Pick;
@@ -150,7 +150,8 @@ impl Voice {
         let gain = self.gain.gain();
         gain.cancel_scheduled_values(now)?;
         gain.set_target_at_time(0.0, now, FADE_OUT_S / 3.0)?;
-        self.source.stop_with_when(now + 4.0 * FADE_OUT_S)
+        let source: &AudioScheduledSourceNode = &self.source;
+        source.stop_with_when(now + 4.0 * FADE_OUT_S)
     }
 }
 
