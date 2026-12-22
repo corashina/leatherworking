@@ -10,9 +10,11 @@ const [target = "dist", ...wanted] = process.argv.slice(2);
 const site = /^(https?|file):/.test(target) ? { url: target, close() {} } : await serve(target);
 const out = process.env.SHOTS ?? "test-output";
 mkdirSync(out, { recursive: true });
+// Mesa draws without a graphics card. Chrome's own software driver is 10 times slower.
+process.env.VK_ICD_FILENAMES ??= process.env.GPU ? "" : "/usr/share/vulkan/icd.d/lvp_icd.json";
 const args = process.env.GPU ? [] : [
-  "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
-  "--use-vulkan=swiftshader", "--use-angle=swiftshader",
+  "--enable-unsafe-webgpu", "--enable-features=Vulkan,VulkanFromANGLE", "--use-angle=vulkan",
+  "--disable-vulkan-surface", "--ignore-gpu-blocklist",
 ];
 const [width, height] = (process.env.SIZE ?? "1280x720").split("x").map(Number);
 let failed = 0;
