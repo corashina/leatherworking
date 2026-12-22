@@ -1,0 +1,47 @@
+//! What the player asks for on a screen.
+
+use bevy::prelude::*;
+
+use crate::settings::Settings;
+use crate::view::Id;
+
+/// `game_ui` sends it, `app` does it. The change of screen is already done.
+#[derive(Message, Clone, Debug, PartialEq)]
+pub enum UiAction {
+    /// Start an item. The bench is open now.
+    Start {
+        item: Id,
+        leather: Id,
+    },
+    /// Start a practice item. All items, leathers and tools are open. The bench is open now.
+    StartPractice {
+        item: Id,
+        leather: Id,
+    },
+    /// Leave out an optional step, such as dye.
+    SkipStep,
+    /// Go back to the step before.
+    StepBack,
+    /// Put the finished item on the shelf. The shelf is open now.
+    PutOnShelf,
+    /// Sell the finished item. The shop is open now.
+    Sell,
+    /// Sell an item from the shelf.
+    SellItem(Id),
+    /// Buy a tool or a sheet. This is the `id` of an `Offer`.
+    Buy(Id),
+    /// Put a new free sheet in place of the scrap.
+    NewScrap,
+    SavePhoto,
+    /// Make the same item again in the same leather. The bench is open now.
+    MakeAgain,
+    /// Show an item from the shelf.
+    ShowItem(Id),
+    /// Save these settings and use them.
+    ChangeSettings(Settings),
+    ExportSave,
+    /// The player said yes: the file replaces the current game.
+    ImportSave,
+    /// The player said yes: the current game is lost.
+    NewGame,
+}
