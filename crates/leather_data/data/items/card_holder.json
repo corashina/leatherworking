@@ -1,0 +1,410 @@
+{
+  "id": "card_holder",
+  "name": "Card holder",
+  "tier": 2,
+  "stage": 1,
+  "about": "It holds cards in two pockets, and folded notes in the centre.",
+  "new_skill": "Glue layers, punch even holes and make a saddle stitch.",
+  "minutes": 15,
+  "size_mm": [100, 75, 5],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1, "inner_mm": 0.8},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1, "inner_mm": 0.8},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.6, "inner_mm": 0.6, "core": true},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true}
+  ],
+  "unsuitable": [
+    {"leathers": ["suede_split"], "why": "Suede is rough on two sides. Cards do not slide in it."},
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick. Four layers do not fit in a pocket."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair makes the pockets too thick for cards."},
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. The pockets cannot open."},
+    {"leathers": ["garment_cowhide"], "why": "This leather is made for clothes. The pockets become loose."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Front panel",
+      "material": {"main": "outer"},
+      "outline": {"rect": [100, 75, 6]},
+      "turned_outline": [
+        [-44.828, -45.5],
+        [44.828, -45.5],
+        [58, -32.328],
+        [58, 32.328],
+        [44.828, 45.5],
+        [-44.828, 45.5],
+        [-58, 32.328],
+        [-58, -32.328]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "pocket_high",
+      "name": "High pocket",
+      "material": {"main": "inner"},
+      "outline": [[-50, -26, 6], [50, -26, 6], [50, 26], [-50, 26]],
+      "turned_outline": [
+        [-44.828, -34],
+        [44.828, -34],
+        [58, -20.828],
+        [58, 20.828],
+        [44.828, 34],
+        [-44.828, 34],
+        [-58, 20.828],
+        [-58, -20.828]
+      ],
+      "place": {"at": [0, -11.5], "layer": 1},
+      "firm_deg": 0
+    },
+    {
+      "id": "pocket_low",
+      "name": "Low pocket",
+      "material": {"main": "inner"},
+      "outline": [[-50, -20, 6], [50, -20, 6], [50, 20], [-50, 20]],
+      "turned_outline": [
+        [-44.828, -28],
+        [44.828, -28],
+        [58, -14.828],
+        [58, 14.828],
+        [44.828, 28],
+        [-44.828, 28],
+        [-58, 14.828],
+        [-58, -14.828]
+      ],
+      "place": {"at": [0, -17.5], "layer": 2},
+      "firm_deg": 0
+    },
+    {
+      "id": "back",
+      "name": "Back panel",
+      "material": {"main": "outer"},
+      "outline": {"rect": [100, 75, 6]},
+      "turned_outline": [
+        [-44.828, -45.5],
+        [44.828, -45.5],
+        [58, -32.328],
+        [58, 32.328],
+        [44.828, 45.5],
+        [-44.828, 45.5],
+        [-58, 32.328],
+        [-58, -32.328]
+      ],
+      "place": {"at": [0, 0], "layer": -2, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "core",
+      "name": "Inner panel",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [99, 74, 5.5]},
+      "place": {"at": [0, 0], "layer": -1},
+      "when": {"core": true}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [28, -24.5], "layer": 3},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "rim",
+      "name": "Sides and base",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 3.5, "from": [-50, 32], "to": [50, 32]}],
+      "layers": ["pocket_high", "pocket_low", "back"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": false}
+    },
+    {
+      "id": "rim",
+      "name": "Sides and base",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 3.5, "from": [-50, 32], "to": [50, 32]}],
+      "layers": ["pocket_high", "pocket_low", "back", "core"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": true}
+    }
+  ],
+  "pockets": [
+    {"name": "High pocket", "inside_mm": [93, 48], "holds": "card"},
+    {"name": "Low pocket", "inside_mm": [93, 36], "holds": "card"},
+    {"name": "Centre pocket", "inside_mm": [93, 71], "holds": "other"}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "pocket_high", "pocket_low", "back"]},
+      "tools": [],
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_five",
+      "action": {"do": "choose_leather", "pieces": ["body", "pocket_high", "pocket_low", "back", "core"]},
+      "tools": [],
+      "note": "Soft leather needs a firm inner panel. Put that pattern on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "pocket_high", "pocket_low", "back"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_five",
+      "action": {"do": "mark", "pieces": ["body", "pocket_high", "pocket_low", "back", "core"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "pocket_high", "pocket_low", "back"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the straight sides with the ruler. Use small moves for the round corners.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_five",
+      "action": {"do": "cut", "pieces": ["body", "pocket_high", "pocket_low", "back", "core"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "when": {"core": true}
+    },
+    {
+      "id": "skive_turns",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "body"}, {"piece": "pocket_high"}, {"piece": "pocket_low"}, {"piece": "back"}],
+        "width_mm": 9,
+        "to_mm": 0.4
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make each part that turns over thin. Four thick layers do not fold.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "stamp",
+      "action": {
+        "do": "stamp",
+        "piece": "pocket_low",
+        "at": [28, -7],
+        "area_mm": [22, 8],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the low pocket, away from the stitch line.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "pocket_high", "pocket_low", "back"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye all pieces now. After the glue, you cannot reach all sides.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["pocket_low", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "bevel_tops",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "pocket_high", "from": [50, 26], "to": [-50, 26]},
+          {"piece": "pocket_low", "from": [50, 20], "to": [-50, 20]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket_high", "from": [50, 26], "to": [-50, 26]},
+          {"piece": "pocket_low", "from": [50, 20], "to": [-50, 20]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket_high", "from": [50, 26], "to": [-50, 26]},
+          {"piece": "pocket_low", "from": [50, 20], "to": [-50, 20]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket_high", "from": [50, 26], "to": [-50, 26]},
+          {"piece": "pocket_low", "from": [50, 20], "to": [-50, 20]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Fold only the top edge of each pocket now.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "fold_back",
+      "action": {"do": "finish_edge", "edges": [{"piece": "back"}], "method": "fold", "coats": 1},
+      "tools": ["bone_folder", "glue_brush"],
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_core",
+      "action": {
+        "do": "glue",
+        "join": ["body", "core"],
+        "edges": [{"piece": "body"}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "glue_pockets",
+      "action": {
+        "do": "glue",
+        "join": ["body", "pocket_high", "pocket_low"],
+        "edges": [
+          {"piece": "pocket_high", "from": [-50, 26], "to": [50, 26]},
+          {"piece": "pocket_low", "from": [-50, 20], "to": [50, 20]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on the sides and the base only. Cards need the centre."
+    },
+    {
+      "id": "turn_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body"},
+          {"piece": "pocket_high", "from": [-50, 26], "to": [50, 26]},
+          {"piece": "pocket_low", "from": [-50, 20], "to": [50, 20]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn all layers together around the inner panel.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_back",
+      "action": {
+        "do": "glue",
+        "join": ["body", "back"],
+        "edges": [{"piece": "back", "from": [-50, 37.5], "to": [50, 37.5]}],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Keep the top open. Folded notes go there."
+    },
+    {"id": "mark_rim", "action": {"do": "mark_stitch_line", "seams": ["rim"]}, "tools": ["wing_divider"]},
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["rim"]},
+      "tools": ["stitching_chisel_4mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_rim",
+      "action": {"do": "stitch", "seams": ["rim"]},
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Start at the top. Put the same needle in first at each hole."
+    },
+    {
+      "id": "secure_rim",
+      "action": {"do": "secure_thread", "seams": ["rim"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"]
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "body"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    }
+  ]
+}

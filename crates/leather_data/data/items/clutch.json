@@ -1,0 +1,506 @@
+{
+  "id": "clutch",
+  "name": "Clutch",
+  "tier": 4,
+  "stage": 3,
+  "about": "A flat hand bag with a flap, a magnetic snap and a zip pocket inside.",
+  "new_skill": "Set a zip in a window and hide a magnetic snap.",
+  "minutes": 40,
+  "size_mm": [260, 155, 22],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "suede_split", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 0.8},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "hair_on_cowhide", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.6, "inner_mm": 0.6, "core": true},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick for a flat clutch."
+    },
+    {"leathers": ["shell_cordovan"], "why": "One shell is too small for these large pieces."},
+    {"leathers": ["shearling"], "why": "The wool is too thick. The flap does not close."},
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. The flap cannot bend."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Back and flap",
+      "material": {"main": "outer"},
+      "outline": [[-130, -133, 10], [130, -133, 10], [130, 133, 30], [-130, 133, 30]],
+      "turned_outline": [[-138, -141, 18], [138, -141, 18], [138, 141, 38], [-138, 141, 38]],
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "facing",
+      "name": "Inner wall",
+      "material": {"main": "inner"},
+      "outline": [[-130, -131, 8], [130, -131, 8], [130, 131, 28], [-130, 131, 28]],
+      "turned_outline": [[-138, -139, 16], [138, -139, 16], [138, 139, 36], [-138, 139, 36]],
+      "cutouts": [{"id": "zip_window", "outline": {"rect": [202, 10, 3]}, "at": [0, -24]}],
+      "place": {"at": [0, 0], "layer": 2},
+      "firm_deg": 0,
+      "when": {
+        "leather": [
+          "veg_tan",
+          "pull_up",
+          "carpincho",
+          "pebbled_cowhide",
+          "suede_split",
+          "nubuck",
+          "goatskin",
+          "embossed_cowhide",
+          "calfskin",
+          "bridle",
+          "kangaroo",
+          "deerskin",
+          "patent",
+          "ostrich",
+          "lambskin_nappa",
+          "garment_cowhide"
+        ]
+      }
+    },
+    {
+      "id": "facing",
+      "name": "Inner wall",
+      "material": {"leather": {"id": "goatskin", "mm": 0.8}},
+      "outline": [[-130, -131, 8], [130, -131, 8], [130, 131, 28], [-130, 131, 28]],
+      "turned_outline": [[-138, -139, 16], [138, -139, 16], [138, 139, 36], [-138, 139, 36]],
+      "cutouts": [{"id": "zip_window", "outline": {"rect": [202, 10, 3]}, "at": [0, -24]}],
+      "place": {"at": [0, 0], "layer": 2},
+      "firm_deg": 0,
+      "when": {"leather": ["hair_on_cowhide"]}
+    },
+    {
+      "id": "front",
+      "name": "Front",
+      "material": {"main": "outer"},
+      "outline": [[-130, -70, 10], [130, -70, 10], [130, 70], [-130, 70]],
+      "turned_outline": [
+        [-138, -78, 18],
+        [138, -78, 18],
+        [138, 64.8],
+        [124.8, 78],
+        [-124.8, 78],
+        [-138, 64.8]
+      ],
+      "place": {"at": [0, -63], "layer": 5},
+      "firm_deg": 0
+    },
+    {
+      "id": "snap_cover",
+      "name": "Snap cover",
+      "material": {"leather": {"id": "goatskin", "mm": 0.8}},
+      "outline": {"rect": [40, 40, 6]},
+      "place": {"at": [0, -58], "layer": 3, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "core_back",
+      "name": "Inner layer, back",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [[-129.5, -132.5, 9.5], [129.5, -132.5, 9.5], [129.5, 132.5, 29.5], [-129.5, 132.5, 29.5]],
+      "place": {"at": [0, 0], "layer": 1},
+      "firm_deg": 0,
+      "when": {"core": true}
+    },
+    {
+      "id": "core_front",
+      "name": "Inner layer, front",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [[-129.5, -69.5, 9.5], [129.5, -69.5, 9.5], [129.5, 69.5], [-129.5, 69.5]],
+      "place": {"at": [0, -63], "layer": 4, "flipped": true},
+      "firm_deg": 0,
+      "when": {"core": true}
+    }
+  ],
+  "seams": [
+    {
+      "id": "zip_row",
+      "name": "Around the zip",
+      "kind": "saddle",
+      "lines": [{"piece": "facing", "path": [[-104, -32], [104, -32], [104, -16], [-104, -16], [-104, -32]]}],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "pocket_top",
+      "name": "Top of the zip pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "facing", "path": [[-122, 2], [122, 2]]}],
+      "layers": ["body"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": false}
+    },
+    {
+      "id": "pocket_top",
+      "name": "Top of the zip pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "facing", "path": [[-122, 2], [122, 2]]}],
+      "layers": ["body", "core_back"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": true}
+    },
+    {
+      "id": "rim",
+      "name": "Full rim",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 4, "from": [130, 7], "to": [130, 7]}],
+      "layers": ["facing", "front"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": false}
+    },
+    {
+      "id": "rim",
+      "name": "Full rim",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 4, "from": [130, 7], "to": [130, 7]}],
+      "layers": ["facing", "front", "core_back", "core_front"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": true}
+    }
+  ],
+  "folds": [
+    {
+      "id": "flap",
+      "piece": "body",
+      "line": [[-130, 25], [130, 25]],
+      "angle_deg": 180,
+      "radius_mm": 5,
+      "ease_mm": 4
+    }
+  ],
+  "fittings": [
+    {"id": "zip", "hardware": "zip_metal_200", "on": "facing", "at": [0, -24]},
+    {"id": "snap_flap", "hardware": "magnet_snap_18", "on": "facing", "at": [0, 106]},
+    {"id": "snap_front", "hardware": "magnet_snap_18", "on": "front", "at": [0, 5]}
+  ],
+  "pockets": [
+    {"name": "Main space", "inside_mm": [252, 135], "holds": "phone"},
+    {"name": "Zip pocket", "inside_mm": [202, 100], "holds": "other"}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "facing", "front", "snap_cover"]},
+      "tools": [],
+      "note": "Put the flap on the best part of the hide. It is the front of the clutch.",
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_more",
+      "action": {
+        "do": "choose_leather",
+        "pieces": ["body", "facing", "front", "snap_cover", "core_back", "core_front"]
+      },
+      "tools": [],
+      "note": "Soft leather needs a firm inner layer. Put those patterns on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "facing", "front", "snap_cover"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_more",
+      "action": {
+        "do": "mark",
+        "pieces": ["body", "facing", "front", "snap_cover", "core_back", "core_front"]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "facing", "front", "snap_cover"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the zip window clean. Its edge stays visible.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_more",
+      "action": {"do": "cut", "pieces": ["body", "facing", "front", "snap_cover", "core_back", "core_front"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the zip window clean. Its edge stays visible.",
+      "when": {"core": true}
+    },
+    {
+      "id": "skive_turns",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "body"}, {"piece": "facing"}, {"piece": "front"}],
+        "width_mm": 9,
+        "to_mm": 0.4
+      },
+      "tools": ["french_skiver", "stone_slab"],
+      "optional": true,
+      "note": "Make each part that turns over thin. Four thick layers make a hard edge.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "body", "at": [96, -112], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters near a lower corner of the back. On the flap they are upside down.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "facing", "front"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the leather before the zip. Dye does not come out of the zip tape.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "bevel_front_top",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "front", "from": [130, 70], "to": [-130, 70]},
+          {"piece": "facing", "cutout": "zip_window"}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_front_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "front", "from": [130, 70], "to": [-130, 70]},
+          {"piece": "facing", "cutout": "zip_window"}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_front_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "front", "from": [130, 70], "to": [-130, 70]},
+          {"piece": "facing", "cutout": "zip_window"}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_core_front",
+      "action": {
+        "do": "glue",
+        "join": ["front", "core_front"],
+        "edges": [{"piece": "front"}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "glue_core_back",
+      "action": {
+        "do": "glue",
+        "join": ["body", "core_back"],
+        "edges": [{"piece": "body"}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "turn_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body"}, {"piece": "facing"}, {"piece": "front"}],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the straight sides first. Press the round corners into small folds.",
+      "when": {"leather": ["carpincho", "suede_split", "deerskin", "lambskin_nappa", "garment_cowhide"]}
+    },
+    {
+      "id": "turn_edges_hair",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body"}, {"piece": "facing"}, {"piece": "front"}],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Cut the hair off the part that turns over. Then turn it.",
+      "when": {"leather": ["hair_on_cowhide"]}
+    },
+    {
+      "id": "set_zip",
+      "action": {"do": "set_zip", "fitting": "zip", "pieces": ["facing"]},
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Put the closed zip in the centre of the window. Glue the tape behind the inner wall."
+    },
+    {
+      "id": "mark_zip_row",
+      "action": {"do": "mark_stitch_line", "seams": ["zip_row"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_zip_row",
+      "action": {"do": "punch_seam", "seams": ["zip_row"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_zip_row",
+      "action": {"do": "stitch", "seams": ["zip_row"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Stitch around the window. The needles go through the zip tape."
+    },
+    {
+      "id": "secure_zip_row",
+      "action": {"do": "secure_thread", "seams": ["zip_row"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "set_snaps",
+      "action": {"do": "set_hardware", "fittings": ["snap_flap", "snap_front"]},
+      "tools": ["craft_knife", "mallet", "stone_slab"],
+      "note": "Cut two small slots for each half. Push the legs through and bend them flat."
+    },
+    {
+      "id": "glue_cover",
+      "action": {
+        "do": "glue",
+        "join": ["front", "snap_cover"],
+        "edges": [{"piece": "snap_cover"}],
+        "width_mm": 10,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Hide the metal legs behind the front."
+    },
+    {
+      "id": "glue_facing",
+      "action": {
+        "do": "glue",
+        "join": ["body", "facing"],
+        "edges": [{"piece": "facing"}],
+        "width_mm": 5,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Keep the centre free for the zip pocket. Bend the flap while you glue it. Then it closes flat."
+    },
+    {
+      "id": "mark_pocket_top",
+      "action": {"do": "mark_stitch_line", "seams": ["pocket_top"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_pocket_top",
+      "action": {"do": "punch_seam", "seams": ["pocket_top"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_pocket_top",
+      "action": {"do": "stitch", "seams": ["pocket_top"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "This row closes the zip pocket at its top."
+    },
+    {
+      "id": "secure_pocket_top",
+      "action": {"do": "secure_thread", "seams": ["pocket_top"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "glue_front",
+      "action": {
+        "do": "glue",
+        "join": ["body", "front"],
+        "edges": [{"piece": "front", "from": [-130, 70], "to": [130, 70]}],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on the two sides and the base only."
+    },
+    {"id": "mark_rim", "action": {"do": "mark_stitch_line", "seams": ["rim"]}, "tools": ["wing_divider"]},
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["rim"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_rim",
+      "action": {"do": "stitch", "seams": ["rim"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Start at the top corner of the front. Go around the full clutch."
+    },
+    {
+      "id": "secure_rim",
+      "action": {"do": "secure_thread", "seams": ["rim"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "body"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "flap"},
+      "tools": ["bone_folder"],
+      "note": "Bend the flap over a round stick of 10 mm. A sharp fold makes a crack."
+    }
+  ]
+}

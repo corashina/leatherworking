@@ -1,0 +1,1190 @@
+{
+  "id": "travel_bag",
+  "name": "Travel bag",
+  "tier": 5,
+  "stage": 3,
+  "about": "A large bag for a weekend. It has a long zip, two handles and feet below the base.",
+  "new_skill": "Set a long zip in a gusset and close a large bag around it.",
+  "minutes": 60,
+  "size_mm": [480, 288, 220],
+  "worn_at": "in_hand",
+  "base": "front",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 1.8},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.6},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 2, "inner_mm": 1.6},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2.4, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 2.2, "inner_mm": 1.8},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2.2, "inner_mm": 2},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 2, "inner_mm": 1.6},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 2.2, "inner_mm": 1.6}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "sole_leather"],
+      "why": "This leather is too thick and heavy. The gusset cannot follow the round corners."
+    },
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. The gusset cannot follow the round corners."},
+    {"leathers": ["hair_on_cowhide"], "why": "The hair wears off where the bag touches your clothes."},
+    {"leathers": ["shearling"], "why": "The wool makes the seams too thick."},
+    {"leathers": ["shell_cordovan"], "why": "One shell is too small for the front of this bag."},
+    {"leathers": ["patent"], "why": "The gloss coating gets scratches when you travel."},
+    {
+      "leathers": ["carpincho", "deerskin", "garment_cowhide"],
+      "why": "This leather stretches. A heavy load pulls the bag out of shape."
+    },
+    {
+      "leathers": ["goatskin", "kangaroo", "lambskin_nappa"],
+      "why": "This leather is too thin for a large, heavy bag."
+    }
+  ],
+  "pieces": [
+    {
+      "id": "front",
+      "name": "Front",
+      "material": {"main": "outer"},
+      "outline": {"rect": [480, 280, 60]},
+      "firm_deg": 90,
+      "place": {"at": [0, 0], "layer": 0}
+    },
+    {
+      "id": "back",
+      "name": "Back",
+      "material": {"main": "outer"},
+      "outline": {"rect": [480, 280, 60]},
+      "firm_deg": 90
+    },
+    {
+      "id": "bottom",
+      "name": "Base gusset",
+      "material": {"main": "inner"},
+      "outline": {"rect": [695.575, 240]},
+      "holes": [
+        {"id": "foot_1", "at": [-150, -75], "mm": 4},
+        {"id": "foot_2", "at": [150, -75], "mm": 4},
+        {"id": "foot_3", "at": [150, 75], "mm": 4},
+        {"id": "foot_4", "at": [-150, 75], "mm": 4}
+      ],
+      "firm_deg": 0
+    },
+    {
+      "id": "base_insert",
+      "name": "Base insert",
+      "material": {"leather": {"id": "veg_tan", "mm": 3}},
+      "outline": {"rect": [350, 210, 8]},
+      "holes": [
+        {"id": "foot_1", "at": [-150, -75], "mm": 4},
+        {"id": "foot_2", "at": [150, -75], "mm": 4},
+        {"id": "foot_3", "at": [150, 75], "mm": 4},
+        {"id": "foot_4", "at": [-150, 75], "mm": 4}
+      ],
+      "firm_deg": 0
+    },
+    {
+      "id": "zip_front",
+      "name": "Zip gusset, front half",
+      "material": {"main": "inner"},
+      "outline": {"rect": [720, 114]},
+      "firm_deg": 0
+    },
+    {
+      "id": "zip_back",
+      "name": "Zip gusset, back half",
+      "material": {"main": "inner"},
+      "outline": {"rect": [720, 114]},
+      "firm_deg": 0
+    },
+    {
+      "id": "handle_front",
+      "name": "Front handle",
+      "material": {"main": "outer"},
+      "outline": {"rect": [593, 38, 4]},
+      "firm_deg": 0
+    },
+    {
+      "id": "handle_front_back",
+      "name": "Front handle, back layer",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.2}},
+      "outline": {"rect": [593, 38, 4]},
+      "firm_deg": 0
+    },
+    {
+      "id": "plate_front",
+      "name": "Front handle plate",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.5}},
+      "outline": {"rect": [260, 60, 6]},
+      "firm_deg": 0,
+      "place": {"at": [0, 60], "layer": -1, "flipped": true}
+    },
+    {
+      "id": "handle_back",
+      "name": "Back handle",
+      "material": {"main": "outer"},
+      "outline": {"rect": [593, 38, 4]},
+      "firm_deg": 0
+    },
+    {
+      "id": "handle_back_back",
+      "name": "Back handle, back layer",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.2}},
+      "outline": {"rect": [593, 38, 4]},
+      "firm_deg": 0
+    },
+    {
+      "id": "plate_back",
+      "name": "Back handle plate",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.5}},
+      "outline": {"rect": [260, 60, 6]},
+      "firm_deg": 0
+    }
+  ],
+  "seams": [
+    {
+      "id": "handle_front_row_1",
+      "name": "Front handle, first side",
+      "kind": "saddle",
+      "lines": [{"piece": "handle_front", "path": [[-247.5, -15], [247.5, -15]]}],
+      "layers": ["handle_front_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "handle_front_row_2",
+      "name": "Front handle, second side",
+      "kind": "saddle",
+      "lines": [{"piece": "handle_front", "path": [[247.5, 15], [-247.5, 15]]}],
+      "layers": ["handle_front_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_left_box",
+      "name": "Front handle, left, box",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "handle_front",
+          "path": [[-292.5, -15], [-252.5, -15], [-252.5, 15], [-292.5, 15], [-292.5, -15]]
+        },
+        {"piece": "front", "path": [[-75, 40], [-75, 80], [-105, 80], [-105, 40], [-75, 40]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_left_cross_1",
+      "name": "Front handle, left, first cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_front", "path": [[-292.5, -15], [-252.5, 15]]},
+        {"piece": "front", "path": [[-75, 40], [-105, 80]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_left_cross_2",
+      "name": "Front handle, left, second cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_front", "path": [[-292.5, 15], [-252.5, -15]]},
+        {"piece": "front", "path": [[-105, 40], [-75, 80]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_right_box",
+      "name": "Front handle, right, box",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "handle_front",
+          "path": [[292.5, -15], [252.5, -15], [252.5, 15], [292.5, 15], [292.5, -15]]
+        },
+        {"piece": "front", "path": [[75, 40], [75, 80], [105, 80], [105, 40], [75, 40]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_right_cross_1",
+      "name": "Front handle, right, first cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_front", "path": [[292.5, -15], [252.5, 15]]},
+        {"piece": "front", "path": [[75, 40], [105, 80]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "front_right_cross_2",
+      "name": "Front handle, right, second cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_front", "path": [[292.5, 15], [252.5, -15]]},
+        {"piece": "front", "path": [[105, 40], [75, 80]]}
+      ],
+      "layers": ["handle_front_back", "plate_front"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "handle_back_row_1",
+      "name": "Back handle, first side",
+      "kind": "saddle",
+      "lines": [{"piece": "handle_back", "path": [[-247.5, -15], [247.5, -15]]}],
+      "layers": ["handle_back_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "handle_back_row_2",
+      "name": "Back handle, second side",
+      "kind": "saddle",
+      "lines": [{"piece": "handle_back", "path": [[247.5, 15], [-247.5, 15]]}],
+      "layers": ["handle_back_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_left_box",
+      "name": "Back handle, left, box",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "handle_back",
+          "path": [[-292.5, -15], [-252.5, -15], [-252.5, 15], [-292.5, 15], [-292.5, -15]]
+        },
+        {"piece": "back", "path": [[-75, 40], [-75, 80], [-105, 80], [-105, 40], [-75, 40]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_left_cross_1",
+      "name": "Back handle, left, first cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_back", "path": [[-292.5, -15], [-252.5, 15]]},
+        {"piece": "back", "path": [[-75, 40], [-105, 80]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_left_cross_2",
+      "name": "Back handle, left, second cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_back", "path": [[-292.5, 15], [-252.5, -15]]},
+        {"piece": "back", "path": [[-105, 40], [-75, 80]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_right_box",
+      "name": "Back handle, right, box",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "handle_back",
+          "path": [[292.5, -15], [252.5, -15], [252.5, 15], [292.5, 15], [292.5, -15]]
+        },
+        {"piece": "back", "path": [[75, 40], [75, 80], [105, 80], [105, 40], [75, 40]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_right_cross_1",
+      "name": "Back handle, right, first cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_back", "path": [[292.5, -15], [252.5, 15]]},
+        {"piece": "back", "path": [[75, 40], [105, 80]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "back_right_cross_2",
+      "name": "Back handle, right, second cross line",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "handle_back", "path": [[292.5, 15], [252.5, -15]]},
+        {"piece": "back", "path": [[105, 40], [75, 80]]}
+      ],
+      "layers": ["handle_back_back", "plate_back"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "zip_row_front",
+      "name": "Zip, front side",
+      "kind": "saddle",
+      "lines": [{"piece": "zip_front", "path": [[340, 53], [-340, 53]]}],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "zip_row_back",
+      "name": "Zip, back side",
+      "kind": "saddle",
+      "lines": [{"piece": "zip_back", "path": [[340, 53], [-340, 53]]}],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "joint_left_front",
+      "name": "Base to zip gusset, left, front half",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "bottom", "path": [[-342.788, 11], [-342.788, 111]]},
+        {"piece": "zip_front", "path": [[-350, 52], [-350, -48]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "joint_left_back",
+      "name": "Base to zip gusset, left, back half",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "bottom", "path": [[-342.788, -11], [-342.788, -111]]},
+        {"piece": "zip_back", "path": [[350, 52], [350, -48]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "joint_right_front",
+      "name": "Base to zip gusset, right, front half",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "bottom", "path": [[342.788, 11], [342.788, 111]]},
+        {"piece": "zip_front", "path": [[350, 52], [350, -48]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "joint_right_back",
+      "name": "Base to zip gusset, right, back half",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "bottom", "path": [[342.788, -11], [342.788, -111]]},
+        {"piece": "zip_back", "path": [[-350, 52], [-350, -48]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "rim_front_zip",
+      "name": "Front to zip gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 5, "from": [235, 3.894], "to": [-235, 3.894]},
+        {"piece": "zip_front", "path": [[342.5, -52], [-342.5, -52]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "rim_front_base",
+      "name": "Front to base gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 5, "from": [-235, -1.106], "to": [235, -1.106]},
+        {"piece": "bottom", "path": [[-345.288, 115], [345.288, 115]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "rim_back_zip",
+      "name": "Back to zip gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 5, "from": [235, 3.894], "to": [-235, 3.894]},
+        {"piece": "zip_back", "path": [[342.5, -52], [-342.5, -52]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "rim_back_base",
+      "name": "Back to base gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 5, "from": [-235, -1.106], "to": [235, -1.106]},
+        {"piece": "bottom", "path": [[345.288, -115], [-345.288, -115]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    }
+  ],
+  "folds": [
+    {
+      "id": "flange_base_front",
+      "piece": "bottom",
+      "line": [[-347.788, 110], [347.788, 110]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    },
+    {
+      "id": "flange_base_back",
+      "piece": "bottom",
+      "line": [[-347.788, -110], [347.788, -110]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    },
+    {
+      "id": "flange_zip_front",
+      "piece": "zip_front",
+      "line": [[-360, -47], [360, -47]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    },
+    {
+      "id": "flange_zip_back",
+      "piece": "zip_back",
+      "line": [[-360, -47], [360, -47]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    }
+  ],
+  "fittings": [
+    {"id": "zip", "hardware": "zip_metal_700", "on": "zip_front", "at": [0, 57]},
+    {"id": "foot_1", "hardware": "bag_foot_12", "holes": ["bottom.foot_1", "base_insert.foot_1"]},
+    {"id": "foot_2", "hardware": "bag_foot_12", "holes": ["bottom.foot_2", "base_insert.foot_2"]},
+    {"id": "foot_3", "hardware": "bag_foot_12", "holes": ["bottom.foot_3", "base_insert.foot_3"]},
+    {"id": "foot_4", "hardware": "bag_foot_12", "holes": ["bottom.foot_4", "base_insert.foot_4"]}
+  ],
+  "pockets": [{"name": "Main space", "inside_mm": [460, 260], "holds": "laptop"}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "front",
+          "back",
+          "bottom",
+          "base_insert",
+          "zip_front",
+          "zip_back",
+          "handle_front",
+          "handle_front_back",
+          "plate_front",
+          "handle_back",
+          "handle_back_back",
+          "plate_back"
+        ]
+      },
+      "tools": [],
+      "note": "Put the large pieces on the best part of the hide. Lay all straps in the firm direction."
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "front",
+          "back",
+          "bottom",
+          "base_insert",
+          "zip_front",
+          "zip_back",
+          "handle_front",
+          "handle_front_back",
+          "plate_front",
+          "handle_back",
+          "handle_back_back",
+          "plate_back"
+        ]
+      },
+      "tools": ["scratch_awl", "steel_square", "steel_ruler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "mark_soft",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "front",
+          "back",
+          "bottom",
+          "base_insert",
+          "zip_front",
+          "zip_back",
+          "handle_front",
+          "handle_front_back",
+          "plate_front",
+          "handle_back",
+          "handle_back_back",
+          "plate_back"
+        ]
+      },
+      "tools": ["silver_pen", "pattern_weights", "steel_ruler"],
+      "when": {"edge": ["fold", "raw"]}
+    },
+    {
+      "id": "cut_body",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "front",
+          "back",
+          "bottom",
+          "base_insert",
+          "zip_front",
+          "zip_back",
+          "plate_front",
+          "plate_back"
+        ]
+      },
+      "tools": ["round_knife", "steel_ruler", "cutting_mat"],
+      "note": "The front and the back must be equal. Check this before you cut the gussets.",
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "cut_body_soft",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "front",
+          "back",
+          "bottom",
+          "base_insert",
+          "zip_front",
+          "zip_back",
+          "plate_front",
+          "plate_back"
+        ]
+      },
+      "tools": ["rotary_cutter", "steel_ruler", "cutting_mat"],
+      "note": "The front and the back must be equal. Check this before you cut the gussets.",
+      "when": {"edge": ["fold", "raw"]}
+    },
+    {
+      "id": "cut_straps",
+      "action": {
+        "do": "cut",
+        "pieces": ["handle_front", "handle_front_back", "handle_back", "handle_back_back"]
+      },
+      "tools": ["strap_cutter", "craft_knife", "steel_ruler", "cutting_mat"]
+    },
+    {
+      "id": "dye",
+      "action": {
+        "do": "dye",
+        "pieces": ["front", "back", "bottom", "zip_front", "zip_back", "handle_front", "handle_back"],
+        "coats": 2
+      },
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye all pieces now. After the glue, you cannot reach all edges.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "skive_gussets",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "zip_front", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "zip_back", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "bottom", "from": [-347.788, -120], "to": [347.788, -120]},
+          {"piece": "bottom", "from": [347.788, 120], "to": [-347.788, 120]},
+          {"piece": "zip_front", "from": [-360, 57], "to": [-360, -57]},
+          {"piece": "zip_front", "from": [360, -57], "to": [360, 57]},
+          {"piece": "zip_back", "from": [-360, 57], "to": [-360, -57]},
+          {"piece": "zip_back", "from": [360, -57], "to": [360, 57]}
+        ],
+        "width_mm": 10,
+        "to_mm": 1
+      },
+      "tools": ["french_skiver", "skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the long edges thin. Also make the zip gusset thin where the base goes over it."
+    },
+    {
+      "id": "glue_handle_front",
+      "action": {
+        "do": "glue",
+        "join": ["handle_front", "handle_front_back"],
+        "edges": [{"piece": "handle_front_back"}],
+        "width_mm": 38,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The firm back layer stops the stretch of the handle."
+    },
+    {
+      "id": "glue_handle_back",
+      "action": {
+        "do": "glue",
+        "join": ["handle_back", "handle_back_back"],
+        "edges": [{"piece": "handle_back_back"}],
+        "width_mm": 38,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "mark_handles",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["handle_front_row_1", "handle_front_row_2", "handle_back_row_1", "handle_back_row_2"]
+      },
+      "tools": ["wing_divider", "scratch_awl"]
+    },
+    {
+      "id": "punch_handles",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["handle_front_row_1", "handle_front_row_2", "handle_back_row_1", "handle_back_row_2"]
+      },
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_handles",
+      "action": {
+        "do": "stitch",
+        "seams": ["handle_front_row_1", "handle_front_row_2", "handle_back_row_1", "handle_back_row_2"]
+      },
+      "tools": ["harness_needles", "stitching_horse", "thread_wax"],
+      "note": "Stop where the box starts. The box closes these rows later."
+    },
+    {
+      "id": "secure_handles",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["handle_front_row_1", "handle_front_row_2", "handle_back_row_1", "handle_back_row_2"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "sand_handles",
+      "action": {"do": "sand", "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_handles",
+      "action": {"do": "bevel", "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_handles",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_handles",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick", "heated_edge_iron"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_plate_front",
+      "action": {
+        "do": "glue",
+        "join": ["front", "plate_front"],
+        "edges": [{"piece": "plate_front"}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The plate is on the inside. It holds the pull of the handle."
+    },
+    {
+      "id": "glue_plate_back",
+      "action": {
+        "do": "glue",
+        "join": ["back", "plate_back"],
+        "edges": [{"piece": "plate_back"}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "glue_handle_ends_front",
+      "action": {
+        "do": "glue",
+        "join": ["front", "handle_front"],
+        "edges": [
+          {"piece": "handle_front", "from": [-252.5, 19], "to": [-252.5, -19]},
+          {"piece": "handle_front", "from": [252.5, -19], "to": [252.5, 19]}
+        ],
+        "width_mm": 38,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "sanding_stick"],
+      "note": "Measure the two ends from the centre line. The handle must not turn."
+    },
+    {
+      "id": "glue_handle_ends_back",
+      "action": {
+        "do": "glue",
+        "join": ["back", "handle_back"],
+        "edges": [
+          {"piece": "handle_back", "from": [-252.5, 19], "to": [-252.5, -19]},
+          {"piece": "handle_back", "from": [252.5, -19], "to": [252.5, 19]}
+        ],
+        "width_mm": 38,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "sanding_stick"]
+    },
+    {
+      "id": "mark_boxes",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": [
+          "front_left_box",
+          "front_left_cross_1",
+          "front_left_cross_2",
+          "front_right_box",
+          "front_right_cross_1",
+          "front_right_cross_2",
+          "back_left_box",
+          "back_left_cross_1",
+          "back_left_cross_2",
+          "back_right_box",
+          "back_right_cross_1",
+          "back_right_cross_2"
+        ]
+      },
+      "tools": ["wing_divider", "scratch_awl"]
+    },
+    {
+      "id": "punch_boxes",
+      "action": {
+        "do": "punch_seam",
+        "seams": [
+          "front_left_box",
+          "front_left_cross_1",
+          "front_left_cross_2",
+          "front_right_box",
+          "front_right_cross_1",
+          "front_right_cross_2",
+          "back_left_box",
+          "back_left_cross_1",
+          "back_left_cross_2",
+          "back_right_box",
+          "back_right_cross_1",
+          "back_right_cross_2"
+        ]
+      },
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_boxes",
+      "action": {
+        "do": "stitch",
+        "seams": [
+          "front_left_box",
+          "front_left_cross_1",
+          "front_left_cross_2",
+          "front_right_box",
+          "front_right_cross_1",
+          "front_right_cross_2",
+          "back_left_box",
+          "back_left_cross_1",
+          "back_left_cross_2",
+          "back_right_box",
+          "back_right_cross_1",
+          "back_right_cross_2"
+        ]
+      },
+      "tools": ["harness_needles", "stitching_horse", "thread_wax"],
+      "note": "First stitch the box. Then stitch the cross from corner to corner. The corner holes hold two threads."
+    },
+    {
+      "id": "secure_boxes",
+      "action": {
+        "do": "secure_thread",
+        "seams": [
+          "front_left_box",
+          "front_left_cross_1",
+          "front_left_cross_2",
+          "front_right_box",
+          "front_right_cross_1",
+          "front_right_cross_2",
+          "back_left_box",
+          "back_left_cross_1",
+          "back_left_cross_2",
+          "back_right_box",
+          "back_right_cross_1",
+          "back_right_cross_2"
+        ],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "bevel_zip_edges",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "zip_front", "from": [360, 57], "to": [-360, 57]},
+          {"piece": "zip_back", "from": [360, 57], "to": [-360, 57]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_zip_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "zip_front", "from": [360, 57], "to": [-360, 57]},
+          {"piece": "zip_back", "from": [360, 57], "to": [-360, 57]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_zip_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "zip_front", "from": [360, 57], "to": [-360, 57]},
+          {"piece": "zip_back", "from": [360, 57], "to": [-360, 57]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick", "heated_edge_iron"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "set_zip",
+      "action": {"do": "set_zip", "fitting": "zip", "pieces": ["zip_front", "zip_back"]},
+      "tools": ["glue_brush", "steel_ruler"],
+      "note": "Keep 12 mm between the two leather edges. Then the slider moves freely."
+    },
+    {
+      "id": "mark_zip",
+      "action": {"do": "mark_stitch_line", "seams": ["zip_row_front", "zip_row_back"]},
+      "tools": ["wing_divider", "scratch_awl"]
+    },
+    {
+      "id": "punch_zip",
+      "action": {"do": "punch_seam", "seams": ["zip_row_front", "zip_row_back"]},
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_zip",
+      "action": {"do": "stitch", "seams": ["zip_row_front", "zip_row_back"]},
+      "tools": ["harness_needles", "stitching_horse", "thread_wax"],
+      "note": "Move the slider away from the needle. Keep the row 4 mm from the edge."
+    },
+    {
+      "id": "secure_zip",
+      "action": {"do": "secure_thread", "seams": ["zip_row_front", "zip_row_back"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "holes_feet",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "bottom.foot_1",
+          "bottom.foot_2",
+          "bottom.foot_3",
+          "bottom.foot_4",
+          "base_insert.foot_1",
+          "base_insert.foot_2",
+          "base_insert.foot_3",
+          "base_insert.foot_4"
+        ]
+      },
+      "tools": ["revolving_punch"]
+    },
+    {
+      "id": "glue_insert",
+      "action": {
+        "do": "glue",
+        "join": ["bottom", "base_insert"],
+        "edges": [{"piece": "base_insert"}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The insert keeps the base flat. Put it in the centre, on the inside."
+    },
+    {
+      "id": "feet",
+      "action": {"do": "set_hardware", "fittings": ["foot_1", "foot_2", "foot_3", "foot_4"]},
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Set the feet now. Later you cannot put the base on the stone slab."
+    },
+    {
+      "id": "bevel_base_ends",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "bottom", "from": [347.788, -120], "to": [347.788, 120]},
+          {"piece": "bottom", "from": [-347.788, 120], "to": [-347.788, -120]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_base_ends",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "bottom", "from": [347.788, -120], "to": [347.788, 120]},
+          {"piece": "bottom", "from": [-347.788, 120], "to": [-347.788, -120]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_base_ends",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "bottom", "from": [347.788, -120], "to": [347.788, 120]},
+          {"piece": "bottom", "from": [-347.788, 120], "to": [-347.788, -120]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick", "heated_edge_iron"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "mark_rims",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": [
+          "joint_left_front",
+          "joint_left_back",
+          "joint_right_front",
+          "joint_right_back",
+          "rim_front_zip",
+          "rim_front_base",
+          "rim_back_zip",
+          "rim_back_base"
+        ]
+      },
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_rims",
+      "action": {
+        "do": "punch_seam",
+        "seams": [
+          "joint_left_front",
+          "joint_left_back",
+          "joint_right_front",
+          "joint_right_back",
+          "rim_front_zip",
+          "rim_front_base",
+          "rim_back_zip",
+          "rim_back_base"
+        ]
+      },
+      "tools": ["stitching_chisel_5mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
+      "note": "Punch each piece flat. The zip part has 138 holes and the base part has 139, on each side."
+    },
+    {
+      "id": "glue_joints",
+      "action": {
+        "do": "glue",
+        "join": ["bottom", "zip_front", "zip_back"],
+        "edges": [
+          {"piece": "bottom", "from": [347.788, -120], "to": [347.788, 120]},
+          {"piece": "bottom", "from": [-347.788, 120], "to": [-347.788, -120]}
+        ],
+        "width_mm": 15,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "sanding_stick"],
+      "note": "The base goes 15 mm over each end of the zip gusset. The two gussets now make a ring."
+    },
+    {
+      "id": "stitch_joints",
+      "action": {
+        "do": "stitch",
+        "seams": ["joint_left_front", "joint_left_back", "joint_right_front", "joint_right_back"]
+      },
+      "tools": ["harness_needles", "stitching_horse", "thread_wax"],
+      "note": "Stitch only through leather and zip tape. Keep the needle away from the zip teeth."
+    },
+    {
+      "id": "secure_joints",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["joint_left_front", "joint_left_back", "joint_right_front", "joint_right_back"],
+        "back_stitches": 3
+      },
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "fold_flange_base_front",
+      "action": {"do": "fold", "fold": "flange_base_front"},
+      "tools": ["bone_folder"],
+      "note": "Bend all long edges outward. They lie flat on the front and the back."
+    },
+    {
+      "id": "fold_flange_base_back",
+      "action": {"do": "fold", "fold": "flange_base_back"},
+      "tools": ["bone_folder"]
+    },
+    {
+      "id": "fold_flange_zip_front",
+      "action": {"do": "fold", "fold": "flange_zip_front"},
+      "tools": ["bone_folder"]
+    },
+    {
+      "id": "fold_flange_zip_back",
+      "action": {"do": "fold", "fold": "flange_zip_back"},
+      "tools": ["bone_folder"]
+    },
+    {
+      "id": "join_front",
+      "action": {"do": "join_panel", "panel": "bottom", "to": "front"},
+      "tools": ["glue_brush"],
+      "note": "Match the centre of the base first. Then match the centre of the zip. Do the corners last."
+    },
+    {
+      "id": "stitch_front",
+      "action": {"do": "stitch", "seams": ["rim_front_zip", "rim_front_base"]},
+      "tools": ["harness_needles", "stitching_horse", "thread_wax"]
+    },
+    {
+      "id": "secure_front",
+      "action": {"do": "secure_thread", "seams": ["rim_front_zip", "rim_front_base"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "join_back",
+      "action": {"do": "join_panel", "panel": "bottom", "to": "back"},
+      "tools": ["glue_brush"],
+      "note": "Open the zip before you close the bag. Your hand must go inside."
+    },
+    {
+      "id": "stitch_back",
+      "action": {"do": "stitch", "seams": ["rim_back_zip", "rim_back_base"]},
+      "tools": ["harness_needles", "stitching_horse", "thread_wax", "curved_needle"],
+      "note": "One hand is in the bag. Use the curved needle in the round corners."
+    },
+    {
+      "id": "secure_back",
+      "action": {"do": "secure_thread", "seams": ["rim_back_zip", "rim_back_base"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "sand_rims",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "front"},
+          {"piece": "back"},
+          {"piece": "zip_front", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "zip_back", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "bottom", "from": [-347.788, -120], "to": [347.788, -120]},
+          {"piece": "bottom", "from": [347.788, 120], "to": [-347.788, 120]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rims",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "front"},
+          {"piece": "back"},
+          {"piece": "zip_front", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "zip_back", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "bottom", "from": [-347.788, -120], "to": [347.788, -120]},
+          {"piece": "bottom", "from": [347.788, 120], "to": [-347.788, 120]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rims",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "front"},
+          {"piece": "back"},
+          {"piece": "zip_front", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "zip_back", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "bottom", "from": [-347.788, -120], "to": [347.788, -120]},
+          {"piece": "bottom", "from": [347.788, 120], "to": [-347.788, 120]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Do each round corner slowly. It shows all layers.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rims",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "front"},
+          {"piece": "back"},
+          {"piece": "zip_front", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "zip_back", "from": [-360, -57], "to": [360, -57]},
+          {"piece": "bottom", "from": [-347.788, -120], "to": [347.788, -120]},
+          {"piece": "bottom", "from": [347.788, 120], "to": [-347.788, 120]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick", "heated_edge_iron"],
+      "note": "Do each round corner slowly. It shows all layers.",
+      "when": {"edge": ["paint"]}
+    }
+  ]
+}
