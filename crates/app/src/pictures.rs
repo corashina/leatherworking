@@ -29,11 +29,12 @@ impl Pictures {
 impl FromWorld for Pictures {
     fn from_world(world: &mut World) -> Self {
         let mut images = world.resource_mut::<Assets<Image>>();
-        Self(FILES.iter().map(|(id, bytes)| (*id, images.add(read(bytes)))).collect())
+        Self(FILES.iter().map(|(id, bytes)| (*id, images.add(read_png(bytes)))).collect())
     }
 }
 
-fn read(bytes: &[u8]) -> Image {
+/// Only for the pictures in the program. The tests read all of them.
+pub fn read_png(bytes: &[u8]) -> Image {
     Image::from_buffer(
         bytes,
         ImageType::Extension("png"),
@@ -42,7 +43,7 @@ fn read(bytes: &[u8]) -> Image {
         ImageSampler::linear(),
         RenderAssetUsages::RENDER_WORLD,
     )
-    .expect("the test reads all pictures")
+    .expect("a correct picture")
 }
 
 #[cfg(test)]
@@ -52,7 +53,11 @@ mod tests {
     #[test]
     fn all_pictures_can_be_read() {
         for (id, bytes) in FILES {
-            assert!(read(bytes).width() > 300, "{id}");
+            assert!(read_png(bytes).width() > 300, "{id}");
+        }
+        for tool in leather_data::catalog().tools.iter().filter(|t| t.stage == 1) {
+            let png = tool_models::picture(&tool.id);
+            assert!(png.is_some_and(|png| read_png(png).width() > 300), "{}", tool.id);
         }
     }
 }
