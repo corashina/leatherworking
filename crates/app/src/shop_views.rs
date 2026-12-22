@@ -9,6 +9,7 @@ use shop::ecs::{Save, ShopCatalog};
 use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel};
 
 use crate::flow::FlowSet;
+use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
 use crate::views::{ITEMS, LEATHERS, catalog_view, group_name, show_result};
 
@@ -69,6 +70,7 @@ fn show_choice(
     choice: Res<Choice>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
+    pictures: Res<Pictures>,
     mut view: ResMut<Catalog>,
 ) {
     if !(known.is_changed() || choice.is_changed() || on_bench.is_changed()) {
@@ -76,6 +78,12 @@ fn show_choice(
     }
     let Some(shop) = &known.0 else { return };
     *view = choice_view(shop, &catalog.0, &choice, &on_bench);
+    for item in &mut view.items {
+        item.picture = pictures.get(&item.id);
+    }
+    for leather in &mut view.leathers {
+        leather.picture = pictures.get(read_leather_id(&leather.id).0);
+    }
 }
 
 fn choice_view(
@@ -214,9 +222,21 @@ fn next_tier(shop: &Shop, catalog: &shop::Catalog) -> Option<NextTier> {
     Some(NextTier { text, done: done.min(needed), needed })
 }
 
-fn show_goods(known: Res<Known>, catalog: Res<ShopCatalog>, mut view: ResMut<ShopView>) {
-    if let Some(shop) = known.0.as_ref().filter(|_| known.is_changed()) {
-        *view = shop_view(shop, &catalog.0);
+/// The goods have the pictures of the tool book.
+fn show_goods(
+    known: Res<Known>,
+    catalog: Res<ShopCatalog>,
+    book: Res<ToolBook>,
+    mut view: ResMut<ShopView>,
+) {
+    let Some(shop) = known.0.as_ref().filter(|_| known.is_changed()) else { return };
+    *view = shop_view(shop, &catalog.0);
+    let ShopView { tools, leathers, .. } = &mut *view;
+    for (goods, pages) in [(tools, &book.tools), (leathers, &book.leathers)] {
+        for one in goods {
+            let page = pages.iter().find(|page| page.id == one.id);
+            one.picture = page.and_then(|page| page.picture.clone());
+        }
     }
 }
 

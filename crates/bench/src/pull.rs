@@ -1,5 +1,7 @@
-//! Hold, pull away from the line, and release to make a stitch.
+//! Hold, pull away from the line, and release: a stitch, a crossing of a braid, or a pull over a
+//! boot last.
 
+use craft::Target;
 use leather_core::{MAX_TENSION, Point};
 
 use crate::goal::Goal;
@@ -26,6 +28,8 @@ pub struct Pull {
     pub line_angle: f32,
     start: Point,
     pointer: Point,
+    /// Only a pull to the left of the line counts. See `Target::Pulls`.
+    one_side: bool,
 }
 
 impl Pull {
@@ -33,7 +37,8 @@ impl Pull {
     pub fn new(pointer: Point, goal: &Goal) -> Option<Self> {
         let hole = needle_place(pointer, goal)?;
         let line_angle = goal.next.as_ref()?.angle_rad;
-        Some(Self { hole, line_angle, start: pointer, pointer })
+        let one_side = matches!(goal.target, Target::Pulls { .. });
+        Some(Self { hole, line_angle, start: pointer, pointer, one_side })
     }
 
     pub fn move_to(&mut self, pointer: Point) {
@@ -48,10 +53,10 @@ impl Pull {
         }
     }
 
-    /// Only the movement away from the line pulls the thread. Both sides are correct.
+    /// Only the movement away from the line pulls the thread. For a stitch, both sides are correct.
     pub fn tension(&self) -> f32 {
         let (sin, cos) = self.line_angle.sin_cos();
         let away = (self.pointer.y - self.start.y) * cos - (self.pointer.x - self.start.x) * sin;
-        stitch_tension(away.abs())
+        stitch_tension(if self.one_side { away } else { away.abs() })
     }
 }

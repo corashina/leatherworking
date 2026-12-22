@@ -10,7 +10,7 @@ use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 
 use crate::flow::FlowSet;
-use crate::pictures::Pictures;
+use crate::pictures::{Pictures, read_png};
 use crate::save::Made;
 use crate::shop_views::is_open;
 use crate::trade::Trade;
@@ -72,7 +72,14 @@ fn show_catalog(
     }
 }
 
-fn add_book_pictures(pictures: Res<Pictures>, mut book: ResMut<ToolBook>) {
+fn add_book_pictures(
+    pictures: Res<Pictures>,
+    mut images: ResMut<Assets<Image>>,
+    mut book: ResMut<ToolBook>,
+) {
+    for page in &mut book.tools {
+        page.picture = tool_models::picture(&page.id).map(|png| images.add(read_png(png)));
+    }
     for page in &mut book.leathers {
         page.picture = pictures.get(&page.id);
     }
