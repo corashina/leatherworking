@@ -8,7 +8,7 @@ use bevy::transform::components::Transform;
 use crate::shape::Shape;
 use crate::surface::Surface;
 
-/// The 24 tools of stage 1.
+/// The 24 tools of stage 1, then tools of later stages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Reflect)]
 pub enum ToolKind {
     SteelRuler,
@@ -35,10 +35,11 @@ pub enum ToolKind {
     WoodBurnisher,
     EdgePaintTool,
     BoneFolder,
+    OneToothChisel,
 }
 
 impl ToolKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::SteelRuler,
         Self::ScratchAwl,
         Self::WingDivider,
@@ -63,6 +64,7 @@ impl ToolKind {
         Self::WoodBurnisher,
         Self::EdgePaintTool,
         Self::BoneFolder,
+        Self::OneToothChisel,
     ];
 
     /// The id in the game data.
@@ -92,6 +94,7 @@ impl ToolKind {
             Self::WoodBurnisher => "wood_burnisher",
             Self::EdgePaintTool => "edge_paint_tool",
             Self::BoneFolder => "bone_folder",
+            Self::OneToothChisel => "one_tooth_chisel",
         }
     }
 

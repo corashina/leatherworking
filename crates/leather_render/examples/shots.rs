@@ -86,6 +86,13 @@ fn main() {
                 ("low", near + Vec3::new(-1.2, 0.9, 2.2), near),
             ];
         }
+        let mut views = views.to_vec();
+        if args.get(4).is_some_and(|list| list.contains("card")) {
+            // The drawings of a new item come in the next frame.
+            app.update();
+            app.update();
+            views.push(card_view(app.world().resource::<Drawings>()));
+        }
         for (view, from, to) in views {
             if !wanted(4, view) {
                 continue;
@@ -113,6 +120,20 @@ fn main() {
     }
 }
 
+/// A view of the full item, for the pictures on the first screen. The middle square has the item.
+fn card_view(drawings: &Drawings) -> (&'static str, Vec3, Vec3) {
+    let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+    for piece in &drawings.pieces {
+        for p in &piece.view.outline {
+            let at = piece.place.transform_point(leather_core::ecs::to_world(*p, 0.0)).into();
+            (low, high) = (low.min(at), high.max(at));
+        }
+    }
+    let middle = low.midpoint(high);
+    let size = (high - low).max_element();
+    ("card", middle + Vec3::new(-0.35, 1.1, 0.75) * size, middle)
+}
+
 /// Name, item, leather, step, the part of the step that is done (less than 0: from the middle of the
 /// path), and the place for a near view.
 type Shot = (&'static str, &'static str, &'static str, &'static str, f32, [f32; 3]);
@@ -134,6 +155,9 @@ const ITEMS: &[Shot] = &[
     ("wallet_closed", "folding_wallet", "veg_tan", "end", 0.0, [1.0, 0.0, 3.6]),
     ("pull_up", "card_holder", "pull_up", "end", 0.0, [-3.0, 0.3, 2.0]),
     ("carpincho", "card_holder", "carpincho", "end", 0.0, [-3.0, 0.3, 2.0]),
+    ("swatch_veg_tan", "card_holder", "veg_tan", "dye", 0.0, [-1.5, 0.1, 1.0]),
+    ("swatch_pull_up", "card_holder", "pull_up", "bevel_tops", 0.0, [-1.5, 0.1, 1.0]),
+    ("swatch_carpincho", "card_holder", "carpincho", "fold_tops", 0.0, [-1.5, 0.1, 1.0]),
     ("rivets", "key_fob", "pull_up", "end", 0.0, [1.0, 0.0, 0.0]),
     ("skive", "card_holder", "carpincho", "skive_turns", 0.6, [-3.6, 0.1, 3.0]),
     ("cutting_holder", "card_holder", "veg_tan", "cut", 0.1, [-4.0, 0.1, 3.4]),
