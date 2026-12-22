@@ -14,8 +14,8 @@ fn wood(p: vec2<f32>, pixel: f32) -> vec3<f32> {
     // Open pores: short, very thin, and more of them in the dark part of a ring.
     let line = vec2<f32>(p.x, p.y + bend * 0.12);
     let limit = 0.72 - 0.10 * rings;
-    let vessel = smoothstep(limit, limit + 0.2, value(line * vec2<f32>(0.45, 17.0) + 7.0, 44u)) * visible(0.08, pixel)
-        + 0.6 * smoothstep(limit, limit + 0.2, value(line * vec2<f32>(0.8, 25.0) + 3.0, 46u)) * visible(0.055, pixel);
+    let vessel = 0.65 * smoothstep(limit, limit + 0.2, value(line * vec2<f32>(0.45, 17.0) + 7.0, 44u)) * visible(0.08, pixel)
+        + 0.7 * smoothstep(limit, limit + 0.2, value(line * vec2<f32>(0.8, 25.0) + 3.0, 46u)) * visible(0.055, pixel);
     return vec3<f32>(rings, fibre, min(vessel, 1.0));
 }
 

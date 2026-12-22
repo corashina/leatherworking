@@ -35,7 +35,7 @@ fn pores(q: vec2<f32>, size: vec2<f32>, wide: f32, share: f32, seed: u32) -> f32
     // The hairs lean, so each pore is a little long across the row.
     let r = wide * (0.7 + 0.6 * k.y);
     let away = length(vec2<f32>(to.x + to.y * 0.22, to.y * 0.68));
-    return step(k.x, share) * (0.45 + 0.55 * h.x) * (1.0 - smoothstep(r * 0.25, r * 1.45, away));
+    return step(k.x, share) * (0.25 + 0.75 * h.x) * (1.0 - smoothstep(r * 0.25, r * 1.45, away));
 }
 
 // Distance to a line with a small wave, and the place on it from 0 to 1.
@@ -64,10 +64,12 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     let pebble = value(q * vec2<f32>(0.9, 1.15) / g, s + 9u)
         + value(turn * q * 1.7 / g, s + 10u) * 0.7 - 0.85;
     out.height += pebble * 0.015 * strength * visible(g * 0.7, pixel);
-    out.height += (value(p * 13.0, s + 5u) - 0.5) * 0.0022 * visible(0.07, pixel);
+    // Very small pebbles. They stop the surface from looking like plastic.
+    let tiny = value(q * vec2<f32>(5.2, 6.4), s + 5u) + value(turn * q * 9.0, s + 6u) * 0.6 - 0.8;
+    out.height += tiny * 0.0048 * strength * visible(0.15, pixel);
 
-    let share = params.pores * (0.55 + 0.6 * value(p * 0.16, s + 13u));
-    let large = pores(q, vec2<f32>(0.40, 0.50), 0.052, share, s + 11u) * visible(0.13, pixel);
+    let share = params.pores * (0.45 + 0.7 * value(p * 0.21, s + 13u));
+    let large = pores(q, vec2<f32>(0.36, 0.44), 0.043, share, s + 11u) * visible(0.11, pixel);
     let small = pores(q + 3.7, vec2<f32>(0.27, 0.31), 0.030, share, s + 14u) * visible(0.08, pixel);
     out.pore = max(large, small * 0.6);
     out.height -= large * 0.017 + small * 0.008;
@@ -142,7 +144,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let mottle = fbm(p * 0.42, params.seed + 22u) - 0.5;
     var base = params.color.rgb;
     base *= 1.0 + slow * 0.36 + mottle * 0.10;
-    base *= mix(vec3<f32>(0.99, 1.0, 1.03), vec3<f32>(1.03, 0.97, 0.88), clamp(slow2 * 2.6 + 0.5, 0.0, 1.0));
+    base *= mix(vec3<f32>(0.99, 1.0, 1.03), vec3<f32>(1.03, 0.97, 0.88), clamp(slow2 * 1.7 + 0.5, 0.0, 1.0));
 
     if zone > 0.5 && zone < 1.5 && n.y < 0.5 {
         let along = select(p.y, p.x, abs(n.z) > abs(n.x));
@@ -177,7 +179,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let worn = value(p * 0.31, params.seed + 23u);
         var color = base * (1.0 - g0.wrinkle * 0.05) * (1.0 + g0.scar * 0.09);
         color *= 1.0 + (value(p * 3.1, params.seed + 24u) - 0.5) * 0.06 * visible(0.3, pixel);
-        color *= mix(vec3<f32>(1.0), vec3<f32>(0.70, 0.60, 0.50), g0.pore * 0.6);
+        color *= mix(vec3<f32>(1.0), vec3<f32>(0.72, 0.62, 0.53), g0.pore * 0.55);
         // Pressed leather is darker and smoother.
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.76, 0.68, 0.60), max(m0.press * 0.75, dark));
         color = mix(color, vec3<f32>(0.022, 0.012, 0.007), inside);
