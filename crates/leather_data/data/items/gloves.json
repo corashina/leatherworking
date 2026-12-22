@@ -277,7 +277,7 @@
     {
       "id": "cuff",
       "name": "Cuff edge",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [{"piece": "trank", "path": [[-97, -112.75], [97, -112.75]]}],
       "spacing_mm": 3,
       "thread_mm": 0.5,
@@ -286,7 +286,7 @@
     {
       "id": "thumb_side",
       "name": "Side of the thumb",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "thumb",
@@ -317,7 +317,7 @@
     {
       "id": "thumb_set",
       "name": "Thumb to hand",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -344,7 +344,7 @@
     {
       "id": "back_1",
       "name": "Back to side strip 1",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -371,7 +371,7 @@
     {
       "id": "palm_1",
       "name": "Palm to side strip 1",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -398,7 +398,7 @@
     {
       "id": "back_2",
       "name": "Back to side strip 2",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -425,7 +425,7 @@
     {
       "id": "palm_2",
       "name": "Palm to side strip 2",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -452,7 +452,7 @@
     {
       "id": "back_3",
       "name": "Back to side strip 3",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -479,7 +479,7 @@
     {
       "id": "palm_3",
       "name": "Palm to side strip 3",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -506,7 +506,7 @@
     {
       "id": "tip_first",
       "name": "First finger tip",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -533,7 +533,7 @@
     {
       "id": "tip_middle",
       "name": "Middle finger tip",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -558,7 +558,7 @@
     {
       "id": "tip_ring",
       "name": "Ring finger tip",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -583,7 +583,7 @@
     {
       "id": "side",
       "name": "Little finger and side of the hand",
-      "kind": "saddle",
+      "kind": "running",
       "lines": [
         {
           "piece": "trank",
@@ -680,22 +680,16 @@
       "when": {"edge": ["fold"]}
     },
     {
-      "id": "punch_cuff",
-      "action": {"do": "punch_seam", "seams": ["cuff"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
-      "when": {"edge": ["fold"]}
-    },
-    {
       "id": "stitch_cuff",
       "action": {"do": "stitch", "seams": ["cuff"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Use small stitches. This row holds the turned edge.",
       "when": {"edge": ["fold"]}
     },
     {
       "id": "secure_cuff",
       "action": {"do": "secure_thread", "seams": ["cuff"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"],
       "when": {"edge": ["fold"]}
     },
     {
@@ -704,20 +698,15 @@
       "tools": ["wing_divider"]
     },
     {
-      "id": "punch_thumb",
-      "action": {"do": "punch_seam", "seams": ["thumb_side"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_thumb",
       "action": {"do": "stitch", "seams": ["thumb_side"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Put the front sides together. Start at the fold, go over the tip and down."
     },
     {
       "id": "secure_thumb",
       "action": {"do": "secure_thread", "seams": ["thumb_side"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {
       "id": "mark_thumb_set",
@@ -725,20 +714,15 @@
       "tools": ["wing_divider"]
     },
     {
-      "id": "punch_thumb_set",
-      "action": {"do": "punch_seam", "seams": ["thumb_set"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_thumb_set",
       "action": {"do": "stitch", "seams": ["thumb_set"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Start at the top right of the hole. The thumb seam points to the palm. Turn the thumb out later."
     },
     {
       "id": "secure_thumb_set",
       "action": {"do": "secure_thread", "seams": ["thumb_set"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {
       "id": "mark_backs",
@@ -746,20 +730,15 @@
       "tools": ["wing_divider"]
     },
     {
-      "id": "punch_backs",
-      "action": {"do": "punch_seam", "seams": ["back_1", "back_2", "back_3"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_backs",
       "action": {"do": "stitch", "seams": ["back_1", "back_2", "back_3"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Put the front sides together. The wide part of each strip goes between the fingers."
     },
     {
       "id": "secure_backs",
       "action": {"do": "secure_thread", "seams": ["back_1", "back_2", "back_3"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {
       "id": "fold",
@@ -773,20 +752,15 @@
       "tools": ["wing_divider"]
     },
     {
-      "id": "punch_palms",
-      "action": {"do": "punch_seam", "seams": ["palm_1", "palm_2", "palm_3"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_palms",
       "action": {"do": "stitch", "seams": ["palm_1", "palm_2", "palm_3"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Join the free side of each strip to the palm. Match the lowest point first."
     },
     {
       "id": "secure_palms",
       "action": {"do": "secure_thread", "seams": ["palm_1", "palm_2", "palm_3"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {
       "id": "mark_tips",
@@ -794,37 +768,27 @@
       "tools": ["wing_divider"]
     },
     {
-      "id": "punch_tips",
-      "action": {"do": "punch_seam", "seams": ["tip_first", "tip_middle", "tip_ring"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_tips",
       "action": {"do": "stitch", "seams": ["tip_first", "tip_middle", "tip_ring"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Go around each tip in small steps. The strip ends at the last stitch."
     },
     {
       "id": "secure_tips",
       "action": {"do": "secure_thread", "seams": ["tip_first", "tip_middle", "tip_ring"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {"id": "mark_side", "action": {"do": "mark_stitch_line", "seams": ["side"]}, "tools": ["wing_divider"]},
     {
-      "id": "punch_side",
-      "action": {"do": "punch_seam", "seams": ["side"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
-    },
-    {
       "id": "stitch_side",
       "action": {"do": "stitch", "seams": ["side"]},
-      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "tools": ["glovers_needle", "thread_wax", "stitching_pony"],
       "note": "Go over the little finger and down to the cuff. This seam closes the glove."
     },
     {
       "id": "secure_side",
       "action": {"do": "secure_thread", "seams": ["side"], "back_stitches": 2},
-      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+      "tools": ["thread_scissors", "glovers_needle", "thread_wax", "stitching_pony"]
     },
     {
       "id": "turn",

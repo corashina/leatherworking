@@ -20,7 +20,7 @@
     {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 0.8},
     {"leather": "bridle", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1},
     {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 0.8},
-    {"leather": "hair_on_cowhide", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "hair_on_cowhide", "edge": "raw", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
     {"leather": "deerskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
     {"leather": "patent", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1},
     {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
@@ -352,18 +352,6 @@
       "tools": ["bone_folder", "glue_brush"],
       "note": "Turn the straight sides first. Press the round corners into small folds.",
       "when": {"leather": ["carpincho", "suede_split", "deerskin", "lambskin_nappa", "garment_cowhide"]}
-    },
-    {
-      "id": "turn_edges_hair",
-      "action": {
-        "do": "finish_edge",
-        "edges": [{"piece": "body"}, {"piece": "facing"}, {"piece": "front"}],
-        "method": "fold",
-        "coats": 1
-      },
-      "tools": ["bone_folder", "glue_brush"],
-      "note": "Cut the hair off the part that turns over. Then turn it.",
-      "when": {"leather": ["hair_on_cowhide"]}
     },
     {
       "id": "set_zip",

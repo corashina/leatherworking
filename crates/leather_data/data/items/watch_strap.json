@@ -501,7 +501,7 @@
     {
       "id": "punch_rim",
       "action": {"do": "punch_seam", "seams": ["tail_rim", "buckle_low", "buckle_high"]},
-      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
+      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "one_tooth_chisel", "mallet", "punching_board", "stone_slab"],
       "note": "Use the two-tooth chisel around the tip. Lift the fixed keeper away from the chisel."
     },
     {

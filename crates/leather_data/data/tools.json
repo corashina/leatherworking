@@ -430,6 +430,16 @@
     "mistake": "A wide chisel on a curve leaves the line."
   },
   {
+    "id": "one_tooth_chisel",
+    "name": "One-tooth chisel",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It makes one hole at a time.",
+    "real_use": "Use it on a tight curve and at the last hole of a row.",
+    "mistake": "The hole is not at the same distance as the other holes."
+  },
+  {
     "id": "pricking_iron",
     "name": "Pricking iron",
     "group": "punch",
@@ -468,6 +478,16 @@
     "purpose": "It stitches places that a straight needle cannot reach.",
     "real_use": "Turn your wrist, so the needle follows its curve.",
     "mistake": "If you pull it straight, the hole becomes larger."
+  },
+  {
+    "id": "glovers_needle",
+    "name": "Glover's needle",
+    "group": "stitch",
+    "tier": 6,
+    "stage": 3,
+    "purpose": "Its point has three sides and goes through soft leather without a hole.",
+    "real_use": "Follow the marked line with small, even stitches.",
+    "mistake": "Thick leather needs too much force, and the needle can break."
   },
   {
     "id": "lacing_needle",
@@ -618,5 +638,15 @@
     "purpose": "It is a foot shape. The boot gets its form on it.",
     "real_use": "Pull the damp leather over it and hold it with nails.",
     "mistake": "If you remove it too early, the boot loses its shape."
+  },
+  {
+    "id": "lasting_pliers",
+    "name": "Lasting pliers",
+    "group": "assembly",
+    "tier": 6,
+    "stage": 3,
+    "purpose": "They hold and pull the edge of a shoe upper.",
+    "real_use": "Hold the edge with the jaws. Pull the leather slowly over the last.",
+    "mistake": "A hard pull tears the edge or makes a fold."
   }
 ]
