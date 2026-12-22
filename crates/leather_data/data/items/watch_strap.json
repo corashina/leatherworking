@@ -1,0 +1,597 @@
+{
+  "id": "watch_strap",
+  "name": "Watch strap",
+  "tier": 3,
+  "stage": 2,
+  "about": "A padded strap in two parts, for a watch with 20 mm between the lugs.",
+  "new_skill": "Build thin layers around a pad and stitch around a small curve.",
+  "minutes": 40,
+  "size_mm": [195, 20, 5],
+  "fits": "Watch with 20 mm lugs. Wrist from 160 to 190 mm.",
+  "worn_at": "wrist",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.3, "inner_mm": 1.3},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick. The strap must fit between small lugs."
+    },
+    {"leathers": ["suede_split"], "why": "Suede takes in sweat. It becomes dark fast on a wrist."},
+    {
+      "leathers": ["deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather stretches too much. The strap becomes long and loose."
+    },
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair is too thick. The strap does not go through the keepers."
+    },
+    {"leathers": ["rawhide"], "why": "Dry rawhide is too stiff. It hurts the wrist."}
+  ],
+  "base": "tail_top",
+  "pieces": [
+    {
+      "id": "tail_top",
+      "name": "Long part, front",
+      "material": {"main": "outer"},
+      "outline": [
+        [-66, -9.2],
+        [-54, -10],
+        [21, -9],
+        [52, -9],
+        [60, -9, 66, -5, 66, 0],
+        [66, 5, 60, 9, 52, 9],
+        [21, 9],
+        [-54, 10],
+        [-66, 9.2]
+      ],
+      "holes": [
+        {"id": "size_1", "at": [0, 0], "mm": 2},
+        {"id": "size_2", "at": [6, 0], "mm": 2},
+        {"id": "size_3", "at": [12, 0], "mm": 2},
+        {"id": "size_4", "at": [18, 0], "mm": 2},
+        {"id": "size_5", "at": [24, 0], "mm": 2},
+        {"id": "size_6", "at": [30, 0], "mm": 2},
+        {"id": "size_7", "at": [36, 0], "mm": 2}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "buckle_top",
+      "name": "Buckle part, front",
+      "material": {"main": "outer"},
+      "outline": [
+        [-50.5, -8.5],
+        [-36.5, -9],
+        [38.5, -10],
+        [50.5, -9.2],
+        [50.5, 9.2],
+        [38.5, 10],
+        [-36.5, 9],
+        [-50.5, 8.5]
+      ],
+      "cutouts": [{"id": "slot", "outline": {"rect": [8, 3, 1.5]}, "at": [-36.5, 0]}],
+      "place": {"at": [-128.5, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "tail_lining",
+      "name": "Long part, lining",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [
+        [-58, -9.947],
+        [13, -9],
+        [44, -9],
+        [52, -9, 58, -5, 58, 0],
+        [58, 5, 52, 9, 44, 9],
+        [13, 9],
+        [-58, 9.947]
+      ],
+      "holes": [
+        {"id": "size_1", "at": [-8, 0], "mm": 2},
+        {"id": "size_2", "at": [-2, 0], "mm": 2},
+        {"id": "size_3", "at": [4, 0], "mm": 2},
+        {"id": "size_4", "at": [10, 0], "mm": 2},
+        {"id": "size_5", "at": [16, 0], "mm": 2},
+        {"id": "size_6", "at": [22, 0], "mm": 2},
+        {"id": "size_7", "at": [28, 0], "mm": 2}
+      ],
+      "place": {"at": [8, 0], "turn_deg": 180, "layer": -2, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "buckle_lining",
+      "name": "Buckle part, lining",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [[-33, -9.067], [33, -9.947], [33, 9.947], [-33, 9.067]],
+      "place": {"at": [-127, 0], "turn_deg": 180, "layer": -2, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "tail_pad",
+      "name": "Long part, pad",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.2}},
+      "outline": [[-17.5, -5.627, 3], [17.5, -5.16, 3], [17.5, 5.16, 3], [-17.5, 5.627, 3]],
+      "place": {"at": [-23.5, 0], "turn_deg": 180, "layer": -1, "flipped": true}
+    },
+    {
+      "id": "buckle_pad",
+      "name": "Buckle part, pad",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.2}},
+      "outline": [[-22, -5.04, 3], [22, -5.627, 3], [22, 5.627, 3], [-22, 5.04, 3]],
+      "place": {"at": [-125, 0], "turn_deg": 180, "layer": -1, "flipped": true}
+    },
+    {
+      "id": "keeper_fixed",
+      "name": "Fixed keeper",
+      "material": {"main": "outer"},
+      "outline": {"rect": [40, 6]},
+      "firm_deg": 0
+    },
+    {
+      "id": "keeper_free",
+      "name": "Free keeper",
+      "material": {"main": "outer"},
+      "outline": {"rect": [55, 6]},
+      "firm_deg": 0
+    }
+  ],
+  "seams": [
+    {
+      "id": "keeper_join",
+      "name": "Ends of the free keeper",
+      "kind": "cross",
+      "lines": [
+        {"piece": "keeper_free", "path": [[-25, -1.5], [-25, 1.5]]},
+        {"piece": "keeper_free", "path": [[25, -1.5], [25, 1.5]]}
+      ],
+      "spacing_mm": 3,
+      "thread_mm": 0.5
+    },
+    {
+      "id": "tail_rim",
+      "name": "Around the long part",
+      "kind": "saddle",
+      "lines": [{"piece": "tail_top", "inset": 3, "from": [-48, -7], "to": [-48, 7]}],
+      "layers": ["tail_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.5
+    },
+    {
+      "id": "buckle_low",
+      "name": "Buckle part, lower side",
+      "kind": "saddle",
+      "lines": [{"piece": "buckle_top", "inset": 3, "from": [-29, -6], "to": [32, -7], "reversed": true}],
+      "layers": ["buckle_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.5
+    },
+    {
+      "id": "buckle_high",
+      "name": "Buckle part, upper side",
+      "kind": "saddle",
+      "lines": [{"piece": "buckle_top", "inset": 3, "from": [32, 7], "to": [-29, 6]}],
+      "layers": ["buckle_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.5
+    }
+  ],
+  "folds": [
+    {
+      "id": "tail_lug",
+      "piece": "tail_top",
+      "line": [[-54, -10], [-54, 10]],
+      "angle_deg": -180,
+      "radius_mm": 1
+    },
+    {
+      "id": "buckle_lug",
+      "piece": "buckle_top",
+      "line": [[38.5, -10], [38.5, 10]],
+      "angle_deg": -180,
+      "radius_mm": 1
+    },
+    {
+      "id": "buckle_end",
+      "piece": "buckle_top",
+      "line": [[-36.5, -9], [-36.5, 9]],
+      "angle_deg": -180,
+      "radius_mm": 1
+    }
+  ],
+  "fittings": [
+    {"id": "bar_tail", "hardware": "spring_bar_20", "on": "tail_top", "at": [-54, 0]},
+    {"id": "bar_buckle", "hardware": "spring_bar_20", "on": "buckle_top", "at": [38.5, 0]},
+    {"id": "buckle", "hardware": "watch_buckle_18", "on": "buckle_top", "at": [-36.5, 0]}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "tail_top",
+          "buckle_top",
+          "keeper_fixed",
+          "keeper_free",
+          "tail_lining",
+          "buckle_lining",
+          "tail_pad",
+          "buckle_pad"
+        ]
+      },
+      "tools": [],
+      "note": "The lining and the pads are thin veg-tan. Put the front parts on the best leather."
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "tail_top",
+          "buckle_top",
+          "keeper_fixed",
+          "keeper_free",
+          "tail_lining",
+          "buckle_lining",
+          "tail_pad",
+          "buckle_pad"
+        ]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Small pieces show each mistake. Draw thin lines."
+    },
+    {
+      "id": "cut",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "tail_top",
+          "buckle_top",
+          "keeper_fixed",
+          "keeper_free",
+          "tail_lining",
+          "buckle_lining",
+          "tail_pad",
+          "buckle_pad"
+        ]
+      },
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the slot for the buckle pin also. Use small moves around the tip."
+    },
+    {
+      "id": "skive_ends",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "tail_top", "from": [-66, 9.2], "to": [-66, -9.2]},
+          {"piece": "buckle_top", "from": [50.5, -9.2], "to": [50.5, 9.2]},
+          {"piece": "buckle_top", "from": [-50.5, 8.5], "to": [-50.5, -8.5]}
+        ],
+        "width_mm": 15,
+        "to_mm": 0.5
+      },
+      "tools": ["skiving_knife", "stone_slab", "thickness_gauge"],
+      "optional": true,
+      "note": "Make the ends that turn over thin. The tunnel is then as thick as the strap."
+    },
+    {
+      "id": "skive_pads",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "tail_pad"}, {"piece": "buckle_pad"}],
+        "width_mm": 4,
+        "to_mm": 0.3
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the edges of each pad thin. Then you see no step on the front."
+    },
+    {
+      "id": "skive_keepers",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "keeper_fixed", "from": [-20, -3], "to": [20, -3]},
+          {"piece": "keeper_fixed", "from": [20, 3], "to": [-20, 3]},
+          {"piece": "keeper_free", "from": [-27.5, -3], "to": [27.5, -3]},
+          {"piece": "keeper_free", "from": [27.5, 3], "to": [-27.5, 3]}
+        ],
+        "width_mm": 3,
+        "to_mm": 0.8
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the two keepers thin on their full width."
+    },
+    {
+      "id": "stamp",
+      "action": {
+        "do": "stamp",
+        "piece": "tail_lining",
+        "at": [-35, 0],
+        "area_mm": [20, 6],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the lining. It is veg-tan in each strap."
+    },
+    {
+      "id": "dye",
+      "action": {
+        "do": "dye",
+        "pieces": ["tail_top", "buckle_top", "keeper_fixed", "keeper_free"],
+        "coats": 2
+      },
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the front parts and the keepers. Do not dye the lining. It touches the skin.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "burnish_keepers",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "keeper_fixed", "from": [-20, -3], "to": [20, -3]},
+          {"piece": "keeper_fixed", "from": [20, 3], "to": [-20, 3]},
+          {"piece": "keeper_free", "from": [-27.5, -3], "to": [27.5, -3]},
+          {"piece": "keeper_free", "from": [27.5, 3], "to": [-27.5, 3]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_keepers",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "keeper_fixed", "from": [-20, -3], "to": [20, -3]},
+          {"piece": "keeper_fixed", "from": [20, 3], "to": [-20, 3]},
+          {"piece": "keeper_free", "from": [-27.5, -3], "to": [27.5, -3]},
+          {"piece": "keeper_free", "from": [27.5, 3], "to": [-27.5, 3]}
+        ],
+        "method": "paint",
+        "coats": 2
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "mark_keeper",
+      "action": {"do": "mark_stitch_line", "seams": ["keeper_join"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_keeper",
+      "action": {"do": "punch_seam", "seams": ["keeper_join"]},
+      "tools": ["stitching_chisel_3mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_keeper",
+      "action": {"do": "stitch", "seams": ["keeper_join"]},
+      "tools": ["harness_needles"],
+      "note": "Bend the free keeper to a ring. Its two ends touch."
+    },
+    {
+      "id": "secure_keeper",
+      "action": {"do": "secure_thread", "seams": ["keeper_join"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "glue_tail",
+      "action": {
+        "do": "glue",
+        "join": ["tail_top", "tail_pad"],
+        "edges": [{"piece": "tail_pad"}, {"piece": "tail_top", "from": [-66, 9.2], "to": [-66, -9.2]}],
+        "width_mm": 7,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue the pad in the centre. Put glue on the turned end, but not near the fold."
+    },
+    {
+      "id": "fold_tail",
+      "action": {"do": "fold", "fold": "tail_lug"},
+      "tools": ["bone_folder"],
+      "note": "Bend the end around a thin rod. The rod keeps a tunnel for the spring bar."
+    },
+    {
+      "id": "glue_buckle",
+      "action": {
+        "do": "glue",
+        "join": ["buckle_top", "buckle_pad"],
+        "edges": [
+          {"piece": "buckle_pad"},
+          {"piece": "buckle_top", "from": [50.5, -9.2], "to": [50.5, 9.2]},
+          {"piece": "buckle_top", "from": [-50.5, 8.5], "to": [-50.5, -8.5]}
+        ],
+        "width_mm": 7,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue the pad in the centre. Put glue on the two turned ends, but not near the folds."
+    },
+    {
+      "id": "fold_buckle_lug",
+      "action": {"do": "fold", "fold": "buckle_lug"},
+      "tools": ["bone_folder"],
+      "note": "Bend the end around a thin rod. The rod keeps a tunnel for the spring bar."
+    },
+    {
+      "id": "fold_buckle_end",
+      "action": {"do": "fold", "fold": "buckle_end"},
+      "tools": ["bone_folder"],
+      "note": "Fold through the centre of the slot. The buckle pin moves there."
+    },
+    {
+      "id": "glue_keeper",
+      "action": {
+        "do": "glue",
+        "join": ["buckle_top", "keeper_fixed"],
+        "edges": [
+          {"piece": "keeper_fixed", "from": [-20, 3], "to": [-20, -3]},
+          {"piece": "keeper_fixed", "from": [20, -3], "to": [20, 3]}
+        ],
+        "width_mm": 5,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put the fixed keeper over the front, 10 mm from the buckle. Glue its ends on the back."
+    },
+    {
+      "id": "glue_tail_lining",
+      "action": {
+        "do": "glue",
+        "join": ["tail_top", "tail_lining"],
+        "edges": [{"piece": "tail_lining"}],
+        "width_mm": 10,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Bend the strap a little when you press. Then the lining makes no folds on the wrist."
+    },
+    {
+      "id": "glue_buckle_lining",
+      "action": {
+        "do": "glue",
+        "join": ["buckle_top", "buckle_lining"],
+        "edges": [{"piece": "buckle_lining"}],
+        "width_mm": 10,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The lining covers the turned ends and the ends of the fixed keeper."
+    },
+    {
+      "id": "sand",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "tail_top", "from": [-54, -10], "to": [-54, 10]},
+          {"piece": "buckle_top", "from": [-36.5, -9], "to": [38.5, -10]},
+          {"piece": "buckle_top", "from": [38.5, 10], "to": [-36.5, 9]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "note": "Make the front and the lining level before you mark the stitch line."
+    },
+    {
+      "id": "mark_rim",
+      "action": {"do": "mark_stitch_line", "seams": ["tail_rim", "buckle_low", "buckle_high"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["tail_rim", "buckle_low", "buckle_high"]},
+      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
+      "note": "Use the two-tooth chisel around the tip. Lift the fixed keeper away from the chisel."
+    },
+    {
+      "id": "stitch_rim",
+      "action": {"do": "stitch", "seams": ["tail_rim", "buckle_low", "buckle_high"]},
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Start at the lugs. The stitches also hold the turned ends and the fixed keeper."
+    },
+    {
+      "id": "secure_rim",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["tail_rim", "buckle_low", "buckle_high"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"],
+      "note": "Put the thread ends on the lining."
+    },
+    {
+      "id": "punch_sizes",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "tail_top.size_1",
+          "tail_top.size_2",
+          "tail_top.size_3",
+          "tail_top.size_4",
+          "tail_top.size_5",
+          "tail_top.size_6",
+          "tail_top.size_7",
+          "tail_lining.size_1",
+          "tail_lining.size_2",
+          "tail_lining.size_3",
+          "tail_lining.size_4",
+          "tail_lining.size_5",
+          "tail_lining.size_6",
+          "tail_lining.size_7"
+        ]
+      },
+      "tools": ["revolving_punch"],
+      "note": "Set the wheel to 2 mm. Go through the front and the lining together."
+    },
+    {
+      "id": "bevel",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "tail_top", "from": [-54, -10], "to": [-54, 10]},
+          {"piece": "buckle_top", "from": [-36.5, -9], "to": [38.5, -10]},
+          {"piece": "buckle_top", "from": [38.5, 10], "to": [-36.5, 9]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"]}
+    },
+    {
+      "id": "burnish",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "tail_top", "from": [-54, -10], "to": [-54, 10]},
+          {"piece": "buckle_top", "from": [-36.5, -9], "to": [38.5, -10]},
+          {"piece": "buckle_top", "from": [38.5, 10], "to": [-36.5, 9]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "tail_top", "from": [-54, -10], "to": [-54, 10]},
+          {"piece": "buckle_top", "from": [-36.5, -9], "to": [38.5, -10]},
+          {"piece": "buckle_top", "from": [38.5, 10], "to": [-36.5, 9]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Use thin layers. A watch strap bends each day.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "set_bars",
+      "action": {"do": "set_hardware", "fittings": ["buckle", "bar_tail", "bar_buckle"]},
+      "note": "Slide the free keeper on. Push the bars through the tunnels. Then put the buckle on."
+    }
+  ]
+}

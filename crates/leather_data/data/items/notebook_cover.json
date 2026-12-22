@@ -1,0 +1,433 @@
+{
+  "id": "notebook_cover",
+  "name": "Notebook cover",
+  "tier": 3,
+  "stage": 2,
+  "about": "A cover for an A5 notebook. Two flaps hold the notebook.",
+  "new_skill": "Cut large pieces with exact corners and stitch long rows.",
+  "minutes": 35,
+  "size_mm": [158, 222, 20],
+  "fits": "A5 notebook, 148 x 210 mm, up to 15 mm thick.",
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.2},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick. The cover cannot close around a notebook."
+    },
+    {
+      "leathers": ["kangaroo"],
+      "why": "Kangaroo is thin and light. It does not protect the corners of a book."
+    },
+    {
+      "leathers": ["lambskin_nappa"],
+      "why": "This leather is thin and tears easily. The corners of the notebook come through."
+    },
+    {"leathers": ["patent"], "why": "The coating can crack at the spine. The cover opens many times."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair is too thick between the cover and the flaps."
+    },
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. It cannot open and close at the spine."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Cover",
+      "material": {"main": "outer"},
+      "outline": {"rect": [328, 222, 8]},
+      "turned_outline": [
+        [-158.828, -119],
+        [158.828, -119],
+        [172, -105.828],
+        [172, 105.828],
+        [158.828, 119],
+        [-158.828, 119],
+        [-172, 105.828],
+        [-172, -105.828]
+      ],
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "flap_l",
+      "name": "Left flap",
+      "material": {"main": "inner"},
+      "outline": [[-35, -111, 8], [35, -111], [35, 111], [-35, 111, 8]],
+      "turned_outline": [[-35, -111, 8], [35, -111], [43, -108], [43, 108], [35, 111], [-35, 111, 8]],
+      "place": {"at": [-129, 0], "layer": 2},
+      "firm_deg": 90
+    },
+    {
+      "id": "flap_r",
+      "name": "Right flap",
+      "material": {"main": "inner"},
+      "outline": [[-35, -111], [35, -111, 8], [35, 111, 8], [-35, 111]],
+      "turned_outline": [[-43, -108], [-35, -111], [35, -111, 8], [35, 111, 8], [-35, 111], [-43, 108]],
+      "place": {"at": [129, 0], "layer": 2},
+      "firm_deg": 90
+    },
+    {
+      "id": "loop",
+      "name": "Pen loop",
+      "material": {"main": "inner"},
+      "outline": {"rect": [66, 18]},
+      "place": {"at": [185, 0], "layer": 1, "flipped": true},
+      "firm_deg": 0,
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [-132, -89], "layer": -1, "flipped": true},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "left",
+      "name": "Left flap",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 4, "from": [97, -111], "to": [97, 111]}],
+      "layers": ["flap_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "right",
+      "name": "Right flap and pen loop",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 4, "from": [-97, 111], "to": [-97, -111]}],
+      "layers": ["flap_r", "loop"],
+      "spacing_mm": 4,
+      "thread_mm": 0.8,
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "right",
+      "name": "Right flap",
+      "kind": "saddle",
+      "lines": [{"piece": "body", "inset": 4, "from": [-97, 111], "to": [-97, -111]}],
+      "layers": ["flap_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.8,
+      "when": {"edge": ["fold"]}
+    }
+  ],
+  "folds": [
+    {
+      "id": "pen",
+      "piece": "loop",
+      "line": [[0, -9], [0, 9]],
+      "angle_deg": -180,
+      "radius_mm": 5.5,
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {"id": "spine_front", "piece": "body", "line": [[9, -111], [9, 111]], "angle_deg": -90, "radius_mm": 3},
+    {"id": "spine_back", "piece": "body", "line": [[-9, -111], [-9, 111]], "angle_deg": -90, "radius_mm": 3}
+  ],
+  "pockets": [{"name": "Flaps", "inside_mm": [150, 214], "holds": "notebook_a5"}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "flap_l", "flap_r", "loop"]},
+      "tools": [],
+      "note": "The cover is one large piece. Find a clean place for it first.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "choose_soft",
+      "action": {"do": "choose_leather", "pieces": ["body", "flap_l", "flap_r"]},
+      "tools": [],
+      "note": "The cover is one large piece. Find a clean place for it first.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "flap_l", "flap_r", "loop"]},
+      "tools": ["scratch_awl", "steel_ruler", "steel_square"],
+      "note": "Use the square at each corner. The notebook shows each crooked side.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "mark_soft",
+      "action": {"do": "mark", "pieces": ["body", "flap_l", "flap_r"]},
+      "tools": ["silver_pen", "steel_ruler", "steel_square", "pattern_weights"],
+      "note": "Put weights on the pattern. Soft leather moves below the pen.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "flap_l", "flap_r", "loop"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides with the ruler. Cut the round corners last.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "cut_soft",
+      "action": {"do": "cut", "pieces": ["body", "flap_l", "flap_r"]},
+      "tools": ["leather_shears", "craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut on the outer line. The part outside the pattern turns over.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "skive_flaps",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "flap_l", "from": [35, 111], "to": [35, -111]},
+          {"piece": "flap_r", "from": [-35, -111], "to": [-35, 111]},
+          {"piece": "loop", "from": [33, -9], "to": [33, 9]},
+          {"piece": "loop", "from": [-33, 9], "to": [-33, -9]}
+        ],
+        "width_mm": 8,
+        "to_mm": 0.7
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the glued edges of the flaps and the ends of the loop thin.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "skive_turns",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "body"},
+          {"piece": "flap_l", "from": [35, -111], "to": [35, 111]},
+          {"piece": "flap_r", "from": [-35, 111], "to": [-35, -111]}
+        ],
+        "width_mm": 9,
+        "to_mm": 0.4
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make each part that turns over thin. Then the edge stays flat.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "body", "at": [132, -89], "area_mm": [26, 10], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the front, near the lower right corner.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "flap_l", "flap_r", "loop"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Use long, even strokes on the cover. A large piece shows each line.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["body", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "bevel_inner",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "flap_l", "from": [35, -111], "to": [35, 111]},
+          {"piece": "flap_r", "from": [-35, 111], "to": [-35, -111]},
+          {"piece": "loop", "from": [-33, -9], "to": [33, -9]},
+          {"piece": "loop", "from": [33, 9], "to": [-33, 9]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_inner",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "flap_l", "from": [35, -111], "to": [35, 111]},
+          {"piece": "flap_r", "from": [-35, 111], "to": [-35, -111]},
+          {"piece": "loop", "from": [-33, -9], "to": [33, -9]},
+          {"piece": "loop", "from": [33, 9], "to": [-33, 9]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the edges that you cannot reach later.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_inner",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "flap_l", "from": [35, -111], "to": [35, 111]},
+          {"piece": "flap_r", "from": [-35, 111], "to": [-35, -111]},
+          {"piece": "loop", "from": [-33, -9], "to": [33, -9]},
+          {"piece": "loop", "from": [33, 9], "to": [-33, 9]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the edges that you cannot reach later.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_inner",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "flap_l", "from": [35, -111], "to": [35, 111]},
+          {"piece": "flap_r", "from": [-35, 111], "to": [-35, -111]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Fold only the open edge of each flap now.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "fold_loop",
+      "action": {"do": "fold", "fold": "pen"},
+      "tools": ["bone_folder"],
+      "note": "Bend the loop around a pen. Do not press it flat.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "glue_loop",
+      "action": {
+        "do": "glue",
+        "join": ["body", "loop"],
+        "edges": [
+          {"piece": "loop", "from": [33, -9], "to": [33, 9]},
+          {"piece": "loop", "from": [-33, 9], "to": [-33, -9]}
+        ],
+        "width_mm": 11,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue the two ends on each other. Put 12 mm of them inside the edge of the cover.",
+      "when": {"edge": ["burnish", "paint", "raw"]}
+    },
+    {
+      "id": "glue_flaps",
+      "action": {
+        "do": "glue",
+        "join": ["body", "flap_l", "flap_r"],
+        "edges": [
+          {"piece": "flap_l", "from": [35, 111], "to": [35, -111]},
+          {"piece": "flap_r", "from": [-35, -111], "to": [-35, 111]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on three sides only. The notebook goes in at the open side."
+    },
+    {
+      "id": "turn_body",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "fold", "coats": 1},
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the cover edge over the flaps. Press each corner into small folds.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "body"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "mark_rim",
+      "action": {"do": "mark_stitch_line", "seams": ["left", "right"]},
+      "tools": ["wing_divider"],
+      "note": "Mark only where the flaps are. The spine has no stitches."
+    },
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["left", "right"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
+      "note": "Use the two-tooth chisel at the round corners."
+    },
+    {
+      "id": "stitch_rim",
+      "action": {"do": "stitch", "seams": ["left", "right"]},
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Start at the open edge of a flap. Make one extra stitch over that edge."
+    },
+    {
+      "id": "secure_rim",
+      "action": {"do": "secure_thread", "seams": ["left", "right"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"]
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_front",
+      "action": {"do": "fold", "fold": "spine_front"},
+      "tools": ["bone_folder"],
+      "note": "Bend the front side of the spine. Keep the bend soft."
+    },
+    {
+      "id": "fold_back",
+      "action": {"do": "fold", "fold": "spine_back"},
+      "tools": ["bone_folder"],
+      "note": "Bend the back side of the spine. Then put the notebook in."
+    }
+  ]
+}

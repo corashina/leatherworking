@@ -31,7 +31,7 @@ impl Plugin for MaterialsPlugin {
 #[derive(Clone, Copy, Debug, ShaderType)]
 pub struct LeatherParams {
     pub color: LinearRgba,
-    /// The usual size of a grain cell.
+    /// The usual size of the soft pebbles.
     pub grain_mm: f32,
     /// How many of the possible places have a pore. 0 to 1.
     pub pores: f32,
@@ -43,9 +43,9 @@ pub struct LeatherParams {
 impl LeatherParams {
     pub fn undyed(thickness_mm: f32) -> Self {
         Self {
-            color: Color::srgb_u8(201, 160, 118).to_linear(),
+            color: Color::srgb_u8(205, 171, 135).to_linear(),
             grain_mm: 0.6,
-            pores: 0.75,
+            pores: 0.85,
             roughness: 0.56,
             seed: 7,
             thickness_mm,

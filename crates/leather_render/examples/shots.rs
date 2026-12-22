@@ -1,5 +1,6 @@
 //! Draws each state of the sample without a window and saves pictures.
-//! `cargo run -p leather_render --example shots -- [folder] [state] [width]`
+//! `cargo run -p leather_render --example shots -- [folder] [states] [width] [views]`
+//! `states` and `views` are lists with commas, or `all`: `/tmp/shots whole,stitched 1600 near,low`.
 
 use std::path::Path;
 
@@ -19,7 +20,9 @@ struct Saved(usize);
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let folder = args.get(1).map_or("/tmp/shots", |s| s).to_owned();
-    let only = args.get(2).cloned().filter(|s| s != "all");
+    let wanted = |place: usize, name: &str| {
+        args.get(place).is_none_or(|list| list == "all" || list.split(',').any(|item| item == name))
+    };
     let width: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(960);
     std::fs::create_dir_all(&folder).expect("the folder for the pictures");
 
@@ -44,7 +47,7 @@ fn main() {
     app.cleanup();
 
     for state in ["whole", "cutting", "cut", "punched", "stitched"] {
-        if only.as_ref().is_some_and(|name| !state.starts_with(name.as_str())) {
+        if !wanted(2, state) {
             continue;
         }
         let (record, pose) = prepare(state);
@@ -57,6 +60,9 @@ fn main() {
             ("near", near + Vec3::new(0.0, 3.0, 2.0), near),
             ("low", Vec3::new(-2.6, 1.0, 4.6), Vec3::new(-0.4, 0.15, 1.4)),
         ] {
+            if !wanted(4, view) {
+                continue;
+            }
             *app.world_mut().get_mut::<Transform>(camera).unwrap() =
                 Transform::from_translation(from).looking_at(to, Vec3::Y);
             for _ in 0..600 {

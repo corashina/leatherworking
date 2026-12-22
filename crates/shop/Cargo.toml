@@ -1,0 +1,31 @@
+[package]
+name = "shop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Adds the `ecs` module: the plugin, the messages and the automatic save.
+bevy = ["dep:bevy"]
+
+[dependencies]
+leather_core.workspace = true
+leather_data.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+bevy = { workspace = true, optional = true }
+
+# Desktop builds are for tests and development.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, optional = true, features = ["multi_threaded", "x11"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+
+# A small page for scripts/test-save.mjs. It tests the storage in a real browser, without Bevy.
+[[example]]
+name = "save_page"
+crate-type = ["cdylib"]

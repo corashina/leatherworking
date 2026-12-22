@@ -1,0 +1,260 @@
+{
+  "id": "bookmark",
+  "name": "Bookmark",
+  "tier": 1,
+  "stage": 2,
+  "about": "A thin strip with a fringe. It keeps your page in a book.",
+  "new_skill": "Cut long straight lines and finish a thin edge.",
+  "minutes": 8,
+  "size_mm": [36, 200, 2],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.7, "inner_mm": 0.7, "core": true},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick. The book cannot close."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair is too thick between two pages."},
+    {"leathers": ["rawhide"], "why": "Rawhide does not stay flat. It bends when the air is damp or dry."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Bookmark",
+      "material": {"main": "outer"},
+      "outline": [
+        [-18, -100],
+        [-13, -100],
+        [-12, -65],
+        [-11, -100],
+        [-7, -100],
+        [-6, -65],
+        [-5, -100],
+        [-1, -100],
+        [0, -65],
+        [1, -100],
+        [5, -100],
+        [6, -65],
+        [7, -100],
+        [11, -100],
+        [12, -65],
+        [13, -100],
+        [18, -100],
+        [18, 100, 6],
+        [-18, 100, 6]
+      ],
+      "turned_outline": [
+        [-18, -100],
+        [-13, -100],
+        [-12, -65],
+        [-11, -100],
+        [-7, -100],
+        [-6, -65],
+        [-5, -100],
+        [-1, -100],
+        [0, -65],
+        [1, -100],
+        [5, -100],
+        [6, -65],
+        [7, -100],
+        [11, -100],
+        [12, -65],
+        [13, -100],
+        [18, -100],
+        [18, -61],
+        [26, -61],
+        [26, 94.828],
+        [12.828, 108],
+        [-12.828, 108],
+        [-26, 94.828],
+        [-26, -61],
+        [-18, -61]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 90
+    },
+    {
+      "id": "core",
+      "name": "Inner strip",
+      "material": {"leather": {"id": "veg_tan", "mm": 0.8}},
+      "outline": {"rect": [35, 160.5, 5.5]},
+      "place": {"at": [0, 19.25], "layer": -1},
+      "firm_deg": 90,
+      "when": {"core": true}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 0.8}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [0, 78], "layer": 1},
+      "when": {"stamp": false}
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body"]},
+      "tools": [],
+      "note": "Put the long side along the hide. The strip stretches less in that direction.",
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_two",
+      "action": {"do": "choose_leather", "pieces": ["body", "core"]},
+      "tools": [],
+      "note": "Soft leather needs a firm inner strip. Put that pattern on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_two",
+      "action": {"do": "mark", "pieces": ["body", "core"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides first. Cut the fringe last, from the top of each cut to the lower edge.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_two",
+      "action": {"do": "cut", "pieces": ["body", "core"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides first. Cut the fringe last, from the top of each cut to the lower edge.",
+      "when": {"core": true}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "body", "at": [0, 78], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters near the top. They stay visible above the page.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "skive_turns",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}],
+        "width_mm": 9,
+        "to_mm": 0.4
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the part that turns over thin. Do not skive the fringe.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_core",
+      "action": {
+        "do": "glue",
+        "join": ["core", "body"],
+        "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}],
+        "width_mm": 18,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The inner strip stops above the fringe. The fringe stays soft.",
+      "when": {"core": true}
+    },
+    {
+      "id": "turn_edge",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the long sides first. Then turn the top.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}]},
+      "tools": ["edge_beveler"],
+      "when": {"leather": ["veg_tan", "pull_up", "embossed_cowhide", "bridle"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the sides and the top. Do not finish the fringe.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body", "from": [18, -65], "to": [-18, -65]}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the sides and the top. Do not finish the fringe.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["body", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    }
+  ]
+}
