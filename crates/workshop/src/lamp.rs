@@ -2,8 +2,9 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use game_ui::{Place, Screens};
 use leather_core::ecs::BenchCamera;
-use leather_render::LampLight;
+use leather_render::{Drawings, LampLight};
 use tool_models::shape::Shape;
 use tool_models::{Surface, ToolMaterial};
 
@@ -16,6 +17,21 @@ const ELBOW: Vec3 = Vec3::new(63.0, 43.0, -12.0);
 const FOOT: Vec3 = Vec3::new(57.0, 0.0, -22.0);
 /// The camera needs this much free space around its line to the leather.
 const FREE_CM: f32 = 15.0;
+
+/// The light is at least this far above the top of the item.
+const ABOVE_CM: f32 = 14.0;
+/// If the light goes farther away than this, the lamp does not fit on the bench.
+const ON_BENCH: f32 = 1.3;
+
+/// The distance of the light from the leather. 1 is the usual distance. A tall item needs more.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Away(f32);
+
+impl Default for Away {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct Lamp;
@@ -62,25 +78,65 @@ pub(crate) fn spawn(
     });
 }
 
+/// Moves the light away from a tall item, for example a bag. The leather gets the same light.
+pub(crate) fn move_away(
+    drawings: Res<Drawings>,
+    screens: Res<Screens>,
+    mut away: ResMut<Away>,
+    light: Single<(&mut SpotLight, &mut Transform), With<LampLight>>,
+    mut lamp: Query<&mut Transform, (With<Lamp>, Without<LampLight>)>,
+    mut usual: Local<Option<(Vec3, f32, f32)>>,
+) {
+    // The photo mode changes the same light, and puts it back when it closes.
+    if screens.place() == Place::Photo {
+        return;
+    }
+    let (mut light, mut place) = light.into_inner();
+    let (at, intensity, range) =
+        *usual.get_or_insert((place.translation, light.intensity, light.range));
+    let bounds = drawings.bounds().unwrap_or_default();
+    let new = distance(bounds.1.y, at.y);
+    if away.0 == new {
+        return;
+    }
+    away.0 = new;
+    // It looks at the middle of a tall item. A flat item is at 0.
+    let middle = Vec3::Y * bounds.1.y / 2.0 * (new - 1.0).min(1.0);
+    *place = Transform::from_translation(at * new).looking_at(middle, Vec3::Y);
+    light.intensity = intensity * new * new;
+    light.range = range * new;
+    for mut lamp in &mut lamp {
+        lamp.scale = Vec3::splat(new.min(ON_BENCH));
+    }
+}
+
+fn distance(top: f32, light: f32) -> f32 {
+    ((top + ABOVE_CM) / light).max(1.0)
+}
+
 /// The lamp must not be between the camera and the leather.
 pub(crate) fn hide(
     camera: Query<&Transform, With<BenchCamera>>,
+    away: Res<Away>,
     light: Query<&SpotLight, With<LampLight>>,
     mut lamp: Query<&mut Visibility, With<Lamp>>,
     bulbs: Query<&MeshMaterial3d<StandardMaterial>, With<Bulb>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut full: Local<Option<f32>>,
-    mut shown: Local<f32>,
+    // The full light, and the part of it that the bulb shows.
+    mut memory: Local<(Option<f32>, f32)>,
 ) {
+    let (full, shown) = &mut *memory;
     let Ok(camera) = camera.single() else { return };
     let from = camera.translation;
-    let free = [HEAD, HEAD.lerp(ELBOW, 0.5)].into_iter().all(|p| is_free(p, from));
+    let free = away.0 <= ON_BENCH
+        && [HEAD, HEAD.lerp(ELBOW, 0.5)].into_iter().all(|p| is_free(p * away.0, from));
     for mut visibility in &mut lamp {
         visibility.set_if_neq(if free { Visibility::Inherited } else { Visibility::Hidden });
     }
     // The bulb follows the light.
     let Ok(light) = light.single() else { return };
-    let part = light.intensity / *full.get_or_insert(light.intensity.max(1.0));
+    let intensity = light.intensity / (away.0 * away.0);
+    let part = intensity / *full.get_or_insert(intensity.max(1.0));
     if (*shown - part).abs() > 1e-3 {
         *shown = part;
         for (bulb, color) in bulbs.iter().zip([INSIDE, BULB]) {
@@ -146,6 +202,12 @@ mod tests {
         assert!(!is_free(HEAD, HEAD + Vec3::X * 5.0), "the camera is in the shade");
         assert!(is_free(HEAD, Vec3::new(0.0, 22.0, 15.0)), "the usual view");
         assert!(is_free(HEAD, Vec3::ZERO));
+    }
+
+    #[test]
+    fn the_light_is_above_a_tall_item() {
+        assert_eq!(distance(1.5, 21.0), 1.0, "a wallet has the usual light");
+        assert!(distance(39.0, 21.0) * 21.0 >= 39.0 + ABOVE_CM);
     }
 
     #[test]
