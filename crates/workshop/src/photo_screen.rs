@@ -1,9 +1,10 @@
 //! The sheet of the photo mode.
 
+use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, SliderValue, ValueChange};
-use game_ui::scroll::scroll_column;
 use game_ui::screens::SIDE;
+use game_ui::scroll::scroll_column;
 use game_ui::widgets::{ButtonLook, button, column, row, slider};
 use game_ui::{Do, Place, ScreenRoot, TextStyle, Theme};
 
@@ -103,20 +104,13 @@ pub(crate) fn build(
                 for control in Control::ALL {
                     p.spawn(Node { flex_shrink: 0.0, ..column(0.0) }).with_children(|p| {
                         p.spawn(theme.text(TextStyle::Name, control.name()));
-                        let value = control.read(&look);
-                        slider(p, theme, control.name(), value, control.range(), 1.0)
-                            .insert(control)
-                            .observe(
-                                move |new: On<ValueChange<f32>>, mut look: ResMut<PhotoLook>| {
-                                    control.write(&mut look, new.value);
-                                },
-                            );
                         let (low, high) = control.ends();
-                        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() })
-                            .with_children(|p| {
-                                p.spawn(theme.soft_text(TextStyle::Small, low));
-                                p.spawn(theme.soft_text(TextStyle::Small, high));
-                            });
+                        p.spawn(row(12.0)).with_children(|p| {
+                            p.spawn(theme.soft_text(TextStyle::Small, low));
+                            p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..default() })
+                                .with_children(|p| add_slider(p, theme, control, &look));
+                            p.spawn(theme.soft_text(TextStyle::Small, high));
+                        });
                     });
                 }
             });
@@ -136,6 +130,14 @@ pub(crate) fn build(
                 });
         });
     });
+}
+
+fn add_slider(p: &mut ChildSpawnerCommands, theme: &Theme, control: Control, look: &PhotoLook) {
+    slider(p, theme, control.name(), control.read(look), control.range(), 1.0)
+        .insert(control)
+        .observe(move |new: On<ValueChange<f32>>, mut look: ResMut<PhotoLook>| {
+            control.write(&mut look, new.value);
+        });
 }
 
 /// A click on the item and the Reset button also change the sliders.

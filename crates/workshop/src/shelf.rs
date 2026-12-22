@@ -14,6 +14,8 @@ use leather_render::{Drawings, StillItem};
 use tool_models::shape::Shape;
 use tool_models::{Surface, ToolMaterial};
 
+use crate::plain_mesh;
+
 /// The bench camera needs this layer while the shelf is open.
 pub const SHELF_LAYER: usize = 6;
 
@@ -23,7 +25,7 @@ pub(crate) const ON_PAGE: usize = COLUMNS * ROWS;
 
 /// The distance between two places on a board, and between the two boards, in cm.
 const WIDE: f32 = 19.0;
-const HIGH: f32 = 20.0;
+const HIGH: f32 = 20.5;
 /// The space for an item. A larger item is smaller here than on the bench.
 const ROOM: Vec2 = Vec2::new(16.0, 12.0);
 /// A small item is this much larger than on the bench, so the player can see it.
@@ -100,16 +102,17 @@ pub(crate) fn open_and_close(
         return;
     }
     let layer = RenderLayers::layer(SHELF_LAYER);
+    let boards = Mesh3d(meshes.add(plain_mesh(&wall_boards())));
     let mut mesh = |shape: Shape| Mesh3d(meshes.add(shape.finish().to_mesh()));
     let wood = paints.add(Surface::walnut().along(Vec3::X).scale(1.5).age(0.35).to_material());
     let steel = paints.add(Surface::dark_steel().to_material());
     let wall = plain.add(StandardMaterial {
-        base_color: Color::srgb(0.38, 0.50, 0.39),
+        base_color: Color::srgb(0.165, 0.225, 0.18),
         perceptual_roughness: 0.75,
         ..default()
     });
     commands.spawn((Stage, Transform::default(), Visibility::default())).with_children(|p| {
-        p.spawn((mesh(wall_boards()), MeshMaterial3d(wall), layer.clone()));
+        p.spawn((boards, MeshMaterial3d(wall), layer.clone()));
         for row in 0..ROWS {
             let at = Transform::from_xyz(0.0, -(row as f32) * HIGH, 0.0);
             p.spawn((mesh(board()), MeshMaterial3d(wood.clone()), at, layer.clone()));
@@ -298,7 +301,7 @@ pub(crate) fn place_camera(
         let to = pointer.unwrap_or_default().clamp(Vec2::NEG_ONE, Vec2::ONE);
         *sway = sway.lerp(to, 1.0 - (-4.0 * time.delta_secs()).exp());
     }
-    let from = MIDDLE + Vec3::new(sway.x * SWAY.x, 13.0 - sway.y * SWAY.y, distance);
+    let from = MIDDLE + Vec3::new(sway.x * SWAY.x, 9.0 - sway.y * SWAY.y, distance);
     transform.set_if_neq(Transform::from_translation(from).looking_at(MIDDLE, Vec3::Y));
 }
 

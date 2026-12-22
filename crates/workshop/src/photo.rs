@@ -35,7 +35,7 @@ pub struct PhotoLook {
 
 impl Default for PhotoLook {
     fn default() -> Self {
-        Self { focus: 0.0, blur: 0.4, window: 1.0, lamp: 1.0, turn: 0.0 }
+        Self { focus: 0.0, blur: 0.3, window: 1.0, lamp: 1.0, turn: 0.0 }
     }
 }
 

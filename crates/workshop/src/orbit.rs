@@ -29,7 +29,7 @@ pub(crate) struct View {
     pub zoom: f32,
 }
 
-const FIRST: View = View { yaw: -0.42, pitch: 0.4, zoom: 1.0 };
+const FIRST: View = View { yaw: 0.4, pitch: 0.42, zoom: 1.0 };
 
 #[derive(Resource)]
 pub(crate) struct Orbit {

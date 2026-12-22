@@ -29,7 +29,7 @@ enum Show {
     Shelf(usize),
 }
 
-const USUAL: PhotoLook = PhotoLook { focus: 0.0, blur: 0.4, window: 1.0, lamp: 1.0, turn: 0.0 };
+const USUAL: PhotoLook = PhotoLook { focus: 0.0, blur: 0.3, window: 1.0, lamp: 1.0, turn: 0.0 };
 
 const SHOTS: &[(&str, Show)] = &[
     ("work", Show::Bench([0.0, 16.0, 11.0], [0.0, 0.0, 0.0])),
@@ -125,7 +125,7 @@ fn main() {
         let start = std::time::Instant::now();
         for i in 0..400 {
             app.update();
-            if i > 14 && start.elapsed().as_secs_f32() > 2.5 {
+            if i > 7 && start.elapsed().as_secs_f32() > 2.5 {
                 break;
             }
         }

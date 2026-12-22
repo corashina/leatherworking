@@ -23,10 +23,19 @@ use bevy::prelude::*;
 use game_ui::GameUiSet;
 use game_ui::view::Stages;
 use leather_core::ecs::BenchSet;
+use tool_models::shape::Shape;
 
 pub use photo::PhotoLook;
 pub use room::RoomLight;
 pub use shelf::{SHELF_LAYER, ShelfModels, WantedItems};
+
+/// The mesh of a shape for a usual material. The tool material reads its marks from the colours of
+/// the points, but here they would change the colour.
+fn plain_mesh(shape: &Shape) -> Mesh {
+    let mut mesh = shape.finish().to_mesh();
+    mesh.remove_attribute(Mesh::ATTRIBUTE_COLOR);
+    mesh
+}
 
 pub struct WorkshopPlugin;
 

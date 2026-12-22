@@ -27,7 +27,10 @@ pub(crate) struct Label(usize);
 #[derive(Component)]
 pub(crate) struct Area(usize);
 
-#[expect(clippy::too_many_arguments, reason = "the screen follows the items, the page and the look")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the screen follows the items, the page and the look"
+)]
 pub(crate) fn build(
     mut commands: Commands,
     theme: Res<Theme>,
@@ -77,7 +80,13 @@ pub(crate) fn build(
         }
         let items = shelf.items.iter().skip(page.0 * ON_PAGE).take(ON_PAGE);
         for (place, item) in items.enumerate() {
-            label(p, theme, place, item, models.0.get(&item.id).is_some_and(|m| m.pieces.is_empty()));
+            label(
+                p,
+                theme,
+                place,
+                item,
+                models.0.get(&item.id).is_some_and(|m| m.pieces.is_empty()),
+            );
         }
         if last > 0 {
             page_buttons(p, theme, page.0, shelf.items.len());
@@ -107,12 +116,8 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
     let hidden = Node { position_type: PositionType::Absolute, left: percent(200), ..default() };
     let open = UiAction::ShowItem(item.id.clone());
     if item.sold && item.picture.is_some() {
-        p.spawn((Area(place), hidden.clone(), Pickable::IGNORE, Hovered::default())).with_child(picture(
-            theme,
-            item.picture.as_ref(),
-            percent(100),
-            percent(100),
-        ));
+        p.spawn((Area(place), hidden.clone(), Pickable::IGNORE, Hovered::default()))
+            .with_child(picture(theme, item.picture.as_ref(), percent(100), percent(100)));
     } else {
         let open = open.clone();
         p.spawn((Area(place), hidden.clone(), Pickable::default(), Hovered::default())).observe(
@@ -125,7 +130,7 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
     }
     let node = Node {
         width: px(LABEL),
-        padding: UiRect::axes(px(12), px(7)),
+        padding: UiRect::axes(px(12), px(5)),
         flex_direction: FlexDirection::Column,
         ..hidden
     };
@@ -138,7 +143,7 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
             _ => "",
         };
         let line = format!("Quality {}.{more}", item.quality);
-        p.spawn((theme.text(TextStyle::Body, line), Pickable::IGNORE));
+        p.spawn((theme.text(TextStyle::Small, line), Pickable::IGNORE));
     })
     // Two items can have the same name.
     .insert((Label(place), Do::Send(open), FocusKey(format!("shelf {}", item.id))));

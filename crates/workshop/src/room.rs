@@ -112,11 +112,7 @@ fn picture() -> Image {
         .iter()
         .flat_map(|p| p.iter().flat_map(|v| f16::from_f32(*v).to_le_bytes()).chain(one));
     let mut image = Image::new(
-        Extent3d {
-            width: PICTURE[0] as u32,
-            height: PICTURE[1] as u32,
-            depth_or_array_layers: 1,
-        },
+        Extent3d { width: PICTURE[0] as u32, height: PICTURE[1] as u32, depth_or_array_layers: 1 },
         TextureDimension::D2,
         data.collect(),
         TextureFormat::Rgba16Float,

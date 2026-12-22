@@ -5,7 +5,7 @@
 
 /// The corners of the room.
 pub const LOW: [f32; 3] = [-230.0, -86.0, -210.0];
-pub const HIGH: [f32; 3] = [250.0, 190.0, 330.0];
+pub const HIGH: [f32; 3] = [250.0, 189.0, 330.0];
 
 /// The picture shows the room from here. Nearer to a wall, the wall is larger, as in a real room.
 #[allow(dead_code, reason = "only tools/room and the tests use it")]
@@ -72,8 +72,7 @@ impl Wall {
         p[self.axis] = if self.high { HIGH[self.axis] } else { LOW[self.axis] };
         p[self.u] = LOW[self.u] + x * PIXEL_CM;
         // A picture starts at the top. For the floor and the ceiling, the top is the back wall.
-        p[self.v] =
-            if self.v == 1 { HIGH[1] - y * PIXEL_CM } else { LOW[self.v] + y * PIXEL_CM };
+        p[self.v] = if self.v == 1 { HIGH[1] - y * PIXEL_CM } else { LOW[self.v] + y * PIXEL_CM };
         p
     }
 }

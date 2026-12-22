@@ -7,6 +7,8 @@ use leather_render::LampLight;
 use tool_models::shape::Shape;
 use tool_models::{Surface, ToolMaterial};
 
+use crate::plain_mesh;
+
 /// The light of the lamp starts nearer to the leather than this. Thus the shade is not in the way of
 /// the camera, and the light has the same direction.
 const HEAD: Vec3 = Vec3::new(30.0, 33.2, 14.2);
@@ -31,6 +33,8 @@ pub(crate) fn spawn(
     mut paints: ResMut<Assets<ToolMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
+    let bulb = Shape::ball(Vec3::new(2.4, 2.9, 2.4), 28).moved(0.0, 3.4, 0.0);
+    let [lining, bulb] = [lining(), bulb].map(|shape| Mesh3d(meshes.add(plain_mesh(&shape))));
     let mut mesh = |shape: Shape| Mesh3d(meshes.add(shape.finish().to_mesh()));
     let enamel = paints.add(Surface::paint(Color::srgb(0.055, 0.14, 0.105)).to_material());
     let brass = paints.add(Surface::brass().to_material());
@@ -53,9 +57,8 @@ pub(crate) fn spawn(
         ] {
             lamp.spawn((mesh(shape), MeshMaterial3d(paint.clone()), place, NotShadowCaster));
         }
-        lamp.spawn((mesh(lining()), bright(INSIDE), head, NotShadowCaster, Bulb));
-        let bulb = Shape::ball(Vec3::new(2.4, 2.9, 2.4), 28).moved(0.0, 3.4, 0.0);
-        lamp.spawn((mesh(bulb), bright(BULB), head, NotShadowCaster, Bulb));
+        lamp.spawn((lining, bright(INSIDE), head, NotShadowCaster, Bulb));
+        lamp.spawn((bulb, bright(BULB), head, NotShadowCaster, Bulb));
     });
 }
 

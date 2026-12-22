@@ -160,10 +160,7 @@ pub(crate) fn leather(
     let holes = buffers.add(ShaderBuffer::from(marks(&piece.view, &piece.extra)));
     let turn = turn * piece.place.rotation;
     let params = LeatherParams::new(&piece.look, piece.view.thickness_mm, turn);
-    LeatherMaterial {
-        base: StandardMaterial::default(),
-        extension: LeatherExt { params, holes },
-    }
+    LeatherMaterial { base: StandardMaterial::default(), extension: LeatherExt { params, holes } }
 }
 
 /// The mesh of a piece without its stitches.
