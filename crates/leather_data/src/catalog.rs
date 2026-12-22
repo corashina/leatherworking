@@ -17,7 +17,36 @@ macro_rules! item_files {
 }
 
 // In the order of the tiers.
-item_files!["key_fob", "card_holder", "folding_wallet"];
+item_files![
+    "key_fob",
+    "bookmark",
+    "luggage_tag",
+    "cable_wrap",
+    "card_holder",
+    "coin_pouch",
+    "glasses_case",
+    "passport_cover",
+    "folding_wallet",
+    "belt",
+    "watch_strap",
+    "notebook_cover",
+    "mate_cup_cover",
+    "zip_wallet",
+    "clutch",
+    "shoulder_bag",
+    "knife_sheath",
+    "rawhide_key_ring",
+    "dog_collar",
+    "tote",
+    "flap_purse",
+    "satchel",
+    "backpack",
+    "travel_bag",
+    "gloves",
+    "vest",
+    "ankle_boots",
+    "jacket"
+];
 
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))
@@ -198,7 +227,12 @@ impl<'a> Job<'a> {
 
     /// The points of a part of an edge.
     pub fn edge(&self, edge: &EdgeSpan) -> Option<Vec<Point>> {
-        Some(part_of(&self.piece(&edge.piece)?.outline.0, edge.from, edge.to))
+        let piece = self.piece(&edge.piece)?;
+        let Some(id) = &edge.cutout else {
+            return Some(part_of(&piece.outline.0, edge.from, edge.to));
+        };
+        let cutout = piece.cutouts.iter().find(|c| c.id == *id)?;
+        Some(part_of(&cutout.points(), None, None))
     }
 
     /// The number of holes of a seam. All its lines have the same number.
@@ -314,6 +348,14 @@ fn part_of(outline: &[Point], from: Option<[f32; 2]>, to: Option<[f32; 2]>) -> V
     span(outline, from, to.map_or(from, point))
 }
 
+impl Cutout {
+    /// The outline at its place on the piece.
+    pub fn points(&self) -> Vec<Point> {
+        let [x, y] = self.at;
+        self.outline.0.iter().map(|p| Point { x: p.x + x, y: p.y + y }).collect()
+    }
+}
+
 impl Placed {
     /// Moves a point from the piece to the sheet.
     pub fn to_sheet(&self, p: Point) -> Point {
@@ -362,6 +404,32 @@ mod tests {
                 assert!(job.tools().iter().all(|t| catalog().tool(t).unwrap().stage == 1));
             }
         }
+    }
+
+    #[test]
+    fn all_28_items_are_there() {
+        let count = |tier| catalog().items.iter().filter(|i| i.tier == tier).count();
+        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [4, 4, 5, 6, 5, 4]);
+        for item in &catalog().items {
+            let stage = match item.tier {
+                _ if ["key_fob", "card_holder", "folding_wallet"].contains(&&*item.id) => 1,
+                1..=3 => 2,
+                _ => 3,
+            };
+            assert_eq!(item.stage, stage, "{}", item.id);
+        }
+    }
+
+    #[test]
+    fn a_window_edge_has_points() {
+        let job = catalog().job("luggage_tag", "veg_tan").unwrap();
+        let edge = EdgeSpan {
+            piece: "front".into(),
+            cutout: Some("window".into()),
+            from: None,
+            to: None,
+        };
+        assert!(path_length(&job.edge(&edge).unwrap()) > 200.0);
     }
 
     #[test]

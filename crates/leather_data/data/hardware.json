@@ -198,5 +198,37 @@
     "hole_mm": 4.0,
     "grip_mm": null,
     "purpose": "It keeps the base of a bag off the ground."
+  },
+  {
+    "id": "roller_buckle_20",
+    "name": "Roller buckle, 20 mm",
+    "size_mm": [32, 28, 5],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a narrow strap. The roller protects the leather."
+  },
+  {
+    "id": "tuck_lock_plate",
+    "name": "Lower part of a tuck lock",
+    "size_mm": [35, 25, 5],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It is on the front of a bag and holds the tuck lock."
+  },
+  {
+    "id": "heel_nails",
+    "name": "Set of heel nails, 25 mm",
+    "size_mm": [2, 2, 25],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "They hold the heel layers on the sole."
+  },
+  {
+    "id": "boot_lace_90",
+    "name": "Boot lace, 90 cm",
+    "size_mm": [900, 4, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a boot with three pairs of eyelets."
   }
 ]

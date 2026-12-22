@@ -1,0 +1,245 @@
+{
+  "id": "mate_cup_cover",
+  "name": "Mate cup cover",
+  "tier": 3,
+  "stage": 2,
+  "about": "A tight cover for a round mate cup, as in Argentina. A cross stitch closes it.",
+  "new_skill": "Cut a curved piece for a round shape and close it with a cross stitch.",
+  "minutes": 20,
+  "size_mm": [83, 83, 85],
+  "fits": "A round cup: 62 mm wide at its base and 80 mm wide at 85 mm above the base.",
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "rawhide", "edge": "raw", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["nubuck", "suede_split", "shell_cordovan"],
+      "why": "Water leaves marks on this leather. A mate cup often gets wet."
+    },
+    {
+      "leathers": ["harness", "sole_leather"],
+      "why": "This leather is too thick. It cannot bend around a small cup."
+    },
+    {"leathers": ["kangaroo"], "why": "Kangaroo is thin. It does not protect the hand from a hot cup."},
+    {
+      "leathers": ["deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather stretches too much. It becomes loose on the cup."
+    },
+    {"leathers": ["patent"], "why": "Heat can make the coating soft. Then it sticks."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair takes in water and hides the cross stitch."
+    }
+  ],
+  "base": "sleeve",
+  "pieces": [
+    {
+      "id": "sleeve",
+      "name": "Sleeve",
+      "material": {"main": "outer"},
+      "outline": [
+        [-97.145, -50.763],
+        [-34.15, -29.362, 34.15, -29.362, 97.145, -50.763],
+        [124.639, 30.17],
+        [43.815, 57.627, -43.815, 57.627, -124.639, 30.17]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [0, 8], "layer": 1},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "back",
+      "name": "Back of the cup",
+      "kind": "cross",
+      "lines": [
+        {"piece": "sleeve", "path": [[-93.846, -44.932], [-118.447, 27.486]]},
+        {"piece": "sleeve", "path": [[93.846, -44.932], [118.447, 27.486]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["sleeve"]},
+      "tools": [],
+      "note": "The centre of the pattern is the front of the cup. Put it on clean leather."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["sleeve"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "The long sides are parts of two circles. Then the cover fits a cup that is wider at the top."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["sleeve"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the curves without a ruler, in one slow pull. Cut the short sides with the ruler.",
+      "when": {
+        "leather": [
+          "veg_tan",
+          "pull_up",
+          "embossed_cowhide",
+          "bridle",
+          "water_buffalo",
+          "latigo",
+          "carpincho",
+          "pebbled_cowhide",
+          "goatskin",
+          "calfskin",
+          "ostrich"
+        ]
+      }
+    },
+    {
+      "id": "cut_damp",
+      "action": {"do": "cut", "pieces": ["sleeve"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat", "water_sponge"],
+      "note": "Make the rawhide damp first. Keep it damp until it is on the cup.",
+      "when": {"leather": ["rawhide"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "sleeve", "at": [0, 8], "area_mm": [26, 10], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters at the centre. That is the front of the cup.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["sleeve"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Let the dye dry fully. The leather gets wet again later.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "bevel",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "sleeve", "from": [-97.145, -50.763], "to": [97.145, -50.763]},
+          {"piece": "sleeve", "from": [124.639, 30.17], "to": [-124.639, 30.17]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "note": "Bevel the two curves only. The short sides must touch, so keep them square.",
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "sleeve", "from": [-97.145, -50.763], "to": [97.145, -50.763]},
+          {"piece": "sleeve", "from": [124.639, 30.17], "to": [-124.639, 30.17]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the two curves while the leather is flat.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "sleeve", "from": [-97.145, -50.763], "to": [97.145, -50.763]},
+          {"piece": "sleeve", "from": [124.639, 30.17], "to": [-124.639, 30.17]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the two curves while the leather is flat.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "mark_back",
+      "action": {"do": "mark_stitch_line", "seams": ["back"]},
+      "tools": ["wing_divider"],
+      "note": "Mark one line along each short side."
+    },
+    {
+      "id": "punch_back",
+      "action": {"do": "punch_seam", "seams": ["back"]},
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"],
+      "note": "The two sides need the same number of holes. Start each row at the base."
+    },
+    {
+      "id": "stitch_back",
+      "action": {"do": "stitch", "seams": ["back"]},
+      "tools": ["harness_needles"],
+      "note": "Put the leather around the cup. Cross the two needles as in a shoelace. The edges must touch."
+    },
+    {
+      "id": "secure_back",
+      "action": {"do": "secure_thread", "seams": ["back"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles"],
+      "note": "Stitch back at the top. Hide the ends between the leather and the cup."
+    },
+    {
+      "id": "shape",
+      "action": {"do": "wet_form", "pieces": ["sleeve"], "over": "the mate cup", "dry_hours": 12},
+      "tools": ["water_sponge", "bone_folder"],
+      "note": "Make the cover wet on the cup. Press it to the shape with your fingers.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "shape_rawhide",
+      "action": {"do": "wet_form", "pieces": ["sleeve"], "over": "the mate cup", "dry_hours": 24},
+      "tools": ["water_sponge", "bone_folder"],
+      "note": "Let it dry slowly on the cup. Rawhide becomes smaller and holds the cup tightly.",
+      "when": {"leather": ["rawhide"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["sleeve", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "note": "Bend the patch a little before you glue it on the round cover.",
+      "when": {"stamp": false}
+    }
+  ]
+}

@@ -1,0 +1,351 @@
+{
+  "id": "knife_sheath",
+  "name": "Knife sheath",
+  "tier": 4,
+  "stage": 3,
+  "about": "A sheath for a knife with a blade of 110 x 28 x 4 mm. It hangs on a belt.",
+  "new_skill": "Shape wet leather on an object and protect the stitches with a welt.",
+  "minutes": 35,
+  "size_mm": [47, 160, 24],
+  "fits": "Blade 110 x 28 x 4 mm, handle 26 x 20 mm, belt to 40 mm",
+  "worn_at": "on_belt",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "rawhide", "edge": "raw", "outer_mm": 2.4, "inner_mm": 2.4}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["pull_up", "water_buffalo", "bridle", "harness", "latigo", "shell_cordovan"],
+      "why": "This leather is full of oil or wax. It does not keep a wet shape."
+    },
+    {"leathers": ["embossed_cowhide"], "why": "Wet shaping makes the pressed pattern flat."},
+    {"leathers": ["sole_leather"], "why": "Sole leather is too thick. It cannot bend around the blade."},
+    {
+      "leathers": ["pebbled_cowhide", "nubuck", "suede_split", "calfskin", "patent", "ostrich"],
+      "why": "Chrome-tanned leather does not keep a wet shape. Its salts can make the blade rust."
+    },
+    {
+      "leathers": ["carpincho", "deerskin", "lambskin_nappa", "garment_cowhide", "goatskin", "kangaroo"],
+      "why": "This leather is thin and soft. The blade can cut through it."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair holds water. Then the blade can rust."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Sheath body",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [
+          [0, -80],
+          [8, -80],
+          [27, -80, 44.5, -54, 44.5, -24],
+          [44.5, 20],
+          [44.5, 31, 50, 34, 50, 46],
+          [50, 80],
+          [0, 80]
+        ]
+      },
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "welt",
+      "name": "Welt",
+      "material": {"main": "outer"},
+      "outline": [
+        [-22.5, -80],
+        [-19.5, -80],
+        [-0.5, -80, 17, -54, 17, -24],
+        [17, 20],
+        [17, 31, 22.5, 34, 22.5, 46],
+        [22.5, 80],
+        [12.5, 80],
+        [12.5, 46.04],
+        [12.39, 43.56],
+        [12.1, 41.6],
+        [11.68, 39.85],
+        [11.11, 38.08],
+        [10.38, 36.11],
+        [9.51, 33.78],
+        [8.59, 31],
+        [7.77, 27.75],
+        [7.2, 24.06],
+        [7, 20.03],
+        [7, -23.96],
+        [6.82, -28.86],
+        [6.31, -33.6],
+        [5.48, -38.2],
+        [4.37, -42.62],
+        [2.98, -46.82],
+        [1.36, -50.76],
+        [-0.47, -54.42],
+        [-2.48, -57.75],
+        [-4.61, -60.72],
+        [-6.84, -63.29],
+        [-9.11, -65.45],
+        [-11.36, -67.17],
+        [-13.56, -68.46],
+        [-15.64, -69.34],
+        [-17.61, -69.84],
+        [-19.96, -70.01],
+        [-22.5, -70]
+      ],
+      "place": {"at": [27.5, 0], "layer": 1}
+    },
+    {
+      "id": "belt_loop",
+      "name": "Belt loop",
+      "material": {"main": "outer"},
+      "outline": {"rect": [28, 86, 4]},
+      "firm_deg": 90
+    }
+  ],
+  "seams": [
+    {
+      "id": "loop_top",
+      "name": "Top of the belt loop",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "body", "path": [[-31, 60], [-11, 60], [-11, 72], [-31, 72], [-31, 60]]},
+        {"piece": "belt_loop", "path": [[-10, 27], [10, 27], [10, 39], [-10, 39], [-10, 27]]}
+      ],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "loop_base",
+      "name": "Base of the belt loop",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "body", "path": [[-31, 0], [-11, 0], [-11, 12], [-31, 12], [-31, 0]]},
+        {"piece": "belt_loop", "path": [[-10, -39], [10, -39], [10, -27], [-10, -27], [-10, -39]]}
+      ],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "side",
+      "name": "Side with the welt",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "body", "inset": 4, "from": [10, -80], "to": [50, 76]},
+        {"piece": "body", "inset": 4, "from": [-50, 76], "to": [-10, -80], "reversed": true},
+        {"piece": "welt", "inset": 4, "from": [-17.5, -80], "to": [22.5, 76]}
+      ],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    }
+  ],
+  "folds": [
+    {"id": "spine", "piece": "body", "line": [[0, -80], [0, 80]], "angle_deg": 180, "radius_mm": 3.5}
+  ],
+  "pockets": [{"name": "Blade", "inside_mm": [31, 150], "holds": "other"}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "welt", "belt_loop"]},
+      "tools": [],
+      "note": "Use firm leather from the back of the hide. Soft leather does not keep the shape."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "welt", "belt_loop"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Draw the line for the fold on the back also. The welt is 10 mm wide."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "welt", "belt_loop"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "This leather is 3 mm thick. Make four or five light passes.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "cut_damp",
+      "action": {"do": "cut", "pieces": ["body", "welt", "belt_loop"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat", "water_sponge"],
+      "note": "Put the rawhide in water until it bends. Then cut it while it is damp.",
+      "when": {"leather": ["rawhide"]}
+    },
+    {
+      "id": "skive_loop",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "belt_loop", "from": [-14, -43], "to": [14, -43]},
+          {"piece": "belt_loop", "from": [14, 43], "to": [-14, 43]}
+        ],
+        "width_mm": 18,
+        "to_mm": 1.6
+      },
+      "tools": ["french_skiver", "stone_slab"],
+      "optional": true,
+      "note": "Make the two ends of the belt loop thin on the flesh side."
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "body", "at": [24, 62], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the front half, near the opening.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "welt", "belt_loop"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the leather before you glue it. Glue stops the dye.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "bevel_loop",
+      "action": {
+        "do": "bevel",
+        "edges": [{"piece": "belt_loop"}, {"piece": "body", "from": [50, 80], "to": [-50, 80]}]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "burnish_loop",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "belt_loop"}, {"piece": "body", "from": [50, 80], "to": [-50, 80]}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "mark_loop",
+      "action": {"do": "mark_stitch_line", "seams": ["loop_top", "loop_base"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_loop",
+      "action": {"do": "punch_seam", "seams": ["loop_top", "loop_base"]},
+      "tools": ["pricking_iron", "diamond_awl", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_loop",
+      "action": {"do": "stitch", "seams": ["loop_top", "loop_base"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Stitch the belt loop first. Later, you cannot reach the inside."
+    },
+    {
+      "id": "secure_loop",
+      "action": {"do": "secure_thread", "seams": ["loop_top", "loop_base"], "back_stitches": 2},
+      "tools": ["thread_scissors", "stitch_hammer", "harness_needles", "stitching_pony"],
+      "note": "Hit the stitches flat on the inside. The knife must not catch on them."
+    },
+    {
+      "id": "glue_welt",
+      "action": {
+        "do": "glue",
+        "join": ["body", "welt"],
+        "edges": [{"piece": "welt"}],
+        "width_mm": 10,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue the welt to one half. Its outer edge is level with the body."
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "spine"},
+      "tools": ["bone_folder", "water_sponge"],
+      "note": "Make the fold line damp. Bend the body until the two edges meet."
+    },
+    {
+      "id": "glue_side",
+      "action": {
+        "do": "glue",
+        "join": ["body", "welt"],
+        "edges": [
+          {"piece": "body", "from": [2, -80], "to": [50, 80]},
+          {"piece": "body", "from": [-50, 80], "to": [-2, -80]}
+        ],
+        "width_mm": 10,
+        "wait_min": 15
+      },
+      "tools": ["glue_brush"],
+      "note": "Now glue the other half to the welt. Hold it with clips."
+    },
+    {
+      "id": "sand_side",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "body", "from": [2, -80], "to": [50, 80]},
+          {"piece": "body", "from": [-50, 80], "to": [-2, -80]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "note": "Make the three layers level now. Then the stitch line is exact."
+    },
+    {"id": "mark_side", "action": {"do": "mark_stitch_line", "seams": ["side"]}, "tools": ["wing_divider"]},
+    {
+      "id": "punch_side",
+      "action": {"do": "punch_seam", "seams": ["side"]},
+      "tools": ["pricking_iron", "diamond_awl", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_side",
+      "action": {"do": "stitch", "seams": ["side"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "The awl goes through 9 mm of leather. Keep it straight, so the back row is even."
+    },
+    {
+      "id": "secure_side",
+      "action": {"do": "secure_thread", "seams": ["side"], "back_stitches": 2},
+      "tools": ["thread_scissors", "stitch_hammer", "harness_needles", "stitching_pony"]
+    },
+    {
+      "id": "wet_form",
+      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 24},
+      "tools": ["water_sponge", "modelling_tool", "bone_folder"],
+      "note": "Put thin plastic film around the knife. Push it in and press the leather around the handle.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "wet_form_raw",
+      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 48},
+      "tools": ["water_sponge", "bone_folder"],
+      "note": "Put thin plastic film around the knife. Rawhide becomes smaller, so move the knife each hour.",
+      "when": {"leather": ["rawhide"]}
+    },
+    {
+      "id": "bevel_side",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "body", "from": [2, -80], "to": [50, 80]},
+          {"piece": "body", "from": [-50, 80], "to": [-2, -80]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "burnish_side",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body", "from": [2, -80], "to": [50, 80]},
+          {"piece": "body", "from": [-50, 80], "to": [-2, -80]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    }
+  ]
+}

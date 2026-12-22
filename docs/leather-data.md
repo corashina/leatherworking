@@ -52,11 +52,15 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 - `turned_outline` is the shape to cut when the edge is folded.
 - `{"piece", "inset", "from", "to"}` is a line at a constant distance from the edge. It goes counter-clockwise from `from` to `to`.
 - `{"piece", "path"}` is a free line.
+- `{"piece", "cutout"}` is the full edge of a window or slot.
 
 ## Seams
 
 - One line: the pieces lie flat on each other and are glued. `layers` names the other pieces below the holes.
-- Two or more lines: each line is on a different piece. Hole 5 of one line meets hole 5 of the others.
+- Two or more lines: hole 5 of one line meets hole 5 of the others. The lines are on different pieces.
+  If one piece folds on itself, the two lines are on that piece.
+- `mirrored_copy`: cut the piece and its mirrored copy. Do each step and each seam on the two sides.
+  A seam between such a piece and a single piece is also on the two sides.
 - `place` gives the position of a flat piece on the base piece. `flipped` means that the grain side is down.
 - `ease_mm` of a fold: the outer piece is longer. In the closed item, the inner layers move `ease_mm / 2` away from the fold line, on each side.
 

@@ -1,0 +1,673 @@
+{
+  "id": "zip_wallet",
+  "name": "Long wallet with zip",
+  "tier": 4,
+  "stage": 3,
+  "about": "A long wallet for six cards and flat notes. A zip closes it on three sides.",
+  "new_skill": "Set a zip around two corners.",
+  "minutes": 45,
+  "size_mm": [202, 114, 20],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 0.8},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 0.8},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.6, "inner_mm": 0.6, "core": true},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true}
+  ],
+  "unsuitable": [
+    {"leathers": ["suede_split"], "why": "Suede is rough on two sides. Cards do not slide in it."},
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick. The zip cannot close around it."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair gets into the zip and stops the slider."},
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. It breaks at the fold."},
+    {
+      "leathers": ["garment_cowhide"],
+      "why": "This leather is made for clothes. The card slots become loose."
+    }
+  ],
+  "base": "outer",
+  "pieces": [
+    {
+      "id": "outer",
+      "name": "Outer body",
+      "material": {"main": "outer"},
+      "outline": {"rect": [202, 234, 12]},
+      "turned_outline": {"rect": [218, 250, 20]},
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "lining",
+      "name": "Inner body",
+      "material": {"main": "inner"},
+      "outline": {"rect": [198, 230, 10]},
+      "turned_outline": {"rect": [214, 246, 18]},
+      "place": {"at": [0, 0], "layer": 2},
+      "firm_deg": 0
+    },
+    {
+      "id": "slot_high",
+      "name": "High card slots",
+      "material": {"main": "inner"},
+      "outline": [[-92, -26], [92, -26], [92, 12], [99, 12], [99, 26], [-99, 26], [-99, 12], [-92, 12]],
+      "turned_outline": [
+        [-92, -26],
+        [92, -26],
+        [92, 12],
+        [107, 12],
+        [107, 20.8],
+        [93.8, 34],
+        [-93.8, 34],
+        [-107, 20.8],
+        [-107, 12],
+        [-92, 12]
+      ],
+      "place": {"at": [0, 59], "layer": 3},
+      "firm_deg": 0
+    },
+    {
+      "id": "slot_mid",
+      "name": "Middle card slots",
+      "material": {"main": "inner"},
+      "outline": [[-92, -26], [92, -26], [92, 12], [99, 12], [99, 26], [-99, 26], [-99, 12], [-92, 12]],
+      "turned_outline": [
+        [-92, -26],
+        [92, -26],
+        [92, 12],
+        [107, 12],
+        [107, 20.8],
+        [93.8, 34],
+        [-93.8, 34],
+        [-107, 20.8],
+        [-107, 12],
+        [-92, 12]
+      ],
+      "place": {"at": [0, 47], "layer": 4},
+      "firm_deg": 0
+    },
+    {
+      "id": "slot_low",
+      "name": "Low card slots",
+      "material": {"main": "inner"},
+      "outline": {"rect": [198, 52]},
+      "turned_outline": [
+        [-93.828, -34],
+        [93.828, -34],
+        [107, -20.828],
+        [107, 20.828],
+        [93.828, 34],
+        [-93.828, 34],
+        [-107, 20.828],
+        [-107, -20.828]
+      ],
+      "place": {"at": [0, 35], "layer": 5},
+      "firm_deg": 0
+    },
+    {
+      "id": "note_pocket",
+      "name": "Note pocket",
+      "material": {"main": "inner"},
+      "outline": {"rect": [198, 76]},
+      "turned_outline": [
+        [-93.828, -46],
+        [93.828, -46],
+        [107, -32.828],
+        [107, 32.828],
+        [93.828, 46],
+        [-93.828, 46],
+        [-107, 32.828],
+        [-107, -32.828]
+      ],
+      "place": {"at": [0, -47], "layer": 3, "turn_deg": 180},
+      "firm_deg": 0
+    },
+    {
+      "id": "core",
+      "name": "Inner layer",
+      "material": {"leather": {"id": "veg_tan", "mm": 0.8}},
+      "outline": {"rect": [201, 233, 11.5]},
+      "place": {"at": [0, 0], "layer": 1},
+      "firm_deg": 0,
+      "when": {"core": true}
+    }
+  ],
+  "seams": [
+    {
+      "id": "base_high",
+      "name": "Base of the high slots",
+      "kind": "saddle",
+      "lines": [{"piece": "slot_high", "path": [[-88, -23], [88, -23]]}],
+      "layers": ["lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "base_mid",
+      "name": "Base of the middle slots",
+      "kind": "saddle",
+      "lines": [{"piece": "slot_mid", "path": [[-88, -23], [88, -23]]}],
+      "layers": ["lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "base_low",
+      "name": "Base of the low slots",
+      "kind": "saddle",
+      "lines": [{"piece": "slot_low", "path": [[-92, -23], [92, -23]]}],
+      "layers": ["lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "base_note",
+      "name": "Base of the note pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "note_pocket", "path": [[-92, -35], [92, -35]]}],
+      "layers": ["lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "centre",
+      "name": "Centre of the card slots",
+      "kind": "saddle",
+      "lines": [{"piece": "lining", "path": [[0, 16], [0, 82]]}],
+      "layers": ["slot_high", "slot_mid", "slot_low"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "rim_cards",
+      "name": "Rim, side with the cards",
+      "kind": "saddle",
+      "lines": [{"piece": "outer", "inset": 4, "from": [101, 12], "to": [-101, 12]}],
+      "layers": ["lining", "slot_high", "slot_mid", "slot_low"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": false}
+    },
+    {
+      "id": "rim_cards",
+      "name": "Rim, side with the cards",
+      "kind": "saddle",
+      "lines": [{"piece": "outer", "inset": 4, "from": [101, 12], "to": [-101, 12]}],
+      "layers": ["lining", "slot_high", "slot_mid", "slot_low", "core"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": true}
+    },
+    {
+      "id": "rim_notes",
+      "name": "Rim, side with the notes",
+      "kind": "saddle",
+      "lines": [{"piece": "outer", "inset": 4, "from": [-101, -12], "to": [101, -12]}],
+      "layers": ["lining", "note_pocket"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": false}
+    },
+    {
+      "id": "rim_notes",
+      "name": "Rim, side with the notes",
+      "kind": "saddle",
+      "lines": [{"piece": "outer", "inset": 4, "from": [-101, -12], "to": [101, -12]}],
+      "layers": ["lining", "note_pocket", "core"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6,
+      "when": {"core": true}
+    }
+  ],
+  "folds": [
+    {
+      "id": "spine",
+      "piece": "lining",
+      "line": [[-99, 0], [99, 0]],
+      "angle_deg": 180,
+      "radius_mm": 8,
+      "ease_mm": 4
+    }
+  ],
+  "fittings": [{"id": "zip", "hardware": "zip_metal_420", "on": "outer", "at": [0, 117]}],
+  "pockets": [
+    {"name": "Card slots", "inside_mm": [92, 49], "holds": "card"},
+    {"name": "Note pocket", "inside_mm": [190, 73], "holds": "banknote"}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket"]
+      },
+      "tools": [],
+      "note": "Put the outer body on the best part of the hide.",
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_more",
+      "action": {
+        "do": "choose_leather",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket", "core"]
+      },
+      "tools": [],
+      "note": "Soft leather needs a thin inner layer. Put that pattern on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket"]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_more",
+      "action": {
+        "do": "mark",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket", "core"]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {
+        "do": "cut",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket"]
+      },
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the outer body first. You know the leather better for the small pieces.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_more",
+      "action": {
+        "do": "cut",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket", "core"]
+      },
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the outer body first. You know the leather better for the small pieces.",
+      "when": {"core": true}
+    },
+    {
+      "id": "skive_slots",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "slot_high", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_high", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_mid", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_mid", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_low", "from": [99, -26], "to": [99, 26]},
+          {"piece": "slot_low", "from": [-99, 26], "to": [-99, -26]},
+          {"piece": "note_pocket", "from": [99, -38], "to": [99, 38]},
+          {"piece": "note_pocket", "from": [-99, 38], "to": [-99, -38]},
+          {"piece": "slot_high", "from": [-92, -26], "to": [92, -26]},
+          {"piece": "slot_mid", "from": [-92, -26], "to": [92, -26]}
+        ],
+        "width_mm": 6,
+        "to_mm": 0.5
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the glued sides and bases thin. A thick rim pushes the zip open.",
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "skive_turns",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "outer"},
+          {"piece": "lining"},
+          {"piece": "slot_high"},
+          {"piece": "slot_mid"},
+          {"piece": "slot_low"},
+          {"piece": "note_pocket"}
+        ],
+        "width_mm": 9,
+        "to_mm": 0.4
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make each part that turns over thin. Then the zip lies flat.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "outer", "at": [74, 30], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters near the fold. The zip is at the top of the closed wallet.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "dye",
+      "action": {
+        "do": "dye",
+        "pieces": ["outer", "lining", "slot_high", "slot_mid", "slot_low", "note_pocket"],
+        "coats": 2
+      },
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye all pieces before the zip. Dye does not come out of the zip tape.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "bevel_inside",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "slot_high", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_mid", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_low", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "note_pocket", "from": [99, 38], "to": [-99, 38]},
+          {"piece": "slot_low", "from": [-99, -26], "to": [99, -26]},
+          {"piece": "note_pocket", "from": [-99, -38], "to": [99, -38]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_inside",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "slot_high", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_mid", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_low", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "note_pocket", "from": [99, 38], "to": [-99, 38]},
+          {"piece": "slot_low", "from": [-99, -26], "to": [99, -26]},
+          {"piece": "note_pocket", "from": [-99, -38], "to": [99, -38]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_inside",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "slot_high", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_mid", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_low", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "note_pocket", "from": [99, 38], "to": [-99, 38]},
+          {"piece": "slot_low", "from": [-99, -26], "to": [99, -26]},
+          {"piece": "note_pocket", "from": [-99, -38], "to": [99, -38]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_inside",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "slot_high", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_mid", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "slot_low", "from": [99, 26], "to": [-99, 26]},
+          {"piece": "note_pocket", "from": [99, 38], "to": [-99, 38]},
+          {"piece": "slot_low", "from": [-99, -26], "to": [99, -26]},
+          {"piece": "note_pocket", "from": [-99, -38], "to": [99, -38]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Fold the open edges of the slots and of the note pocket now.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_high",
+      "action": {
+        "do": "glue",
+        "join": ["lining", "slot_high"],
+        "edges": [
+          {"piece": "slot_high", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_high", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_high", "from": [-92, -26], "to": [92, -26]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put the slot openings toward the zip. The bases are near the fold."
+    },
+    {
+      "id": "mark_base_high",
+      "action": {"do": "mark_stitch_line", "seams": ["base_high"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_base_high",
+      "action": {"do": "punch_seam", "seams": ["base_high"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_base_high",
+      "action": {"do": "stitch", "seams": ["base_high"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "This row stops the cards. The next slot hides it."
+    },
+    {
+      "id": "secure_base_high",
+      "action": {"do": "secure_thread", "seams": ["base_high"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "glue_mid",
+      "action": {
+        "do": "glue",
+        "join": ["lining", "slot_mid"],
+        "edges": [
+          {"piece": "slot_mid", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_mid", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_mid", "from": [-92, -26], "to": [92, -26]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "mark_base_mid",
+      "action": {"do": "mark_stitch_line", "seams": ["base_mid"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_base_mid",
+      "action": {"do": "punch_seam", "seams": ["base_mid"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_base_mid",
+      "action": {"do": "stitch", "seams": ["base_mid"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "secure_base_mid",
+      "action": {"do": "secure_thread", "seams": ["base_mid"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "glue_low",
+      "action": {
+        "do": "glue",
+        "join": ["lining", "slot_low", "note_pocket"],
+        "edges": [
+          {"piece": "slot_low", "from": [99, -26], "to": [99, 26]},
+          {"piece": "slot_low", "from": [-99, 26], "to": [-99, -26]},
+          {"piece": "note_pocket", "from": [99, -38], "to": [99, 38]},
+          {"piece": "note_pocket", "from": [-99, 38], "to": [-99, -38]},
+          {"piece": "slot_low", "from": [-99, -26], "to": [99, -26]},
+          {"piece": "note_pocket", "from": [-99, -38], "to": [99, -38]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on the sides and the base only. Cards need the centre."
+    },
+    {
+      "id": "mark_inside",
+      "action": {"do": "mark_stitch_line", "seams": ["base_low", "base_note", "centre"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_inside",
+      "action": {"do": "punch_seam", "seams": ["base_low", "base_note", "centre"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_inside",
+      "action": {"do": "stitch", "seams": ["base_low", "base_note", "centre"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Stitch these rows now. The outer body hides their back later."
+    },
+    {
+      "id": "secure_inside",
+      "action": {"do": "secure_thread", "seams": ["base_low", "base_note", "centre"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "turn_lining",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "lining"},
+          {"piece": "slot_high", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_high", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_mid", "from": [99, 12], "to": [99, 26]},
+          {"piece": "slot_mid", "from": [-99, 26], "to": [-99, 12]},
+          {"piece": "slot_low", "from": [99, -26], "to": [99, 26]},
+          {"piece": "slot_low", "from": [-99, 26], "to": [-99, -26]},
+          {"piece": "note_pocket", "from": [99, -38], "to": [99, 38]},
+          {"piece": "note_pocket", "from": [-99, 38], "to": [-99, -38]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the inner body and the slot sides together. Make small folds at the corners.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_core",
+      "action": {
+        "do": "glue",
+        "join": ["outer", "core"],
+        "edges": [{"piece": "outer"}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "turn_outer",
+      "action": {"do": "finish_edge", "edges": [{"piece": "outer"}], "method": "fold", "coats": 1},
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the long sides first. Press each round corner into small folds.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "bevel_bodies",
+      "action": {"do": "bevel", "edges": [{"piece": "outer"}, {"piece": "lining"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_bodies",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "outer"}, {"piece": "lining"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_bodies",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "outer"}, {"piece": "lining"}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "set_zip",
+      "action": {"do": "set_zip", "fitting": "zip", "pieces": ["outer"]},
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Open the zip fully. Glue one half of the tape to each side. Press small folds into the tape at each corner."
+    },
+    {
+      "id": "glue_body",
+      "action": {
+        "do": "glue",
+        "join": ["outer", "lining"],
+        "edges": [
+          {"piece": "lining", "from": [99, 12], "to": [-99, 12]},
+          {"piece": "lining", "from": [-99, -12], "to": [99, -12]}
+        ],
+        "width_mm": 5,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put the zip ends between the two bodies. Glue one side, bend the wallet, then glue the other side."
+    },
+    {
+      "id": "mark_rim",
+      "action": {"do": "mark_stitch_line", "seams": ["rim_cards", "rim_notes"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["rim_cards", "rim_notes"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_rim",
+      "action": {"do": "stitch", "seams": ["rim_cards", "rim_notes"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "The needles go through the zip tape. Keep the slider away from the needles."
+    },
+    {
+      "id": "secure_rim",
+      "action": {"do": "secure_thread", "seams": ["rim_cards", "rim_notes"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "spine"},
+      "tools": ["bone_folder"],
+      "note": "Press the fold softly. It must stay round, so the zip can close."
+    }
+  ]
+}

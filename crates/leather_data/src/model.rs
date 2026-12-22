@@ -215,6 +215,8 @@ pub enum WornAt {
     InHand,
     /// A small item on the belt.
     OnBelt,
+    /// The character does not wear it.
+    NotWorn,
 }
 
 /// A leather that suits the item.
@@ -348,6 +350,9 @@ pub struct Cutout {
 #[serde(deny_unknown_fields)]
 pub struct EdgeSpan {
     pub piece: String,
+    /// The edge of this cutout, not the outer edge. It is always the full edge.
+    #[serde(default)]
+    pub cutout: Option<String>,
     #[serde(default)]
     pub from: Option<[f32; 2]>,
     #[serde(default)]
@@ -588,6 +593,9 @@ pub enum Action {
         at: [f32; 2],
         area_mm: [f32; 2],
         what: StampWhat,
+        /// Turns the letters counter-clockwise, for example on a flap that folds over.
+        #[serde(default)]
+        turn_deg: f32,
     },
     /// Dye or finish the surface.
     Dye {
