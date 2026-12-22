@@ -142,7 +142,7 @@
     }
   ],
   "folds": [
-    {"id": "spine", "piece": "body", "line": [[0, -80], [0, 80]], "angle_deg": 180, "radius_mm": 3.5}
+    {"id": "spine", "piece": "body", "line": [[0, -80], [0, 80]], "angle_deg": -180, "radius_mm": 3.5}
   ],
   "pockets": [{"name": "Blade", "inside_mm": [31, 150], "holds": "other"}],
   "steps": [

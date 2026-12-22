@@ -13,7 +13,7 @@ use leather_data::{Action, Job, Line, Piece, StepKind, shape::bounds};
 
 use crate::arrange::{PieceDrawing, is_done, lowest, stack};
 use crate::bend::Bend;
-use crate::fold::{fold_group, mm, world};
+use crate::fold::{fold_group, is_flap, mm, world};
 use crate::form::{Stand, Wrap};
 use crate::hardware::{Fitted, What};
 
@@ -213,15 +213,23 @@ pub fn place_to_keep(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Opti
     line.get(line.len() / 2).copied()
 }
 
-/// A complete bag stands on the bench, with its front to the player.
-/// `turn_rad`: the front looks to the right by this angle.
+/// A complete bag stands on the bench, with its front to the player. A flat item with a flap lies
+/// on its back. `turn_rad`: the front of a bag looks to the right by this angle.
 pub fn stand_up(job: &Job, drawn: &mut [PieceDrawing], fitted: &mut [Fitted], turn_rad: f32) {
     let is_bag = job.steps().any(|s| matches!(s.action, Action::JoinPanel { .. }));
-    let Some(first) = drawn.first().filter(|_| is_bag) else { return };
-    // The top of the pattern goes up. The grain of the back looks away from the player.
-    let (x, y) = if first.id == "back" { (Vec3::NEG_X, Vec3::NEG_Z) } else { (Vec3::X, Vec3::Z) };
-    let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
-    let turn = Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up);
+    let has_flap = job.folds().any(is_flap);
+    let Some(first) = drawn.first() else { return };
+    let turn = if is_bag {
+        // The top of the pattern goes up. The grain of the back looks away from the player.
+        let back = first.id == "back";
+        let (x, y) = if back { (Vec3::NEG_X, Vec3::NEG_Z) } else { (Vec3::X, Vec3::Z) };
+        let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
+        Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up)
+    } else if has_flap {
+        Isometry3d::from_rotation(Quat::from_rotation_z(PI))
+    } else {
+        return;
+    };
     for drawing in drawn.iter_mut() {
         drawing.place = turn * drawing.place;
     }

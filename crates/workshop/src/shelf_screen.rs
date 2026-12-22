@@ -15,6 +15,8 @@ use leather_core::ecs::BenchCamera;
 use crate::shelf::{ON_PAGE, Page, ShelfModels, Under, pages, place_of};
 
 const EDGE: f32 = 24.0;
+/// The paper of a photo. The picture on it has the shape of `SMALL_PHOTO`.
+const PRINT: Vec2 = Vec2::new(188.0, 132.0);
 const LABEL: f32 = 216.0;
 /// The space above a board that belongs to the item, in cm.
 const TALL: f32 = 13.5;
@@ -116,8 +118,24 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
     let hidden = Node { position_type: PositionType::Absolute, left: percent(200), ..default() };
     let open = UiAction::ShowItem(item.id.clone());
     if item.sold && item.picture.is_some() {
-        p.spawn((Area(place), hidden.clone(), Pickable::IGNORE, Hovered::default()))
-            .with_child(picture(theme, item.picture.as_ref(), percent(100), percent(100)));
+        // The photo is a paper print. It stands on the board.
+        let space = Node {
+            align_items: AlignItems::End,
+            justify_content: JustifyContent::Center,
+            padding: UiRect::bottom(px(18)),
+            ..hidden.clone()
+        };
+        let paper = Node {
+            width: px(PRINT.x),
+            height: px(PRINT.y),
+            flex_shrink: 0.0,
+            padding: UiRect { bottom: px(16), ..UiRect::all(px(6)) },
+            ..default()
+        };
+        p.spawn((Area(place), space, Pickable::IGNORE, Hovered::default())).with_children(|p| {
+            p.spawn((paper, BackgroundColor(theme.palette.sheet), Pickable::IGNORE))
+                .with_child(picture(theme, item.picture.as_ref(), percent(100), percent(100)));
+        });
     } else {
         let open = open.clone();
         p.spawn((Area(place), hidden.clone(), Pickable::default(), Hovered::default())).observe(
@@ -134,7 +152,7 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
         flex_direction: FlexDirection::Column,
         ..hidden
     };
-    card(p, theme, &item.name, false, node, |p| {
+    let mut card = card(p, theme, &item.name, false, node, |p| {
         p.spawn((theme.text(TextStyle::Name, item.name.clone()), Pickable::IGNORE));
         p.spawn((theme.soft_text(TextStyle::Small, item.leather.clone()), Pickable::IGNORE));
         let more = match (item.sold, bad) {
@@ -144,9 +162,12 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
         };
         let line = format!("Quality {}.{more}", item.quality);
         p.spawn((theme.text(TextStyle::Small, line), Pickable::IGNORE));
-    })
+    });
     // Two items can have the same name.
-    .insert((Label(place), Do::Send(open), FocusKey(format!("shelf {}", item.id))));
+    card.insert((Label(place), FocusKey(format!("shelf {}", item.id))));
+    if !item.sold {
+        card.insert(Do::Send(open));
+    }
 }
 
 fn page_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, items: usize) {

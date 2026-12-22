@@ -572,6 +572,10 @@ impl<'a, 'b> Walk<'a, 'b> {
                     None => self.say(step, format!("fold {fold} does not exist")),
                     Some(f) => {
                         self.need_cut(step, &f.piece);
+                        let outer = |p: &Piece| matches!(p.material, Material::Main(Layer::Outer));
+                        if f.angle_deg > 170.0 && self.job.piece(&f.piece).is_some_and(outer) {
+                            self.say(step, format!("fold {fold} has the grain on the inside"));
+                        }
                     }
                 }
                 once(&mut self.folded, fold, &at, self.out);

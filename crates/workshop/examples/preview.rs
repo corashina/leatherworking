@@ -3,8 +3,10 @@
 //! `names` is a list with commas, or `all`. See `SHOTS`.
 //! `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::camera::visibility::RenderLayers;
+use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
@@ -16,8 +18,8 @@ use craft::robot::{Player, finish};
 use game_ui::view::{Notice, ResultView, Shelf, ShelfItem};
 use game_ui::{GameUiPlugin, Place, Screens};
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
-use leather_render::{LeatherRenderPlugin, arrange};
-use workshop::{PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
+use leather_render::{LeatherRenderPlugin, finished};
+use workshop::{ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
@@ -30,6 +32,8 @@ enum Show {
     Photo(PhotoLook),
     /// The number of items.
     Shelf(usize),
+    /// The shelf with large items, and with the small photos of the sold items.
+    LargeShelf,
 }
 
 const USUAL: PhotoLook = PhotoLook { focus: 0.0, blur: 0.3, window: 1.0, lamp: 1.0, turn: 0.0 };
@@ -42,6 +46,9 @@ const SHOTS: &[(&str, Show)] = &[
     ("front", Show::Bench([-4.0, 9.0, -24.0], [0.0, 3.0, 0.0])),
     ("result_fob", Show::Result("key_fob")),
     ("result_holder", Show::Result("card_holder")),
+    ("result_belt", Show::Result("belt")),
+    ("result_satchel", Show::Result("satchel")),
+    ("result_backpack", Show::Result("backpack")),
     ("result_wallet", Show::Result("folding_wallet")),
     ("photo", Show::Photo(USUAL)),
     ("photo_sharp", Show::Photo(PhotoLook { blur: 0.0, ..USUAL })),
@@ -51,6 +58,7 @@ const SHOTS: &[(&str, Show)] = &[
     ("shelf", Show::Shelf(6)),
     ("shelf_pages", Show::Shelf(11)),
     ("shelf_empty", Show::Shelf(0)),
+    ("shelf_large", Show::LargeShelf),
 ];
 
 fn main() {
@@ -120,13 +128,22 @@ fn main() {
                 world.insert_resource(*look);
                 world.resource_mut::<Screens>().go(Place::Photo);
             }
+            Show::LargeShelf => {
+                fill_shelf(world, &LARGE, LARGE.len());
+                sell_two(&mut app, &folder);
+                let world = app.world_mut();
+                world.resource_mut::<Screens>().go(Place::Shelf);
+                layers = RenderLayers::layer(SHELF_LAYER);
+            }
             Show::Shelf(count) => {
-                fill_shelf(world, *count);
+                fill_shelf(world, &KINDS, *count);
                 world.resource_mut::<Screens>().go(Place::Shelf);
                 layers = RenderLayers::layer(SHELF_LAYER);
             }
         }
+        let world = app.world_mut();
         world.resource_mut::<Notice>().0 = None;
+        world.insert_resource(ItemPhoto { item: Some(1), is_missing: false });
         world.entity_mut(camera).insert(layers);
         for _ in 0..600 {
             app.update();
@@ -174,21 +191,34 @@ fn made(item: &str, leather: &str, player: &Player) -> ItemWork {
     work
 }
 
-fn fill_shelf(world: &mut World, count: usize) {
-    let kinds = [
-        ("card_holder", "Card holder", "veg_tan", "smooth veg-tan cowhide"),
-        ("key_fob", "Key fob", "pull_up", "waxy pull-up cowhide"),
-        ("folding_wallet", "Folding wallet", "veg_tan", "smooth veg-tan cowhide"),
-        ("key_fob", "Key fob", "veg_tan", "smooth veg-tan cowhide"),
-        ("folding_wallet", "Folding wallet", "carpincho", "carpincho"),
-        ("card_holder", "Card holder", "pull_up", "waxy pull-up cowhide"),
-    ];
+type Kind = (&'static str, &'static str, &'static str, &'static str);
+
+const KINDS: [Kind; 6] = [
+    ("card_holder", "Card holder", "veg_tan", "smooth veg-tan cowhide"),
+    ("key_fob", "Key fob", "pull_up", "waxy pull-up cowhide"),
+    ("folding_wallet", "Folding wallet", "veg_tan", "smooth veg-tan cowhide"),
+    ("key_fob", "Key fob", "veg_tan", "smooth veg-tan cowhide"),
+    ("folding_wallet", "Folding wallet", "carpincho", "carpincho"),
+    ("card_holder", "Card holder", "pull_up", "waxy pull-up cowhide"),
+];
+
+const LARGE: [Kind; 6] = [
+    ("satchel", "Satchel", "veg_tan", "smooth veg-tan cowhide"),
+    ("belt", "Belt", "veg_tan", "smooth veg-tan cowhide"),
+    ("backpack", "Backpack", "veg_tan", "smooth veg-tan cowhide"),
+    ("tote", "Tote bag", "veg_tan", "smooth veg-tan cowhide"),
+    ("satchel", "Satchel", "veg_tan", "smooth veg-tan cowhide"),
+    ("belt", "Belt", "veg_tan", "smooth veg-tan cowhide"),
+];
+
+fn fill_shelf(world: &mut World, kinds: &[Kind], count: usize) {
+    world.resource_mut::<ShelfModels>().0.clear();
     let mut items = Vec::new();
     for i in 0..count {
         let (item, name, leather, leather_name) = kinds[i % kinds.len()];
         let id = i.to_string();
         if !world.resource::<ShelfModels>().0.contains_key(&id) {
-            let drawings = arrange(&made(item, leather, &Player::PERFECT));
+            let drawings = finished(&made(item, leather, &Player::PERFECT)).item;
             world.resource_mut::<ShelfModels>().0.insert(id.clone(), drawings);
         }
         items.push(ShelfItem {
@@ -200,4 +230,35 @@ fn fill_shelf(world: &mut World, count: usize) {
         });
     }
     world.insert_resource(Shelf { items });
+}
+
+/// The last two items on the shelf are sold. Their small photos are also files.
+fn sell_two(app: &mut App, folder: &str) {
+    for i in [4, 5] {
+        let world = app.world_mut();
+        world.insert_resource(Bench(made(LARGE[i].0, LARGE[i].2, &Player::PERFECT)));
+        world.resource_mut::<Screens>().go(Place::Result);
+        world.insert_resource(ItemPhoto { item: Some(i as u32), is_missing: true });
+        let photo = loop {
+            app.update();
+            let mut new = app.world_mut().resource_mut::<Messages<NewSmallPhoto>>();
+            if let Some(photo) = new.drain().next() {
+                break photo;
+            }
+        };
+        println!("the small photo of the {} has {} bytes", LARGE[i].0, photo.png.len());
+        std::fs::write(format!("{folder}/small_{}.png", LARGE[i].0), &photo.png).expect("the file");
+        let image = Image::from_buffer(
+            &photo.png,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::linear(),
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let picture = app.world_mut().resource_mut::<Assets<Image>>().add(image.expect("a PNG"));
+        let mut shelf = app.world_mut().resource_mut::<Shelf>();
+        (shelf.items[i].sold, shelf.items[i].picture) = (true, Some(picture));
+        app.world_mut().insert_resource(ItemPhoto::default());
+    }
 }

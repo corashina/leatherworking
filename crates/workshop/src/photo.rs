@@ -11,6 +11,7 @@ use leather_render::{LampLight, WindowLight};
 
 use crate::orbit::{Orbit, sheet_px};
 use crate::room::RoomLight;
+use crate::small_photo::{ItemPhoto, NewSmallPhoto, small_png};
 
 /// The height of the film of the camera, in cm. With this, the blur is the blur of a real lens.
 const FILM_CM: f32 = 1.866;
@@ -130,10 +131,12 @@ pub(crate) fn set_light(
 #[derive(Message, Clone, Copy, Debug)]
 pub(crate) struct SaveNow;
 
+#[expect(clippy::too_many_arguments, reason = "the photo needs the item, the camera and the line")]
 pub(crate) fn save(
     mut commands: Commands,
     mut wanted: MessageReader<SaveNow>,
     result: Res<ResultView>,
+    keeps: Res<ItemPhoto>,
     ui_scale: Res<UiScale>,
     camera: Single<(&Camera, &bevy::camera::RenderTarget), With<BenchCamera>>,
     mut notice: ResMut<Notice>,
@@ -156,14 +159,22 @@ pub(crate) fn save(
     let (camera, target) = *camera;
     let scale = ui_scale.0 * camera.target_scaling_factor().unwrap_or(1.0);
     let name = file_name(&result.item, result.quality);
+    let item = keeps.item;
     commands.spawn(Screenshot(target.clone())).observe(
-        move |taken: On<ScreenshotCaptured>, mut commands: Commands, mut notice: ResMut<Notice>| {
+        move |taken: On<ScreenshotCaptured>,
+              mut commands: Commands,
+              mut notice: ResMut<Notice>,
+              mut small: MessageWriter<NewSmallPhoto>| {
             let size = taken.image.size();
             // The white sheet is not a part of the photo.
             let Some(image) = left_part(&taken.image, size.x - sheet_px(size, scale) as u32) else {
                 notice.0 = Some("The photo cannot be saved.".into());
                 return;
             };
+            // The shelf shows the photo of the player after the sale.
+            if let Some((item, png)) = item.zip(small_png(&image)) {
+                small.write(NewSmallPhoto { item, png });
+            }
             let mut file = commands.spawn_empty();
             let entity = file.id();
             file.observe(save_to_disk(name.clone()))
