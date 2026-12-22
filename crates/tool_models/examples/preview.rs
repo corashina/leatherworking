@@ -262,6 +262,7 @@ const FOV: f32 = 26.0 / 180.0 * PI;
 #[derive(Component)]
 struct Sun;
 
+#[expect(clippy::too_many_arguments, reason = "each one is a different resource")]
 fn take_pictures(
     mut commands: Commands,
     mut plan: ResMut<Plan>,

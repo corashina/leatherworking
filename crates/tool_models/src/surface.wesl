@@ -428,16 +428,24 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
             // Uneven borders: real grains have no straight sides.
             let q = p + 0.07 * vec3(noise(p * 5.0), noise(p * 5.0 + 9.0), noise(p * 5.0 + 17.0))
                 + 0.022 * vec3(noise(p * 21.0), noise(p * 21.0 + 9.0), noise(p * 21.0 + 17.0));
-            let a = cells(q * 3.0 / surface.scale + seed);
-            let b = cells(q * 6.5 / surface.scale + seed + 5.0);
+            let a = cells(q * 4.4 / surface.scale + seed);
+            let b = cells(q * 11.0 / surface.scale + seed + 5.0);
             let cloud = noise(q * 9.0) * 0.6 + noise(q * 27.0) * 0.4;
-            var c = first * (0.84 + 0.26 * a.id.x);
-            c = mix(c, vec3(0.78, 0.77, 0.74), smoothstep(0.55, 0.75, a.id.y + 0.12 * cloud) * 0.75);
-            c = mix(c, vec3(0.55, 0.42, 0.36), smoothstep(0.76, 0.86, a.id.z + 0.06 * cloud) * 0.5);
-            c *= 1.0 + 0.13 * cloud;
-            let black = step(0.76, b.id.x + 0.03 * cloud);
-            c = mix(c, second * (0.8 + 0.9 * b.id.z), black * 0.94);
-            let mica = step(0.93, b.id.y) * (1.0 - black) * (1.0 - smoothstep(0.1, 0.35, b.near));
+            let fine = noise(p * 70.0) * seen(70.0, pixel);
+            // Pale feldspar is milky, grey quartz is clear, so it is darker and has soft cracks.
+            var c = first * (0.80 + 0.34 * a.id.x);
+            c = mix(c, vec3(0.80, 0.79, 0.76), smoothstep(0.58, 0.80, a.id.y + 0.2 * cloud) * 0.75);
+            let quartz = smoothstep(0.62, 0.72, a.id.z + 0.12 * cloud);
+            c = mix(c, vec3(0.42, 0.41, 0.40) * (0.85 + 0.5 * a.id.y), quartz * 0.7);
+            c = mix(c, vec3(0.56, 0.42, 0.35), smoothstep(0.80, 0.95, a.id.x + 0.1 * cloud) * 0.4);
+            c *= 1.0 + 0.16 * cloud + 0.07 * fine;
+            // Grains touch in a thin, soft line.
+            c *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.14, a.next - a.near)) * seen(9.0 / surface.scale, pixel);
+            // Black mica sits in loose groups of small flakes.
+            let group = 0.24 * noise(p * 2.3 / surface.scale + seed);
+            let black = smoothstep(0.80, 0.84, b.id.x + group + 0.05 * cloud);
+            c = mix(c, second * (0.6 + 1.9 * b.id.z * b.id.z) * (1.0 + 0.35 * fine), black * 0.93);
+            let mica = step(0.94, b.id.y) * (1.0 - black) * (1.0 - smoothstep(0.1, 0.35, b.near));
             c = mix(c, vec3(0.62, 0.56, 0.44), mica * 0.6);
             o.color = c * mix(1.0, 1.12, mark.z);
             o.rough = mix(o.rough + 0.05 * mid * surface.age - 0.05 * black, 0.78, mark.z);
