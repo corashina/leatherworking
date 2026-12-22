@@ -1,0 +1,529 @@
+{
+  "id": "luggage_tag",
+  "name": "Luggage tag",
+  "tier": 1,
+  "stage": 2,
+  "about": "It shows a name card in a window. The strap goes around the handle of a bag.",
+  "new_skill": "Cut a window and join two panels with a row of rivets.",
+  "minutes": 15,
+  "size_mm": [118, 72, 7],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "sole_leather"],
+      "why": "This leather is too thick. The strap cannot go through its own slot."
+    },
+    {
+      "leathers": ["deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather is too soft. It tears when bags rub on it."
+    },
+    {"leathers": ["suede_split"], "why": "Suede holds dirt. A tag on a bag gets much dirt."},
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair covers the name in the window."},
+    {"leathers": ["rawhide"], "why": "Rawhide becomes soft in the rain. Then the tag loses its shape."}
+  ],
+  "base": "front",
+  "pieces": [
+    {
+      "id": "front",
+      "name": "Front panel",
+      "material": {"main": "outer"},
+      "outline": [[-59, -36, 6], [40, -36, 6], [59, -20, 6], [59, 20, 6], [40, 36, 6], [-59, 36, 6]],
+      "cutouts": [
+        {"id": "window", "outline": {"rect": [72, 42, 3]}, "at": [-8, 0]},
+        {"id": "slot", "outline": {"rect": [4, 18, 1.9]}, "at": [45, 0]}
+      ],
+      "holes": [
+        {"id": "corner_low", "at": [-53.5, -30.5], "mm": 3},
+        {"id": "low_left", "at": [-10, -30.5], "mm": 3},
+        {"id": "low_right", "at": [33.5, -30.5], "mm": 3},
+        {"id": "high_right", "at": [33.5, 30.5], "mm": 3},
+        {"id": "high_left", "at": [-10, 30.5], "mm": 3},
+        {"id": "corner_high", "at": [-53.5, 30.5], "mm": 3},
+        {"id": "end", "at": [-53.5, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0}
+    },
+    {
+      "id": "back",
+      "name": "Back panel",
+      "material": {"main": "outer"},
+      "outline": [[-59, -20, 6], [-40, -36, 6], [59, -36, 6], [59, 36, 6], [-40, 36, 6], [-59, 20, 6]],
+      "cutouts": [{"id": "slot", "outline": {"rect": [4, 18, 1.9]}, "at": [-45, 0]}],
+      "holes": [
+        {"id": "corner_low", "at": [53.5, -30.5], "mm": 3},
+        {"id": "low_left", "at": [10, -30.5], "mm": 3},
+        {"id": "low_right", "at": [-33.5, -30.5], "mm": 3},
+        {"id": "high_right", "at": [-33.5, 30.5], "mm": 3},
+        {"id": "high_left", "at": [10, 30.5], "mm": 3},
+        {"id": "corner_high", "at": [53.5, 30.5], "mm": 3},
+        {"id": "end", "at": [53.5, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": -3, "flipped": true}
+    },
+    {
+      "id": "strap",
+      "name": "Strap",
+      "material": {"main": "outer"},
+      "outline": [
+        [-115, -9, 6],
+        [-87, -9, 4],
+        [-80, -6, 4],
+        [90, -6, 2],
+        [93, -3.5, 1.5],
+        [100, -3.5, 1.5],
+        [100, -8, 1.5],
+        [115, -2.5, 2],
+        [115, 2.5, 2],
+        [100, 8, 1.5],
+        [100, 3.5, 1.5],
+        [93, 3.5, 1.5],
+        [90, 6, 2],
+        [-80, 6, 4],
+        [-87, 9, 4],
+        [-115, 9, 6]
+      ],
+      "cutouts": [{"id": "lock", "outline": {"rect": [17, 2, 0.95]}, "at": [-101.5, 0]}],
+      "place": {"at": [45, 0], "layer": 1},
+      "firm_deg": 0,
+      "when": {"core": false}
+    },
+    {
+      "id": "strap",
+      "name": "Strap",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.8}},
+      "outline": [
+        [-115, -9, 6],
+        [-87, -9, 4],
+        [-80, -6, 4],
+        [90, -6, 2],
+        [93, -3.5, 1.5],
+        [100, -3.5, 1.5],
+        [100, -8, 1.5],
+        [115, -2.5, 2],
+        [115, 2.5, 2],
+        [100, 8, 1.5],
+        [100, 3.5, 1.5],
+        [93, 3.5, 1.5],
+        [90, 6, 2],
+        [-80, 6, 4],
+        [-87, 9, 4],
+        [-115, 9, 6]
+      ],
+      "cutouts": [{"id": "lock", "outline": {"rect": [17, 2, 0.95]}, "at": [-101.5, 0]}],
+      "place": {"at": [45, 0], "layer": 1},
+      "firm_deg": 0,
+      "when": {"core": true}
+    },
+    {
+      "id": "core_front",
+      "name": "Inner front panel",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [[-59, -36, 6], [40, -36, 6], [59, -20, 6], [59, 20, 6], [40, 36, 6], [-59, 36, 6]],
+      "cutouts": [
+        {"id": "window", "outline": {"rect": [72, 42, 3]}, "at": [-8, 0]},
+        {"id": "slot", "outline": {"rect": [4, 18, 1.9]}, "at": [45, 0]}
+      ],
+      "holes": [
+        {"id": "corner_low", "at": [-53.5, -30.5], "mm": 3},
+        {"id": "low_left", "at": [-10, -30.5], "mm": 3},
+        {"id": "low_right", "at": [33.5, -30.5], "mm": 3},
+        {"id": "high_right", "at": [33.5, 30.5], "mm": 3},
+        {"id": "high_left", "at": [-10, 30.5], "mm": 3},
+        {"id": "corner_high", "at": [-53.5, 30.5], "mm": 3},
+        {"id": "end", "at": [-53.5, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": -1},
+      "when": {"core": true}
+    },
+    {
+      "id": "core_back",
+      "name": "Inner back panel",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": [[-59, -20, 6], [-40, -36, 6], [59, -36, 6], [59, 36, 6], [-40, 36, 6], [-59, 20, 6]],
+      "cutouts": [{"id": "slot", "outline": {"rect": [4, 18, 1.9]}, "at": [-45, 0]}],
+      "holes": [
+        {"id": "corner_low", "at": [53.5, -30.5], "mm": 3},
+        {"id": "low_left", "at": [10, -30.5], "mm": 3},
+        {"id": "low_right", "at": [-33.5, -30.5], "mm": 3},
+        {"id": "high_right", "at": [-33.5, 30.5], "mm": 3},
+        {"id": "high_left", "at": [10, 30.5], "mm": 3},
+        {"id": "corner_high", "at": [53.5, 30.5], "mm": 3},
+        {"id": "end", "at": [53.5, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": -2, "flipped": true},
+      "when": {"core": true}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [-8, 0], "layer": -4, "flipped": true},
+      "when": {"stamp": false}
+    }
+  ],
+  "folds": [
+    {"id": "strap_bend", "piece": "strap", "line": [[0, -6], [0, 6]], "angle_deg": -180, "radius_mm": 8}
+  ],
+  "fittings": [
+    {
+      "id": "rivet_corner_low",
+      "hardware": "rivet_8",
+      "holes": ["front.corner_low", "back.corner_low"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_low_left",
+      "hardware": "rivet_8",
+      "holes": ["front.low_left", "back.low_left"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_low_right",
+      "hardware": "rivet_8",
+      "holes": ["front.low_right", "back.low_right"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_high_right",
+      "hardware": "rivet_8",
+      "holes": ["front.high_right", "back.high_right"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_high_left",
+      "hardware": "rivet_8",
+      "holes": ["front.high_left", "back.high_left"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_corner_high",
+      "hardware": "rivet_8",
+      "holes": ["front.corner_high", "back.corner_high"],
+      "when": {"core": false}
+    },
+    {"id": "rivet_end", "hardware": "rivet_8", "holes": ["front.end", "back.end"], "when": {"core": false}},
+    {
+      "id": "rivet_corner_low",
+      "hardware": "rivet_8",
+      "holes": ["front.corner_low", "core_front.corner_low", "core_back.corner_low", "back.corner_low"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_low_left",
+      "hardware": "rivet_8",
+      "holes": ["front.low_left", "core_front.low_left", "core_back.low_left", "back.low_left"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_low_right",
+      "hardware": "rivet_8",
+      "holes": ["front.low_right", "core_front.low_right", "core_back.low_right", "back.low_right"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_high_right",
+      "hardware": "rivet_8",
+      "holes": ["front.high_right", "core_front.high_right", "core_back.high_right", "back.high_right"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_high_left",
+      "hardware": "rivet_8",
+      "holes": ["front.high_left", "core_front.high_left", "core_back.high_left", "back.high_left"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_corner_high",
+      "hardware": "rivet_8",
+      "holes": ["front.corner_high", "core_front.corner_high", "core_back.corner_high", "back.corner_high"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_end",
+      "hardware": "rivet_8",
+      "holes": ["front.end", "core_front.end", "core_back.end", "back.end"],
+      "when": {"core": true}
+    }
+  ],
+  "pockets": [{"name": "Name card", "inside_mm": [95, 58], "holds": "card"}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["front", "back", "strap"]},
+      "tools": [],
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_five",
+      "action": {"do": "choose_leather", "pieces": ["front", "back", "strap", "core_front", "core_back"]},
+      "tools": [],
+      "note": "Soft leather needs firm inner panels. Put those patterns and the strap on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["front", "back", "strap"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_five",
+      "action": {"do": "mark", "pieces": ["front", "back", "strap", "core_front", "core_back"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["front", "back", "strap"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Start and stop each window cut exactly at the corner. A cut that is too long stays visible.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_five",
+      "action": {"do": "cut", "pieces": ["front", "back", "strap", "core_front", "core_back"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Start and stop each window cut exactly at the corner. A cut that is too long stays visible.",
+      "when": {"core": true}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "back", "at": [8, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters in the centre of the back panel.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["front", "back", "strap"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "glue_cores",
+      "action": {
+        "do": "glue",
+        "join": ["front", "core_front"],
+        "edges": [{"piece": "front"}],
+        "width_mm": 14,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue each panel to its inner panel. Match the window and the slots first.",
+      "when": {"core": true}
+    },
+    {
+      "id": "glue_core_back",
+      "action": {
+        "do": "glue",
+        "join": ["back", "core_back"],
+        "edges": [{"piece": "back"}],
+        "width_mm": 36,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "sand_panels",
+      "action": {
+        "do": "sand",
+        "edges": [{"piece": "front"}, {"piece": "back"}, {"piece": "front", "cutout": "window"}]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"], "core": true}
+    },
+    {
+      "id": "bevel_panels",
+      "action": {
+        "do": "bevel",
+        "edges": [{"piece": "front"}, {"piece": "back"}, {"piece": "front", "cutout": "window"}]
+      },
+      "tools": ["edge_beveler"],
+      "when": {
+        "leather": [
+          "veg_tan",
+          "pull_up",
+          "carpincho",
+          "goatskin",
+          "embossed_cowhide",
+          "pebbled_cowhide",
+          "nubuck",
+          "calfskin",
+          "water_buffalo",
+          "bridle",
+          "latigo",
+          "kangaroo",
+          "shell_cordovan",
+          "ostrich",
+          "patent"
+        ]
+      }
+    },
+    {
+      "id": "burnish_panels",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front"}, {"piece": "back"}, {"piece": "front", "cutout": "window"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish each panel now. The rivets come later.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_panels",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front"}, {"piece": "back"}, {"piece": "front", "cutout": "window"}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish each panel now. The rivets come later.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "bevel_strap",
+      "action": {"do": "bevel", "edges": [{"piece": "strap"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_strap",
+      "action": {"do": "finish_edge", "edges": [{"piece": "strap"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["back", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "punch",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "front.corner_low",
+          "front.low_left",
+          "front.low_right",
+          "front.high_right",
+          "front.high_left",
+          "front.corner_high",
+          "front.end",
+          "back.corner_low",
+          "back.low_left",
+          "back.low_right",
+          "back.high_right",
+          "back.high_left",
+          "back.corner_high",
+          "back.end"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Punch the front panel first. Use its holes to mark the back panel.",
+      "when": {"core": false}
+    },
+    {
+      "id": "punch_five",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "front.corner_low",
+          "front.low_left",
+          "front.low_right",
+          "front.high_right",
+          "front.high_left",
+          "front.corner_high",
+          "front.end",
+          "core_front.corner_low",
+          "core_front.low_left",
+          "core_front.low_right",
+          "core_front.high_right",
+          "core_front.high_left",
+          "core_front.corner_high",
+          "core_front.end",
+          "back.corner_low",
+          "back.low_left",
+          "back.low_right",
+          "back.high_right",
+          "back.high_left",
+          "back.corner_high",
+          "back.end",
+          "core_back.corner_low",
+          "core_back.low_left",
+          "core_back.low_right",
+          "core_back.high_right",
+          "core_back.high_left",
+          "core_back.corner_high",
+          "core_back.end"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Punch the front panel first. Use its holes to mark the back panel.",
+      "when": {"core": true}
+    },
+    {
+      "id": "rivets",
+      "action": {
+        "do": "set_hardware",
+        "fittings": [
+          "rivet_corner_low",
+          "rivet_low_left",
+          "rivet_low_right",
+          "rivet_high_right",
+          "rivet_high_left",
+          "rivet_corner_high",
+          "rivet_end"
+        ]
+      },
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Set the corner rivets first. Keep the end near the slot open for the card."
+    },
+    {
+      "id": "close_strap",
+      "action": {"do": "fold", "fold": "strap_bend"},
+      "tools": [],
+      "note": "Put the card in. Push the strap through the tag and around a handle. Then push its arrow through the strap slot."
+    }
+  ]
+}

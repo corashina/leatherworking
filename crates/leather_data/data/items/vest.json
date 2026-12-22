@@ -1,0 +1,1098 @@
+{
+  "id": "vest",
+  "name": "Vest",
+  "tier": 6,
+  "stage": 3,
+  "about": "A lined vest with four buttons and two pockets.",
+  "new_skill": "Sew flat pieces into a shape that fits a body, and close it with a lining.",
+  "minutes": 55,
+  "size_mm": [540, 670, 15],
+  "fits": "Chest 100 cm (EU 50). The closed vest is 108 cm around the chest",
+  "worn_at": "upper_body",
+  "leathers": [
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.9, "inner_mm": 0.9},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 1.1, "inner_mm": 0.9},
+    {"leather": "suede_split", "edge": "fold", "outer_mm": 1, "inner_mm": 0.8},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 1.1, "inner_mm": 0.9},
+    {"leather": "goatskin", "edge": "fold", "outer_mm": 0.9, "inner_mm": 0.9},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "nubuck", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["veg_tan", "embossed_cowhide", "bridle"],
+      "why": "This leather is too stiff. The vest cannot follow the body."
+    },
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick and heavy for clothes."
+    },
+    {
+      "leathers": ["pull_up", "pebbled_cowhide"],
+      "why": "This is leather for bags. It is too heavy for a vest with turned edges."
+    },
+    {
+      "leathers": ["calfskin", "patent"],
+      "why": "This leather is firm and keeps each crease. A vest must move with the body."
+    },
+    {
+      "leathers": ["hair_on_cowhide"],
+      "why": "A turned edge with hair is too thick. A hair vest needs bound edges."
+    },
+    {
+      "leathers": ["shearling"],
+      "why": "Shearling is its own lining. It needs a pattern without turned edges."
+    },
+    {
+      "leathers": ["shell_cordovan", "ostrich", "kangaroo"],
+      "why": "The skins are too small for the large back piece."
+    },
+    {"leathers": ["rawhide"], "why": "Dry rawhide is hard. Nobody can move in it."}
+  ],
+  "base": "back",
+  "pieces": [
+    {
+      "id": "back",
+      "name": "Back",
+      "material": {"main": "outer"},
+      "outline": [
+        [-272.037, -303.764],
+        [272.037, -303.764],
+        [260.028, -163.66],
+        [272.005, 20.986],
+        [262, 21.236],
+        [222, 22.236, 176, 51.236, 172, 116.236],
+        [169, 161.236, 177, 211.236, 188, 256.236],
+        [190.39, 266.015],
+        [88.468, 303.764],
+        [80, 296.236],
+        [62, 280.236, 32, 276.236, 0, 276.236],
+        [-32, 276.236, -62, 280.236, -80, 296.236],
+        [-88.468, 303.764],
+        [-190.39, 266.015],
+        [-188, 256.236],
+        [-177, 211.236, -169, 161.236, -172, 116.236],
+        [-176, 51.236, -222, 22.236, -262, 21.236],
+        [-272.005, 20.986],
+        [-260.028, -163.66]
+      ],
+      "turned_outline": [
+        [-272.894, -313.764],
+        [272.894, -313.764],
+        [260.028, -163.66],
+        [272.653, 30.973],
+        [262.25, 31.233],
+        [244.468, 31.678, 225.352, 38.345, 210.238, 52.126],
+        [194.871, 66.136, 183.789, 87.473, 181.981, 116.851],
+        [181.98, 116.876],
+        [181.978, 116.901],
+        [179.043, 160.927, 186.952, 209.836, 197.714, 253.862],
+        [199.83, 262.519],
+        [77.843, 307.699],
+        [73.356, 303.71],
+        [65.546, 296.768, 55.05, 292.61, 43.118, 290.006],
+        [30.017, 287.148, 15.245, 286.236, 0, 286.236],
+        [-15.245, 286.236, -30.017, 287.148, -43.118, 290.006],
+        [-55.05, 292.61, -65.546, 296.768, -73.356, 303.71],
+        [-77.843, 307.699],
+        [-199.83, 262.519],
+        [-197.714, 253.862],
+        [-186.952, 209.836, -179.043, 160.927, -181.978, 116.901],
+        [-181.98, 116.876],
+        [-181.981, 116.851],
+        [-183.789, 87.473, -194.871, 66.136, -210.238, 52.126],
+        [-225.352, 38.345, -244.468, 31.678, -262.25, 31.233],
+        [-272.653, 30.973],
+        [-260.028, -163.66]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 90
+    },
+    {
+      "id": "front_l",
+      "name": "Front, left",
+      "material": {"main": "outer"},
+      "outline": [
+        [-154.011, -287.586],
+        [-64.011, -337.586],
+        [153.745, -264.303],
+        [142.017, -127.482],
+        [154.011, 57.414],
+        [143.989, 57.414],
+        [93.989, 57.414, 40.989, 77.414, 35.989, 142.414],
+        [31.989, 192.414, 42.989, 237.414, 52.004, 282.414],
+        [54.009, 292.426],
+        [-52.383, 337.586],
+        [-54.011, 327.414],
+        [-62.011, 277.414, -114.011, 167.414, -154.011, 97.414]
+      ],
+      "turned_outline": [
+        [-164.011, -293.47],
+        [-65.006, -348.473],
+        [154.624, -274.559],
+        [142.017, -127.482],
+        [154.659, 67.414],
+        [143.989, 67.414],
+        [120.935, 67.414, 97.136, 71.811, 78.577, 83.915],
+        [60.778, 95.523, 48.171, 114.437, 45.96, 143.181],
+        [45.959, 143.196],
+        [45.958, 143.211],
+        [42.036, 192.231, 52.971, 236.332, 61.809, 280.45],
+        [63.409, 288.436],
+        [-61.866, 341.612],
+        [-63.885, 328.994],
+        [-71.771, 279.707, -123.263, 171.377, -162.693, 102.375],
+        [-164.011, 100.069]
+      ],
+      "cutouts": [
+        {"id": "slot_1", "outline": {"rect": [22, 1.6, 0.8]}, "at": [-126.011, 77.414]},
+        {"id": "slot_2", "outline": {"rect": [22, 1.6, 0.8]}, "at": [-126.011, -27.586]},
+        {"id": "slot_3", "outline": {"rect": [22, 1.6, 0.8]}, "at": [-126.011, -132.586]},
+        {"id": "slot_4", "outline": {"rect": [22, 1.6, 0.8]}, "at": [-126.011, -237.586]}
+      ],
+      "place": {"at": [-429.989, -36.177], "layer": 0},
+      "firm_deg": 90
+    },
+    {
+      "id": "front_r",
+      "name": "Front, right",
+      "material": {"main": "outer"},
+      "outline": [
+        [154.011, -287.586],
+        [154.011, 97.414],
+        [114.011, 167.414, 62.011, 277.414, 54.011, 327.414],
+        [52.383, 337.586],
+        [-54.009, 292.426],
+        [-52.004, 282.414],
+        [-42.989, 237.414, -31.989, 192.414, -35.989, 142.414],
+        [-40.989, 77.414, -93.989, 57.414, -143.989, 57.414],
+        [-154.011, 57.414],
+        [-142.017, -127.482],
+        [-153.745, -264.303],
+        [64.011, -337.586]
+      ],
+      "turned_outline": [
+        [164.011, -293.47],
+        [164.011, 100.069],
+        [162.693, 102.375],
+        [123.263, 171.377, 71.771, 279.707, 63.885, 328.994],
+        [61.866, 341.612],
+        [-63.409, 288.436],
+        [-61.809, 280.45],
+        [-52.971, 236.332, -42.036, 192.231, -45.958, 143.211],
+        [-45.959, 143.196],
+        [-45.96, 143.181],
+        [-48.171, 114.437, -60.778, 95.523, -78.577, 83.915],
+        [-97.136, 71.811, -120.935, 67.414, -143.989, 67.414],
+        [-154.659, 67.414],
+        [-142.017, -127.482],
+        [-154.624, -274.559],
+        [65.006, -348.473]
+      ],
+      "place": {"at": [429.989, -36.177], "layer": 0},
+      "firm_deg": 90
+    },
+    {
+      "id": "pocket_l",
+      "name": "Pocket, left",
+      "material": {"main": "outer"},
+      "outline": [
+        [-48, -67.5],
+        [48, -67.5],
+        [54.628, -67.5, 60, -62.128, 60, -55.5],
+        [60, 67.5],
+        [-60, 67.5],
+        [-60, -55.5],
+        [-60, -62.128, -54.628, -67.5, -48, -67.5]
+      ],
+      "turned_outline": [
+        [-48, -77.5],
+        [48, -77.5],
+        [60.151, -77.5, 70, -67.651, 70, -55.5],
+        [70, 87.5],
+        [-70, 87.5],
+        [-70, -55.5],
+        [-70, -67.651, -60.151, -77.5, -48, -77.5]
+      ],
+      "place": {"at": [-429, -213.764], "layer": 1},
+      "firm_deg": 90
+    },
+    {
+      "id": "pocket_r",
+      "name": "Pocket, right",
+      "material": {"main": "outer"},
+      "outline": [
+        [-48, -67.5],
+        [48, -67.5],
+        [54.628, -67.5, 60, -62.128, 60, -55.5],
+        [60, 67.5],
+        [-60, 67.5],
+        [-60, -55.5],
+        [-60, -62.128, -54.628, -67.5, -48, -67.5]
+      ],
+      "turned_outline": [
+        [-48, -77.5],
+        [48, -77.5],
+        [60.151, -77.5, 70, -67.651, 70, -55.5],
+        [70, 87.5],
+        [-70, 87.5],
+        [-70, -55.5],
+        [-70, -67.651, -60.151, -77.5, -48, -77.5]
+      ],
+      "place": {"at": [429, -213.764], "layer": 1},
+      "firm_deg": 90
+    },
+    {
+      "id": "facing_l",
+      "name": "Inner front strip, left",
+      "material": {"main": "inner"},
+      "outline": [
+        [72.887, -292.924],
+        [72.887, 91.222],
+        [32.847, 161.332, -19.098, 271.313, -27.101, 321.329],
+        [-28.689, 331.258],
+        [-72.887, 312.497],
+        [-70.639, 302.587],
+        [-51.113, 216.487, 3.887, 116.487, 3.887, 6.487],
+        [3.887, -331.258]
+      ],
+      "cutouts": [
+        {"id": "slot_1", "outline": {"rect": [22, 1.6, 0.8]}, "at": [45.887, 71.487]},
+        {"id": "slot_2", "outline": {"rect": [22, 1.6, 0.8]}, "at": [45.887, -33.513]},
+        {"id": "slot_3", "outline": {"rect": [22, 1.6, 0.8]}, "at": [45.887, -138.513]},
+        {"id": "slot_4", "outline": {"rect": [22, 1.6, 0.8]}, "at": [45.887, -243.513]}
+      ],
+      "place": {"at": [-510.113, -30.251], "layer": -2, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "facing_r",
+      "name": "Inner front strip, right",
+      "material": {"main": "inner"},
+      "outline": [
+        [-72.887, -292.924],
+        [-3.887, -331.258],
+        [-3.887, 6.487],
+        [-3.887, 116.487, 51.113, 216.487, 70.639, 302.587],
+        [72.887, 312.497],
+        [28.689, 331.258],
+        [27.101, 321.329],
+        [19.098, 271.313, -32.847, 161.332, -72.887, 91.222]
+      ],
+      "place": {"at": [510.113, -30.251], "layer": -2, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "back_lining",
+      "name": "Back lining",
+      "material": {"fabric": {"mm": 0.3}},
+      "outline": [
+        [-271.951, -303.067],
+        [271.951, -303.067],
+        [260.028, -163.963],
+        [271.94, 19.684],
+        [261.975, 19.933],
+        [221.562, 20.944, 175.043, 50.201, 171.002, 115.872],
+        [167.996, 160.964, 176.005, 211.073, 187.029, 256.171],
+        [189.446, 266.061],
+        [89.531, 303.067],
+        [80.664, 295.186],
+        [62.51, 279.049, 32.274, 274.933, 0, 274.933],
+        [-32.274, 274.933, -62.51, 279.049, -80.664, 295.186],
+        [-89.531, 303.067],
+        [-189.446, 266.061],
+        [-187.029, 256.171],
+        [-176.005, 211.073, -167.996, 160.964, -171.002, 115.867],
+        [-175.043, 50.201, -221.562, 20.944, -261.975, 19.933],
+        [-271.94, 19.684],
+        [-260.028, -163.963]
+      ],
+      "place": {"at": [0, 0.303], "layer": -1, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "front_lining_l",
+      "name": "Front lining, left",
+      "material": {"fabric": {"mm": 0.3}},
+      "outline": [
+        [153.478, -287.341],
+        [153.478, 96.805],
+        [113.439, 166.916, 61.493, 276.896, 53.491, 326.913],
+        [51.902, 336.841],
+        [-52.602, 292.482],
+        [-50.556, 282.267],
+        [-41.524, 237.179, -30.517, 192.089, -34.525, 141.991],
+        [-39.574, 76.353, -93.029, 56.071, -143.522, 56.071],
+        [-153.478, 56.071],
+        [-141.55, -127.825],
+        [-153.189, -263.621],
+        [64.378, -336.841]
+      ],
+      "cutouts": [
+        {"id": "slot_1", "outline": {"rect": [22, 1.6, 0.8]}, "at": [126.478, 77.071]},
+        {"id": "slot_2", "outline": {"rect": [22, 1.6, 0.8]}, "at": [126.478, -27.929]},
+        {"id": "slot_3", "outline": {"rect": [22, 1.6, 0.8]}, "at": [126.478, -132.929]},
+        {"id": "slot_4", "outline": {"rect": [22, 1.6, 0.8]}, "at": [126.478, -237.929]}
+      ],
+      "place": {"at": [-429.522, -35.834], "layer": -1, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "front_lining_r",
+      "name": "Front lining, right",
+      "material": {"fabric": {"mm": 0.3}},
+      "outline": [
+        [-153.478, -287.341],
+        [-64.378, -336.841],
+        [153.189, -263.621],
+        [141.55, -127.825],
+        [153.478, 56.071],
+        [143.522, 56.071],
+        [93.029, 56.071, 39.574, 76.353, 34.525, 141.994],
+        [30.517, 192.089, 41.524, 237.179, 50.556, 282.267],
+        [52.602, 292.482],
+        [-51.902, 336.841],
+        [-53.491, 326.913],
+        [-61.493, 276.896, -113.439, 166.916, -153.478, 96.805]
+      ],
+      "place": {"at": [429.522, -35.834], "layer": -1, "flipped": true},
+      "firm_deg": 90
+    }
+  ],
+  "seams": [
+    {
+      "id": "pocket_top_l",
+      "name": "Top edge of the pocket, left",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket_l", "path": [[-56, 53.5], [56, 53.5]]}],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "pocket_l",
+      "name": "Pocket, left",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket_l", "inset": 3.5, "from": [-60, 64.5], "to": [60, 64.5]}],
+      "layers": ["front_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "pocket_top_r",
+      "name": "Top edge of the pocket, right",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket_r", "path": [[-56, 53.5], [56, 53.5]]}],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "pocket_r",
+      "name": "Pocket, right",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket_r", "inset": 3.5, "from": [-60, 64.5], "to": [60, 64.5]}],
+      "layers": ["front_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "shoulder_l",
+      "name": "Shoulder, left",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_l", "path": [[49.242, 283.586], [-51.249, 326.241]]},
+        {"piece": "back", "path": [[-185.187, 257.278], [-82.813, 295.194]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "side_l",
+      "name": "Side, left",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_l", "path": [[143.733, -264.597], [131.989, -127.586], [143.795, 54.42]]},
+        {"piece": "back", "path": [[-261.744, -300.775], [-250, -163.764], [-261.806, 18.243]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "shoulder_r",
+      "name": "Shoulder, right",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_r", "path": [[51.249, 326.241], [-49.242, 283.586]]},
+        {"piece": "back", "path": [[82.813, 295.194], [185.187, 257.278]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "side_r",
+      "name": "Side, right",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_r", "path": [[-143.795, 54.42], [-131.989, -127.586], [-143.733, -264.597]]},
+        {"piece": "back", "path": [[261.806, 18.243], [250, -163.764], [261.744, -300.775]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "facing_l",
+      "name": "Inner front strip to lining, left",
+      "kind": "saddle",
+      "lines": [{"piece": "facing_l", "inset": 3, "from": [-70.639, 302.587], "to": [3.887, -332.402]}],
+      "layers": ["front_lining_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "lining_shoulder_l",
+      "name": "Lining shoulder, left",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_lining_l", "path": [[51.717, 325.898], [-48.775, 283.243]]},
+        {"piece": "back_lining", "path": [[82.813, 294.891], [185.187, 256.975]]}
+      ],
+      "layers": ["facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "lining_side_l",
+      "name": "Lining side, left",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_lining_l", "path": [[-143.328, 54.077], [-131.522, -127.929], [-143.266, -264.94]]},
+        {"piece": "back_lining", "path": [[261.806, 17.939], [250, -164.067], [261.744, -301.078]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "facing_r",
+      "name": "Inner front strip to lining, right",
+      "kind": "saddle",
+      "lines": [{"piece": "facing_r", "inset": 3, "from": [-3.887, -332.402], "to": [70.639, 302.587]}],
+      "layers": ["front_lining_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "lining_shoulder_r",
+      "name": "Lining shoulder, right",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_lining_r", "path": [[48.775, 283.243], [-51.717, 325.898]]},
+        {"piece": "back_lining", "path": [[-185.187, 256.975], [-82.813, 294.891]]}
+      ],
+      "layers": ["facing_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "lining_side_r",
+      "name": "Lining side, right",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front_lining_r", "path": [[143.266, -264.94], [131.522, -127.929], [143.328, 54.077]]},
+        {"piece": "back_lining", "path": [[-261.744, -301.078], [-250, -164.067], [-261.806, 17.939]]}
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "rim_front_l",
+      "name": "Neck, front and lower edge, left",
+      "kind": "saddle",
+      "lines": [{"piece": "front_l", "inset": 5, "from": [-49.71, 322.67], "to": [138.6, -264.12]}],
+      "layers": ["front_lining_l", "facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "arm_front_l",
+      "name": "Armhole, front left",
+      "kind": "saddle",
+      "lines": [{"piece": "front_l", "inset": 5, "from": [139.99, 52.41], "to": [46.32, 279.47]}],
+      "layers": ["front_lining_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "arm_back_l",
+      "name": "Armhole, back left",
+      "kind": "saddle",
+      "lines": [{"piece": "back", "inset": 5, "from": [-182.19, 253.54], "to": [-257.88, 16.34]}],
+      "layers": ["back_lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "rim_front_r",
+      "name": "Neck, front and lower edge, right",
+      "kind": "saddle",
+      "lines": [{"piece": "front_r", "inset": 5, "from": [-138.6, -264.12], "to": [49.71, 322.67]}],
+      "layers": ["front_lining_r", "facing_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "arm_front_r",
+      "name": "Armhole, front right",
+      "kind": "saddle",
+      "lines": [{"piece": "front_r", "inset": 5, "from": [-46.32, 279.47], "to": [-139.99, 52.41]}],
+      "layers": ["front_lining_r"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "arm_back_r",
+      "name": "Armhole, back right",
+      "kind": "saddle",
+      "lines": [{"piece": "back", "inset": 5, "from": [257.88, 16.34], "to": [182.19, 253.54]}],
+      "layers": ["back_lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "back_neck",
+      "name": "Back neck",
+      "kind": "saddle",
+      "lines": [{"piece": "back", "inset": 5, "from": [80.33, 289.84], "to": [-80.33, 289.84]}],
+      "layers": ["back_lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "back_hem",
+      "name": "Lower edge of the back",
+      "kind": "saddle",
+      "lines": [{"piece": "back", "inset": 5, "from": [-258, -298.76], "to": [258, -298.76]}],
+      "layers": ["back_lining"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "buttonhole_1",
+      "name": "Buttonhole 1",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "front_l",
+          "path": [
+            [-140.511, 73.414],
+            [-111.511, 73.414],
+            [-111.511, 81.414],
+            [-140.511, 81.414],
+            [-140.511, 73.414]
+          ]
+        }
+      ],
+      "layers": ["front_lining_l", "facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "buttonhole_2",
+      "name": "Buttonhole 2",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "front_l",
+          "path": [
+            [-140.511, -31.586],
+            [-111.511, -31.586],
+            [-111.511, -23.586],
+            [-140.511, -23.586],
+            [-140.511, -31.586]
+          ]
+        }
+      ],
+      "layers": ["front_lining_l", "facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "buttonhole_3",
+      "name": "Buttonhole 3",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "front_l",
+          "path": [
+            [-140.511, -136.586],
+            [-111.511, -136.586],
+            [-111.511, -128.586],
+            [-140.511, -128.586],
+            [-140.511, -136.586]
+          ]
+        }
+      ],
+      "layers": ["front_lining_l", "facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "buttonhole_4",
+      "name": "Buttonhole 4",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "front_l",
+          "path": [
+            [-140.511, -241.586],
+            [-111.511, -241.586],
+            [-111.511, -233.586],
+            [-140.511, -233.586],
+            [-140.511, -241.586]
+          ]
+        }
+      ],
+      "layers": ["front_lining_l", "facing_l"],
+      "spacing_mm": 4,
+      "thread_mm": 0.6
+    }
+  ],
+  "fittings": [
+    {"id": "button_1", "hardware": "button_20", "on": "front_r", "at": [134.011, 77.414]},
+    {"id": "button_2", "hardware": "button_20", "on": "front_r", "at": [134.011, -27.586]},
+    {"id": "button_3", "hardware": "button_20", "on": "front_r", "at": [134.011, -132.586]},
+    {"id": "button_4", "hardware": "button_20", "on": "front_r", "at": [134.011, -237.586]}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "back",
+          "front_l",
+          "front_r",
+          "pocket_l",
+          "pocket_r",
+          "facing_l",
+          "facing_r",
+          "back_lining",
+          "front_lining_l",
+          "front_lining_r"
+        ]
+      },
+      "tools": [],
+      "note": "Put the back and the fronts on the best part. Keep the soft belly parts for the inner strips."
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "back",
+          "front_l",
+          "front_r",
+          "pocket_l",
+          "pocket_r",
+          "facing_l",
+          "facing_r",
+          "back_lining",
+          "front_lining_l",
+          "front_lining_r"
+        ]
+      },
+      "tools": ["silver_pen", "pattern_weights", "steel_ruler"],
+      "note": "The shoulders and sides include 10 mm for the seam. The other edges turn over."
+    },
+    {
+      "id": "cut",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "back",
+          "front_l",
+          "front_r",
+          "pocket_l",
+          "pocket_r",
+          "facing_l",
+          "facing_r",
+          "back_lining",
+          "front_lining_l",
+          "front_lining_r"
+        ]
+      },
+      "tools": ["leather_shears", "rotary_cutter", "craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut one layer at a time. Cut the four button slots with the knife."
+    },
+    {
+      "id": "skive",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "back"},
+          {"piece": "front_l"},
+          {"piece": "front_r"},
+          {"piece": "pocket_l"},
+          {"piece": "pocket_r"}
+        ],
+        "width_mm": 10,
+        "to_mm": 0.5
+      },
+      "tools": ["skiving_knife", "french_skiver", "stone_slab"],
+      "note": "Make each turned edge thin. Then the edge is flat and soft."
+    },
+    {
+      "id": "fold_pocket_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket_l", "from": [60, 67.5], "to": [-60, 67.5]},
+          {"piece": "pocket_r", "from": [60, 67.5], "to": [-60, 67.5]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Turn 20 mm at the top of each pocket."
+    },
+    {
+      "id": "mark_pocket_tops",
+      "action": {"do": "mark_stitch_line", "seams": ["pocket_top_l", "pocket_top_r"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_pocket_tops",
+      "action": {"do": "punch_seam", "seams": ["pocket_top_l", "pocket_top_r"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_pocket_tops",
+      "action": {"do": "stitch", "seams": ["pocket_top_l", "pocket_top_r"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "This row stays visible. Keep it straight."
+    },
+    {
+      "id": "secure_pocket_tops",
+      "action": {"do": "secure_thread", "seams": ["pocket_top_l", "pocket_top_r"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "fold_pockets",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket_l", "from": [-60, 67.5], "to": [60, 67.5]},
+          {"piece": "pocket_r", "from": [-60, 67.5], "to": [60, 67.5]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Turn the sides and the base. Make small folds at the round corners."
+    },
+    {
+      "id": "glue_pocket_l",
+      "action": {
+        "do": "glue",
+        "join": ["front_l", "pocket_l"],
+        "edges": [{"piece": "pocket_l", "from": [-60, 67.5], "to": [60, 67.5]}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "steel_ruler"],
+      "note": "Put the two pockets at the same height. Glue the sides and the base only."
+    },
+    {
+      "id": "glue_pocket_r",
+      "action": {
+        "do": "glue",
+        "join": ["front_r", "pocket_r"],
+        "edges": [{"piece": "pocket_r", "from": [-60, 67.5], "to": [60, 67.5]}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "steel_ruler"]
+    },
+    {
+      "id": "mark_pockets",
+      "action": {"do": "mark_stitch_line", "seams": ["pocket_l", "pocket_r"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_pockets",
+      "action": {"do": "punch_seam", "seams": ["pocket_l", "pocket_r"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_pockets",
+      "action": {"do": "stitch", "seams": ["pocket_l", "pocket_r"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Stitch the pockets now, while the fronts are flat. Make three back stitches at each top corner."
+    },
+    {
+      "id": "secure_pockets",
+      "action": {"do": "secure_thread", "seams": ["pocket_l", "pocket_r"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "mark_shell",
+      "action": {"do": "mark_stitch_line", "seams": ["shoulder_l", "shoulder_r", "side_l", "side_r"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_shell",
+      "action": {"do": "punch_seam", "seams": ["shoulder_l", "shoulder_r", "side_l", "side_r"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_shell",
+      "action": {"do": "stitch", "seams": ["shoulder_l", "shoulder_r", "side_l", "side_r"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Put the front sides together. Sew the shoulders first, then the sides."
+    },
+    {
+      "id": "secure_shell",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["shoulder_l", "shoulder_r", "side_l", "side_r"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "open_seams",
+      "action": {
+        "do": "glue",
+        "join": ["front_l", "back", "front_r"],
+        "edges": [
+          {"piece": "front_l", "from": [52.004, 282.414], "to": [-54.011, 327.414]},
+          {"piece": "front_l", "from": [143.989, -267.586], "to": [143.989, 57.414]},
+          {"piece": "front_r", "from": [54.011, 327.414], "to": [-52.004, 282.414]},
+          {"piece": "front_r", "from": [-143.989, 57.414], "to": [-143.989, -267.586]},
+          {"piece": "back", "from": [-80, 296.236], "to": [-188, 256.236]},
+          {"piece": "back", "from": [188, 256.236], "to": [80, 296.236]},
+          {"piece": "back", "from": [-262, 21.236], "to": [-262, -303.764]},
+          {"piece": "back", "from": [262, -303.764], "to": [262, 21.236]}
+        ],
+        "width_mm": 9,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "stitch_hammer", "bone_folder"],
+      "note": "Open each seam. Glue its two sides down and hammer it flat."
+    },
+    {
+      "id": "glue_facing_l",
+      "action": {
+        "do": "glue",
+        "join": ["front_lining_l", "facing_l"],
+        "edges": [{"piece": "facing_l"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The inner strip makes the button edge strong. Glue it on the front lining."
+    },
+    {
+      "id": "glue_facing_r",
+      "action": {
+        "do": "glue",
+        "join": ["front_lining_r", "facing_r"],
+        "edges": [{"piece": "facing_r"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "mark_facings",
+      "action": {"do": "mark_stitch_line", "seams": ["facing_l", "facing_r"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_facings",
+      "action": {"do": "punch_seam", "seams": ["facing_l", "facing_r"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_facings",
+      "action": {"do": "stitch", "seams": ["facing_l", "facing_r"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "secure_facings",
+      "action": {"do": "secure_thread", "seams": ["facing_l", "facing_r"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "mark_lining",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["lining_shoulder_l", "lining_shoulder_r", "lining_side_l", "lining_side_r"]
+      },
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_lining",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["lining_shoulder_l", "lining_shoulder_r", "lining_side_l", "lining_side_r"]
+      },
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_lining",
+      "action": {
+        "do": "stitch",
+        "seams": ["lining_shoulder_l", "lining_shoulder_r", "lining_side_l", "lining_side_r"]
+      },
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Sew the lining in the same order as the leather."
+    },
+    {
+      "id": "secure_lining",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["lining_shoulder_l", "lining_shoulder_r", "lining_side_l", "lining_side_r"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "glue_lining",
+      "action": {
+        "do": "glue",
+        "join": ["back", "back_lining", "front_l", "front_lining_l", "front_r", "front_lining_r"],
+        "edges": [{"piece": "back_lining"}, {"piece": "front_lining_l"}, {"piece": "front_lining_r"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put the rough sides together. Match the shoulder and side seams first. Do not pull the lining."
+    },
+    {
+      "id": "fold_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "front_l", "from": [-54.011, 327.414], "to": [143.989, -267.586]},
+          {"piece": "front_r", "from": [-143.989, -267.586], "to": [54.011, 327.414]},
+          {"piece": "back", "from": [80, 296.236], "to": [-80, 296.236]},
+          {"piece": "back", "from": [-262, -303.764], "to": [262, -303.764]},
+          {"piece": "front_l", "from": [143.989, 57.414], "to": [52.004, 282.414]},
+          {"piece": "front_r", "from": [-52.004, 282.414], "to": [-143.989, 57.414]},
+          {"piece": "back", "from": [-188, 256.236], "to": [-262, 21.236]},
+          {"piece": "back", "from": [262, 21.236], "to": [188, 256.236]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Turn the leather over the edge of the lining. Make small cuts in the armhole curves first."
+    },
+    {
+      "id": "mark_rim",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": [
+          "rim_front_l",
+          "arm_front_l",
+          "arm_back_l",
+          "rim_front_r",
+          "arm_front_r",
+          "arm_back_r",
+          "back_neck",
+          "back_hem"
+        ]
+      },
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_rim",
+      "action": {
+        "do": "punch_seam",
+        "seams": [
+          "rim_front_l",
+          "arm_front_l",
+          "arm_back_l",
+          "rim_front_r",
+          "arm_front_r",
+          "arm_back_r",
+          "back_neck",
+          "back_hem"
+        ]
+      },
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_rim",
+      "action": {
+        "do": "stitch",
+        "seams": [
+          "rim_front_l",
+          "arm_front_l",
+          "arm_back_l",
+          "rim_front_r",
+          "arm_front_r",
+          "arm_back_r",
+          "back_neck",
+          "back_hem"
+        ]
+      },
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Start at a shoulder seam. Go through the front, the lining and the turned edge."
+    },
+    {
+      "id": "secure_rim",
+      "action": {
+        "do": "secure_thread",
+        "seams": [
+          "rim_front_l",
+          "arm_front_l",
+          "arm_back_l",
+          "rim_front_r",
+          "arm_front_r",
+          "arm_back_r",
+          "back_neck",
+          "back_hem"
+        ],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "mark_buttonholes",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["buttonhole_1", "buttonhole_2", "buttonhole_3", "buttonhole_4"]
+      },
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_buttonholes",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["buttonhole_1", "buttonhole_2", "buttonhole_3", "buttonhole_4"]
+      },
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_buttonholes",
+      "action": {"do": "stitch", "seams": ["buttonhole_1", "buttonhole_2", "buttonhole_3", "buttonhole_4"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Put the slots of all layers exactly together. Then stitch around each slot."
+    },
+    {
+      "id": "secure_buttonholes",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["buttonhole_1", "buttonhole_2", "buttonhole_3", "buttonhole_4"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "buttons",
+      "action": {"do": "set_hardware", "fittings": ["button_1", "button_2", "button_3", "button_4"]},
+      "tools": ["harness_needles", "thread_scissors"],
+      "note": "Sew each button on the right front. Leave 3 mm of thread below it for the other layer."
+    }
+  ]
+}

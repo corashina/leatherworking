@@ -1,0 +1,194 @@
+{
+  "choose_leather": {
+    "name": "Choose leather",
+    "what": "Put the patterns on the hide. Keep them away from scars and holes.",
+    "why": "A good place on the hide gives a clean front and little waste.",
+    "motion": "place",
+    "mistake": "A scar is on the front, or much leather is lost.",
+    "too_early": "Put the patterns on the leather first."
+  },
+  "mark": {
+    "name": "Mark",
+    "what": "Trace each pattern with a light line.",
+    "why": "The knife can only be as exact as this line.",
+    "motion": "pull",
+    "mistake": "The line is not on the pattern.",
+    "too_early": "First put the patterns on the leather."
+  },
+  "cut": {
+    "name": "Cut",
+    "what": "Pull the knife along the line at one speed. Go again until the piece is free.",
+    "why": "Light passes keep the edge straight and clean.",
+    "motion": "pull",
+    "mistake": "The edge has waves or torn fibres.",
+    "too_early": "Mark the pattern first. Then the knife has a line to follow."
+  },
+  "skive": {
+    "name": "Skive",
+    "what": "Push the knife almost flat. Make the edge thin in even strokes.",
+    "why": "Thin edges join without a thick step.",
+    "motion": "push",
+    "mistake": "The seam is thick, or there is a hole in the leather.",
+    "too_early": "Cut the piece first. You make its edge thin after that."
+  },
+  "stamp": {
+    "name": "Wet and stamp",
+    "what": "Make the leather damp. Hold the stamp straight and hit it one time.",
+    "why": "Damp veg-tan is soft and keeps the shape.",
+    "motion": "hit",
+    "mistake": "The mark is weak or double.",
+    "too_early": "Cut the piece first. Then you know where its centre is."
+  },
+  "dye": {
+    "name": "Dye and finish",
+    "what": "Move the dauber in small, even strokes. Let it dry.",
+    "why": "An even layer gives one colour and protects the leather.",
+    "motion": "strokes",
+    "mistake": "There are dark spots or lines.",
+    "too_early": "Cut and stamp first. Dye and finish close the surface."
+  },
+  "glue": {
+    "name": "Glue",
+    "what": "Put a thin layer on the two parts. Wait, then press them together.",
+    "why": "The glue holds the layers while you make holes and stitches.",
+    "motion": "strokes",
+    "mistake": "Glue is on the front, or there is a gap.",
+    "too_early": "The parts are not ready. Do the work on single pieces first."
+  },
+  "add_lining": {
+    "name": "Add a lining",
+    "what": "Glue the lining to the back. Press from the centre to the edges.",
+    "why": "The lining hides the rough side and makes the item stronger.",
+    "motion": "strokes",
+    "mistake": "There are bubbles or folds in the lining.",
+    "too_early": "The outer piece is not ready for its lining."
+  },
+  "fold": {
+    "name": "Fold",
+    "what": "Bend on the line. Press along the bend with the bone folder.",
+    "why": "A clean bend makes the item close flat.",
+    "motion": "bend_and_press",
+    "mistake": "The fold is crooked.",
+    "too_early": "It is too early to fold. The other work needs a flat piece."
+  },
+  "mark_stitch_line": {
+    "name": "Mark the stitch line",
+    "what": "Keep one leg of the divider on the edge. Pull it slowly.",
+    "why": "A constant distance makes the stitches look straight.",
+    "motion": "pull",
+    "mistake": "The line moves nearer to the edge and away from it.",
+    "too_early": "Glue the layers first. The line must be on the final edge."
+  },
+  "punch_seam": {
+    "name": "Punch stitch holes",
+    "what": "Put the chisel on the line and hold it straight. Hit it with the mallet.",
+    "why": "The holes decide how the stitches look.",
+    "motion": "hit",
+    "mistake": "The holes are not even, or are only half open.",
+    "too_early": "Mark the stitch line first. The chisel follows it."
+  },
+  "punch_round": {
+    "name": "Punch round holes",
+    "what": "Put the punch on the mark and hold it straight. Hit it firmly.",
+    "why": "A clean hole holds the hardware without a tear.",
+    "motion": "hit",
+    "mistake": "The hole is half open or in the wrong place.",
+    "too_early": "Cut the piece first. The hole is measured from its edge."
+  },
+  "stitch": {
+    "name": "Stitch",
+    "what": "Put the two needles through each hole. Pull with the same force each time.",
+    "why": "Two needles make a stitch that holds if one thread breaks.",
+    "motion": "two_needles",
+    "mistake": "The stitches are loose or do not have one direction.",
+    "too_early": "There are no holes yet. A harness needle does not cut leather."
+  },
+  "secure_thread": {
+    "name": "Secure the thread",
+    "what": "Stitch back two holes. Cut the ends near the leather.",
+    "why": "The back stitches lock the thread.",
+    "motion": "two_needles",
+    "mistake": "An end is open or too long.",
+    "too_early": "Finish the row of stitches first."
+  },
+  "sand": {
+    "name": "Sand the edge",
+    "what": "Move the sanding stick along the edge until all layers are level.",
+    "why": "A level edge looks like one piece of leather.",
+    "motion": "strokes",
+    "mistake": "You can see steps between the layers.",
+    "too_early": "Join the layers first. Then make their edge level."
+  },
+  "bevel": {
+    "name": "Bevel the edge",
+    "what": "Push the beveler along the edge at one angle and one speed.",
+    "why": "A round edge feels soft and lasts longer.",
+    "motion": "push",
+    "mistake": "The edge is flat in some places or cut too deep.",
+    "too_early": "Make the edge level first. The beveler needs a clean corner."
+  },
+  "finish_edge": {
+    "name": "Finish the edge",
+    "what": "Use the method for this leather. Work in thin layers.",
+    "why": "A closed edge keeps water out and does not open.",
+    "motion": "rub",
+    "mistake": "The edge is rough or has cracks.",
+    "too_early": "The edge is not ready. Finish it after the work that comes before."
+  },
+  "set_hardware": {
+    "name": "Set hardware",
+    "what": "Put the parts together. Hold the setter straight and hit it.",
+    "why": "A straight part holds strongly and does not turn.",
+    "motion": "hit",
+    "mistake": "The part is loose or bent.",
+    "too_early": "Make the hole for this part first."
+  },
+  "set_zip": {
+    "name": "Set a zip",
+    "what": "Glue the tape behind the edge. Keep the teeth at a constant distance.",
+    "why": "A straight zip moves easily.",
+    "motion": "bend_and_press",
+    "mistake": "The zip has waves and the slider stops.",
+    "too_early": "Finish the edge of the opening first."
+  },
+  "join_panel": {
+    "name": "Join a side panel",
+    "what": "Bend the side panel along the body. Match the centre marks first.",
+    "why": "The panel gives the bag its depth.",
+    "motion": "shape",
+    "mistake": "One corner is higher than the other.",
+    "too_early": "The body and the panel are not ready."
+  },
+  "wet_form": {
+    "name": "Shape wet leather",
+    "what": "Make the leather wet. Press it on the form and let it dry.",
+    "why": "Veg-tan keeps the shape when it dries.",
+    "motion": "shape",
+    "mistake": "The shape is weak, or there are nail marks.",
+    "too_early": "Cut the piece first. Then make it wet."
+  },
+  "braid": {
+    "name": "Braid",
+    "what": "Pass each strand over and under in the same order. Pull it tight.",
+    "why": "The same force on each strand makes an even braid.",
+    "motion": "over_under",
+    "mistake": "There is a gap, or a strand is in the wrong order.",
+    "too_early": "Cut the strands first."
+  },
+  "turn_out": {
+    "name": "Turn inside out",
+    "what": "Push the corners out softly. Then pull the item through the opening.",
+    "why": "The seams go inside, and the outside looks clean.",
+    "motion": "shape",
+    "mistake": "A corner is not fully out.",
+    "too_early": "Close all inside seams first."
+  },
+  "last_shape": {
+    "name": "Shape on a last",
+    "what": "Pull the damp leather over the last. Hold it at the toe first.",
+    "why": "The last gives the boot its form.",
+    "motion": "shape",
+    "mistake": "There are folds on the toe.",
+    "too_early": "Stitch the upper parts first."
+  }
+}

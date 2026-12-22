@@ -1,0 +1,950 @@
+{
+  "id": "shoulder_bag",
+  "name": "Small shoulder bag",
+  "tier": 4,
+  "stage": 3,
+  "about": "A small bag with a zip at the top. The strap has seven lengths.",
+  "new_skill": "Join a gusset to round corners and make an adjustable strap.",
+  "minutes": 60,
+  "size_mm": [240, 170, 70],
+  "worn_at": "shoulder",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 1.4},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 2, "inner_mm": 1.6},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.2}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "sole_leather"],
+      "why": "This leather is too thick. It cannot bend around the round corners."
+    },
+    {"leathers": ["latigo"], "why": "Latigo is made for straps. It is too heavy for this small bag."},
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair gets into the zip and stops the slider."},
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. It cannot bend around the round corners."},
+    {
+      "leathers": ["kangaroo"],
+      "why": "Kangaroo is thin and light. The panels do not stand without a lining."
+    },
+    {
+      "leathers": ["deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather is too soft. The bag loses its shape."
+    },
+    {"leathers": ["shell_cordovan"], "why": "One shell is too small for these long pieces."}
+  ],
+  "base": "back",
+  "pieces": [
+    {
+      "id": "back",
+      "name": "Back panel",
+      "material": {"main": "outer"},
+      "outline": {"rect": [240, 170, 35]},
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "front",
+      "name": "Front panel",
+      "material": {"main": "outer"},
+      "outline": {"rect": [240, 170, 35]},
+      "firm_deg": 0
+    },
+    {
+      "id": "gusset",
+      "name": "Gusset",
+      "material": {"main": "inner"},
+      "outline": {"rect": [402.779, 70]},
+      "firm_deg": 0
+    },
+    {
+      "id": "zip_panel",
+      "name": "Zip panel",
+      "material": {"main": "inner"},
+      "outline": {"rect": [372, 70]},
+      "cutouts": [{"id": "zip_window", "outline": {"rect": [302, 10, 3]}, "at": [0, 0]}],
+      "firm_deg": 0
+    },
+    {
+      "id": "pocket",
+      "name": "Inner pocket",
+      "material": {"main": "inner"},
+      "outline": [[-80, -57.5, 8], [80, -57.5, 8], [80, 57.5], [-80, 57.5]],
+      "place": {"at": [0, -8], "layer": -2, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "tab_l",
+      "name": "Ring tab, left",
+      "material": {"leather": {"id": "bridle", "mm": 1.4}},
+      "outline": {"rect": [70, 25]},
+      "firm_deg": 0
+    },
+    {
+      "id": "tab_r",
+      "name": "Ring tab, right",
+      "material": {"leather": {"id": "bridle", "mm": 1.4}},
+      "outline": {"rect": [70, 25]},
+      "firm_deg": 0
+    },
+    {
+      "id": "strap_long",
+      "name": "Long strap",
+      "material": {"leather": {"id": "bridle", "mm": 2.4}},
+      "outline": [
+        [-542.5, -12.5],
+        [524.5, -12.5],
+        [534.4, -12.5, 540.34, -5.5, 542.5, 0],
+        [540.34, 5.5, 534.4, 12.5, 524.5, 12.5],
+        [-542.5, 12.5]
+      ],
+      "holes": [
+        {"id": "screw_b", "at": [-532.5, 0], "mm": 5},
+        {"id": "screw_f", "at": [-492.5, 0], "mm": 5},
+        {"id": "size_1", "at": [332.5, 0], "mm": 4},
+        {"id": "size_2", "at": [357.5, 0], "mm": 4},
+        {"id": "size_3", "at": [382.5, 0], "mm": 4},
+        {"id": "size_4", "at": [407.5, 0], "mm": 4},
+        {"id": "size_5", "at": [432.5, 0], "mm": 4},
+        {"id": "size_6", "at": [457.5, 0], "mm": 4},
+        {"id": "size_7", "at": [482.5, 0], "mm": 4}
+      ],
+      "firm_deg": 0
+    },
+    {
+      "id": "strap_short",
+      "name": "Short strap",
+      "material": {"leather": {"id": "bridle", "mm": 2.4}},
+      "outline": {"rect": [318, 25]},
+      "holes": [
+        {"id": "buckle_1f", "at": [-94, 0], "mm": 3},
+        {"id": "buckle_1b", "at": [-128, 0], "mm": 3},
+        {"id": "buckle_2f", "at": [-72, 0], "mm": 3},
+        {"id": "buckle_2b", "at": [-150, 0], "mm": 3},
+        {"id": "screw_f", "at": [109, 0], "mm": 5},
+        {"id": "screw_b", "at": [149, 0], "mm": 5}
+      ],
+      "cutouts": [{"id": "pin_slot", "outline": {"rect": [22, 5, 2.4]}, "at": [-111, 0]}],
+      "firm_deg": 0
+    },
+    {
+      "id": "keeper",
+      "name": "Strap loop",
+      "material": {"leather": {"id": "bridle", "mm": 1.4}},
+      "outline": {"rect": [68, 12]},
+      "firm_deg": 0
+    },
+    {
+      "id": "back_core",
+      "name": "Inner layer, back",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [240, 170, 35]},
+      "place": {"at": [0, 0], "layer": -1, "flipped": true},
+      "firm_deg": 0,
+      "when": {"core": true}
+    },
+    {
+      "id": "front_core",
+      "name": "Inner layer, front",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [240, 170, 35]},
+      "firm_deg": 0,
+      "when": {"core": true}
+    }
+  ],
+  "seams": [
+    {
+      "id": "zip_row",
+      "name": "Around the zip",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "zip_panel", "path": [[-155, -10], [155, -10], [155, 10], [-155, 10], [-155, -10]]}
+      ],
+      "layers": [],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "pocket_rim",
+      "name": "Inner pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "inset": 4, "from": [-80, 54], "to": [80, 54]}],
+      "layers": ["back"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "pocket_rim",
+      "name": "Inner pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "inset": 4, "from": [-80, 54], "to": [80, 54]}],
+      "layers": ["back", "back_core"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    },
+    {
+      "id": "joint_l",
+      "name": "Ring tab, left",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "tab_l", "path": [[16.5, -7.5], [31.5, -7.5], [31.5, 7.5], [16.5, 7.5], [16.5, -7.5]]},
+        {"piece": "tab_l", "path": [[-16.5, -7.5], [-31.5, -7.5], [-31.5, 7.5], [-16.5, 7.5], [-16.5, -7.5]]},
+        {
+          "piece": "gusset",
+          "path": [[-198.889, -7.5], [-183.889, -7.5], [-183.889, 7.5], [-198.889, 7.5], [-198.889, -7.5]]
+        },
+        {
+          "piece": "zip_panel",
+          "path": [[-168.5, 7.5], [-183.5, 7.5], [-183.5, -7.5], [-168.5, -7.5], [-168.5, 7.5]]
+        }
+      ],
+      "layers": [],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "joint_r",
+      "name": "Ring tab, right",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "tab_r", "path": [[16.5, -7.5], [31.5, -7.5], [31.5, 7.5], [16.5, 7.5], [16.5, -7.5]]},
+        {"piece": "tab_r", "path": [[-16.5, -7.5], [-31.5, -7.5], [-31.5, 7.5], [-16.5, 7.5], [-16.5, -7.5]]},
+        {
+          "piece": "gusset",
+          "path": [[198.889, 7.5], [183.889, 7.5], [183.889, -7.5], [198.889, -7.5], [198.889, 7.5]]
+        },
+        {
+          "piece": "zip_panel",
+          "path": [[168.5, -7.5], [183.5, -7.5], [183.5, 7.5], [168.5, 7.5], [168.5, -7.5]]
+        }
+      ],
+      "layers": [],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "front_top",
+      "name": "Front to zip panel",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 4, "from": [116, 20.195], "to": [-116, 20.195], "reversed": true},
+        {"piece": "zip_panel", "inset": 4, "from": [-163.5, -35], "to": [163.5, -35]}
+      ],
+      "layers": [],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "front_top",
+      "name": "Front to zip panel",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 4, "from": [116, 20.195], "to": [-116, 20.195], "reversed": true},
+        {"piece": "zip_panel", "inset": 4, "from": [-163.5, -35], "to": [163.5, -35]}
+      ],
+      "layers": ["front_core"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    },
+    {
+      "id": "front_base",
+      "name": "Front to gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 4, "from": [-116, 15.195], "to": [116, 15.195]},
+        {"piece": "gusset", "inset": 4, "from": [198.889, 35], "to": [-198.889, 35], "reversed": true}
+      ],
+      "layers": ["zip_panel"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "front_base",
+      "name": "Front to gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "front", "inset": 4, "from": [-116, 15.195], "to": [116, 15.195]},
+        {"piece": "gusset", "inset": 4, "from": [198.889, 35], "to": [-198.889, 35], "reversed": true}
+      ],
+      "layers": ["zip_panel", "front_core"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    },
+    {
+      "id": "back_top",
+      "name": "Back to zip panel",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 4, "from": [116, 20.195], "to": [-116, 20.195], "reversed": true},
+        {"piece": "zip_panel", "inset": 4, "from": [163.5, 35], "to": [-163.5, 35]}
+      ],
+      "layers": [],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "back_top",
+      "name": "Back to zip panel",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 4, "from": [116, 20.195], "to": [-116, 20.195], "reversed": true},
+        {"piece": "zip_panel", "inset": 4, "from": [163.5, 35], "to": [-163.5, 35]}
+      ],
+      "layers": ["back_core"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    },
+    {
+      "id": "back_base",
+      "name": "Back to gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 4, "from": [-116, 15.195], "to": [116, 15.195]},
+        {"piece": "gusset", "inset": 4, "from": [-198.889, -35], "to": [198.889, -35], "reversed": true}
+      ],
+      "layers": ["zip_panel"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "back_base",
+      "name": "Back to gusset",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "back", "inset": 4, "from": [-116, 15.195], "to": [116, 15.195]},
+        {"piece": "gusset", "inset": 4, "from": [-198.889, -35], "to": [198.889, -35], "reversed": true}
+      ],
+      "layers": ["zip_panel", "back_core"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    },
+    {
+      "id": "keeper_ring",
+      "name": "Strap loop ends",
+      "kind": "cross",
+      "lines": [
+        {"piece": "keeper", "path": [[-31, -4], [-31, 4]]},
+        {"piece": "keeper", "path": [[31, -4], [31, 4]]}
+      ],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    }
+  ],
+  "folds": [
+    {
+      "id": "tab_fold_l",
+      "piece": "tab_l",
+      "line": [[0, -12.5], [0, 12.5]],
+      "angle_deg": -180,
+      "radius_mm": 2
+    },
+    {
+      "id": "tab_fold_r",
+      "piece": "tab_r",
+      "line": [[0, -12.5], [0, 12.5]],
+      "angle_deg": -180,
+      "radius_mm": 2
+    },
+    {
+      "id": "buckle_fold",
+      "piece": "strap_short",
+      "line": [[-111, -12.5], [-111, 12.5]],
+      "angle_deg": -180,
+      "radius_mm": 2.5
+    },
+    {
+      "id": "ring_fold_short",
+      "piece": "strap_short",
+      "line": [[129, -12.5], [129, 12.5]],
+      "angle_deg": -180,
+      "radius_mm": 2.5
+    },
+    {
+      "id": "ring_fold_long",
+      "piece": "strap_long",
+      "line": [[-512.5, -12.5], [-512.5, 12.5]],
+      "angle_deg": -180,
+      "radius_mm": 2.5
+    }
+  ],
+  "fittings": [
+    {"id": "zip", "hardware": "zip_metal_300", "on": "zip_panel", "at": [0, 0]},
+    {"id": "ring_l", "hardware": "d_ring_25", "on": "tab_l", "at": [0, 0]},
+    {"id": "ring_r", "hardware": "d_ring_25", "on": "tab_r", "at": [0, 0]},
+    {"id": "buckle", "hardware": "roller_buckle_25", "on": "strap_short", "at": [-111, 0]},
+    {"id": "rivet_1", "hardware": "rivet_8", "holes": ["strap_short.buckle_1f", "strap_short.buckle_1b"]},
+    {"id": "rivet_2", "hardware": "rivet_8", "holes": ["strap_short.buckle_2f", "strap_short.buckle_2b"]},
+    {
+      "id": "screw_short",
+      "hardware": "chicago_screw_10",
+      "holes": ["strap_short.screw_f", "strap_short.screw_b"]
+    },
+    {
+      "id": "screw_long",
+      "hardware": "chicago_screw_10",
+      "holes": ["strap_long.screw_f", "strap_long.screw_b"]
+    }
+  ],
+  "pockets": [
+    {"name": "Inner pocket", "inside_mm": [151, 110], "holds": "phone"},
+    {"name": "Main space", "inside_mm": [230, 160], "holds": "other"}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "back",
+          "front",
+          "gusset",
+          "zip_panel",
+          "pocket",
+          "tab_l",
+          "tab_r",
+          "strap_long",
+          "strap_short",
+          "keeper"
+        ]
+      },
+      "tools": [],
+      "note": "Put the front panel on the best part. The strap and the tabs are bridle leather.",
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_more",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "back",
+          "front",
+          "gusset",
+          "zip_panel",
+          "pocket",
+          "tab_l",
+          "tab_r",
+          "strap_long",
+          "strap_short",
+          "keeper",
+          "back_core",
+          "front_core"
+        ]
+      },
+      "tools": [],
+      "note": "The strap and the tabs are bridle leather. The two inner layers are veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "back",
+          "front",
+          "gusset",
+          "zip_panel",
+          "pocket",
+          "tab_l",
+          "tab_r",
+          "strap_long",
+          "strap_short",
+          "keeper"
+        ]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Mark the top centre and the base centre of each panel, the gusset and the zip panel.",
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_more",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "back",
+          "front",
+          "gusset",
+          "zip_panel",
+          "pocket",
+          "tab_l",
+          "tab_r",
+          "strap_long",
+          "strap_short",
+          "keeper",
+          "back_core",
+          "front_core"
+        ]
+      },
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Mark the top centre and the base centre of each panel, the gusset and the zip panel.",
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["back", "front", "gusset", "zip_panel", "pocket"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the round corners in small moves. The zip window needs clean corners.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_more",
+      "action": {
+        "do": "cut",
+        "pieces": ["back", "front", "gusset", "zip_panel", "pocket", "back_core", "front_core"]
+      },
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the round corners in small moves. The zip window needs clean corners.",
+      "when": {"core": true}
+    },
+    {
+      "id": "cut_strap",
+      "action": {"do": "cut", "pieces": ["strap_long", "strap_short", "keeper", "tab_l", "tab_r"]},
+      "tools": [
+        "strap_cutter",
+        "steel_ruler",
+        "craft_knife",
+        "cutting_mat",
+        "strap_end_punch",
+        "oblong_punch",
+        "mallet",
+        "punching_board",
+        "stone_slab"
+      ],
+      "note": "Cut one straight edge first. Use the oblong punch for the slot of the buckle pin."
+    },
+    {
+      "id": "skive_gusset",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "gusset", "from": [-201.389, -35], "to": [201.389, -35]},
+          {"piece": "gusset", "from": [201.389, 35], "to": [-201.389, 35]}
+        ],
+        "width_mm": 8,
+        "to_mm": 0.8
+      },
+      "tools": ["french_skiver", "stone_slab"],
+      "optional": true,
+      "note": "Make the long edges of the gusset thin. Then they bend around the corners."
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "front", "at": [78, -58], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters near a lower corner of the front.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["back", "front", "gusset", "zip_panel", "pocket"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the leather before the zip. Dye does not come out of the zip tape.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "bevel_strap",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "tab_l"},
+          {"piece": "tab_r"},
+          {"piece": "strap_long"},
+          {"piece": "strap_short"},
+          {"piece": "keeper"}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "note": "Bevel the strap and the tabs now, while they are flat."
+    },
+    {
+      "id": "burnish_strap",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "tab_l"},
+          {"piece": "tab_r"},
+          {"piece": "strap_long"},
+          {"piece": "strap_short"},
+          {"piece": "keeper"}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"]
+    },
+    {
+      "id": "punch_strap",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "strap_short.buckle_1f",
+          "strap_short.buckle_1b",
+          "strap_short.buckle_2f",
+          "strap_short.buckle_2b",
+          "strap_short.screw_f",
+          "strap_short.screw_b",
+          "strap_long.screw_b",
+          "strap_long.screw_f",
+          "strap_long.size_1",
+          "strap_long.size_2",
+          "strap_long.size_3",
+          "strap_long.size_4",
+          "strap_long.size_5",
+          "strap_long.size_6",
+          "strap_long.size_7"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Keep the seven size holes on the centre line, 25 mm apart."
+    },
+    {
+      "id": "mark_keeper",
+      "action": {"do": "mark_stitch_line", "seams": ["keeper_ring"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_keeper",
+      "action": {"do": "punch_seam", "seams": ["keeper_ring"]},
+      "tools": ["two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_keeper",
+      "action": {"do": "stitch", "seams": ["keeper_ring"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Pull the two ends together with a cross stitch. They touch, but do not lie on each other."
+    },
+    {
+      "id": "secure_keeper",
+      "action": {"do": "secure_thread", "seams": ["keeper_ring"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "fold_buckle",
+      "action": {"do": "fold", "fold": "buckle_fold"},
+      "tools": ["bone_folder"],
+      "note": "Put the strap loop and the buckle on the strap first. The pin goes through the slot."
+    },
+    {
+      "id": "set_buckle",
+      "action": {"do": "set_hardware", "fittings": ["buckle", "rivet_1", "rivet_2"]},
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Put the strap loop between the two rivets."
+    },
+    {
+      "id": "glue_cores",
+      "action": {
+        "do": "glue",
+        "join": ["back", "back_core"],
+        "edges": [{"piece": "back"}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "glue_core_front",
+      "action": {
+        "do": "glue",
+        "join": ["front", "front_core"],
+        "edges": [{"piece": "front"}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "bevel_open_edges",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "pocket", "from": [80, 57.5], "to": [-80, 57.5]},
+          {"piece": "gusset", "from": [-201.389, 35], "to": [-201.389, -35]},
+          {"piece": "gusset", "from": [201.389, -35], "to": [201.389, 35]},
+          {"piece": "zip_panel", "cutout": "zip_window"}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_open_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [80, 57.5], "to": [-80, 57.5]},
+          {"piece": "gusset", "from": [-201.389, 35], "to": [-201.389, -35]},
+          {"piece": "gusset", "from": [201.389, -35], "to": [201.389, 35]},
+          {"piece": "zip_panel", "cutout": "zip_window"}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_open_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [80, 57.5], "to": [-80, 57.5]},
+          {"piece": "gusset", "from": [-201.389, 35], "to": [-201.389, -35]},
+          {"piece": "gusset", "from": [201.389, -35], "to": [201.389, 35]},
+          {"piece": "zip_panel", "cutout": "zip_window"}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_pocket",
+      "action": {
+        "do": "glue",
+        "join": ["back", "pocket"],
+        "edges": [{"piece": "pocket", "from": [-80, 57.5], "to": [80, 57.5]}],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on the sides and the base only."
+    },
+    {
+      "id": "mark_pocket",
+      "action": {"do": "mark_stitch_line", "seams": ["pocket_rim"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_pocket",
+      "action": {"do": "punch_seam", "seams": ["pocket_rim"]},
+      "tools": ["stitching_chisel_5mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_pocket",
+      "action": {"do": "stitch", "seams": ["pocket_rim"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "The back panel is still flat. Stitch the pocket now."
+    },
+    {
+      "id": "secure_pocket",
+      "action": {"do": "secure_thread", "seams": ["pocket_rim"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "set_zip",
+      "action": {"do": "set_zip", "fitting": "zip", "pieces": ["zip_panel"]},
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Put the closed zip in the centre of the window. Glue the tape behind the panel."
+    },
+    {
+      "id": "mark_zip_row",
+      "action": {"do": "mark_stitch_line", "seams": ["zip_row"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_zip_row",
+      "action": {"do": "punch_seam", "seams": ["zip_row"]},
+      "tools": ["stitching_chisel_5mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_zip_row",
+      "action": {"do": "stitch", "seams": ["zip_row"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Stitch around the window. The needles go through the zip tape."
+    },
+    {
+      "id": "secure_zip_row",
+      "action": {"do": "secure_thread", "seams": ["zip_row"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "glue_ring",
+      "action": {
+        "do": "glue",
+        "join": ["zip_panel", "gusset"],
+        "edges": [
+          {"piece": "gusset", "from": [-201.389, 35], "to": [-201.389, -35]},
+          {"piece": "gusset", "from": [201.389, -35], "to": [201.389, 35]}
+        ],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put each gusset end 20 mm over the end of the zip panel. This makes a closed ring."
+    },
+    {
+      "id": "fold_tab_l",
+      "action": {"do": "fold", "fold": "tab_fold_l"},
+      "tools": ["bone_folder"],
+      "note": "Put the D-ring in the tab before you fold it."
+    },
+    {"id": "fold_tab_r", "action": {"do": "fold", "fold": "tab_fold_r"}, "tools": ["bone_folder"]},
+    {
+      "id": "set_rings",
+      "action": {"do": "set_hardware", "fittings": ["ring_l", "ring_r"]},
+      "tools": ["bone_folder"],
+      "note": "Move each ring to the fold. It must turn freely."
+    },
+    {
+      "id": "glue_tabs",
+      "action": {
+        "do": "glue",
+        "join": ["gusset", "tab_l", "tab_r"],
+        "edges": [{"piece": "tab_l"}, {"piece": "tab_r"}],
+        "width_mm": 10,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put each tab on the joint. The D-ring points to the zip."
+    },
+    {
+      "id": "mark_joints",
+      "action": {"do": "mark_stitch_line", "seams": ["joint_l", "joint_r"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_joints",
+      "action": {"do": "punch_seam", "seams": ["joint_l", "joint_r"]},
+      "tools": ["pricking_iron", "diamond_awl", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_joints",
+      "action": {"do": "stitch", "seams": ["joint_l", "joint_r"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "These small boxes hold the full weight of the bag. Pull each stitch tight."
+    },
+    {
+      "id": "secure_joints",
+      "action": {"do": "secure_thread", "seams": ["joint_l", "joint_r"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "join_front",
+      "action": {"do": "join_panel", "panel": "gusset", "to": "front"},
+      "tools": ["glue_brush"],
+      "note": "Match the top centre and the base centre first. Then bend the ring around the corners."
+    },
+    {
+      "id": "mark_front",
+      "action": {"do": "mark_stitch_line", "seams": ["front_top", "front_base"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_front",
+      "action": {"do": "punch_seam", "seams": ["front_top", "front_base"]},
+      "tools": ["stitching_chisel_5mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_front",
+      "action": {"do": "stitch", "seams": ["front_top", "front_base"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"],
+      "note": "Hold the panel and the ring edge to edge."
+    },
+    {
+      "id": "secure_front",
+      "action": {"do": "secure_thread", "seams": ["front_top", "front_base"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "join_back",
+      "action": {"do": "join_panel", "panel": "gusset", "to": "back"},
+      "tools": ["glue_brush"],
+      "note": "Open the zip first. After this seam, you reach the inside only through the zip."
+    },
+    {
+      "id": "mark_back",
+      "action": {"do": "mark_stitch_line", "seams": ["back_top", "back_base"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_back",
+      "action": {"do": "punch_seam", "seams": ["back_top", "back_base"]},
+      "tools": ["stitching_chisel_5mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_back",
+      "action": {"do": "stitch", "seams": ["back_top", "back_base"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "secure_back",
+      "action": {"do": "secure_thread", "seams": ["back_top", "back_base"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_pony"]
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "front"}, {"piece": "back"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "front"}, {"piece": "back"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front"}, {"piece": "back"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front"}, {"piece": "back"}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_short",
+      "action": {"do": "fold", "fold": "ring_fold_short"},
+      "tools": ["bone_folder"],
+      "note": "Put the short strap through the left D-ring."
+    },
+    {
+      "id": "fold_long",
+      "action": {"do": "fold", "fold": "ring_fold_long"},
+      "tools": ["bone_folder"],
+      "note": "Put the long strap through the right D-ring."
+    },
+    {
+      "id": "set_strap",
+      "action": {"do": "set_hardware", "fittings": ["screw_short", "screw_long"]},
+      "tools": ["bone_folder"],
+      "note": "Close each screw by hand. Then you can change the strap later."
+    }
+  ]
+}

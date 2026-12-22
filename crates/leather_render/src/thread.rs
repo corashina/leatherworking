@@ -1,0 +1,133 @@
+//! Waxed linen thread.
+
+use std::f32::consts::{PI, TAU};
+
+use bevy::prelude::*;
+use leather_core::Point;
+use leather_core::ecs::to_world;
+
+use crate::piece_mesh::Builder;
+
+const STRANDS: usize = 3;
+/// Three strands with this radius make a thread of 0.6 mm.
+const STRAND_MM: f32 = 0.155;
+/// One full turn of the strands.
+const PITCH_MM: f32 = 2.6;
+const DEPTH_MM: f32 = 1.2;
+const STEPS: usize = 56;
+const SIDES: usize = 8;
+
+/// The middle of the thread, in mm. y = 0 is the top of the leather. `u` is 0 to 1.
+fn middle(a: Vec2, b: Vec2, tension: f32, u: f32) -> Vec3 {
+    let loose = (1.0 - tension).clamp(0.0, 1.0);
+    let high = 0.17 - 0.08 * (tension - 1.0).max(0.0) + 0.85 * loose;
+    let arch = (PI * u).sin().max(0.0);
+    let height = -DEPTH_MM + (high + DEPTH_MM) * arch.powf(0.34 + 0.15 * loose);
+    let along = (1.0 - (PI * u).cos()) / 2.0;
+    let side = (b - a).normalize_or(Vec2::X).perp() * loose * 0.45 * arch * (1.0 - 0.6 * along);
+    let p = a.lerp(b, along) + side;
+    Vec3::new(p.x, height, p.y)
+}
+
+/// A stitch from hole to hole. Its ends are inside the holes. Height 0 is the top of the leather.
+pub fn stitch_mesh(a: Point, b: Point, tension: f32) -> Mesh {
+    let (a, b) = (Vec2::new(a.x, a.y), Vec2::new(b.x, b.y));
+    // Piece space to a right-handed space: y is up, piece +y is -z.
+    let world = |p: Vec3| Vec3::new(p.x, p.y, -p.z);
+    let points: Vec<Vec3> =
+        (0..=STEPS).map(|i| world(middle(a, b, tension, i as f32 / STEPS as f32))).collect();
+    let flat = world(Vec3::new(b.x - a.x, 0.0, b.y - a.y)).normalize_or(Vec3::X);
+    let side = Vec3::Y.cross(flat);
+    let mut mesh = Builder::default();
+    for strand in 0..STRANDS {
+        let phase = strand as f32 / STRANDS as f32 * TAU + a.x * 0.7;
+        let mut length = 0.0;
+        // The strand's own path. Its direction gives the normals.
+        let mut path = Vec::with_capacity(points.len());
+        for (i, p) in points.iter().enumerate() {
+            if i > 0 {
+                length += p.distance(points[i - 1]);
+            }
+            let ahead =
+                (points[(i + 1).min(STEPS)] - points[i.saturating_sub(1)]).normalize_or(flat);
+            let up = side.cross(ahead) * -1.0;
+            let turn = phase + length / PITCH_MM * TAU;
+            path.push((*p + (side * turn.cos() + up * turn.sin()) * STRAND_MM, length));
+        }
+        let first = mesh.len();
+        for (i, (p, along)) in path.iter().enumerate() {
+            let ahead =
+                (path[(i + 1).min(STEPS)].0 - path[i.saturating_sub(1)].0).normalize_or(flat);
+            let x = (side - ahead * side.dot(ahead)).normalize_or(side);
+            let y = ahead.cross(x);
+            for s in 0..=SIDES {
+                let turn = s as f32 / SIDES as f32;
+                let normal = x * (turn * TAU).cos() + y * (turn * TAU).sin();
+                let at = *p + normal * STRAND_MM * 1.04;
+                // The thread is dark where it goes into the hole.
+                let light = ((at.y + 0.35) / 0.45).clamp(0.0, 1.0);
+                mesh.add(at * leather_core::ecs::MM_TO_WORLD, normal, [turn, *along], [light, 0.0]);
+            }
+        }
+        let row = SIDES as u32 + 1;
+        for i in 0..STEPS as u32 {
+            for s in 0..SIDES as u32 {
+                let k = first + i * row + s;
+                mesh.quad(k, k + 1, k + row + 1, k + row);
+            }
+        }
+    }
+    mesh.build()
+}
+
+/// Where the thread leaves a slit: near one end of it.
+pub fn slit_end(at: Point, angle_rad: f32, offset_mm: f32) -> Point {
+    Point { x: at.x + angle_rad.cos() * offset_mm, y: at.y + angle_rad.sin() * offset_mm }
+}
+
+/// The position of a stitch entity.
+pub fn stitch_place(thickness_mm: f32) -> Transform {
+    Transform::from_translation(to_world(Point { x: 0.0, y: 0.0 }, thickness_mm))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stitch(tension: f32) -> Vec<[f32; 3]> {
+        let mesh = stitch_mesh(Point { x: 0.0, y: 0.0 }, Point { x: 4.0, y: 0.0 }, tension);
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().to_vec()
+    }
+
+    #[test]
+    fn both_ends_are_below_the_top() {
+        for tension in [0.0, 1.0, 1.5] {
+            let points = stitch(tension);
+            assert!(points.iter().flatten().all(|v| v.is_finite()));
+            for strand in points.chunks(points.len() / STRANDS) {
+                let ends = strand[..=SIDES].iter().chain(&strand[strand.len() - SIDES - 1..]);
+                assert!(ends.into_iter().all(|p| p[1] < 0.0));
+            }
+        }
+    }
+
+    #[test]
+    fn a_loose_stitch_lies_higher() {
+        let top = |tension| stitch(tension).iter().fold(f32::MIN, |high, p| high.max(p[1]));
+        assert!(top(0.4) > top(1.0) + 0.02);
+        assert!(top(1.0) > top(1.5));
+    }
+
+    #[test]
+    fn the_faces_look_out() {
+        let mesh = stitch_mesh(Point { x: 0.0, y: 0.0 }, Point { x: 4.0, y: 0.0 }, 1.0);
+        let p = stitch(1.0);
+        let n = mesh.attribute(Mesh::ATTRIBUTE_NORMAL).unwrap().as_float3().unwrap();
+        let i: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        let good = i.chunks(3).filter(|t| {
+            let [a, b, c] = [p[t[0]], p[t[1]], p[t[2]]].map(Vec3::from_array);
+            (b - a).cross(c - a).dot(Vec3::from_array(n[t[0]])) > 0.0
+        });
+        assert!(good.count() * 100 > i.len() / 3 * 98);
+    }
+}

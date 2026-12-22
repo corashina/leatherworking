@@ -1,0 +1,383 @@
+{
+  "id": "glasses_case",
+  "name": "Glasses case",
+  "tier": 2,
+  "stage": 2,
+  "about": "A case for folded glasses. One piece folds around them.",
+  "new_skill": "Fold one piece and stitch its two edges together.",
+  "minutes": 20,
+  "size_mm": [88, 170, 9],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4, "core": true},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4, "core": true},
+    {"leather": "suede_split", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 1, "inner_mm": 1, "core": true}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "sole_leather"],
+      "why": "This leather is too thick. It cannot fold around the glasses."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair is too thick for a turned edge."},
+    {"leathers": ["rawhide"], "why": "Rawhide is hard. It can scratch the glasses."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Case",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [[0, -85], [88, -85, 15], [88, 85], [66, 85, 66, 77, 44, 77], [22, 77, 22, 85, 0, 85]]
+      },
+      "turned_outline": {
+        "half": [
+          [0, -93],
+          [96, -93, 23],
+          [96, 93],
+          [88, 93],
+          [66, 93, 66, 85, 44, 85],
+          [22, 85, 22, 93, 0, 93]
+        ]
+      },
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "core",
+      "name": "Inner case",
+      "material": {"leather": {"id": "veg_tan", "mm": 0.8}},
+      "outline": {
+        "half": [[0, -85], [88, -85, 15], [88, 85], [66, 85, 66, 77, 44, 77], [22, 77, 22, 85, 0, 85]]
+      },
+      "place": {"at": [0, 0], "layer": 1},
+      "firm_deg": 90,
+      "when": {"core": true}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [-44, -63], "layer": -1, "flipped": true},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "side",
+      "name": "Base and side",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "body", "inset": 4, "from": [6, -85], "to": [88, 80], "reversed": true},
+        {"piece": "body", "inset": 4, "from": [-88, 80], "to": [-6, -85]}
+      ],
+      "layers": [],
+      "spacing_mm": 4,
+      "thread_mm": 0.8,
+      "when": {"core": false}
+    },
+    {
+      "id": "side",
+      "name": "Base and side",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "body", "inset": 4, "from": [6, -85], "to": [88, 80], "reversed": true},
+        {"piece": "body", "inset": 4, "from": [-88, 80], "to": [-6, -85]}
+      ],
+      "layers": ["core"],
+      "spacing_mm": 4,
+      "thread_mm": 0.8,
+      "when": {"core": true}
+    }
+  ],
+  "folds": [
+    {"id": "side_fold", "piece": "body", "line": [[0, -85], [0, 85]], "angle_deg": 180, "radius_mm": 3}
+  ],
+  "pockets": [{"name": "Glasses, end first", "inside_mm": [158, 82], "holds": "glasses"}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body"]},
+      "tools": [],
+      "note": "The inner side touches the glasses. Look for a smooth place on the back also.",
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_two",
+      "action": {"do": "choose_leather", "pieces": ["body", "core"]},
+      "tools": [],
+      "note": "Soft leather needs a firm inner case. Put that pattern on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_two",
+      "action": {"do": "mark", "pieces": ["body", "core"]},
+      "tools": ["silver_pen", "scratch_awl", "pattern_weights", "steel_ruler"],
+      "note": "Use the pen on the soft leather. Use the awl on the veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides with the ruler. Cut the curves of the opening last, in small moves.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_two",
+      "action": {"do": "cut", "pieces": ["body", "core"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides with the ruler. Cut the curves of the opening last, in small moves.",
+      "when": {"core": true}
+    },
+    {
+      "id": "skive_turns",
+      "action": {"do": "skive", "edges": [{"piece": "body"}], "width_mm": 9, "to_mm": 0.4},
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the part that turns over thin. This decides if the seam is flat.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "body", "at": [44, -63], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the right half. That half is the front.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "glue_core",
+      "action": {
+        "do": "glue",
+        "join": ["body", "core"],
+        "edges": [{"piece": "core"}],
+        "width_mm": 80,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Bend the case a little while you press. Then the inner case does not make waves.",
+      "when": {"core": true}
+    },
+    {
+      "id": "turn_edges",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "fold", "coats": 1},
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the long sides first. Pull softly at the curves of the opening.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["body", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "sand_opening",
+      "action": {"do": "sand", "edges": [{"piece": "body", "from": [88, 85], "to": [-88, 85]}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"], "core": true}
+    },
+    {
+      "id": "bevel_opening",
+      "action": {"do": "bevel", "edges": [{"piece": "body", "from": [88, 85], "to": [-88, 85]}]},
+      "tools": ["edge_beveler"],
+      "when": {
+        "leather": [
+          "veg_tan",
+          "pull_up",
+          "goatskin",
+          "embossed_cowhide",
+          "pebbled_cowhide",
+          "nubuck",
+          "calfskin",
+          "water_buffalo",
+          "bridle",
+          "latigo",
+          "kangaroo",
+          "shell_cordovan",
+          "ostrich",
+          "patent"
+        ]
+      }
+    },
+    {
+      "id": "burnish_opening",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body", "from": [88, 85], "to": [-88, 85]}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the opening while the case is flat.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_opening",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body", "from": [88, 85], "to": [-88, 85]}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the opening while the case is flat.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "side_fold"},
+      "tools": ["bone_folder"],
+      "note": "Match the two long edges first. Then press the fold."
+    },
+    {
+      "id": "glue_side",
+      "action": {
+        "do": "glue",
+        "join": ["body"],
+        "edges": [
+          {"piece": "body", "from": [1, -85], "to": [88, 85]},
+          {"piece": "body", "from": [-88, 85], "to": [-1, -85]}
+        ],
+        "width_mm": 3,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue only the base and the open side. Hold them until the glue is dry."
+    },
+    {"id": "mark_side", "action": {"do": "mark_stitch_line", "seams": ["side"]}, "tools": ["wing_divider"]},
+    {
+      "id": "punch_side",
+      "action": {"do": "punch_seam", "seams": ["side"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"],
+      "note": "Hold the chisel very straight. It goes through the two halves."
+    },
+    {
+      "id": "stitch_side",
+      "action": {"do": "stitch", "seams": ["side"]},
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Start at the opening. Glasses pull there most."
+    },
+    {
+      "id": "secure_side",
+      "action": {"do": "secure_thread", "seams": ["side"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"]
+    },
+    {
+      "id": "sand_side",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "body", "from": [1, -85], "to": [88, 85]},
+          {"piece": "body", "from": [-88, 85], "to": [-1, -85]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_side",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "body", "from": [1, -85], "to": [88, 85]},
+          {"piece": "body", "from": [-88, 85], "to": [-1, -85]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {
+        "leather": [
+          "veg_tan",
+          "pull_up",
+          "goatskin",
+          "embossed_cowhide",
+          "pebbled_cowhide",
+          "nubuck",
+          "calfskin",
+          "water_buffalo",
+          "bridle",
+          "latigo",
+          "kangaroo",
+          "shell_cordovan",
+          "ostrich",
+          "patent"
+        ]
+      }
+    },
+    {
+      "id": "burnish_side",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body", "from": [1, -85], "to": [88, 85]},
+          {"piece": "body", "from": [-88, 85], "to": [-1, -85]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_side",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body", "from": [1, -85], "to": [88, 85]},
+          {"piece": "body", "from": [-88, 85], "to": [-1, -85]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    }
+  ]
+}

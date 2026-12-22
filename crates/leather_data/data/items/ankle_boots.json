@@ -1,0 +1,1201 @@
+{
+  "id": "ankle_boots",
+  "name": "Ankle boots",
+  "tier": 6,
+  "stage": 3,
+  "about": "A pair of lined boots with laces and a stitched leather sole.",
+  "new_skill": "Shape leather on a last and stitch it to a sole.",
+  "minutes": 60,
+  "size_mm": [292, 150, 109],
+  "fits": "EU size 42. The last is 280 mm long, for a foot of 265 mm",
+  "worn_at": "feet",
+  "leathers": [
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 1.2},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.2},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.8, "inner_mm": 1.2},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.2},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.2},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1.3, "inner_mm": 1},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
+    {"leather": "kangaroo", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "goatskin", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["bridle", "harness"],
+      "why": "This leather is made to stay firm. You cannot pull it over a last."
+    },
+    {"leathers": ["latigo"], "why": "Latigo becomes soft and long. The boot loses its shape."},
+    {
+      "leathers": ["sole_leather"],
+      "why": "This is leather for the sole. It is too thick for the upper part."
+    },
+    {
+      "leathers": ["deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather is too soft. It cannot hold the foot."
+    },
+    {"leathers": ["hair_on_cowhide"], "why": "The hair breaks off where the boot bends."},
+    {"leathers": ["shearling"], "why": "Shearling is a lining for boots. It is too weak outside."},
+    {"leathers": ["rawhide"], "why": "Rawhide becomes soft in the rain and hard again when it dries."}
+  ],
+  "base": "vamp",
+  "pieces": [
+    {
+      "id": "vamp",
+      "name": "Front part (vamp)",
+      "material": {"main": "outer"},
+      "outline": [
+        [0, -66.5],
+        [48.541, -66.5, 86.249, -39.352, 90.47, 4.968],
+        [92.513, 19.269, 91.408, 31.423, 90.897, 43.86],
+        [90.533, 52.733],
+        [86.279, 52.675],
+        [60.669, 52.328, 35.139, 56.83, 11.192, 65.915],
+        [9.65, 66.5],
+        [0, 66.5],
+        [-9.65, 66.5],
+        [-11.192, 65.915],
+        [-35.139, 56.83, -60.669, 52.328, -86.279, 52.675],
+        [-90.533, 52.733],
+        [-90.897, 43.86],
+        [-91.408, 31.423, -92.513, 19.269, -90.47, 4.968],
+        [-86.249, -39.352, -48.541, -66.5, 0, -66.5]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 90,
+      "mirrored_copy": true
+    },
+    {
+      "id": "tongue",
+      "name": "Tongue",
+      "material": {"main": "inner"},
+      "outline": [
+        [-20, -54],
+        [20, -54],
+        [24, -24, 36, 6, 37, 38],
+        [37, 50, 30, 54, 20, 54],
+        [-20, 54],
+        [-30, 54, -37, 50, -37, 38],
+        [-36, 6, -24, -24, -20, -54]
+      ],
+      "place": {"at": [0, 107.5], "layer": -1},
+      "firm_deg": 90,
+      "mirrored_copy": true
+    },
+    {
+      "id": "quarter_out",
+      "name": "Side part, outer side",
+      "material": {"main": "outer"},
+      "outline": [
+        [-64.525, -63.934],
+        [-64.087, -63.866],
+        [-19.374, -56.91, 40.627, -62.923, 68.449, -63.916],
+        [82.515, -64.419, 94.571, -63.919, 102.609, -63.919],
+        [106.523, -63.919],
+        [107.417, -60.793],
+        [111.685, -45.855, 110.765, -33.075, 104.363, -13.87],
+        [97.434, 7.909, 86.511, 33.602, 82.551, 59.341],
+        [82.01, 62.859],
+        [76.836, 61.48],
+        [47.12, 53.555, 24.341, 56.632, -39.967, 64.108],
+        [-40.079, 64.121],
+        [-40.191, 64.126],
+        [-45.79, 64.354, -53.373, 61.893, -57.501, 58.111],
+        [-105.424, 14.197],
+        [-109.937, 10.063, -111.337, 3.533, -108.714, -1.996],
+        [-98.258, -24.03, -84.104, -44.201, -66.908, -61.532]
+      ],
+      "turned_outline": [
+        [-76.728, -65.832],
+        [-64.087, -63.866],
+        [-19.374, -56.91, 40.627, -62.923, 68.449, -63.916],
+        [82.515, -64.419, 94.571, -63.919, 102.609, -63.919],
+        [106.523, -63.919],
+        [107.417, -60.793],
+        [111.685, -45.855, 110.765, -33.075, 104.363, -13.87],
+        [97.434, 7.909, 86.511, 33.602, 82.551, 59.341],
+        [80.48, 72.801],
+        [74.26, 71.142],
+        [45.491, 63.47, 23.446, 66.804, -38.813, 74.041],
+        [-39.297, 74.097],
+        [-39.783, 74.117],
+        [-47.713, 74.441, -58.411, 70.841, -64.257, 65.484],
+        [-112.18, 21.57],
+        [-119.936, 14.463, -122.258, 3.222, -117.748, -6.283],
+        [-106.809, -29.337, -94.72, -47.699, -76.728, -65.832]
+      ],
+      "holes": [
+        {"id": "eye_1", "at": [-54.555, 44.534], "mm": 5},
+        {"id": "eye_2", "at": [-72.25, 28.32], "mm": 5},
+        {"id": "eye_3", "at": [-89.945, 12.106], "mm": 5}
+      ],
+      "place": {"at": [88.657, 131.549], "turn_deg": 46, "layer": 1},
+      "firm_deg": 0,
+      "mirrored_copy": true
+    },
+    {
+      "id": "quarter_in",
+      "name": "Side part, inner side",
+      "material": {"main": "outer"},
+      "outline": [
+        [62.991, -63.934],
+        [65.374, -61.532],
+        [82.57, -44.201, 96.725, -24.03, 107.18, -1.996],
+        [109.803, 3.533, 108.403, 10.063, 103.891, 14.197],
+        [55.968, 58.111],
+        [51.84, 61.893, 44.257, 64.354, 38.658, 64.126],
+        [38.537, 64.121],
+        [38.417, 64.106],
+        [-22.828, 56.633, -45.599, 53.559, -75.302, 61.48],
+        [-80.476, 62.859],
+        [-81.017, 59.341],
+        [-84.977, 33.602, -95.9, 7.909, -102.83, -13.87],
+        [-109.231, -33.075, -110.151, -45.855, -105.883, -60.793],
+        [-104.99, -63.919],
+        [-101.075, -63.919],
+        [-93.038, -63.919, -80.981, -64.419, -66.915, -63.916],
+        [-39.098, -62.923, 17.847, -56.911, 62.553, -63.866]
+      ],
+      "turned_outline": [
+        [75.195, -65.832],
+        [93.187, -47.699, 105.275, -29.337, 116.214, -6.283],
+        [120.724, 3.222, 118.403, 14.463, 110.647, 21.57],
+        [62.723, 65.484],
+        [56.877, 70.841, 46.179, 74.441, 38.25, 74.117],
+        [37.726, 74.096],
+        [37.205, 74.032],
+        [-22.004, 66.808, -44.009, 63.484, -72.726, 71.142],
+        [-78.946, 72.801],
+        [-81.017, 59.341],
+        [-84.977, 33.602, -95.9, 7.909, -102.83, -13.87],
+        [-109.231, -33.075, -110.151, -45.855, -105.883, -60.793],
+        [-104.99, -63.919],
+        [-101.075, -63.919],
+        [-93.038, -63.919, -80.981, -64.419, -66.915, -63.916],
+        [-39.098, -62.923, 17.847, -56.911, 62.553, -63.866]
+      ],
+      "holes": [
+        {"id": "eye_1", "at": [53.021, 44.534], "mm": 5},
+        {"id": "eye_2", "at": [70.716, 28.32], "mm": 5},
+        {"id": "eye_3", "at": [88.411, 12.106], "mm": 5}
+      ],
+      "place": {"at": [-87.592, 130.446], "turn_deg": -46, "layer": 1},
+      "firm_deg": 0,
+      "mirrored_copy": true
+    },
+    {
+      "id": "vamp_lining",
+      "name": "Front lining",
+      "material": {"leather": {"id": "goatskin", "mm": 0.8}},
+      "outline": [
+        [0, -69.5],
+        [25.514, -69.5, 48.199, -62.246, 65.116, -49.35],
+        [82.636, -35.994, 94.132, -16.868, 96.429, 7.259],
+        [98.53, 21.962, 97.417, 34.32, 96.892, 47.107],
+        [96.535, 55.814],
+        [86.279, 55.675],
+        [60.669, 55.328, 35.139, 59.83, 11.192, 68.915],
+        [9.65, 69.5],
+        [0, 69.5],
+        [-9.65, 69.5],
+        [-11.192, 68.915],
+        [-35.139, 59.83, -60.669, 55.328, -86.279, 55.675],
+        [-96.535, 55.814],
+        [-96.892, 47.107],
+        [-97.417, 34.32, -98.53, 21.962, -96.429, 7.259],
+        [-94.132, -16.868, -82.636, -35.994, -65.116, -49.35],
+        [-48.199, -62.246, -25.514, -69.5, 0, -69.5]
+      ],
+      "place": {"at": [0, -3], "layer": -2, "flipped": true},
+      "firm_deg": 90,
+      "mirrored_copy": true
+    },
+    {
+      "id": "quarter_out_lining",
+      "name": "Side lining, outer side",
+      "material": {"leather": {"id": "goatskin", "mm": 0.8}},
+      "outline": [
+        [59.306, -66.195],
+        [66.908, -58.533],
+        [84.104, -41.202, 98.258, -21.031, 108.714, 1.004],
+        [111.337, 6.533, 109.937, 13.062, 105.424, 17.197],
+        [57.501, 61.11],
+        [53.373, 64.893, 45.79, 67.353, 40.191, 67.125],
+        [40.079, 67.12],
+        [39.967, 67.107],
+        [-24.341, 59.632, -47.12, 56.555, -76.836, 64.479],
+        [-82.01, 65.859],
+        [-82.551, 62.34],
+        [-86.511, 36.601, -97.434, 10.908, -104.363, -10.871],
+        [-110.765, -30.076, -111.685, -42.856, -107.417, -57.793],
+        [-104.809, -66.92],
+        [-102.609, -66.92],
+        [-94.521, -66.92, -82.389, -67.419, -68.234, -66.913],
+        [-40.652, -65.928, 14.977, -59.299, 59.306, -66.195]
+      ],
+      "holes": [
+        {"id": "eye_1", "at": [54.555, 47.534], "mm": 5},
+        {"id": "eye_2", "at": [72.25, 31.319], "mm": 5},
+        {"id": "eye_3", "at": [89.945, 15.105], "mm": 5}
+      ],
+      "place": {"at": [90.815, 129.466], "turn_deg": 46, "layer": -3, "flipped": true},
+      "firm_deg": 0,
+      "mirrored_copy": true
+    },
+    {
+      "id": "quarter_in_lining",
+      "name": "Side lining, inner side",
+      "material": {"leather": {"id": "goatskin", "mm": 0.8}},
+      "outline": [
+        [-57.772, -66.195],
+        [-13.459, -59.302, 39.128, -65.928, 66.701, -66.913],
+        [80.855, -67.419, 92.987, -66.92, 101.075, -66.92],
+        [103.275, -66.92],
+        [105.883, -57.793],
+        [110.151, -42.856, 109.231, -30.076, 102.83, -10.871],
+        [95.9, 10.908, 84.977, 36.601, 81.017, 62.34],
+        [80.476, 65.859],
+        [75.302, 64.479],
+        [45.599, 56.558, 22.828, 59.633, -38.417, 67.105],
+        [-38.537, 67.12],
+        [-38.658, 67.125],
+        [-44.257, 67.353, -51.84, 64.893, -55.968, 61.11],
+        [-103.891, 17.197],
+        [-108.403, 13.062, -109.803, 6.533, -107.18, 1.004],
+        [-96.725, -21.031, -82.57, -41.202, -65.374, -58.533]
+      ],
+      "holes": [
+        {"id": "eye_1", "at": [-53.021, 47.534], "mm": 5},
+        {"id": "eye_2", "at": [-70.716, 31.319], "mm": 5},
+        {"id": "eye_3", "at": [-88.411, 15.105], "mm": 5}
+      ],
+      "place": {"at": [-89.749, 128.363], "turn_deg": -46, "layer": -3, "flipped": true},
+      "firm_deg": 0,
+      "mirrored_copy": true
+    },
+    {
+      "id": "counter",
+      "name": "Heel stiffener",
+      "material": {"leather": {"id": "veg_tan", "mm": 2}},
+      "outline": [
+        [-72, -24.75],
+        [-40, -31.75, 40, -31.75, 72, -24.75],
+        [74, -2.75, 52, 25.25, 20, 29.25],
+        [8, 30.25, -8, 30.25, -20, 29.25],
+        [-52, 25.25, -74, -2.75, -72, -24.75]
+      ],
+      "mirrored_copy": true
+    },
+    {
+      "id": "toe_piece",
+      "name": "Toe stiffener",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.2}},
+      "outline": [
+        [0, -30.25],
+        [40, -30.25, 72, -10.25, 77, 19.75],
+        [50, 33.75, -50, 33.75, -77, 19.75],
+        [-72, -10.25, -40, -30.25, 0, -30.25]
+      ],
+      "mirrored_copy": true
+    },
+    {
+      "id": "insole",
+      "name": "Insole",
+      "material": {"leather": {"id": "veg_tan", "mm": 3}},
+      "outline": [
+        [2.377, -137.001],
+        [12.093, -136.803, 21.638, -129.844, 27.377, -122.001],
+        [32.588, -114.879, 32.377, -104.827, 32.377, -96.001],
+        [32.377, -80.577, 28.839, -65.355, 27.377, -50.001],
+        [26.172, -37.352, 22.843, -24.614, 24.377, -12.001],
+        [25.904, 0.556, 32.742, 11.883, 36.377, 23.999],
+        [39.746, 35.228, 44.902, 46.285, 45.377, 57.999],
+        [45.923, 71.47, 43.181, 85.064, 39.377, 97.999],
+        [36.432, 108.01, 32.117, 118.033, 25.377, 125.999],
+        [20.65, 131.586, 13.693, 136.816, 6.377, 136.999],
+        [-1.374, 137.193, -9.141, 132.481, -14.623, 126.999],
+        [-22.668, 118.954, -28.195, 108.479, -32.623, 97.999],
+        [-38.29, 84.587, -42.64, 70.423, -44.623, 55.999],
+        [-46.349, 43.446, -45.04, 30.591, -43.623, 17.999],
+        [-42.03, 3.837, -37.803, -9.917, -35.623, -24.001],
+        [-33.467, -37.934, -31.916, -51.962, -30.623, -66.001],
+        [-29.582, -77.306, -30.394, -88.787, -28.623, -100.001],
+        [-27.373, -107.917, -26.77, -116.858, -21.623, -123.001],
+        [-15.675, -130.1, -6.883, -137.19, 2.377, -137.001]
+      ],
+      "place": {"at": [328.623, 57.501], "layer": 1},
+      "mirrored_copy": true
+    },
+    {
+      "id": "outsole",
+      "name": "Outsole",
+      "material": {"leather": {"id": "sole_leather", "mm": 5.5}},
+      "outline": [
+        [-2.555, -145.999],
+        [9.287, -146.241, 20.921, -137.86, 28.527, -128.781],
+        [34.696, -121.419, 36.021, -110.892, 37.519, -101.405],
+        [39.32, -89.999, 38.532, -78.325, 39.591, -66.826],
+        [40.867, -52.971, 42.395, -39.128, 44.523, -25.377],
+        [46.722, -11.171, 50.965, 2.707, 52.572, 16.993],
+        [54.072, 30.323, 55.372, 43.935, 53.545, 57.225],
+        [51.454, 72.429, 46.893, 87.365, 40.919, 101.502],
+        [36.044, 113.041, 29.85, 124.505, 20.993, 133.363],
+        [13.841, 140.515, 3.515, 146.249, -6.596, 145.996],
+        [-16.362, 145.752, -25.932, 139.27, -32.242, 131.812],
+        [-39.782, 122.901, -44.711, 111.738, -48.006, 100.538],
+        [-52.085, 86.668, -54.949, 72.08, -54.364, 57.634],
+        [-53.859, 45.173, -48.575, 33.358, -44.992, 21.413],
+        [-41.503, 9.783, -34.771, -1.034, -33.305, -13.088],
+        [-31.849, -25.062, -35.187, -37.14, -36.331, -49.148],
+        [-37.82, -64.785, -41.371, -80.293, -41.371, -96.001],
+        [-41.371, -106.678, -40.939, -118.699, -34.634, -127.316],
+        [-27.327, -137.302, -14.927, -145.747, -2.555, -145.999]
+      ],
+      "place": {"at": [328.629, 57.501], "layer": 0, "flipped": true},
+      "mirrored_copy": true
+    },
+    {
+      "id": "heel_layer_1",
+      "name": "Heel layer 1",
+      "material": {"leather": {"id": "sole_leather", "mm": 5.5}},
+      "outline": [
+        [-37.826, 39.002],
+        [-39.163, 29.693, -40.43, 20.383, -40.43, 11.002],
+        [-40.43, 0.325, -39.998, -11.696, -33.693, -20.313],
+        [-26.386, -30.3, -13.986, -38.744, -1.614, -38.997],
+        [10.228, -39.238, 21.862, -30.857, 29.469, -21.778],
+        [35.637, -14.416, 36.962, -3.89, 38.46, 5.598],
+        [40.199, 16.615, 39.524, 27.884, 40.43, 39.002],
+        [16.953, 32.002, -14.349, 32.002, -37.826, 39.002]
+      ],
+      "place": {"at": [329.57, -49.502], "layer": -1, "flipped": true},
+      "mirrored_copy": true
+    },
+    {
+      "id": "heel_layer_2",
+      "name": "Heel layer 2",
+      "material": {"leather": {"id": "sole_leather", "mm": 5.5}},
+      "outline": [
+        [-37.826, 39.002],
+        [-39.163, 29.693, -40.43, 20.383, -40.43, 11.002],
+        [-40.43, 0.325, -39.998, -11.696, -33.693, -20.313],
+        [-26.386, -30.3, -13.986, -38.744, -1.614, -38.997],
+        [10.228, -39.238, 21.862, -30.857, 29.469, -21.778],
+        [35.637, -14.416, 36.962, -3.89, 38.46, 5.598],
+        [40.199, 16.615, 39.524, 27.884, 40.43, 39.002],
+        [16.953, 32.002, -14.349, 32.002, -37.826, 39.002]
+      ],
+      "place": {"at": [329.57, -49.502], "layer": -2, "flipped": true},
+      "mirrored_copy": true
+    },
+    {
+      "id": "heel_layer_3",
+      "name": "Heel layer 3",
+      "material": {"leather": {"id": "sole_leather", "mm": 5.5}},
+      "outline": [
+        [-37.826, 39.002],
+        [-39.163, 29.693, -40.43, 20.383, -40.43, 11.002],
+        [-40.43, 0.325, -39.998, -11.696, -33.693, -20.313],
+        [-26.386, -30.3, -13.986, -38.744, -1.614, -38.997],
+        [10.228, -39.238, 21.862, -30.857, 29.469, -21.778],
+        [35.637, -14.416, 36.962, -3.89, 38.46, 5.598],
+        [40.199, 16.615, 39.524, 27.884, 40.43, 39.002],
+        [16.953, 32.002, -14.349, 32.002, -37.826, 39.002]
+      ],
+      "place": {"at": [329.57, -49.502], "layer": -3, "flipped": true},
+      "mirrored_copy": true
+    }
+  ],
+  "seams": [
+    {
+      "id": "back",
+      "name": "Back seam",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_out",
+          "path": [
+            [103.132, -57.489],
+            [106.506, -44.296, 105.332, -32.587, 99.609, -15.419],
+            [92.786, 6.024, 82.164, 31.267, 77.926, 56.606]
+          ]
+        },
+        {
+          "piece": "quarter_in",
+          "path": [
+            [-101.598, -57.489],
+            [-104.972, -44.296, -103.798, -32.587, -98.075, -15.419],
+            [-91.253, 6.024, -80.63, 31.267, -76.392, 56.606]
+          ]
+        }
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "back_lining",
+      "name": "Back seam of the lining",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_out_lining",
+          "path": [
+            [-103.132, -54.489],
+            [-106.506, -41.297, -105.332, -29.587, -99.609, -12.42],
+            [-92.786, 9.023, -82.164, 34.266, -77.926, 59.605]
+          ]
+        },
+        {
+          "piece": "quarter_in_lining",
+          "path": [
+            [101.598, -54.489],
+            [104.972, -41.297, 103.798, -29.587, 98.075, -12.42],
+            [91.253, 9.023, 80.63, 34.266, 76.392, 59.605]
+          ]
+        }
+      ],
+      "spacing_mm": 4,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "top_out",
+      "name": "Top edge and lace edge, outer side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_out",
+          "path": [
+            [75.673, 58.078],
+            [46.595, 50.713, 23.206, 53.744, -40.314, 61.128],
+            [-45.214, 61.328, -51.862, 59.209, -55.475, 55.899],
+            [-93.076, 21.444]
+          ]
+        }
+      ],
+      "layers": ["quarter_out_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "top_in",
+      "name": "Top edge and lace edge, inner side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_in",
+          "path": [
+            [-74.14, 58.078],
+            [-45.063, 50.713, -21.739, 53.744, 38.78, 61.128],
+            [43.68, 61.328, 50.328, 59.209, 53.941, 55.899],
+            [91.542, 21.444]
+          ]
+        }
+      ],
+      "layers": ["quarter_in_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "tongue",
+      "name": "Tongue to front part",
+      "kind": "saddle",
+      "lines": [{"piece": "vamp", "path": [[-16, 62], [16, 62]]}],
+      "layers": ["tongue", "vamp_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.6
+    },
+    {
+      "id": "join_out",
+      "name": "Side part to front part, outer side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_out",
+          "path": [[-105.573, -1.612], [-95.883, -21.788, -83.04, -40.361, -67.569, -56.553]]
+        }
+      ],
+      "layers": ["vamp", "tongue", "vamp_lining", "quarter_out_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "join_in",
+      "name": "Side part to front part, inner side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "quarter_in",
+          "path": [[104.039, -1.612], [94.349, -21.788, 81.506, -40.361, 66.035, -56.553]]
+        }
+      ],
+      "layers": ["vamp", "tongue", "vamp_lining", "quarter_in_lining"],
+      "spacing_mm": 3,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "sole_front",
+      "name": "Sole to front part",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "outsole",
+          "path": [
+            [-34.174, 5.711],
+            [-36.453, 11.342, -38.948, 16.929, -40.681, 22.706],
+            [-44.158, 34.293, -49.377, 45.729, -49.868, 57.817],
+            [-50.433, 71.775, -47.63, 85.866, -43.688, 99.269],
+            [-40.569, 109.874, -35.947, 120.467, -28.806, 128.906],
+            [-23.288, 135.427, -15.024, 141.284, -6.484, 141.498],
+            [2.447, 141.721, 11.494, 136.498, 17.811, 130.181],
+            [26.262, 121.73, 32.122, 110.76, 36.774, 99.75],
+            [42.594, 85.976, 47.05, 71.426, 49.087, 56.612],
+            [50.864, 43.691, 49.559, 30.457, 48.101, 17.496],
+            [47.777, 14.622, 47.346, 11.764, 46.846, 8.917]
+          ]
+        },
+        {
+          "piece": "vamp",
+          "path": [
+            [-86.511, 41.178],
+            [-87.037, 29.848, -87.863, 18.542, -86, 5.5],
+            [-82, -36.5, -46, -62, 0, -62],
+            [46, -62, 82, -36.5, 86, 5.5],
+            [87.863, 18.542, 87.037, 29.848, 86.511, 41.178]
+          ]
+        }
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "sole_out",
+      "name": "Sole to side part, outer side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "outsole",
+          "path": [
+            [45.921, 4.004],
+            [44.01, -5.563, 41.568, -15.05, 40.076, -24.689],
+            [37.934, -38.531, 36.394, -52.466, 35.11, -66.414],
+            [34.06, -77.815, 34.859, -89.393, 33.074, -100.703],
+            [31.7, -109.404, 30.735, -119.139, 25.078, -125.891],
+            [18.838, -133.339, 9.682, -140.489, 0.034, -141.406]
+          ]
+        },
+        {
+          "piece": "quarter_out",
+          "path": [
+            [-62.306, -59.05],
+            [-17.59, -52.636, 41.119, -58.437, 68.609, -59.419],
+            [81.219, -59.869, 92.206, -59.509, 100.109, -59.432]
+          ]
+        }
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "sole_in",
+      "name": "Sole to side part, inner side",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "outsole",
+          "path": [
+            [-4.956, -141.325],
+            [-15.135, -140.107, -24.971, -132.901, -31.003, -124.658],
+            [-36.761, -116.789, -36.871, -105.752, -36.871, -96.001],
+            [-36.871, -80.435, -33.327, -65.07, -31.851, -49.574],
+            [-30.677, -37.246, -27.343, -24.838, -28.838, -12.544],
+            [-29.407, -7.872, -30.737, -3.378, -32.364, 1.05]
+          ]
+        },
+        {
+          "piece": "quarter_in",
+          "path": [
+            [-98.575, -59.432],
+            [-90.672, -59.509, -79.685, -59.869, -67.075, -59.419],
+            [-39.586, -58.437, 16.165, -52.636, 60.772, -59.049]
+          ]
+        }
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    }
+  ],
+  "fittings": [
+    {
+      "id": "eyelet_out_1",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_out.eye_1", "quarter_out_lining.eye_1"]
+    },
+    {
+      "id": "eyelet_out_2",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_out.eye_2", "quarter_out_lining.eye_2"]
+    },
+    {
+      "id": "eyelet_out_3",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_out.eye_3", "quarter_out_lining.eye_3"]
+    },
+    {
+      "id": "eyelet_in_1",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_in.eye_1", "quarter_in_lining.eye_1"]
+    },
+    {
+      "id": "eyelet_in_2",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_in.eye_2", "quarter_in_lining.eye_2"]
+    },
+    {
+      "id": "eyelet_in_3",
+      "hardware": "lace_eyelet_5",
+      "holes": ["quarter_in.eye_3", "quarter_in_lining.eye_3"]
+    },
+    {"id": "nails", "hardware": "heel_nails", "on": "heel_layer_3", "at": [0, 0]},
+    {"id": "lace", "hardware": "boot_lace_90", "on": "tongue", "at": [0, 20]}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": [
+          "vamp",
+          "tongue",
+          "quarter_out",
+          "quarter_in",
+          "vamp_lining",
+          "quarter_out_lining",
+          "quarter_in_lining",
+          "counter",
+          "toe_piece",
+          "insole",
+          "outsole",
+          "heel_layer_1",
+          "heel_layer_2",
+          "heel_layer_3"
+        ]
+      },
+      "tools": [],
+      "note": "Put the front part on the best leather. Its long side goes in the direction with less stretch."
+    },
+    {
+      "id": "mark",
+      "action": {
+        "do": "mark",
+        "pieces": [
+          "vamp",
+          "tongue",
+          "quarter_out",
+          "quarter_in",
+          "vamp_lining",
+          "quarter_out_lining",
+          "quarter_in_lining",
+          "counter",
+          "toe_piece",
+          "insole",
+          "outsole",
+          "heel_layer_1",
+          "heel_layer_2",
+          "heel_layer_3"
+        ]
+      },
+      "tools": ["silver_pen", "scratch_awl", "pattern_weights"],
+      "note": "The lower edge includes 9 mm that you turn out on the sole."
+    },
+    {
+      "id": "cut_upper",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "vamp",
+          "tongue",
+          "quarter_out",
+          "quarter_in",
+          "vamp_lining",
+          "quarter_out_lining",
+          "quarter_in_lining"
+        ]
+      },
+      "tools": ["craft_knife", "leather_shears", "cutting_mat"],
+      "note": "Cut the upper parts and the lining with small moves on the curves."
+    },
+    {
+      "id": "cut_sole",
+      "action": {
+        "do": "cut",
+        "pieces": [
+          "counter",
+          "toe_piece",
+          "insole",
+          "outsole",
+          "heel_layer_1",
+          "heel_layer_2",
+          "heel_layer_3"
+        ]
+      },
+      "tools": ["round_knife", "craft_knife", "cutting_mat"],
+      "note": "Make the sole leather damp. Then cut it in several passes."
+    },
+    {
+      "id": "skive",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "vamp", "from": [86.401, 43.676], "to": [-86.401, 43.676]},
+          {"piece": "tongue", "from": [-20, -54], "to": [20, -54]}
+        ],
+        "width_mm": 9,
+        "to_mm": 0.7
+      },
+      "tools": ["french_skiver", "skiving_knife", "stone_slab"],
+      "note": "Make the parts that lie on each other thin. A thick seam hurts the foot."
+    },
+    {
+      "id": "skive_turn",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "quarter_out", "from": [82.01, 62.859], "to": [-64.525, -63.934]},
+          {"piece": "quarter_in", "from": [62.991, -63.934], "to": [-80.476, 62.859]}
+        ],
+        "width_mm": 10,
+        "to_mm": 0.5
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "note": "Make the edge that turns over thin.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "skive_stiffeners",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "counter"}, {"piece": "toe_piece"}],
+        "width_mm": 12,
+        "to_mm": 0.5
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "note": "Make all edges of the two stiffeners thin. The foot must not feel them."
+    },
+    {
+      "id": "burnish_front_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "quarter_out", "from": [-108.714, -1.996], "to": [-64.525, -63.934]},
+          {"piece": "quarter_in", "from": [62.991, -63.934], "to": [107.18, -1.996]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_front_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "quarter_out", "from": [-108.714, -1.996], "to": [-64.525, -63.934]},
+          {"piece": "quarter_in", "from": [62.991, -63.934], "to": [107.18, -1.996]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_edges",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "quarter_out", "from": [82.01, 62.859], "to": [-64.525, -63.934]},
+          {"piece": "quarter_in", "from": [62.991, -63.934], "to": [-80.476, 62.859]}
+        ],
+        "method": "fold",
+        "coats": 1
+      },
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Turn the top, the lace edge and the front edge. Make small folds at the corners.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "mark_backs",
+      "action": {"do": "mark_stitch_line", "seams": ["back", "back_lining"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_backs",
+      "action": {"do": "punch_seam", "seams": ["back", "back_lining"]},
+      "tools": ["stitching_chisel_4mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_backs",
+      "action": {"do": "stitch", "seams": ["back", "back_lining"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Put the front sides together. Start at the top."
+    },
+    {
+      "id": "secure_backs",
+      "action": {"do": "secure_thread", "seams": ["back", "back_lining"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "flat_back",
+      "action": {
+        "do": "glue",
+        "join": ["quarter_out", "quarter_in"],
+        "edges": [
+          {"piece": "quarter_out", "from": [106.523, -63.919], "to": [82.01, 62.859]},
+          {"piece": "quarter_in", "from": [-80.476, 62.859], "to": [-104.99, -63.919]}
+        ],
+        "width_mm": 4,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "stitch_hammer"],
+      "note": "Open the back seam. Glue the two sides down and hammer them flat."
+    },
+    {
+      "id": "glue_lining_out",
+      "action": {
+        "do": "glue",
+        "join": ["quarter_out", "quarter_out_lining"],
+        "edges": [{"piece": "quarter_out", "from": [82.01, 62.859], "to": [-105.424, 14.197]}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue only the top edge and the lace edge. The front part goes between the layers later."
+    },
+    {
+      "id": "glue_lining_in",
+      "action": {
+        "do": "glue",
+        "join": ["quarter_in", "quarter_in_lining"],
+        "edges": [{"piece": "quarter_in", "from": [103.891, 14.197], "to": [-80.476, 62.859]}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "mark_tops",
+      "action": {"do": "mark_stitch_line", "seams": ["top_out", "top_in"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_tops",
+      "action": {"do": "punch_seam", "seams": ["top_out", "top_in"]},
+      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_tops",
+      "action": {"do": "stitch", "seams": ["top_out", "top_in"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Stop before the front corner. The front part must go in there."
+    },
+    {
+      "id": "secure_tops",
+      "action": {"do": "secure_thread", "seams": ["top_out", "top_in"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "sand_tops",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "quarter_out", "from": [82.01, 62.859], "to": [-105.424, 14.197]},
+          {"piece": "quarter_in", "from": [103.891, 14.197], "to": [-80.476, 62.859]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]},
+      "note": "Make the leather and the lining level."
+    },
+    {
+      "id": "burnish_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "quarter_out", "from": [82.01, 62.859], "to": [-105.424, 14.197]},
+          {"piece": "quarter_in", "from": [103.891, 14.197], "to": [-80.476, 62.859]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_tops",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "quarter_out", "from": [82.01, 62.859], "to": [-105.424, 14.197]},
+          {"piece": "quarter_in", "from": [103.891, 14.197], "to": [-80.476, 62.859]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "punch_eyes",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "quarter_out.eye_1",
+          "quarter_out.eye_2",
+          "quarter_out.eye_3",
+          "quarter_in.eye_1",
+          "quarter_in.eye_2",
+          "quarter_in.eye_3",
+          "quarter_out_lining.eye_1",
+          "quarter_out_lining.eye_2",
+          "quarter_out_lining.eye_3",
+          "quarter_in_lining.eye_1",
+          "quarter_in_lining.eye_2",
+          "quarter_in_lining.eye_3"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Go through the side part and its lining together."
+    },
+    {
+      "id": "eyelets",
+      "action": {
+        "do": "set_hardware",
+        "fittings": [
+          "eyelet_out_1",
+          "eyelet_out_2",
+          "eyelet_out_3",
+          "eyelet_in_1",
+          "eyelet_in_2",
+          "eyelet_in_3"
+        ]
+      },
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Set each eyelet from the front."
+    },
+    {
+      "id": "glue_tongue",
+      "action": {
+        "do": "glue",
+        "join": ["vamp", "tongue", "vamp_lining"],
+        "edges": [
+          {"piece": "tongue", "from": [-20, -54], "to": [20, -54]},
+          {"piece": "vamp", "from": [86.401, 43.676], "to": [-86.401, 43.676]}
+        ],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put the tongue between the front part and its lining."
+    },
+    {
+      "id": "mark_tongue",
+      "action": {"do": "mark_stitch_line", "seams": ["tongue"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_tongue",
+      "action": {"do": "punch_seam", "seams": ["tongue"]},
+      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_tongue",
+      "action": {"do": "stitch", "seams": ["tongue"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "secure_tongue",
+      "action": {"do": "secure_thread", "seams": ["tongue"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "glue_sides",
+      "action": {
+        "do": "glue",
+        "join": ["vamp", "quarter_out", "quarter_in", "quarter_out_lining", "quarter_in_lining"],
+        "edges": [
+          {"piece": "quarter_out", "from": [-108.714, -1.996], "to": [-64.525, -63.934]},
+          {"piece": "quarter_in", "from": [62.991, -63.934], "to": [107.18, -1.996]}
+        ],
+        "width_mm": 9,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "bone_folder"],
+      "note": "Push the front part between each side part and its lining. Match the lower corners first."
+    },
+    {
+      "id": "mark_joins",
+      "action": {"do": "mark_stitch_line", "seams": ["join_out", "join_in"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_joins",
+      "action": {"do": "punch_seam", "seams": ["join_out", "join_in"]},
+      "tools": ["stitching_chisel_3mm", "two_tooth_chisel", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_joins",
+      "action": {"do": "stitch", "seams": ["join_out", "join_in"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "This seam holds the most force. Make three back stitches at the lace edge."
+    },
+    {
+      "id": "secure_joins",
+      "action": {"do": "secure_thread", "seams": ["join_out", "join_in"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles", "thread_wax", "stitching_horse"]
+    },
+    {
+      "id": "insole_form",
+      "action": {"do": "wet_form", "pieces": ["insole"], "over": "boot last, EU 42", "dry_hours": 12},
+      "tools": ["boot_last", "water_sponge", "craft_knife"],
+      "note": "Make the insole damp and fix it below the last with three nails."
+    },
+    {
+      "id": "stiff_form",
+      "action": {
+        "do": "wet_form",
+        "pieces": ["counter", "toe_piece"],
+        "over": "boot last, EU 42",
+        "dry_hours": 12
+      },
+      "tools": ["boot_last", "water_sponge", "bone_folder"],
+      "note": "Make the stiffeners damp. Press them on the heel and the toe of the last."
+    },
+    {
+      "id": "last_lining",
+      "action": {"do": "last_shape", "pieces": ["vamp_lining", "quarter_out_lining", "quarter_in_lining"]},
+      "tools": ["boot_last", "glue_brush", "mallet"],
+      "note": "Pull only the lining over the last. Glue its edge below the insole."
+    },
+    {
+      "id": "glue_stiffeners",
+      "action": {
+        "do": "glue",
+        "join": ["vamp_lining", "toe_piece", "quarter_out_lining", "counter", "quarter_in_lining"],
+        "edges": [{"piece": "toe_piece"}, {"piece": "counter"}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Glue the stiffeners on the lining, at the heel and the toe."
+    },
+    {
+      "id": "last_upper",
+      "action": {"do": "last_shape", "pieces": ["vamp", "quarter_out", "quarter_in"]},
+      "tools": ["boot_last", "water_sponge", "bone_folder"],
+      "note": "Pull the toe first, then the heel, then the sides. Bend the lower edge out, not in."
+    },
+    {
+      "id": "glue_sole",
+      "action": {
+        "do": "glue",
+        "join": ["outsole", "insole", "vamp", "quarter_out", "quarter_in", "vamp_lining"],
+        "edges": [{"piece": "outsole"}, {"piece": "insole"}],
+        "width_mm": 30,
+        "wait_min": 20
+      },
+      "tools": ["glue_brush", "mallet"],
+      "note": "Glue the sole below the insole and the edge that goes out. Hammer it from the centre."
+    },
+    {
+      "id": "mark_sole",
+      "action": {"do": "mark_stitch_line", "seams": ["sole_front", "sole_out", "sole_in"]},
+      "tools": ["stitch_groover"],
+      "note": "Cut a groove 4.5 mm from the edge of the sole. The thread lies in it."
+    },
+    {
+      "id": "punch_sole",
+      "action": {"do": "punch_seam", "seams": ["sole_front", "sole_out", "sole_in"]},
+      "tools": ["diamond_awl", "overstitch_wheel"],
+      "note": "Mark each hole with the wheel. Then push the awl through the edge and the sole."
+    },
+    {
+      "id": "stitch_sole",
+      "action": {"do": "stitch", "seams": ["sole_front", "sole_out", "sole_in"]},
+      "tools": ["harness_needles", "thread_wax"],
+      "note": "Wax the thread well. Start at the heel and go around the boot."
+    },
+    {
+      "id": "secure_sole",
+      "action": {"do": "secure_thread", "seams": ["sole_front", "sole_out", "sole_in"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "glue_heel",
+      "action": {
+        "do": "glue",
+        "join": ["outsole", "heel_layer_1", "heel_layer_2", "heel_layer_3"],
+        "edges": [{"piece": "heel_layer_1"}, {"piece": "heel_layer_2"}, {"piece": "heel_layer_3"}],
+        "width_mm": 30,
+        "wait_min": 20
+      },
+      "tools": ["glue_brush", "mallet"],
+      "note": "Glue the three heel layers one by one. Make each surface rough first."
+    },
+    {
+      "id": "nails",
+      "action": {"do": "set_hardware", "fittings": ["nails"]},
+      "tools": ["mallet"],
+      "note": "Put five nails in a curve, 12 mm from the edge."
+    },
+    {
+      "id": "sand_sole",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "outsole"},
+          {"piece": "heel_layer_1"},
+          {"piece": "heel_layer_2"},
+          {"piece": "heel_layer_3"},
+          {"piece": "vamp", "from": [-89.401, 43.676], "to": [89.401, 43.676]},
+          {"piece": "quarter_out", "from": [-64.525, -63.934], "to": [106.523, -63.919]},
+          {"piece": "quarter_in", "from": [-104.99, -63.919], "to": [62.991, -63.934]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "note": "Make the sole, the upper edge and the heel level."
+    },
+    {
+      "id": "bevel_sole",
+      "action": {"do": "bevel", "edges": [{"piece": "outsole"}]},
+      "tools": ["edge_beveler"]
+    },
+    {
+      "id": "burnish_sole",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "outsole"},
+          {"piece": "heel_layer_1"},
+          {"piece": "heel_layer_2"},
+          {"piece": "heel_layer_3"}
+        ],
+        "method": "burnish",
+        "coats": 2
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Burnish the sole and the heel. This also works when the upper leather does not burnish."
+    },
+    {
+      "id": "lace",
+      "action": {"do": "set_hardware", "fittings": ["lace"]},
+      "tools": ["bone_folder"],
+      "note": "Pull the last out. Then put the lace through the eyelets from below."
+    }
+  ]
+}

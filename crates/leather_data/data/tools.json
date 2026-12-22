@@ -1,0 +1,622 @@
+[
+  {
+    "id": "steel_ruler",
+    "name": "Steel ruler",
+    "group": "measure",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It measures and guides the knife on straight cuts.",
+    "real_use": "Hold it down with your fingers away from its edge.",
+    "mistake": "The ruler moves in the middle of a cut."
+  },
+  {
+    "id": "scratch_awl",
+    "name": "Scratch awl",
+    "group": "measure",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It draws a fine line on leather.",
+    "real_use": "Hold it low, like a pen, and pull it with light pressure.",
+    "mistake": "A deep line stays visible after the cut."
+  },
+  {
+    "id": "wing_divider",
+    "name": "Wing divider",
+    "group": "measure",
+    "tier": 2,
+    "stage": 1,
+    "purpose": "It draws a line at a constant distance from the edge.",
+    "real_use": "Set the distance. Keep one leg on the edge and pull.",
+    "mistake": "The leg leaves the edge and the line moves."
+  },
+  {
+    "id": "craft_knife",
+    "name": "Craft knife",
+    "group": "cut",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It cuts outlines and small shapes.",
+    "real_use": "Hold it upright and pull it. Use two or three light passes.",
+    "mistake": "An old blade tears the fibres. Change the blade often."
+  },
+  {
+    "id": "cutting_mat",
+    "name": "Cutting mat",
+    "group": "cut",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It protects the bench and the blade.",
+    "real_use": "Keep it flat and clean below the leather.",
+    "mistake": "A deep groove in the mat pulls the knife off the line."
+  },
+  {
+    "id": "skiving_knife",
+    "name": "Skiving knife",
+    "group": "cut",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It makes an edge thin.",
+    "real_use": "Put the flesh side up. Push the blade almost flat, in even strokes.",
+    "mistake": "A steep blade cuts a hole in the leather."
+  },
+  {
+    "id": "glue_brush",
+    "name": "Glue brush",
+    "group": "surface",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It puts a thin layer of glue on the leather.",
+    "real_use": "Use little glue. Move from the centre to the edge.",
+    "mistake": "Too much glue comes out on the front."
+  },
+  {
+    "id": "wool_dauber",
+    "name": "Wool dauber",
+    "group": "surface",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It puts dye or finish on the leather.",
+    "real_use": "Remove most of the dye first. Move in small circles.",
+    "mistake": "A wet dauber makes dark spots."
+  },
+  {
+    "id": "letter_stamps",
+    "name": "Letter stamps",
+    "group": "surface",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "They press letters into damp veg-tan.",
+    "real_use": "Hold the stamp straight. Hit it one time with the mallet.",
+    "mistake": "A second hit can make a double letter."
+  },
+  {
+    "id": "water_sponge",
+    "name": "Water sponge",
+    "group": "surface",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It makes the leather damp before you stamp it.",
+    "real_use": "Wet all of the surface. Wait until the colour is almost normal.",
+    "mistake": "A single wet spot leaves a ring."
+  },
+  {
+    "id": "stitching_chisel_4mm",
+    "name": "Stitching chisel, 4 mm",
+    "group": "punch",
+    "tier": 2,
+    "stage": 1,
+    "purpose": "It cuts a row of slanted holes with 4 mm between them.",
+    "real_use": "Put the first tooth in the last hole. Then the distance stays the same.",
+    "mistake": "A tilted chisel makes a crooked row on the back."
+  },
+  {
+    "id": "mallet",
+    "name": "Mallet",
+    "group": "punch",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It hits chisels, punches, stamps and setters.",
+    "real_use": "Let its weight do the work. Lift it straight.",
+    "mistake": "A steel hammer damages the tools. Use a poly or rawhide mallet."
+  },
+  {
+    "id": "round_hole_punch",
+    "name": "Round hole punch",
+    "group": "punch",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It cuts a clean round hole.",
+    "real_use": "Hold it straight on the punching board. Hit it firmly.",
+    "mistake": "A weak hit leaves the hole half open."
+  },
+  {
+    "id": "rivet_setter",
+    "name": "Rivet setter",
+    "group": "assembly",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It closes the cap of a rivet.",
+    "real_use": "Put the rivet on the stone slab. Hit the setter straight.",
+    "mistake": "A tilted hit bends the rivet."
+  },
+  {
+    "id": "punching_board",
+    "name": "Punching board",
+    "group": "punch",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It protects the points of chisels and punches.",
+    "real_use": "Put it between the leather and the stone slab.",
+    "mistake": "Without the board, the stone breaks the points."
+  },
+  {
+    "id": "stone_slab",
+    "name": "Stone slab",
+    "group": "punch",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It gives a hard, heavy base for each hit.",
+    "real_use": "Put it above a leg of the bench. It bounces less there.",
+    "mistake": "A soft bench takes the force of the hit."
+  },
+  {
+    "id": "stitching_pony",
+    "name": "Stitching pony",
+    "group": "stitch",
+    "tier": 2,
+    "stage": 1,
+    "purpose": "It holds the leather, so your two hands are free.",
+    "real_use": "Put the stitch line a little above the jaws.",
+    "mistake": "Bare jaws can mark soft leather."
+  },
+  {
+    "id": "harness_needles",
+    "name": "Two harness needles",
+    "group": "stitch",
+    "tier": 2,
+    "stage": 1,
+    "purpose": "They pull one thread through each hole from two sides.",
+    "real_use": "Always put the same needle in first. Keep the points round.",
+    "mistake": "If you change the order, the stitches change direction."
+  },
+  {
+    "id": "thread_scissors",
+    "name": "Thread scissors",
+    "group": "stitch",
+    "tier": 2,
+    "stage": 1,
+    "purpose": "They cut the ends of the thread.",
+    "real_use": "Cut near the leather after two back stitches.",
+    "mistake": "A cut that is too near can open the stitch."
+  },
+  {
+    "id": "sanding_stick",
+    "name": "Sanding stick",
+    "group": "edge",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It makes all layers of an edge level.",
+    "real_use": "Move it along the edge in one direction.",
+    "mistake": "Quick rubs in two directions pull the fibres out."
+  },
+  {
+    "id": "edge_beveler",
+    "name": "Edge beveler",
+    "group": "edge",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It removes the sharp corner of an edge.",
+    "real_use": "Hold it at 45 degrees and push with one speed.",
+    "mistake": "A steep angle cuts into the surface."
+  },
+  {
+    "id": "wood_burnisher",
+    "name": "Wood burnisher",
+    "group": "edge",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It rubs a veg-tan edge until it is smooth.",
+    "real_use": "Make the edge a little damp. Then rub fast with light pressure.",
+    "mistake": "Too much pressure makes the edge wide."
+  },
+  {
+    "id": "edge_paint_tool",
+    "name": "Edge paint tool",
+    "group": "edge",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It puts a round line of paint on the edge.",
+    "real_use": "Let each thin layer dry. Sand it lightly before the next layer.",
+    "mistake": "A thick layer cracks when the leather bends."
+  },
+  {
+    "id": "bone_folder",
+    "name": "Bone folder",
+    "group": "edge",
+    "tier": 1,
+    "stage": 1,
+    "purpose": "It presses folds and glued parts.",
+    "real_use": "Rub along the fold with its smooth side.",
+    "mistake": "Fast rubs on a dry surface make shiny marks."
+  },
+  {
+    "id": "steel_square",
+    "name": "Steel square",
+    "group": "measure",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It draws exact 90 degree corners.",
+    "real_use": "Hold its short side against a straight edge.",
+    "mistake": "If the first edge is not straight, all corners are wrong."
+  },
+  {
+    "id": "thickness_gauge",
+    "name": "Thickness gauge",
+    "group": "measure",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It measures how thick the leather is.",
+    "real_use": "Measure at several places before you buy or skive.",
+    "mistake": "One measurement does not show the full piece."
+  },
+  {
+    "id": "overstitch_wheel",
+    "name": "Overstitch wheel",
+    "group": "measure",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It marks the distance between stitches.",
+    "real_use": "Roll it along the stitch line with firm pressure.",
+    "mistake": "If the wheel jumps, one stitch is short."
+  },
+  {
+    "id": "stitch_groover",
+    "name": "Stitch groover",
+    "group": "measure",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts a shallow line, so the thread lies lower.",
+    "real_use": "Use it on thick veg-tan. Pull it along the edge.",
+    "mistake": "A deep groove makes thin leather weak."
+  },
+  {
+    "id": "pattern_weights",
+    "name": "Pattern weights",
+    "group": "measure",
+    "tier": 2,
+    "stage": 2,
+    "purpose": "They hold a pattern on soft leather.",
+    "real_use": "Put them inside the line, near the corners.",
+    "mistake": "If the pattern moves, start the line again."
+  },
+  {
+    "id": "silver_pen",
+    "name": "Silver pen",
+    "group": "measure",
+    "tier": 2,
+    "stage": 2,
+    "purpose": "It draws on dark or soft leather.",
+    "real_use": "Draw outside the cut line. Some inks stay on the leather.",
+    "mistake": "A test on a scrap shows if the ink comes off."
+  },
+  {
+    "id": "round_knife",
+    "name": "Round knife",
+    "group": "cut",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It cuts long curves and thick leather.",
+    "real_use": "Roll or push the round blade forward.",
+    "mistake": "Never put your other hand in front of the blade."
+  },
+  {
+    "id": "rotary_cutter",
+    "name": "Rotary cutter",
+    "group": "cut",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It cuts soft leather without a pull.",
+    "real_use": "Roll it along a ruler with one firm pass.",
+    "mistake": "A dull blade does not cut some places."
+  },
+  {
+    "id": "strap_cutter",
+    "name": "Strap cutter",
+    "group": "cut",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts long straps with one width.",
+    "real_use": "Make one straight edge first. Then pull the strap through.",
+    "mistake": "If the first edge is not straight, the strap is not straight."
+  },
+  {
+    "id": "leather_shears",
+    "name": "Leather shears",
+    "group": "cut",
+    "tier": 2,
+    "stage": 2,
+    "purpose": "They cut soft and thin leather.",
+    "real_use": "Make long cuts. Do not close the points fully.",
+    "mistake": "Short cuts make small steps in the edge."
+  },
+  {
+    "id": "french_skiver",
+    "name": "French skiver",
+    "group": "cut",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It makes a narrow part of the leather thin.",
+    "real_use": "Push it with a low angle on the flesh side.",
+    "mistake": "A high angle makes it go too deep."
+  },
+  {
+    "id": "splitter",
+    "name": "Splitter",
+    "group": "cut",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It makes a full strap thinner.",
+    "real_use": "Pull the strap through in one movement.",
+    "mistake": "A stop in the middle leaves a step."
+  },
+  {
+    "id": "v_gouge",
+    "name": "V-gouge",
+    "group": "cut",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It cuts a groove, so thick leather folds cleanly.",
+    "real_use": "Cut on the flesh side, not more than half deep.",
+    "mistake": "A groove that is too deep breaks at the fold."
+  },
+  {
+    "id": "strap_end_punch",
+    "name": "Strap end punch",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts the end of a strap in one hit.",
+    "real_use": "Put it in the centre of the strap. Hit it hard.",
+    "mistake": "If it is not in the centre, the point is not straight."
+  },
+  {
+    "id": "oblong_punch",
+    "name": "Oblong punch",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts a long slot for a buckle.",
+    "real_use": "Put the slot on the centre line of the strap.",
+    "mistake": "A short slot holds the buckle pin too tightly."
+  },
+  {
+    "id": "revolving_punch",
+    "name": "Revolving punch",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It makes round holes in six sizes, without a mallet.",
+    "real_use": "Turn the wheel to the correct size. Press the handles.",
+    "mistake": "It reaches only a short distance from the edge."
+  },
+  {
+    "id": "stitching_chisel_3mm",
+    "name": "Stitching chisel, 3 mm",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts a row of holes for fine stitches.",
+    "real_use": "Use it with thin thread on watch straps and fine wallets.",
+    "mistake": "Thick thread does not fit in these holes."
+  },
+  {
+    "id": "stitching_chisel_5mm",
+    "name": "Stitching chisel, 5 mm",
+    "group": "punch",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It cuts a row of holes for strong stitches.",
+    "real_use": "Use it with thick thread on belts and bags.",
+    "mistake": "It is too rough for small items."
+  },
+  {
+    "id": "two_tooth_chisel",
+    "name": "Two-tooth chisel",
+    "group": "punch",
+    "tier": 2,
+    "stage": 2,
+    "purpose": "It makes holes on curves.",
+    "real_use": "Follow the curve with two teeth at a time.",
+    "mistake": "A wide chisel on a curve leaves the line."
+  },
+  {
+    "id": "pricking_iron",
+    "name": "Pricking iron",
+    "group": "punch",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It marks the place of each hole. It does not go through.",
+    "real_use": "Hit it lightly. Then open each hole with the diamond awl.",
+    "mistake": "If you hit it hard, it gets stuck."
+  },
+  {
+    "id": "diamond_awl",
+    "name": "Diamond awl",
+    "group": "punch",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It opens holes with a diamond shape.",
+    "real_use": "Push it straight through each mark, at the same angle.",
+    "mistake": "If the angle changes, the back is not even."
+  },
+  {
+    "id": "stitching_horse",
+    "name": "Stitching horse",
+    "group": "stitch",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It is a seat with jaws. It holds large work.",
+    "real_use": "Close the jaws with your foot. Your hands stay free.",
+    "mistake": "Large work that hangs down pulls on the stitches."
+  },
+  {
+    "id": "curved_needle",
+    "name": "Curved needle",
+    "group": "stitch",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It stitches places that a straight needle cannot reach.",
+    "real_use": "Turn your wrist, so the needle follows its curve.",
+    "mistake": "If you pull it straight, the hole becomes larger."
+  },
+  {
+    "id": "lacing_needle",
+    "name": "Lacing needle",
+    "group": "stitch",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It pulls flat lace through holes.",
+    "real_use": "Put the lace in the clip of the needle.",
+    "mistake": "If the lace turns, make it flat before you pull."
+  },
+  {
+    "id": "thread_wax",
+    "name": "Thread wax",
+    "group": "stitch",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It protects the thread and holds the stitches.",
+    "real_use": "Pull the thread through the wax two or three times.",
+    "mistake": "Too much wax leaves crumbs in the holes."
+  },
+  {
+    "id": "stitch_hammer",
+    "name": "Stitch hammer",
+    "group": "stitch",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It makes stitches and seams flat.",
+    "real_use": "Hit softly with its smooth face.",
+    "mistake": "A hard hit leaves a mark on the leather."
+  },
+  {
+    "id": "swivel_knife",
+    "name": "Swivel knife",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It cuts lines for a picture in veg-tan.",
+    "real_use": "Make the leather damp. Cut one third of its thickness.",
+    "mistake": "A deep cut makes the leather weak."
+  },
+  {
+    "id": "bevel_stamp",
+    "name": "Bevel stamp",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It presses down one side of a cut line.",
+    "real_use": "Move it a little after each hit.",
+    "mistake": "Large movements leave steps."
+  },
+  {
+    "id": "basketweave_stamp",
+    "name": "Basketweave stamp",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It makes a pattern that looks like a basket.",
+    "real_use": "Draw one guide line. Put each stamp on the mark before it.",
+    "mistake": "A small error becomes larger with each row."
+  },
+  {
+    "id": "background_stamp",
+    "name": "Background stamp",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It makes the area around a picture lower.",
+    "real_use": "Hit it with even force and do not leave gaps.",
+    "mistake": "Uneven hits make dark and light spots."
+  },
+  {
+    "id": "veiner",
+    "name": "Veiner",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It presses curved lines, for example in leaves.",
+    "real_use": "Tilt it a little, so one end is deeper.",
+    "mistake": "The same force on each line looks stiff."
+  },
+  {
+    "id": "modelling_tool",
+    "name": "Modelling tool",
+    "group": "decorate",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It shapes and smooths damp leather.",
+    "real_use": "Press softly and move it in small circles.",
+    "mistake": "A sharp corner scratches the surface."
+  },
+  {
+    "id": "hot_foil_tool",
+    "name": "Hot foil tool",
+    "group": "decorate",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It presses a line of gold or silver foil.",
+    "real_use": "Test the heat on a scrap first.",
+    "mistake": "Too much heat burns the leather."
+  },
+  {
+    "id": "edge_creaser",
+    "name": "Edge creaser",
+    "group": "edge",
+    "tier": 3,
+    "stage": 2,
+    "purpose": "It presses a decorative line near the edge.",
+    "real_use": "Heat it a little. Pull it along the edge.",
+    "mistake": "A tool that is too hot makes a dark line."
+  },
+  {
+    "id": "heated_edge_iron",
+    "name": "Heated edge iron",
+    "group": "edge",
+    "tier": 5,
+    "stage": 3,
+    "purpose": "It melts and smooths edge paint.",
+    "real_use": "Use it between layers of paint.",
+    "mistake": "Too much heat makes bubbles in the paint."
+  },
+  {
+    "id": "snap_setter",
+    "name": "Snap setter",
+    "group": "assembly",
+    "tier": 2,
+    "stage": 2,
+    "purpose": "It closes the parts of a snap.",
+    "real_use": "Use the correct setter for each side. Hit it straight.",
+    "mistake": "A strong hit bends the post, and the snap does not close."
+  },
+  {
+    "id": "braiding_fid",
+    "name": "Braiding fid",
+    "group": "assembly",
+    "tier": 4,
+    "stage": 3,
+    "purpose": "It opens a space between strands.",
+    "real_use": "Push it below a strand. Then pull the new strand through.",
+    "mistake": "A sharp point can cut the lace."
+  },
+  {
+    "id": "boot_last",
+    "name": "Boot last",
+    "group": "assembly",
+    "tier": 6,
+    "stage": 3,
+    "purpose": "It is a foot shape. The boot gets its form on it.",
+    "real_use": "Pull the damp leather over it and hold it with nails.",
+    "mistake": "If you remove it too early, the boot loses its shape."
+  }
+]

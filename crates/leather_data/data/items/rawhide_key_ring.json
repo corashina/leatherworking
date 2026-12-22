@@ -1,0 +1,135 @@
+{
+  "id": "rawhide_key_ring",
+  "name": "Braided rawhide key ring",
+  "tier": 4,
+  "stage": 3,
+  "about": "A round braid of four rawhide strands, 3 mm wide. It comes from the gaucho craft of Argentina.",
+  "new_skill": "Braid damp rawhide and close the braid with a ring knot.",
+  "minutes": 20,
+  "size_mm": [25, 138, 10],
+  "worn_at": "in_hand",
+  "leathers": [{"leather": "rawhide", "edge": "raw", "outer_mm": 1, "inner_mm": 1}],
+  "unsuitable": [
+    {
+      "leathers": ["kangaroo", "goatskin"],
+      "why": "This leather makes a soft braid. This braid must dry hard."
+    },
+    {
+      "leathers": ["veg_tan", "pull_up", "embossed_cowhide", "bridle", "shell_cordovan"],
+      "why": "Strands of 3 mm in this leather can break when you pull them tight."
+    },
+    {
+      "leathers": ["water_buffalo", "harness", "latigo", "sole_leather"],
+      "why": "This leather is too thick for a fine braid."
+    },
+    {
+      "leathers": [
+        "carpincho",
+        "deerskin",
+        "lambskin_nappa",
+        "garment_cowhide",
+        "suede_split",
+        "pebbled_cowhide",
+        "nubuck",
+        "calfskin",
+        "ostrich"
+      ],
+      "why": "Narrow strands of this leather stretch. The braid does not stay round."
+    },
+    {"leathers": ["patent"], "why": "The gloss breaks when you braid it."},
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair hides the braid."}
+  ],
+  "base": "strand_a",
+  "pieces": [
+    {
+      "id": "strand_a",
+      "name": "Strand, first",
+      "material": {"main": "outer"},
+      "outline": {"rect": [381, 3]},
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "strand_b",
+      "name": "Strand, second",
+      "material": {"main": "outer"},
+      "outline": {"rect": [381, 3]},
+      "firm_deg": 0
+    },
+    {
+      "id": "knot_strand",
+      "name": "Strand for the ring knot",
+      "material": {"main": "outer"},
+      "outline": {"rect": [179, 2]},
+      "firm_deg": 0
+    }
+  ],
+  "fittings": [{"id": "ring", "hardware": "split_ring_25", "on": "strand_a", "at": [0, 0]}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["strand_a", "strand_b", "knot_strand"]},
+      "tools": [],
+      "note": "Find a place with one thickness. A thin place makes a weak strand."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["strand_a", "strand_b", "knot_strand"]},
+      "tools": ["scratch_awl", "steel_ruler"]
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["strand_a", "strand_b", "knot_strand"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat", "water_sponge"],
+      "note": "Make the rawhide damp, not wet. Cut each strand in one pull, so its width stays the same."
+    },
+    {
+      "id": "bevel",
+      "action": {
+        "do": "bevel",
+        "edges": [{"piece": "strand_a"}, {"piece": "strand_b"}, {"piece": "knot_strand"}]
+      },
+      "tools": ["craft_knife", "stone_slab"],
+      "note": "Cut a very small corner from the two upper edges. Then the strands lie close together."
+    },
+    {
+      "id": "ring",
+      "action": {"do": "set_hardware", "fittings": ["ring"]},
+      "tools": ["braiding_fid"],
+      "note": "Pull the two strands through the ring to their centres. Now you have four strands."
+    },
+    {
+      "id": "braid",
+      "action": {
+        "do": "braid",
+        "pieces": ["strand_a", "strand_b"],
+        "strands": 4,
+        "pattern": "Round braid, over one, under one"
+      },
+      "tools": ["braiding_fid", "water_sponge"],
+      "note": "Take the outer strand behind two strands, then back over one. Change sides each time. Keep the strands damp."
+    },
+    {
+      "id": "knot",
+      "action": {
+        "do": "braid",
+        "pieces": ["knot_strand"],
+        "strands": 3,
+        "pattern": "Ring knot, three turns of one strand"
+      },
+      "tools": ["braiding_fid", "water_sponge"],
+      "note": "Use the narrow strand. Go around the braid three times and pass over and under. Then pull it tight."
+    },
+    {
+      "id": "roll",
+      "action": {
+        "do": "wet_form",
+        "pieces": ["strand_a", "strand_b", "knot_strand"],
+        "over": "Flat wood board",
+        "dry_hours": 24
+      },
+      "tools": ["water_sponge", "thread_scissors"],
+      "note": "Roll the damp braid below a flat board until it is round. Cut the four ends 15 mm below the knot."
+    }
+  ]
+}
