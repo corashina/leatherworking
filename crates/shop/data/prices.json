@@ -63,11 +63,11 @@
     "gloves": 700, "vest": 1300, "ankle_boots": 1500, "jacket": 2800
   },
   "tools": {
-    "steel_ruler": 6, "scratch_awl": 4, "wing_divider": 16,
+    "steel_ruler": 6, "scratch_awl": 4, "wing_divider": 9,
     "craft_knife": 6, "cutting_mat": 5, "skiving_knife": 48,
-    "glue_brush": 8, "wool_dauber": 6, "letter_stamps": 30, "water_sponge": 4,
-    "stitching_chisel_4mm": 25, "mallet": 8, "round_hole_punch": 7, "rivet_setter": 7, "punching_board": 5, "stone_slab": 8,
-    "stitching_pony": 25, "harness_needles": 8, "thread_scissors": 12,
+    "glue_brush": 6, "wool_dauber": 6, "letter_stamps": 30, "water_sponge": 4,
+    "stitching_chisel_4mm": 18, "mallet": 8, "round_hole_punch": 7, "rivet_setter": 7, "punching_board": 5, "stone_slab": 8,
+    "stitching_pony": 16, "harness_needles": 6, "thread_scissors": 8,
     "sanding_stick": 3, "edge_beveler": 9, "wood_burnisher": 5, "edge_paint_tool": 12, "bone_folder": 10,
     "steel_square": 40, "thickness_gauge": 80, "overstitch_wheel": 60, "stitch_groover": 56, "pattern_weights": 48, "silver_pen": 12,
     "round_knife": 140, "rotary_cutter": 60, "strap_cutter": 100, "leather_shears": 100, "french_skiver": 64, "splitter": 280, "v_gouge": 56, "strap_end_punch": 72, "oblong_punch": 64,
