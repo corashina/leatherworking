@@ -5,7 +5,7 @@ use bevy::ui_widgets::{SliderValue, ValueChange};
 use super::*;
 use crate::action::UiAction;
 use crate::nav::{Question, SetTo};
-use crate::settings::TEXT_SIZES;
+use crate::settings::{LETTERS, TEXT_SIZES};
 use crate::widgets::{column, list_choice, row, slider, wrapped_row};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -26,6 +26,19 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             choices(p, v, "Easy mouse", "Tools move slower and find the line sooner.", &easy);
             let less = on_off(now.less_motion, SetTo::LessMotion);
             choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
+            let shown = if now.initials.is_empty() { "None" } else { &now.initials };
+            let name = format!("Initials: {shown}");
+            let about = "Select up to three letters. You stamp them into your next item.";
+            setting(p, v, &name, about, |p| {
+                p.spawn(wrapped_row(4.0)).with_children(|p| {
+                    for letter in LETTERS.chars() {
+                        button(p, theme, ButtonLook::Normal, &letter.to_string())
+                            .insert(Do::Set(SetTo::Letter(letter)));
+                    }
+                    button(p, theme, ButtonLook::Normal, "Clear")
+                        .insert(Do::Set(SetTo::NoInitials));
+                });
+            });
             setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {
                 p.spawn(row(8.0)).with_children(|p| {
                     let normal = ButtonLook::Normal;

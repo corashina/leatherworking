@@ -296,7 +296,7 @@ fn very_large_numbers_do_not_stop_the_game() {
 
 #[test]
 fn an_item_that_this_version_cannot_make_is_refused() {
-    assert!(ItemWork::start("jacket", "garment_cowhide", "A").is_err());
+    assert!(ItemWork::start("jacket", "harness", "A").is_err());
     assert!(ItemWork::start("key_fob", "rawhide", "A").is_err());
     assert!(ItemWork::start("key_fob", "veg_tan", "A1").is_err());
     assert!(ItemWork::start("key_fob", "veg_tan", "").is_err());
@@ -370,7 +370,8 @@ fn next_place_is_where_the_work_continues() {
                 Target::Layout { .. } | Target::Edge(_) | Target::Area { .. } => {
                     assert_eq!(next, None);
                 }
-                Target::Press { .. } => assert_eq!(next, None),
+                Target::Press { .. } | Target::PressArea { .. } => assert_eq!(next, None),
+                Target::Pulls { places, .. } => assert_eq!(next.as_ref(), places.first()),
                 Target::Hits(hits) => assert_eq!(next.as_ref(), hits.first()),
                 Target::Paths(paths) => {
                     let next = next.unwrap();
@@ -426,4 +427,52 @@ fn the_view_shows_where_the_edge_work_is() {
     play_step(&mut work, &Player::PERFECT);
     let edge = &work.piece_view("strap").edge_finish[0];
     assert!(edge.finished_parts.iter().all(|p| *p == 1.0));
+}
+
+/// A sheet with more space than necessary. A used part and a flaw are at its right end.
+fn hide_for(work: &ItemWork) -> Hide {
+    let sheet = work.job().sheet();
+    let (left, top) = (sheet.width_mm + 60.0, 40.0);
+    let good =
+        |p: &leather_data::Placed| GoodPlace { piece: p.piece.clone(), at: p.at, turned: p.turned };
+    let used = [(left, 0.0), (left + 50.0, 0.0), (left + 50.0, top), (left, top)];
+    Hide {
+        id: 7,
+        width_mm: left + 50.0,
+        height_mm: sheet.height_mm + 60.0,
+        good: sheet.pieces.iter().map(good).collect(),
+        flaws: vec![Flaw { at: Point { x: left - 30.0, y: 20.0 }, radius_mm: 3.0 }],
+        used: vec![used.map(|(x, y)| Point { x, y }).to_vec()],
+    }
+}
+
+#[test]
+fn the_player_lays_the_patterns_on_an_own_sheet() {
+    let mut work = start("key_fob", "veg_tan");
+    let hide = hide_for(&work);
+    let mut bad = hide.clone();
+    bad.used[0][0].x = f32::NAN;
+    assert!(work.set_hide(bad).is_err());
+    work.set_hide(hide.clone()).unwrap();
+    assert_eq!(work.sheet().width_mm, hide.width_mm);
+    play_step(&mut work, &Player::PERFECT);
+    assert!(work.set_hide(hide.clone()).is_err(), "the patterns are on the first sheet");
+    let score = |work: &ItemWork, x: f32| {
+        let mut work = work.clone();
+        let piece = hide.good[0].piece.clone();
+        let turn_deg = if hide.good[0].turned { 90.0 } else { 0.0 };
+        let at = Point { x, y: hide.good[0].at.y };
+        work.apply(Gesture::Place { piece, at, turn_deg }).unwrap();
+        work.apply(Gesture::NextStep).unwrap();
+        work.step_score("choose").unwrap()
+    };
+    let good = hide.good[0].at.x;
+    let flaw = hide.flaws[0].at.x;
+    assert_eq!(score(&work, good), 100, "the rest of the sheet is not waste");
+    assert!(score(&work, flaw) <= 85, "a flaw is on the piece");
+    assert!(score(&work, hide.width_mm - 25.0) <= 75, "the leather is used");
+    assert!(score(&work, -40.0) <= 75, "the piece is not on the sheet");
+    assert!(ItemWork::from_text(&work.to_text()).unwrap() == work);
+    let old = start("key_fob", "veg_tan").to_text();
+    assert!(!old.contains("hide"), "a save without a sheet does not change");
 }

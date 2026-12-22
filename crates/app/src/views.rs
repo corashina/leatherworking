@@ -10,6 +10,7 @@ use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 
 use crate::flow::FlowSet;
+use crate::pictures::{Pictures, read_png};
 use crate::save::Made;
 use crate::shop_views::is_open;
 use crate::trade::Trade;
@@ -23,7 +24,9 @@ pub struct ViewsPlugin;
 impl Plugin for ViewsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scores>()
+            .init_resource::<Pictures>()
             .insert_resource(tool_book())
+            .add_systems(Startup, add_book_pictures)
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
             .add_systems(
                 Update,
@@ -50,11 +53,35 @@ fn set_volumes(settings: Res<Settings>, mut volumes: ResMut<Volumes>) {
 }
 
 /// The number of steps depends on the leather that the player selected.
-fn show_catalog(choice: Res<Choice>, mut view: ResMut<Catalog>, mut shown: Local<Option<String>>) {
+fn show_catalog(
+    choice: Res<Choice>,
+    pictures: Res<Pictures>,
+    mut view: ResMut<Catalog>,
+    mut shown: Local<Option<String>>,
+) {
     let leather = choice.leather.as_deref().unwrap_or(LEATHERS[0]);
     if shown.as_deref() != Some(leather) {
         *view = catalog_view(leather);
+        for item in &mut view.items {
+            item.picture = pictures.get(&item.id);
+        }
+        for leather in &mut view.leathers {
+            leather.picture = pictures.get(&leather.id);
+        }
         *shown = Some(leather.into());
+    }
+}
+
+fn add_book_pictures(
+    pictures: Res<Pictures>,
+    mut images: ResMut<Assets<Image>>,
+    mut book: ResMut<ToolBook>,
+) {
+    for page in &mut book.tools {
+        page.picture = tool_models::picture(&page.id).map(|png| images.add(read_png(png)));
+    }
+    for page in &mut book.leathers {
+        page.picture = pictures.get(&page.id);
     }
 }
 

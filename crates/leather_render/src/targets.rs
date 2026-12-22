@@ -1,5 +1,7 @@
 //! Quiet marks for the target of the current step.
 
+use std::f32::consts::FRAC_PI_2;
+
 use craft::{ItemWork, Target};
 use leather_core::{Hole, Point, distance_to_path};
 use leather_data::{Piece, shape::inset};
@@ -38,7 +40,9 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             .filter(|p| p.piece == active.id)
             .map(|p| mark(beside_edge(&p.path, active), false))
             .collect(),
-        Target::Area { piece, outline } if piece == active.id => {
+        Target::Area { piece, outline } | Target::PressArea { piece, outline }
+            if piece == active.id =>
+        {
             let mut line = inset(&outline, INSIDE_MM);
             line.extend(line.first().copied());
             vec![mark(line, false)]
@@ -57,6 +61,12 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             let rest = hits.iter().enumerate().skip(done).filter(|(_, h)| h.piece == active.id);
             rest.map(|(i, h)| mark(short_line(h.at, h.angle_rad), i == done)).collect()
         }
+        // The next place of a pull: a short line across it, in the direction of the pull.
+        Target::Pulls { piece, .. } if piece == active.id => work
+            .next_place()
+            .map(|next| mark(short_line(next.at, next.angle_rad + FRAC_PI_2), true))
+            .into_iter()
+            .collect(),
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }

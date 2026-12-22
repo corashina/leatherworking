@@ -11,6 +11,7 @@ use leather_data::shape::bounds;
 use leather_data::{Job, StepKind};
 use serde::{Deserialize, Serialize};
 
+use crate::hide::Hide;
 use crate::log::{HitMark, PathLog, PlaceLog, StepLog};
 use crate::plan::{HitTool, Plan};
 use crate::target::{HitTarget, PathTarget};
@@ -19,13 +20,13 @@ use crate::target::{HitTarget, PathTarget};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PartScores {
-    /// Stitches and thread ends.
+    /// Stitches, thread ends and braids.
     pub stitches: Option<u8>,
     /// Marks, cuts and skiving.
     pub cuts: Option<u8>,
     pub edges: Option<u8>,
     pub holes: Option<u8>,
-    /// Glue, folds and hardware.
+    /// Glue, folds, hardware, linings, zips, side panels and shapes.
     pub assembly: Option<u8>,
     /// Dye, stamp and flaws.
     pub surface: Option<u8>,
@@ -39,11 +40,21 @@ impl PartScores {
             mean(steps.iter().filter(|s| kinds.contains(&s.0)).map(|s| f32::from(s.1))).map(to_u8)
         };
         Self {
-            stitches: part(&[Stitch, SecureThread]),
+            stitches: part(&[Stitch, SecureThread, Braid]),
             cuts: part(&[Mark, Cut, Skive, MarkStitchLine]),
             edges: part(&[Bevel, Sand, FinishEdge]),
             holes: part(&[PunchSeam, PunchRound]),
-            assembly: part(&[Glue, Fold, SetHardware]),
+            assembly: part(&[
+                Glue,
+                Fold,
+                SetHardware,
+                AddLining,
+                SetZip,
+                JoinPanel,
+                WetForm,
+                TurnOut,
+                LastShape,
+            ]),
             surface: part(&[ChooseLeather, Stamp, Dye]),
         }
     }
@@ -58,10 +69,10 @@ fn to_u8(score: f32) -> u8 {
     score.clamp(0.0, 100.0).round() as u8
 }
 
-/// The score of a complete step.
-pub fn step_score(job: &Job<'static>, plan: &Plan, log: &StepLog) -> u8 {
+/// The score of a complete step, or of one part of it.
+pub fn step_score(job: &Job<'static>, hide: Option<&Hide>, plan: &Plan, log: &StepLog) -> u8 {
     let score = match plan {
-        Plan::Place(_) => Some(layout(job, &log.places)),
+        Plan::Place(_) => Some(layout(job, hide, &log.places)),
         Plan::Follow(paths) => mean(log.paths.iter().flat_map(|l| line_errors(&paths[l.path], l)))
             .map(|error| 100.0 * (1.0 - error / MAX_CUT_ERROR_MM)),
         Plan::Hit { hits, tool, .. } => {
@@ -112,11 +123,12 @@ pub fn pull_score(tension: f32) -> f32 {
 }
 
 /// Compares the used area with a good arrangement. Patterns on each other cost 25 for each pair.
+/// On the sheet of the player, a pattern on a used part costs 25, and each flaw costs 15.
 /// Pieces of another leather are not on this hide.
-fn layout(job: &Job<'static>, places: &[PlaceLog]) -> f32 {
-    let sheet = job.sheet();
+fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
+    let sheet = hide.map_or_else(|| job.sheet(), Hide::sheet);
     let on_hide = places.iter().filter(|p| sheet.pieces.iter().any(|s| s.piece == p.piece));
-    let boxes: Vec<(Point, Point)> = on_hide
+    let outlines: Vec<Vec<Point>> = on_hide
         .filter_map(|place| {
             let outline = job.cut_outline(job.piece(&place.piece)?);
             let (sin, cos) = place.turn_deg.to_radians().sin_cos();
@@ -124,9 +136,10 @@ fn layout(job: &Job<'static>, places: &[PlaceLog]) -> f32 {
                 x: place.at.x + p.x * cos - p.y * sin,
                 y: place.at.y + p.x * sin + p.y * cos,
             });
-            Some(bounds(&turned.collect::<Vec<_>>()))
+            Some(turned.collect())
         })
         .collect();
+    let boxes: Vec<(Point, Point)> = outlines.iter().map(|outline| bounds(outline)).collect();
     let corners: Vec<Point> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
     if corners.is_empty() {
         return 100.0;
@@ -142,5 +155,11 @@ fn layout(job: &Job<'static>, places: &[PlaceLog]) -> f32 {
     };
     let pairs = (0..boxes.len()).flat_map(|i| (0..i).map(move |j| (i, j)));
     let overlaps = pairs.filter(|(i, j)| crossed(&boxes[*i], &boxes[*j])).count();
+    if let Some(hide) = hide {
+        // The rest of this sheet is not waste: the player keeps it.
+        let off = outlines.iter().filter(|outline| hide.is_off(outline)).count();
+        let flaws: usize = outlines.iter().map(|outline| hide.flaws_on(outline)).sum();
+        return 100.0 - 25.0 * (overlaps + off) as f32 - 15.0 * flaws as f32;
+    }
     (100.0 * sheet.width_mm * sheet.height_mm / used.max(1.0)).min(100.0) - 25.0 * overlaps as f32
 }

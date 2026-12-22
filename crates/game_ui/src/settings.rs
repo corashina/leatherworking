@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 /// The text sizes that the player can select, in percent.
 pub const TEXT_SIZES: [u16; 5] = [90, 100, 125, 150, 200];
 
+/// The letters for the initials.
+pub const LETTERS: &str = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
+
 #[derive(Resource, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -19,15 +22,32 @@ pub struct Settings {
     pub easy_mouse: bool,
     /// The camera and the panels move immediately, without a slow movement.
     pub less_motion: bool,
+    /// The letters that the player stamps into an item. 0 to 3 capital letters.
+    pub initials: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { text_size: 100, sound: 0.8, music: 0.5, easy_mouse: false, less_motion: false }
+        Self {
+            text_size: 100,
+            sound: 0.8,
+            music: 0.5,
+            easy_mouse: false,
+            less_motion: false,
+            initials: "AB".into(),
+        }
     }
 }
 
 impl Settings {
+    /// Adds a letter to the initials. After three letters, it starts again.
+    pub fn add_letter(&mut self, letter: char) {
+        if self.initials.chars().count() >= 3 {
+            self.initials.clear();
+        }
+        self.initials.push(letter);
+    }
+
     /// Corrects values from an old or damaged save file.
     pub fn repaired(self) -> Self {
         let standard = Self::default();
@@ -40,6 +60,7 @@ impl Settings {
             text_size,
             sound: volume(self.sound, standard.sound),
             music: volume(self.music, standard.music),
+            initials: self.initials.chars().filter(|c| LETTERS.contains(*c)).take(3).collect(),
             ..self
         }
     }
@@ -63,10 +84,22 @@ mod tests {
     }
 
     #[test]
+    fn the_fourth_letter_starts_new_initials() {
+        let mut s = Settings { initials: "K".into(), ..default() };
+        s.add_letter('L');
+        s.add_letter('M');
+        assert_eq!(s.initials, "KLM");
+        s.add_letter('P');
+        assert_eq!(s.initials, "P");
+    }
+
+    #[test]
     fn bad_values_are_repaired() {
         let bad = Settings { text_size: 5000, sound: f32::NAN, music: -3.0, ..default() };
         let good = bad.repaired();
         assert_eq!((good.text_size, good.sound, good.music), (200, 0.8, 0.0));
+        let bad = Settings { initials: "a4KÑMX".into(), ..default() };
+        assert_eq!(bad.repaired().initials, "KÑM");
         assert!(TEXT_SIZES.contains(&Settings::default().text_size));
     }
 }

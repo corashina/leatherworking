@@ -13,7 +13,7 @@ pub struct CurrentGoal(pub Option<Goal>);
 #[derive(Clone)]
 pub struct Goal {
     pub kind: StepKind,
-    /// The item, the step and the piece. A new view comes when it changes.
+    /// The item, the step with its part, and the piece. A new view comes when it changes.
     pub view: (String, String, Option<String>),
     pub piece: String,
     pub target: Target,
@@ -52,10 +52,11 @@ impl Goal {
         let layout = matches!(target, Target::Layout { .. });
         let view_piece = (!layout).then(|| piece.id.clone());
         let item = format!("{} {}", work.item(), work.leather());
-        let view = (item, step.id.clone(), view_piece);
+        let part = work.part()?.index;
+        let view = (item, format!("{} {part}", step.id), view_piece);
         let sheet = layout.then(|| {
             let old = old.filter(|o| o.view == view).and_then(|o| o.sheet.clone());
-            old.unwrap_or_else(|| job.sheet())
+            old.unwrap_or_else(|| work.sheet())
         });
         let next = work.next_place();
         let last_hit = match (&target, &next) {
@@ -72,7 +73,7 @@ impl Goal {
             target,
             next,
             last_hit,
-            tool: step.tools.first().cloned(),
+            tool: work.tool().map(str::to_string),
             top_mm: job.thickness_mm(piece),
             outline: job.cut_outline(piece).to_vec(),
             sheet,
@@ -103,9 +104,11 @@ impl Goal {
                 area(hits.iter().filter(|h| h.piece == self.piece).map(|h| &h.at))
             }
             Target::Press { line, .. } => area(line),
-            Target::Layout { .. } | Target::Stitches { .. } | Target::Area { .. } => {
-                self.full_area()
-            }
+            Target::Pulls { places, .. } => area(places.iter().map(|p| &p.at)),
+            Target::Layout { .. }
+            | Target::Stitches { .. }
+            | Target::Area { .. }
+            | Target::PressArea { .. } => self.full_area(),
         }
     }
 

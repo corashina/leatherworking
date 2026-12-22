@@ -1,6 +1,6 @@
 # tool_models
 
-3D models of the stage 1 tools and the bench. All shapes and surfaces are made in code. There are no texture files.
+3D models of the stage 1 tools, the one-tooth chisel and the bench. All shapes and surfaces are made in code. There are no texture files.
 
 ## Use
 
@@ -49,6 +49,18 @@ A moving part is a child with `ToolJoint`. Change `value`, and the part moves.
 - `harness_needles` is the full set with thread. `Model::Needle` is one needle.
 - `rivet_setter` works with `Model::RivetAnvil` below the rivet.
 
+- `one_tooth_chisel`: its tooth is at the origin. It has the same slant as the 4 mm chisel.
+
+## Speed of the bench
+
+The bench fills the picture, so it must be cheap.
+
+- `bake.wesl` draws the wood of the top into three textures, one time, on the graphics card. `surface.wesl` only reads them.
+- Changed a wood pattern? Change `pattern.wesl`. `bake.wesl` uses the same functions.
+- The bench draws no shadow. The legs and the shelf are hidden when the camera sees only the top.
+
+Measure one frame with `cargo run -p leather_render --example frame_time`.
+
 ## Pictures
 
 This makes pictures without a window. It uses the light of the game.
@@ -61,3 +73,11 @@ cargo run -q -p tool_models --example preview -- table --out /tmp/tools
 ```
 
 A `View` in the model gives each close picture.
+
+## Tool book
+
+`picture(id)` gives a small PNG picture of a tool. Make the pictures again after a change to a tool:
+
+    python3 crates/tool_models/pictures/make.py mallet craft_knife
+
+For a new tool, make the picture first. Then add its id to `src/pictures.rs`.

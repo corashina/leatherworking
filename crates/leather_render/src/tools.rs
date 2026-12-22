@@ -36,7 +36,9 @@ fn model_of(id: &str, work: Option<&ItemWork>) -> Option<Model> {
 fn next_letter(work: Option<&ItemWork>) -> Option<char> {
     let work = work?;
     let stamped = work.piece_view(work.active_piece()?).stamp.map_or(0, |s| s.0.chars().count());
-    work.initials().chars().nth(stamped).filter(char::is_ascii_uppercase)
+    // There is no model for Ñ. It is an N with a line above it.
+    let letter = work.initials().chars().nth(stamped).map(|c| if c == 'Ñ' { 'N' } else { c });
+    letter.filter(char::is_ascii_uppercase)
 }
 
 /// The place of the model when its working point is at the origin and the tool angle is 0.
