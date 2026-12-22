@@ -223,6 +223,8 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     let mut cover = |at: Point, radius: f32, soft: f32, kind: usize, most: f32| {
         for cell in cells_of(v(at) - radius, v(at) + radius) {
             let inside = ((radius - centre(cell).distance(v(at))) / soft).clamp(0.0, 1.0);
+            // Soft dabs side by side give one color.
+            let inside = inside * inside * (3.0 - 2.0 * inside);
             let amount = &mut amounts[cell][kind];
             *amount = match kind {
                 // More dye makes it darker.
@@ -235,7 +237,10 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     let (dye_mm, glue_mm) = (or(extra.dye_mm, 10.0), or(extra.glue_mm, 5.0));
     for (kind, at, pressure) in &view.dabs {
         match kind {
-            StepKind::Dye => cover(*at, dye_mm, dye_mm * 0.6, 0, 0.42 * (0.4 + 0.6 * pressure)),
+            StepKind::Dye => {
+                let (wide, most) = (dye_mm * 1.25, 0.5 * (0.4 + 0.6 * pressure));
+                cover(*at, wide, wide, 0, most);
+            }
             StepKind::Glue => cover(*at, glue_mm, 1.5, 1, 1.0),
             _ => {}
         }

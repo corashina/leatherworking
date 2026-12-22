@@ -10,8 +10,9 @@ use leather_data::{
 };
 
 use crate::assembly::{
-    clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
+    Stands, clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
 };
+use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
 use crate::fold::{fold_group, mm, on_leather};
 use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
@@ -70,7 +71,7 @@ impl Drawings {
                 } else {
                     (Vec3::new(0.0, -0.5, -0.5), Vec3::new(1.0, 0.5, 0.5))
                 };
-                [low, high].map(|p| Vec3::from(part.place * (p * size))).into()
+                [low, high].map(|p| part.place * (p * size)).into()
             }
         });
         points.chain(parts).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
@@ -163,9 +164,14 @@ impl<'a> Build<'a> {
         drawn.sort_by_key(|d| d.id != active.id);
         let stack = drawn.clone();
         let keep = place_to_keep(work, job, &drawn);
+        box_sides(work, job, &mut drawn);
         let mut fitted = fold_group(work, job, &mut drawn, keep);
+        if work.step().is_none() {
+            round_cover(job, &mut drawn);
+        }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
+        braid(work, job, &mut drawn, &mut fitted);
         Some(Self { active, stack, joined: (drawn, fitted), others })
     }
 
@@ -177,6 +183,7 @@ impl<'a> Build<'a> {
         let mut fitted = fold_group(work, job, &mut drawn, None);
         fitted.extend(on_leather(work, job, &drawn));
         fitted.extend(zips(job, &drawn));
+        braid(work, job, &mut drawn, &mut fitted);
         (drawn, fitted)
     }
 }
@@ -192,6 +199,8 @@ pub struct Finished {
     /// Where the long straps start: the rings at the sides of a bag, or the four seams on the back
     /// of a backpack. +x goes along the strap, away from the bag, and +y is its front.
     pub strap_ends: Vec<Isometry3d>,
+    /// The top of each handle. +x goes along the hand, and +y is up.
+    pub handles: Vec<Isometry3d>,
 }
 
 /// The finished item. Use it when the work is complete.
@@ -201,7 +210,9 @@ pub fn finished(work: &ItemWork) -> Finished {
     else {
         return Finished::default();
     };
-    stand_up(&job, &mut drawn, &mut fitted, 0.0);
+    let form = stand_form(work, &job, true);
+    stand_up(form, &mut drawn, &mut fitted, 0.0);
+    let mut handles = handles(&job, &drawn);
     let mut strap_ends = strap_ends(work, &job, &drawn);
     if strap_ends.is_empty() && !others.is_empty() {
         let is_ring = |f: &&Fitted| matches!(&f.what, What::Hardware(id) if id.contains("d_ring"));
@@ -212,13 +223,13 @@ pub fn finished(work: &ItemWork) -> Finished {
     if let Some((low, _)) = item.bounds() {
         let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
         item.move_by(up);
-        strap_ends.iter_mut().for_each(|end| *end = up * *end);
+        strap_ends.iter_mut().chain(&mut handles).for_each(|end| *end = up * *end);
     }
     let loose = others.iter().map(|group| {
         let (pieces, fitted) = Build::other(work, &job, group);
         Drawings { pieces, fitted, ..default() }
     });
-    Finished { item, loose: loose.collect(), strap_ends }
+    Finished { item, loose: loose.collect(), strap_ends, handles }
 }
 
 /// Calculates the picture of the item. The active piece is the first piece.
@@ -230,7 +241,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     let Some(build) = Build::new(work, &job, true) else { return Drawings::default() };
     let Build { active, stack, joined: (mut drawn, mut fitted), others } = build;
     if work.step().is_none() {
-        stand_up(&job, &mut drawn, &mut fitted, LAMP_RAD);
+        stand_up(stand_form(work, &job, false), &mut drawn, &mut fitted, LAMP_RAD);
     }
     fitted.extend(zips(&job, &drawn));
     fitted.extend(clips(work, &job, &drawn));
@@ -405,7 +416,26 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
             groups.insert(0, one);
         }
     }
+    let strands = braided(work, job);
+    if !strands.is_empty() {
+        let (joined, rest): (Vec<_>, Vec<_>) =
+            groups.into_iter().partition(|g| g.iter().any(|p| strands.contains(&p.id)));
+        groups = rest;
+        groups.insert(0, joined.concat());
+    }
     groups
+}
+
+/// How the complete item stands. `on_shelf`: small items also stand.
+fn stand_form(work: &ItemWork, job: &Job, on_shelf: bool) -> Option<Stands> {
+    let has = |kind: StepKind| job.steps().any(|s| s.action.kind() == kind);
+    if is_box(work, job) {
+        Some(Stands::OnBase)
+    } else if has(StepKind::JoinPanel) || (on_shelf && job.piece("belt_loop").is_some()) {
+        Some(Stands::Up)
+    } else {
+        None
+    }
 }
 
 /// The pieces of one group at their places in the finished item, in the space of `anchor`.

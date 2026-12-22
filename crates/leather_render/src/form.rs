@@ -326,8 +326,12 @@ mod tests {
         let half = 0.4;
         let cone = |closed| {
             let mut form = Form::default();
-            let turn =
-                Cone { centre: Vec2::new(0.0, -300.0), middle_rad: 1.5708, half_rad: half, closed };
+            let turn = Cone {
+                centre: Vec2::new(0.0, -300.0),
+                middle_rad: std::f32::consts::FRAC_PI_2,
+                half_rad: half,
+                closed,
+            };
             form.cone(Isometry3d::IDENTITY, turn);
             form
         };

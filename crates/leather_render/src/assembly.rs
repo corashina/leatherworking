@@ -213,13 +213,32 @@ pub fn place_to_keep(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Opti
     line.get(line.len() / 2).copied()
 }
 
+/// How a complete item stands, from the active piece that lies with its grain up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// The top of the pattern goes up.
+    Up,
+    /// The active piece is the base.
+    OnBase,
+}
+
 /// A complete bag stands on the bench, with its front to the player.
 /// `turn_rad`: the front looks to the right by this angle.
-pub fn stand_up(job: &Job, drawn: &mut [PieceDrawing], fitted: &mut [Fitted], turn_rad: f32) {
-    let is_bag = job.steps().any(|s| matches!(s.action, Action::JoinPanel { .. }));
-    let Some(first) = drawn.first().filter(|_| is_bag) else { return };
+pub fn stand_up(
+    form: Option<Stands>,
+    drawn: &mut [PieceDrawing],
+    fitted: &mut [Fitted],
+    turn_rad: f32,
+) {
+    let (Some(first), Some(form)) = (drawn.first(), form) else { return };
     // The top of the pattern goes up. The grain of the back looks away from the player.
-    let (x, y) = if first.id == "back" { (Vec3::NEG_X, Vec3::NEG_Z) } else { (Vec3::X, Vec3::Z) };
+    let (x, y) = if form == Stands::OnBase {
+        (Vec3::X, Vec3::NEG_Y)
+    } else if first.id == "back" {
+        (Vec3::NEG_X, Vec3::NEG_Z)
+    } else {
+        (Vec3::X, Vec3::Z)
+    };
     let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
     let turn = Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up);
     for drawing in drawn.iter_mut() {
@@ -261,9 +280,9 @@ pub fn clips(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> 
 fn span_at(piece: &PieceDrawing, near: &[&PieceDrawing], at: Point) -> (f32, f32) {
     let spans = near.iter().filter_map(|other| {
         let to = mm(other.place).inverse() * mm(piece.place);
-        let p = Vec3::from(to * flat(at, 0.0));
+        let p = to * flat(at, 0.0);
         let inside = polygon_contains(&other.view.outline, Point { x: p.x, y: -p.z });
-        let height = |mm: f32| Vec3::from(to.inverse() * Vec3::new(p.x, mm, p.z)).y;
+        let height = |mm: f32| (to.inverse() * Vec3::new(p.x, mm, p.z)).y;
         inside.then(|| (height(0.0), height(other.view.thickness_mm)))
     });
     spans.fold((0.0, piece.view.thickness_mm), |span, (a, b)| {
@@ -492,9 +511,16 @@ fn put_patch(
     let to = place(first);
     let fitted = fold_group(work, job, added, Some(point(first.from)));
     let to_world = world(to);
+    let mut along = Isometry3d::IDENTITY;
     let wrap = if let Some(far) = far {
-        let ends = if far.from.x > first.from.x { [first, far] } else { [far, first] };
-        Some(loop_between(ends.map(|fit| (fit.from, place(fit)))))
+        // The loop goes along the x of the strip. A strip can also be along its y.
+        let line = far.from - first.from;
+        let turned = line.y.abs() > line.x.abs();
+        let turn = if turned { Quat::from_rotation_y(-FRAC_PI_2) } else { Quat::IDENTITY };
+        along = Isometry3d::from_rotation(turn);
+        let from = |fit: &Fit| if turned { -fit.from.perp() } else { fit.from };
+        let ends = if from(far).x > from(first).x { [first, far] } else { [far, first] };
+        Some(loop_between(ends.map(|fit| (from(fit), place(fit) * along.inverse()))))
     } else {
         straps.map(|[upper, lower]| {
             let fits = [upper, lower].map(|link| {
@@ -507,11 +533,13 @@ fn put_patch(
     };
     if let Some(wrap) = wrap {
         for drawing in added.iter_mut() {
-            let own = mm(drawing.place);
+            // The loop is in the space of the turned strip.
+            let own = along * mm(drawing.place);
             drawing.extra.form.wrap(own, wrap.clone());
+            drawing.place = world(own);
         }
         let moved = |f: Fitted| {
-            let own = mm(f.place);
+            let own = along * mm(f.place);
             let place = wrap.place(own.translation.into()).0;
             let place = Isometry3d::new(place.translation, place.rotation * own.rotation);
             Fitted { place: world(place), ..f }
@@ -552,7 +580,7 @@ fn shoulder_loop(ends: [(Vec2, Isometry3d); 2], long: f32, is_upper: bool) -> Wr
     const STRAIGHT_MM: f32 = 90.0;
     let start = |i: usize| {
         let (at, place) = &ends[i];
-        (Vec3::from(*place * Vec3::new(at.x, 0.0, -at.y)), Quat::from(place.rotation))
+        ((*place * Vec3::new(at.x, 0.0, -at.y)), place.rotation)
     };
     let ((a, turn_a), (b, turn_b)) = (start(0), start(1));
     let grain = (turn_a * Vec3::Y + turn_b * Vec3::Y).normalize_or(Vec3::Y);
@@ -569,7 +597,7 @@ fn shoulder_loop(ends: [(Vec2, Isometry3d); 2], long: f32, is_upper: bool) -> Wr
         };
         (0..=STEPS).map(point).collect()
     };
-    let points = points(size_for(length, |size| points(size)));
+    let points = points(size_for(length, points));
     let total = path_mm(&points);
     let mut along = 0.0;
     let mut stands = Vec::new();
@@ -641,7 +669,7 @@ fn loop_between(ends: [(Vec2, Isometry3d); 2]) -> Wrap {
     let start = |i: usize, x: f32| {
         let (at, place) = &ends[i];
         let p = Vec3::new(at.x + x, 0.0, -at.y);
-        (Vec3::from(*place * p), Quat::from(place.rotation))
+        ((*place * p), place.rotation)
     };
     let ((a, turn_a), (b, turn_b)) = (start(0, FLAT_MM), start(1, -FLAT_MM));
     let (ahead_a, ahead_b) = (turn_a * Vec3::X, turn_b * Vec3::X);
@@ -661,7 +689,7 @@ fn loop_between(ends: [(Vec2, Isometry3d); 2]) -> Wrap {
     let points = |size: f32| -> Vec<Vec3> {
         (0..=STEPS).map(|i| point(size, i as f32 / STEPS as f32)).collect()
     };
-    let points = points(size_for(length, &points));
+    let points = points(size_for(length, points));
     let total = path_mm(&points);
     let middle = (a + b) / 2.0;
     let mut stands = vec![Stand { x: ends[0].0.x, at: start(0, 0.0).0, turn: turn_a }];
