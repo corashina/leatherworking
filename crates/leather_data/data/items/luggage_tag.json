@@ -370,23 +370,7 @@
       },
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "carpincho",
-          "goatskin",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "calfskin",
-          "water_buffalo",
-          "bridle",
-          "latigo",
-          "kangaroo",
-          "shell_cordovan",
-          "ostrich",
-          "patent"
-        ]
+        "leather": ["veg_tan", "pull_up", "goatskin", "embossed_cowhide", "water_buffalo", "bridle", "latigo", "kangaroo", "shell_cordovan"]
       }
     },
     {

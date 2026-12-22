@@ -61,9 +61,10 @@
     "sources": [
       {"fact": "tan", "url": "https://theleatherguy.org/products/genuine-carpincho-leather-3-4-oz-chrome-tan-pre-cuts"},
       {"fact": "thickness", "url": "https://theleatherguy.org/products/genuine-carpincho-leather-3-4-oz-chrome-tan-pre-cuts"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://leather-dictionary.com/index.php/Carpincho_leather"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "pebbled_cowhide",
@@ -82,10 +83,11 @@
     "sources": [
       {"fact": "tan", "url": "https://tandyleather.com/products/italian-pebble-grain-side"},
       {"fact": "thickness", "url": "https://tandyleather.com/products/italian-pebble-grain-side"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
       {"fact": "look", "url": "https://tandyleather.com/products/italian-pebble-grain-side"}
     ],
-    "open_facts": ["stamp"]
+    "open_facts": []
   },
   {
     "id": "suede_split",
@@ -104,9 +106,10 @@
     "sources": [
       {"fact": "tan", "url": "https://weaverleathersupply.com/products/cowhide-suede-leather"},
       {"fact": "thickness", "url": "https://tandyleather.com/products/premium-suede-splits"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Split"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "nubuck",
@@ -125,10 +128,11 @@
     "sources": [
       {"fact": "tan", "url": "https://tandyleather.com/products/nubuck-side-navy"},
       {"fact": "thickness", "url": "https://www.weaverleathersupply.com/products/chrome-tanned-nubuck-leather-sides-5-6-oz"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
       {"fact": "look", "url": "https://en.wikipedia.org/wiki/Nubuck"}
     ],
-    "open_facts": ["stamp"]
+    "open_facts": []
   },
   {
     "id": "goatskin",
@@ -191,9 +195,10 @@
     "sources": [
       {"fact": "tan", "url": "https://www.leather-dictionary.com/index.php/Calfskin"},
       {"fact": "thickness", "url": "https://www.leather-dictionary.com/index.php/Calfskin"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Calfskin"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "water_buffalo",
@@ -301,9 +306,10 @@
     "sources": [
       {"fact": "tan", "url": "https://weaverleathersupply.com/products/hair-on-hide-3-to-4-oz"},
       {"fact": "thickness", "url": "https://tandyleather.eu/products/hair-on-cowhides"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://weaverleathersupply.com/products/hair-on-hide-3-to-4-oz"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "rawhide",
@@ -365,9 +371,10 @@
     "sources": [
       {"fact": "tan", "url": "https://tandyleather.com/products/selection-north-american-deerskin"},
       {"fact": "thickness", "url": "https://weaverleathersupply.com/products/deerskin"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://www.weaverleathersupply.com/pages/leather-terminology"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "shearling",
@@ -386,9 +393,10 @@
     "sources": [
       {"fact": "tan", "url": "https://www.nona-source.com/products/c24cs0179"},
       {"fact": "thickness", "url": "https://www.nona-source.com/products/c24cs0179"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://tandyleather.com/products/bark-tanned-shearling"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "patent",
@@ -406,10 +414,11 @@
     "tip": "A hole or a scratch in the coating stays. Measure two times.",
     "sources": [
       {"fact": "tan", "url": "https://en.wikipedia.org/wiki/Patent_leather"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
       {"fact": "look", "url": "https://en.wikipedia.org/wiki/Patent_leather"}
     ],
-    "open_facts": ["thickness", "stamp"]
+    "open_facts": ["thickness"]
   },
   {
     "id": "ostrich",
@@ -428,10 +437,11 @@
     "sources": [
       {"fact": "tan", "url": "https://www.rmleathersupply.com/products/ostrich-matte-luxury-exotic-leather"},
       {"fact": "thickness", "url": "https://tandyleather.com/products/ostrich-skin"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "edge", "url": "https://www.rmleathersupply.com/products/ostrich-matte-luxury-exotic-leather"},
       {"fact": "look", "url": "https://en.wikipedia.org/wiki/Ostrich_leather"}
     ],
-    "open_facts": ["stamp"]
+    "open_facts": []
   },
   {
     "id": "shell_cordovan",
@@ -471,9 +481,10 @@
     "sources": [
       {"fact": "tan", "url": "https://nona-source.com/products/c24vl0082"},
       {"fact": "thickness", "url": "https://nona-source.com/products/c24vl0082"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://nona-source.com/products/c24vl0082"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "garment_cowhide",
@@ -492,9 +503,10 @@
     "sources": [
       {"fact": "tan", "url": "https://www.weaverleathersupply.com/products/millwood-chrome-tanned-garment-leather"},
       {"fact": "thickness", "url": "https://www.weaverleathersupply.com/products/millwood-chrome-tanned-garment-leather"},
+      {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
       {"fact": "look", "url": "https://www.weaverleathersupply.com/products/millwood-chrome-tanned-garment-leather"}
     ],
-    "open_facts": ["stamp", "edge"]
+    "open_facts": ["edge"]
   },
   {
     "id": "sole_leather",

@@ -157,7 +157,7 @@
       },
       "tools": ["edge_beveler"],
       "note": "Bevel the two curves only. The short sides must touch, so keep them square.",
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish",

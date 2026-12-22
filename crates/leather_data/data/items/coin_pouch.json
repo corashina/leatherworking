@@ -232,15 +232,7 @@
       "action": {"do": "bevel", "edges": [{"piece": "front", "from": [45, 31], "to": [-45, 31]}]},
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "bridle",
-          "shell_cordovan"
-        ]
+        "leather": ["veg_tan", "pull_up", "embossed_cowhide", "bridle", "shell_cordovan"]
       }
     },
     {
@@ -328,15 +320,7 @@
       "action": {"do": "bevel", "edges": [{"piece": "body"}]},
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "bridle",
-          "shell_cordovan"
-        ]
+        "leather": ["veg_tan", "pull_up", "embossed_cowhide", "bridle", "shell_cordovan"]
       }
     },
     {

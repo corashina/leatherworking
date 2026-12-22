@@ -25,7 +25,7 @@
   },
   "skive": {
     "name": "Skive",
-    "what": "Push the knife almost flat. Make the edge thin in even strokes.",
+    "what": "Hold the knife almost flat. Make the edge thin in even strokes.",
     "why": "Thin edges join without a thick step.",
     "motion": "push",
     "mistake": "The seam is thick, or there is a hole in the leather.",
@@ -105,7 +105,7 @@
   },
   "secure_thread": {
     "name": "Secure the thread",
-    "what": "Stitch back two holes. Cut the ends near the leather.",
+    "what": "Stitch back two holes. Cut the ends to about 3 mm. Melt them with a lighter.",
     "why": "The back stitches lock the thread.",
     "motion": "two_needles",
     "mistake": "An end is open or too long.",

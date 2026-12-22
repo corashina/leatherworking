@@ -66,7 +66,9 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 
 ## Leather changes the work
 
-`when` limits a piece, seam, fold, fitting or step to some leathers: `edge`, `core`, `stamp`, `leather`.
+`when` limits a piece, seam, fold, fitting or step to some leathers: `edge`, `tan`, `core`, `stamp`, `leather`.
+Chrome-tanned leather gets no bevel. The check refuses it.
+Hardware with `lengths` comes in more than one post length. `Job::grip_mm` gives the leather thickness, and `Hardware::length_for` gives the length.
 Soft leather has `core: true`: it gets a thin veg-tan layer inside.
 
 ## Add or change an item

@@ -148,10 +148,28 @@ pub struct Hardware {
     pub size_mm: [f32; 3],
     /// The round hole it needs. 0.0 means no hole.
     pub hole_mm: f32,
-    /// Lowest and highest total leather thickness it can hold. `null` means no limit.
+    /// The lengths that you can buy, shortest first. Empty: one length holds all leather.
     #[serde(default)]
-    pub grip_mm: Option<[f32; 2]>,
+    pub lengths: Vec<HardwareLength>,
     pub purpose: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HardwareLength {
+    pub post_mm: f32,
+    /// Lowest and highest total leather thickness.
+    pub grip_mm: [f32; 2],
+}
+
+impl Hardware {
+    /// The shortest length that holds this total leather thickness.
+    pub fn length_for(&self, leather_mm: f32) -> Option<HardwareLength> {
+        let holds = |l: &&HardwareLength| {
+            l.grip_mm[0] - 0.01 <= leather_mm && leather_mm <= l.grip_mm[1] + 0.01
+        };
+        self.lengths.iter().find(holds).copied()
+    }
 }
 
 // ------------------------------------------------------------ help by step
@@ -251,6 +269,9 @@ pub struct When {
     /// One of these edge finishes.
     #[serde(default)]
     pub edge: Vec<Edge>,
+    /// One of these tannages.
+    #[serde(default)]
+    pub tan: Vec<Tan>,
     #[serde(default)]
     pub core: Option<bool>,
     /// True: the leather can be stamped (`yes` or `weak`). False: it cannot.

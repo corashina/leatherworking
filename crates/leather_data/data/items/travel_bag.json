@@ -690,7 +690,7 @@
       "id": "bevel_handles",
       "action": {"do": "bevel", "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}]},
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_handles",
@@ -862,7 +862,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_zip_edges",
@@ -964,7 +964,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_base_ends",
@@ -1146,7 +1146,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_rims",

@@ -383,7 +383,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_inside",
@@ -597,7 +597,7 @@
       "id": "bevel_bodies",
       "action": {"do": "bevel", "edges": [{"piece": "outer"}, {"piece": "lining"}]},
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_bodies",
