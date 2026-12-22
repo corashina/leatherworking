@@ -18,6 +18,10 @@ pub enum UiAction {
         item: Id,
         leather: Id,
     },
+    /// Go to the next step. The current step is complete.
+    NextStep,
+    /// Finish the row with the quality of the last holes or stitches.
+    FinishRow,
     /// Leave out an optional step, such as dye.
     SkipStep,
     /// Go back to the step before.

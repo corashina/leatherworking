@@ -150,6 +150,11 @@ impl ItemWork {
         self.plan().map_or(1.0, |plan| progress(&plan, self.current()))
     }
 
+    /// True when `NextStep` works. This can be before `progress` is 1.0.
+    pub fn can_go_next(&self) -> bool {
+        self.plan().is_some_and(|plan| is_ready(&plan, self.current()))
+    }
+
     /// Adds one action. A refused action changes nothing.
     pub fn apply(&mut self, g: Gesture) -> Result<Change, Refused> {
         if !g.is_finite() {

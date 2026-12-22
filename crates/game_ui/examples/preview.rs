@@ -367,6 +367,8 @@ fn fill(
         tool: "Stitching chisel, 4 mm".into(),
         can_skip: false,
         can_go_back: true,
+        can_go_next: false,
+        can_finish_row: false,
         note: Some("Glue comes before the holes.".into()),
     };
     *help = HelpView {

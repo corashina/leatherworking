@@ -71,6 +71,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             if step.can_skip {
                 button(p, theme, normal, "Skip").insert(Do::Send(UiAction::SkipStep));
             }
+            if step.can_finish_row {
+                button(p, theme, normal, "Finish row").insert(Do::Send(UiAction::FinishRow));
+            }
+            if step.can_go_next {
+                button(p, theme, ButtonLook::Main, "Next step")
+                    .insert(Do::Send(UiAction::NextStep));
+            }
             let help = if v.screens.is_open(Panel::Help) { "Close help" } else { "Help" };
             button(p, theme, ButtonLook::Main, help)
                 .insert((Do::Toggle(Panel::Help), FocusKey("Help".into())));

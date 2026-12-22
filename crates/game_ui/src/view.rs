@@ -65,6 +65,9 @@ pub struct StepView {
     pub tool: String,
     pub can_skip: bool,
     pub can_go_back: bool,
+    /// The step is complete.
+    pub can_go_next: bool,
+    pub can_finish_row: bool,
     /// One line, for example why a tool does not work now.
     pub note: Option<String>,
 }
