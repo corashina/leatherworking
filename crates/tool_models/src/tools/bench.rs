@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use bevy::color::Color;
-use bevy::math::{Vec2, Vec3};
+use bevy::math::{Vec2, Vec3, Vec4};
 
 use crate::model::ToolModel;
 use crate::noise::{Rng, fbm, noise};
@@ -31,33 +31,29 @@ const STAINS: [(f32, f32, f32); 7] = [
     (-49.0, -9.0, 1.3),
 ];
 
-fn stain(p: Vec3) -> f32 {
-    let mut most: f32 = 0.0;
-    for (x, z, r) in STAINS {
-        let d = Vec2::new(p.x - x, (p.z - z) * 1.25).length() / r;
-        most = most.max((1.6 - d).clamp(0.0, 1.0));
-    }
-    // The ring of a wet dye bottle.
-    let ring = (Vec2::new(p.x - 27.5, p.z - 16.0).length() - 2.6).abs();
-    most.max((1.0 - ring / 0.95).clamp(0.0, 0.66))
+/// The ring of a wet dye bottle: x, z and radius.
+const RING: (f32, f32, f32) = (27.5, 16.0, 2.6);
+
+/// Stains and dents for `bake.wesl`: x, z, radius and depth. The depth of a stain is 0, and of a
+/// ring -1. Dents are from many years of work.
+pub(crate) fn spots() -> Vec<Vec4> {
+    let stains = STAINS.map(|(x, z, r)| Vec4::new(x, z, r, 0.0));
+    let ring = Vec4::new(RING.0, RING.1, RING.2, -1.0);
+    let mut rng = Rng::new(9);
+    let dents = (0..150).map(|_| {
+        let at = Vec2::new(rng.signed() * LONG / 2.0, rng.signed() * DEEP / 2.0);
+        // The middle is protected by the cutting mat, so it has only very small dents.
+        let calm = ((at / Vec2::new(24.0, 17.0)).length() - 0.6).clamp(0.15, 1.0);
+        Vec4::new(at.x, at.y, rng.range(0.8, 1.7), rng.range(0.006, 0.022) * calm)
+    });
+    stains.into_iter().chain([ring]).chain(dents).collect()
 }
 
-/// Small dents from many years of work. They only go down, so the top stays at y = 0.
-fn dent(p: Vec3, dents: &[(Vec2, f32, f32)]) -> f32 {
-    let q = Vec2::new(p.x, p.z);
-    dents
-        .iter()
-        .map(|&(at, r, deep)| {
-            let t = (1.0 - q.distance_squared(at) / (r * r)).max(0.0);
-            deep * t * t
-        })
-        .sum()
-}
-
-/// A board along X with many points in its upper face. `z` is from its back to its front.
-/// `round` is the radius of the back and the front upper edge.
-fn board(x: (f32, f32), z: (f32, f32), round: (f32, f32), dents: &[(Vec2, f32, f32)]) -> Shape {
-    const STEP: f32 = 0.55;
+/// A board along X. `z` is from its back to its front. `round` is the radius of the back and the
+/// front upper edge. `step` is the distance between two sections.
+fn board(x: (f32, f32), z: (f32, f32), round: (f32, f32), step: f32) -> Shape {
+    /// Points near the edges keep the dirt of the gaps in its place.
+    const RIM: f32 = 0.4;
     let corner = |r: f32, start: f32| {
         let steps = if r > 0.2 { 8 } else { 3 };
         (0..=steps).map(move |i| Vec2::from_angle(start + PI / 2.0 * i as f32 / steps as f32) * r)
@@ -67,17 +63,18 @@ fn board(x: (f32, f32), z: (f32, f32), round: (f32, f32), dents: &[(Vec2, f32, f
     section.push(Vec2::new(z.1 - 0.03, -THICK));
     section.push(Vec2::new(z.1, -THICK + 0.03));
     section.extend(corner(round.1, 0.0).map(|p| p + Vec2::new(z.1 - round.1, -round.1)));
-    let flat = (z.1 - round.1) - (z.0 + round.0);
-    let count = (flat / STEP).ceil() as usize;
-    section
-        .extend((1..count).map(|i| Vec2::new(z.1 - round.1 - flat * i as f32 / count as f32, 0.0)));
+    section.extend([z.1 - round.1 - RIM, z.0 + round.0 + RIM].map(|z| Vec2::new(z, 0.0)));
     section.extend(corner(round.0, PI / 2.0).map(|p| p + Vec2::new(z.0 + round.0, -round.0)));
     section.push(Vec2::new(z.0, -THICK + 0.03));
     section.push(Vec2::new(z.0 + 0.03, -THICK));
-    let count = ((x.1 - x.0) / STEP).ceil() as usize;
-    let rings: Vec<Vec<Vec3>> = (0..=count)
-        .map(|i| {
-            let along = x.0 + (x.1 - x.0) * i as f32 / count as f32;
+    let (first, last) = (x.0 + RIM, x.1 - RIM);
+    let count = ((last - first) / step).ceil() as usize;
+    let inner = (0..=count).map(|i| first + (last - first) * i as f32 / count as f32);
+    let rings: Vec<Vec<Vec3>> = [x.0]
+        .into_iter()
+        .chain(inner)
+        .chain([x.1])
+        .map(|along| {
             section
                 .iter()
                 .map(|s| {
@@ -88,13 +85,12 @@ fn board(x: (f32, f32), z: (f32, f32), round: (f32, f32), dents: &[(Vec2, f32, f
                     } else {
                         0.0
                     };
-                    let down = if s.y > -0.5 { dent(p, dents) } else { 0.0 };
-                    p - Vec3::new(0.0, down, soft)
+                    p - Vec3::Z * soft
                 })
                 .collect()
         })
         .collect();
-    Shape::loft(&rings).marked(|p, m| Mark { mask: if p.y > -1.0 { stain(p) } else { 0.0 }, ..m })
+    Shape::loft(&rings)
 }
 
 /// A leg or a rail with small flat edges.
@@ -105,61 +101,78 @@ fn beam(size: Vec3, at: Vec3) -> Shape {
 /// The end of a round wooden pin. It stands 0.02 cm out of the wood.
 fn pin(radius: f32) -> Shape {
     let p = [(0.0, -0.3), (radius, -0.3), (radius, 0.0), (radius - 0.03, 0.02), (0.0, 0.025)];
-    Shape::lathe(&p.map(Vec2::from), 40)
+    Shape::lathe(&p.map(Vec2::from), 32)
+}
+
+/// Each part comes from another piece of the tree.
+fn wood(part: usize) -> Surface {
+    let mut rng = Rng::new(40 + part as u64);
+    let k = rng.range(0.88, 1.10);
+    let red = rng.range(0.98, 1.03);
+    Surface::oak()
+        .along(Vec3::X)
+        .colors(
+            Color::srgb(0.37 * k * red, 0.25 * k, 0.165 * k),
+            Color::srgb(0.19 * k * red, 0.115 * k, 0.072 * k),
+        )
+        .scale(1.7)
+        .roughness(0.55)
+        .gloss(0.08)
+        .age(0.62)
+        .seed(1.7 * part as f32 + 0.6)
+}
+
+/// The middle of the top hides all parts that are not in this list.
+pub(crate) const TOP_PARTS: [&str; 3] = ["board", "end board", "pins"];
+/// Half of the size of the top, a little smaller than the wood.
+pub(crate) const HALF_TOP: Vec2 = Vec2::new(LONG / 2.0 - 1.0, DEEP / 2.0 - 1.0);
+
+pub(crate) const TOP_BOARDS: usize = BOARDS + 2;
+const INNER: f32 = LONG / 2.0 - END;
+
+/// The boards of the top, with the lowest x and z and the highest x and z.
+pub(crate) fn top_boards() -> [(Surface, [f32; 4]); TOP_BOARDS] {
+    let wide = DEEP / BOARDS as f32;
+    std::array::from_fn(|i| {
+        let wood = wood(i).baked();
+        if i < BOARDS {
+            let back = -DEEP / 2.0 + wide * i as f32;
+            return (wood, [-INNER, back, INNER, back + wide]);
+        }
+        // The two end boards go from front to back.
+        let (low, high) = if i == BOARDS { (-LONG / 2.0, -INNER) } else { (INNER, LONG / 2.0) };
+        (wood.along(Vec3::Z), [low, -DEEP / 2.0, high, DEEP / 2.0])
+    })
+}
+
+/// The top keeps the light away from the shelf. The bench draws no shadow, so dirt makes it dark.
+fn below(shape: Shape) -> Shape {
+    shape.marked(|_, m| Mark { dirt: m.dirt + 0.5, ..m })
 }
 
 /// A dark, oiled bench of glued boards, with a drawer.
 pub fn bench() -> ToolModel {
-    let wood = Surface::oak()
-        .along(Vec3::X)
-        .colors(Color::srgb(0.37, 0.25, 0.165), Color::srgb(0.19, 0.115, 0.072))
-        .scale(1.7)
-        .roughness(0.55)
-        .gloss(0.08)
-        .age(0.62);
-    // Each board comes from another part of the tree.
-    let tone = |i: usize| {
-        let mut rng = Rng::new(40 + i as u64);
-        let k = rng.range(0.88, 1.10);
-        let red = rng.range(0.98, 1.03);
-        wood.colors(
-            Color::srgb(0.37 * k * red, 0.25 * k, 0.165 * k),
-            Color::srgb(0.19 * k * red, 0.115 * k, 0.072 * k),
-        )
-        .seed(1.7 * i as f32 + 0.6)
-    };
-    let mut rng = Rng::new(9);
-    let dents: Vec<(Vec2, f32, f32)> = (0..150)
-        .map(|_| {
-            let at = Vec2::new(rng.signed() * LONG / 2.0, rng.signed() * DEEP / 2.0);
-            // The middle is protected by the cutting mat, so it has only very small dents.
-            let calm = ((at / Vec2::new(24.0, 17.0)).length() - 0.6).clamp(0.15, 1.0);
-            (at, rng.range(0.8, 1.7), rng.range(0.006, 0.022) * calm)
-        })
-        .collect();
-
-    let inner = LONG / 2.0 - END;
     let mut model = ToolModel::default();
-    let wide = DEEP / BOARDS as f32;
-    for i in 0..BOARDS {
-        let z = (-DEEP / 2.0 + wide * i as f32, -DEEP / 2.0 + wide * (i + 1) as f32);
-        let front = if i + 1 == BOARDS { 0.55 } else { 0.035 };
+    let top = top_boards();
+    for (i, &(wood, [x0, z0, x1, z1])) in top[..BOARDS].iter().enumerate() {
+        // Only the front edge is uneven, so only it needs many sections.
+        let (front, step) = if i + 1 == BOARDS { (0.55, 1.5) } else { (0.035, 200.0) };
         let back = if i == 0 { 0.4 } else { 0.035 };
-        model = model.part("board", tone(i), board((-inner, inner), z, (back, front), &dents));
+        model = model.part("board", wood, board((x0, x1), (z0, z1), (back, front), step));
     }
-    // The end boards go from front to back. Three pins hold each one.
+    // Three pins hold each end board.
     for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let shape = board((-DEEP / 2.0 - 0.15, DEEP / 2.0 + 0.15), (0.0, END), (0.05, 0.55), &[])
-            .marked(|_, m| Mark { mask: 0.0, ..m })
+        let ends = (-DEEP / 2.0 - 0.15, DEEP / 2.0 + 0.15);
+        let shape = board(ends, (0.0, END), (0.05, 0.55), 1.5)
             .bent(|p| p - Vec3::Y * 0.012 * (fbm(p * 0.4, 2) + 0.6).max(0.0))
             .turned_y(90.0 * side)
-            .moved(side * (inner + 0.02), 0.0, 0.0);
-        model = model.part("end board", tone(BOARDS + k).along(Vec3::Z), shape);
+            .moved(side * (INNER + 0.02), 0.0, 0.0);
+        model = model.part("end board", top[BOARDS + k].0, shape);
         let pins = Shape::join(
             [-0.36, 0.0, 0.36]
-                .map(|z| pin(0.55).moved(side * (inner + END * 0.42), -0.012, z * DEEP)),
+                .map(|z| pin(0.55).moved(side * (INNER + END * 0.42), -0.012, z * DEEP)),
         );
-        let light = tone(BOARDS + 2 + k).along(Vec3::Y).seed(20.0 + k as f32);
+        let light = wood(BOARDS + 2 + k).along(Vec3::Y).seed(20.0 + k as f32);
         model = model.part("pins", light, pins);
     }
 
@@ -171,18 +184,18 @@ pub fn bench() -> ToolModel {
         let long = HIGH - THICK;
         legs.add(beam(Vec3::new(leg, long, leg), Vec3::new(sx * lx, low - long / 2.0, sz * lz)));
     }
-    model = model.part("legs", tone(12).along(Vec3::Y), legs);
+    model = model.part("legs", wood(12).along(Vec3::Y), legs);
     let rail = 9.0;
     let across = 2.0 * lx - leg + 0.4;
     let deep = 2.0 * lz - leg + 0.4;
     let y = low - rail / 2.0;
     let back = beam(Vec3::new(across, rail, 2.4), Vec3::new(0.0, y, -lz - 1.2));
-    model = model.part("back rail", tone(13), back);
+    model = model.part("back rail", wood(13), back);
     let sides = [-1.0, 1.0].map(|s| {
         beam(Vec3::new(2.4, rail, deep), Vec3::new(s * (lx + 1.2), y, 0.0))
             .and(beam(Vec3::new(2.8, 6.0, deep), Vec3::new(s * lx, -HIGH + 16.0, 0.0)))
     });
-    model = model.part("side rails", tone(14).along(Vec3::Z), Shape::join(sides));
+    model = model.part("side rails", wood(14).along(Vec3::Z), Shape::join(sides));
 
     // The front rail has an opening for the drawer.
     let drawer = Vec2::new(46.0, 6.4);
@@ -190,11 +203,11 @@ pub fn bench() -> ToolModel {
     let front =
         Outline::new(rounded_rect(Vec2::ZERO, Vec2::new(across, rail), 0.2, 4)).with_hole(hole);
     let front = Shape::extrude(&front, 2.4, 0.12).moved(0.0, y, lz);
-    model = model.part("front rail", tone(15), front);
+    model = model.part("front rail", wood(15), front);
     let face = Shape::block(drawer.extend(2.0), 0.14).moved(0.0, y, lz + 1.25);
-    model = model.part("drawer", tone(16), face);
+    model = model.part("drawer", wood(16), face);
     let inside = Shape::block(Vec3::new(drawer.x, drawer.y - 0.6, 30.0), 0.1);
-    model = model.part("drawer box", tone(18), inside.moved(0.0, y, lz - 14.8));
+    model = model.part("drawer box", wood(18), inside.moved(0.0, y, lz - 14.8));
     for (i, x) in [-12.0f32, 12.0].into_iter().enumerate() {
         let at = Vec3::new(x, y, lz + 2.25);
         let knob = [
@@ -216,7 +229,7 @@ pub fn bench() -> ToolModel {
             (0.45, 2.15),
             (0.0, 2.17),
         ];
-        let knob = Shape::lathe(&crate::outline::smooth(&knob.map(Vec2::from), 3, false), 72);
+        let knob = Shape::lathe(&crate::outline::smooth(&knob.map(Vec2::from), 2, false), 48);
         let brass = Surface::brass().around(Vec3::Z).centred(at).age(0.6).seed(i as f32);
         model = model.part("knob", brass, knob.turned_x(90.0).moved(at.x, at.y, at.z));
     }
@@ -228,7 +241,7 @@ pub fn bench() -> ToolModel {
         let z = -deep / 2.0 + deep / 4.0 * (i as f32 + 0.5);
         shelf.add(beam(Vec3::new(2.0 * lx + 5.0, 1.8, deep / 4.0 - 0.3), Vec3::new(0.0, y, z)));
     }
-    model = model.part("shelf", tone(17), shelf);
+    model = model.part("shelf", wood(17), below(shelf));
 
     // Screws hold the drawer rail. They are only visible from the side.
     let screws = Shape::join([-1.0, 1.0].map(|s| {

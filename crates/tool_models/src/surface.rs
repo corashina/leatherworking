@@ -1,19 +1,26 @@
-//! Materials of the tools. The shader `surface.wesl` calculates all detail from the position, so it
+//! Materials of the tools. The shader `pattern.wesl` calculates all detail from the position, so it
 //! stays sharp at each distance and no picture files are necessary.
 
-use bevy::asset::{Asset, embedded_asset};
+use bevy::asset::{Asset, Handle, embedded_asset};
 use bevy::color::{Color, ColorToComponents, LinearRgba};
+use bevy::image::Image;
 use bevy::math::{Vec3, Vec4};
-use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin, StandardMaterial};
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{
+    ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
+    MaterialPlugin, StandardMaterial,
+};
 use bevy::prelude::{App, default};
 use bevy::reflect::Reflect;
-use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 
 /// The material that Bevy draws.
 pub type ToolMaterial = ExtendedMaterial<StandardMaterial, SurfaceExt>;
 
-/// What a part is made of. Keep these numbers equal to the constants in `surface.wesl`.
+/// What a part is made of. Keep these numbers equal to the constants in `pattern.wesl`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
 #[repr(u32)]
 pub enum Kind {
@@ -70,6 +77,8 @@ pub struct Surface {
     pub centre: Option<Vec3>,
     /// How much the mask changes the shine: 1.0 for glue, 0.0 for dye. Only for `Kind::Fibre`.
     pub mask_shine: f32,
+    /// Only for the top of the bench: the upper side reads its wood from textures.
+    pub baked: bool,
 }
 
 const fn srgb(r: u8, g: u8, b: u8) -> Color {
@@ -92,6 +101,7 @@ impl Surface {
         half_size: Vec3::ZERO,
         centre: None,
         mask_shine: 1.0,
+        baked: false,
     };
 
     // ---- metal
@@ -284,6 +294,11 @@ impl Surface {
         self
     }
 
+    pub(crate) const fn baked(mut self) -> Self {
+        self.baked = true;
+        self
+    }
+
     pub fn to_material(self) -> ToolMaterial {
         let metal = self.kind == Kind::Metal;
         // The shader sets the values for each point. These only switch the shader parts on.
@@ -296,7 +311,7 @@ impl Surface {
             anisotropy_strength: if metal { 0.5 } else { 0.0 },
             ..default()
         };
-        ExtendedMaterial { base, extension: SurfaceExt { params: self.into() } }
+        ExtendedMaterial { base, extension: SurfaceExt { params: self.into(), ..default() } }
     }
 }
 
@@ -342,9 +357,30 @@ impl From<Surface> for SurfaceParams {
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Clone, Debug, Default)]
+#[bind_group_data(SurfaceKey)]
 pub struct SurfaceExt {
     #[uniform(100)]
     pub params: SurfaceParams,
+    #[texture(101)]
+    #[sampler(104)]
+    pub(crate) top_color: Option<Handle<Image>>,
+    #[texture(102)]
+    pub(crate) top_shape: Option<Handle<Image>>,
+    #[texture(103)]
+    pub(crate) fine_wood: Option<Handle<Image>>,
+}
+
+/// The top of the bench has its own small shader program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(C)]
+pub struct SurfaceKey {
+    baked: bool,
+}
+
+impl From<&SurfaceExt> for SurfaceKey {
+    fn from(surface: &SurfaceExt) -> Self {
+        Self { baked: surface.top_color.is_some() }
+    }
 }
 
 const SHADER: &str = "embedded://tool_models/surface.wesl";
@@ -353,9 +389,24 @@ impl MaterialExtension for SurfaceExt {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
+
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(fragment) = &mut descriptor.fragment
+            && key.bind_group_data.baked
+        {
+            fragment.shader_defs.push("BAKED_WOOD".into());
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn add_surface(app: &mut App) {
+    crate::bake::add_bake(app);
     embedded_asset!(app, "surface.wesl");
     app.add_plugins(MaterialPlugin::<ToolMaterial>::default());
 }

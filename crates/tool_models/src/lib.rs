@@ -8,10 +8,12 @@
 //!
 //! World space: 1 unit = 1 cm, as in `leather_core::ecs`. See `ToolModel` for the space of a tool.
 
+mod bake;
 pub mod iso;
 pub mod model;
 pub mod noise;
 pub mod outline;
+mod pictures;
 pub mod shape;
 pub mod surface;
 pub mod text;
@@ -20,11 +22,18 @@ mod tools;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
+use bevy::camera::visibility::VisibilitySystems;
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::transform::TransformSystems;
+
+use crate::bake::WoodMaps;
+use crate::tools::bench;
 
 /// World units in one mm, as in the other crates.
 pub use leather_core::ecs::MM_TO_WORLD;
 pub use model::{Joint, Model, Motion, Part, ToolKind, ToolModel, View};
+pub use pictures::picture;
 pub use surface::{Surface, ToolMaterial};
 pub use tools::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG, build};
 
@@ -34,9 +43,15 @@ pub struct ToolModelsPlugin;
 impl Plugin for ToolModelsPlugin {
     fn build(&self, app: &mut App) {
         surface::add_surface(app);
-        app.init_resource::<ToolLibrary>()
-            .add_systems(PreUpdate, add_parts)
-            .add_systems(PostUpdate, move_joints.before(TransformSystems::Propagate));
+        app.init_resource::<ToolLibrary>().add_systems(PreUpdate, add_parts).add_systems(
+            PostUpdate,
+            (
+                move_joints.before(TransformSystems::Propagate),
+                hide_below_top
+                    .after(TransformSystems::Propagate)
+                    .before(VisibilitySystems::VisibilityPropagate),
+            ),
+        );
     }
 }
 
@@ -89,6 +104,8 @@ fn add_parts(
     mut library: ResMut<ToolLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ToolMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut wood: ResMut<WoodMaps>,
     models: Query<(Entity, &Model, Option<&Built>), ToBuild>,
 ) {
     let mut made_one = false;
@@ -102,14 +119,28 @@ fn add_parts(
             Entry::Vacant(_) if made_one => continue,
             Entry::Vacant(free) => {
                 made_one = true;
-                free.insert(prepare(&build(model), &mut meshes, &mut materials))
+                let add = |surface: Surface| {
+                    let mut material = surface.to_material();
+                    if surface.baked {
+                        wood.put_into(&mut material.extension, &mut images);
+                    }
+                    materials.add(material)
+                };
+                free.insert(prepare(&build(model), &mut meshes, add))
             }
         };
         let mut tool = commands.entity(entity);
         tool.despawn_related::<Children>().insert((Built(model), RestPose(ready.rest)));
         tool.with_children(|children| {
             for part in &ready.parts {
-                children.spawn(bundle(part));
+                let mut child = children.spawn(bundle(part));
+                // The top hides the shadow of the bench, and a large shadow is slow to draw.
+                if model == Model::Bench {
+                    child.insert(NotShadowCaster);
+                    if !bench::TOP_PARTS.contains(&part.name) {
+                        child.insert(BelowTop);
+                    }
+                }
             }
             for (joint, parts) in &ready.joints {
                 children.spawn((joint.clone(), joint.place())).with_children(|moving| {
@@ -129,19 +160,30 @@ fn bundle(part: &Drawn) -> impl Bundle {
 fn prepare(
     model: &ToolModel,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<ToolMaterial>,
+    mut material: impl FnMut(Surface) -> Handle<ToolMaterial>,
 ) -> Ready {
-    let mut draw = |part: &Part, offset: Vec3| Drawn {
-        name: part.name,
-        mesh: meshes
-            .add(part.shape.clone().placed(Transform::from_translation(offset)).finish().to_mesh()),
-        material: materials.add(
-            Surface { centre: part.surface.centre.map(|c| c + offset), ..part.surface }
-                .to_material(),
-        ),
+    let mut draw = |part: &Part, offset: Vec3| -> Vec<Drawn> {
+        let shape = part.shape.clone().placed(Transform::from_translation(offset)).finish();
+        let centre = part.surface.centre.map(|c| c + offset);
+        let surface = Surface { centre, ..part.surface };
+        // The textures are only correct for the upper side.
+        let pieces = if surface.baked {
+            let [up, rest] = shape.split_up();
+            vec![(up, surface), (rest, Surface { baked: false, ..surface })]
+        } else {
+            vec![(shape, surface)]
+        };
+        pieces
+            .into_iter()
+            .map(|(shape, surface)| Drawn {
+                name: part.name,
+                mesh: meshes.add(shape.to_mesh()),
+                material: material(surface),
+            })
+            .collect()
     };
     Ready {
-        parts: model.parts.iter().map(|p| draw(p, Vec3::ZERO)).collect(),
+        parts: model.parts.iter().flat_map(|p| draw(p, Vec3::ZERO)).collect(),
         joints: model
             .joints
             .iter()
@@ -154,7 +196,7 @@ fn prepare(
                     axis: j.axis,
                     motion: j.motion,
                 };
-                (joint, j.parts.iter().map(|p| draw(p, -j.origin)).collect())
+                (joint, j.parts.iter().flat_map(|p| draw(p, -j.origin)).collect())
             })
             .collect(),
         rest: model.rest(),
@@ -168,8 +210,68 @@ impl ToolJoint {
     }
 }
 
+/// A part of the bench that the top can hide.
+#[derive(Component)]
+struct BelowTop;
+
+/// Without this, the graphics card draws the shelf also when the top is in front of it.
+fn hide_below_top(
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut parts: Query<(&ChildOf, &mut Visibility), With<BelowTop>>,
+    benches: Query<&GlobalTransform>,
+) {
+    for (bench, mut visibility) in &mut parts {
+        let Ok(bench) = benches.get(bench.parent()) else { continue };
+        let to_bench = bench.affine().inverse();
+        let hidden =
+            cameras.iter().filter(|(camera, _)| camera.is_active).all(|(camera, place)| {
+                let Some(view) = camera.logical_viewport_rect() else { return false };
+                let corners = [
+                    view.min,
+                    view.max,
+                    Vec2::new(view.min.x, view.max.y),
+                    Vec2::new(view.max.x, view.min.y),
+                ];
+                corners.into_iter().all(|corner| {
+                    camera.viewport_to_world(place, corner).is_ok_and(|ray| {
+                        let from = to_bench.transform_point3(ray.origin);
+                        let way = to_bench.transform_vector3(*ray.direction);
+                        looks_at_top(from, way)
+                    })
+                })
+            });
+        visibility.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
+
+/// Goes this line through the top of the bench? The place is in the space of the bench.
+fn looks_at_top(from: Vec3, way: Vec3) -> bool {
+    from.y > 0.0
+        && way.y < 0.0
+        && (from - way * (from.y / way.y)).xz().abs().cmplt(bench::HALF_TOP).all()
+}
+
 fn move_joints(mut joints: Query<(&ToolJoint, &mut Transform), Changed<ToolJoint>>) {
     for (joint, mut transform) in &mut joints {
         *transform = joint.place();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_top_hides_only_what_is_behind_it() {
+        assert!(looks_at_top(Vec3::new(0.0, 6.0, 1.5), Vec3::new(0.1, -1.0, 0.0)));
+        assert!(
+            !looks_at_top(Vec3::new(0.0, 6.0, 1.5), Vec3::new(0.0, 1.0, 0.0)),
+            "to the ceiling"
+        );
+        assert!(
+            !looks_at_top(Vec3::new(0.0, 60.0, 90.0), Vec3::new(0.0, -1.0, -0.2)),
+            "to the legs"
+        );
+        assert!(!looks_at_top(Vec3::new(0.0, -6.0, 0.0), Vec3::new(0.0, -1.0, 0.0)), "from below");
     }
 }

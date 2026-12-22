@@ -56,6 +56,9 @@ pub enum SetTo {
     TextSize(u16),
     EasyMouse(bool),
     LessMotion(bool),
+    /// Adds this letter to the initials.
+    Letter(char),
+    NoInitials,
 }
 
 /// What a control does when the player uses it. Add it to a button.
@@ -132,6 +135,8 @@ pub(crate) fn on_activate(
                 SetTo::TextSize(size) => settings.text_size = size,
                 SetTo::EasyMouse(on) => settings.easy_mouse = on,
                 SetTo::LessMotion(on) => settings.less_motion = on,
+                SetTo::Letter(letter) => settings.add_letter(letter),
+                SetTo::NoInitials => settings.initials.clear(),
             }
             actions.write(UiAction::ChangeSettings(settings.clone()));
         }

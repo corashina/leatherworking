@@ -794,6 +794,29 @@ impl Finished {
         self.positions.len() as u32 - 1
     }
 
+    /// Divides the triangles: first those that look up, then all others.
+    pub(crate) fn split_up(&self) -> [Self; 2] {
+        let mut halves = [Self::default(), Self::default()];
+        let mut new = [HashMap::new(), HashMap::new()];
+        for triangle in &self.triangles {
+            let up: f32 = triangle.iter().map(|&i| self.normals[i as usize].y).sum();
+            let half = usize::from(up < 0.7 * 3.0);
+            let moved = triangle.map(|i| {
+                *new[half].entry(i).or_insert_with(|| {
+                    let k = i as usize;
+                    halves[half].push(
+                        self.positions[k],
+                        self.normals[k],
+                        self.uvs[k],
+                        self.marks[k],
+                    )
+                })
+            });
+            halves[half].triangles.push(moved);
+        }
+        halves
+    }
+
     /// The marks go to the shader as the vertex colour.
     pub fn to_mesh(&self) -> Mesh {
         let marks: Vec<[f32; 4]> =
@@ -901,6 +924,15 @@ mod tests {
     fn a_mirror_image_still_points_outward() {
         let s = Shape::block(Vec3::ONE, 0.1).placed(Transform::from_scale(Vec3::new(-1., 1., 1.)));
         assert!(s.volume() > 0.0);
+    }
+
+    #[test]
+    fn a_split_keeps_all_triangles() {
+        let f = Shape::block(Vec3::new(2.0, 1.0, 3.0), 0.1).finish();
+        let [up, rest] = f.split_up();
+        assert!(up.normals.iter().all(|n| n.y > 0.4));
+        assert!(!up.triangles.is_empty() && !rest.triangles.is_empty());
+        assert_eq!(up.triangles.len() + rest.triangles.len(), f.triangles.len());
     }
 
     #[test]
