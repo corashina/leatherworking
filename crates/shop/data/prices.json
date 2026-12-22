@@ -71,9 +71,9 @@
     "sanding_stick": 3, "edge_beveler": 9, "wood_burnisher": 5, "edge_paint_tool": 12, "bone_folder": 10,
     "steel_square": 40, "thickness_gauge": 80, "overstitch_wheel": 60, "stitch_groover": 56, "pattern_weights": 48, "silver_pen": 12,
     "round_knife": 140, "rotary_cutter": 60, "strap_cutter": 100, "leather_shears": 100, "french_skiver": 64, "splitter": 280, "v_gouge": 56, "strap_end_punch": 72, "oblong_punch": 64,
-    "revolving_punch": 80, "stitching_chisel_3mm": 64, "stitching_chisel_5mm": 64, "two_tooth_chisel": 40, "pricking_iron": 140, "diamond_awl": 48,
-    "stitching_horse": 240, "curved_needle": 16, "lacing_needle": 20, "thread_wax": 12, "stitch_hammer": 100,
+    "revolving_punch": 80, "stitching_chisel_3mm": 64, "stitching_chisel_5mm": 64, "two_tooth_chisel": 40, "one_tooth_chisel": 36, "pricking_iron": 140, "diamond_awl": 48,
+    "stitching_horse": 240, "curved_needle": 16, "glovers_needle": 12, "lacing_needle": 20, "thread_wax": 12, "stitch_hammer": 100,
     "swivel_knife": 88, "bevel_stamp": 40, "basketweave_stamp": 48, "background_stamp": 40, "veiner": 40, "modelling_tool": 48, "hot_foil_tool": 240,
-    "edge_creaser": 72, "heated_edge_iron": 220, "snap_setter": 35, "braiding_fid": 32, "boot_last": 320
+    "edge_creaser": 72, "heated_edge_iron": 220, "snap_setter": 35, "braiding_fid": 32, "boot_last": 320, "lasting_pliers": 120
   }
 }

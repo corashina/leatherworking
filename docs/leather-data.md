@@ -29,7 +29,7 @@ catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 | File in `crates/leather_data/data` | Content |
 |---|---|
 | `leathers.json` | 24 leathers with sources |
-| `tools.json` | 62 tools |
+| `tools.json` | 65 tools |
 | `hardware.json` | Rings, rivets, buckles, zips |
 | `help.json` | Help for each kind of step |
 | `items/<id>.json` | Pieces, seams, folds, fittings, pockets and steps of one item |

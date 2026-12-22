@@ -1079,7 +1079,7 @@
     {
       "id": "last_lining",
       "action": {"do": "last_shape", "pieces": ["vamp_lining", "quarter_out_lining", "quarter_in_lining"]},
-      "tools": ["boot_last", "glue_brush", "mallet"],
+      "tools": ["boot_last", "lasting_pliers", "glue_brush", "mallet"],
       "note": "Pull only the lining over the last. Glue its edge below the insole."
     },
     {
@@ -1097,7 +1097,7 @@
     {
       "id": "last_upper",
       "action": {"do": "last_shape", "pieces": ["vamp", "quarter_out", "quarter_in"]},
-      "tools": ["boot_last", "water_sponge", "bone_folder"],
+      "tools": ["boot_last", "lasting_pliers", "water_sponge", "bone_folder"],
       "note": "Pull the toe first, then the heel, then the sides. Bend the lower edge out, not in."
     },
     {

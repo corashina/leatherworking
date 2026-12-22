@@ -9,7 +9,7 @@ use shop::*;
 #[test]
 fn the_built_in_prices_cover_the_design() {
     let p = Prices::built_in();
-    assert_eq!((p.items.len(), p.leathers.len(), p.tools.len()), (28, 24, 62));
+    assert_eq!((p.items.len(), p.leathers.len(), p.tools.len()), (28, 24, 65));
     assert_eq!(p.start_coins, 50);
     assert_eq!(p.part_weights.total(), 100);
 }
