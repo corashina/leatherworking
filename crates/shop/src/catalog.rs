@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::help::MAX_HELP_POINTS;
 use crate::quality::{PartWeights, factor_at};
+use crate::sheet::{fits, pack};
 
 /// The last item tier.
 pub const LAST_TIER: u8 = 6;
@@ -100,8 +101,8 @@ impl Prices {
 /// What an item needs in one leather.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LeatherNeeds {
-    /// The smallest sheet that holds all pattern pieces.
-    pub sheet_mm: SizeMm,
+    /// The width and height of each pattern piece.
+    pub pieces_mm: Vec<SizeMm>,
     /// The tools for all steps that the player cannot skip.
     pub tools: Vec<String>,
 }
@@ -201,6 +202,13 @@ impl Catalog {
         Some(coins(base * leather * grade * factor_at(&self.prices.quality_factor, quality)))
     }
 
+    /// How many sheets of this size an item needs in a leather. The player can possibly use fewer.
+    /// `None` when a piece is too large for the sheet.
+    pub fn sheets_needed(&self, item: &str, leather: &str, size: &str) -> Option<usize> {
+        let needs = self.facts.items.get(item)?.leathers.get(leather)?;
+        Some(pack(&needs.pieces_mm, *self.prices.sheets.get(size)?)?.len())
+    }
+
     fn problems(&self) -> Vec<String> {
         let p = &self.prices;
         let mut out = Vec::new();
@@ -233,13 +241,15 @@ impl Catalog {
             need((1..=LAST_TIER).contains(&item.tier), format!("item {id}: the tier is wrong"));
             need(p.items.get(id).is_some_and(|c| *c > 0), format!("item {id}: no price"));
             for (leather, needs) in &item.leathers {
-                let size = needs.sheet_mm;
-                need(size.iter().all(|v| above_0(*v)), format!("item {id}: the size is wrong"));
+                let pieces = &needs.pieces_mm;
+                let sizes_ok = !pieces.is_empty() && pieces.iter().flatten().all(|v| above_0(*v));
+                need(sizes_ok, format!("item {id}: a piece size is wrong"));
                 let known = self.facts.leathers.contains_key(leather);
                 need(known, format!("item {id}: no leather {leather}"));
                 let sizes = p.leathers.get(leather).into_iter().flat_map(|l| &l.sheets);
-                let fits = sizes.filter_map(|s| p.sheets.get(s)).any(|sheet| fits(size, *sheet));
-                need(fits, format!("item {id}: too large for each sheet of {leather}"));
+                let holds_all = |sheet: &SizeMm| pieces.iter().all(|piece| fits(*piece, *sheet));
+                let ok = sizes.filter_map(|s| p.sheets.get(s)).any(holds_all);
+                need(ok, format!("item {id}: a piece is too large for each sheet of {leather}"));
             }
             let open = |leather| self.facts.leathers.get(leather).is_some_and(|t| *t <= item.tier);
             let any_open = item.leathers.keys().any(open);
@@ -273,7 +283,9 @@ impl Catalog {
         // The rule that keeps the player out of a dead end.
         let free = self.facts.items.values().any(|item| {
             let needs = item.leathers.get(&p.scrap_leather);
-            item.tier == 1 && needs.is_some_and(|needs| fits(needs.sheet_mm, p.scrap_mm))
+            item.tier == 1
+                && needs
+                    .is_some_and(|n| pack(&n.pieces_mm, p.scrap_mm).is_some_and(|s| s.len() == 1))
         });
         need(free, "no tier 1 item fits on the free scrap".into());
         out
@@ -285,9 +297,4 @@ const MM2_IN_DM2: f32 = 10_000.0;
 /// A price is a full number of coins and never 0.
 fn coins(value: f32) -> u32 {
     value.round().max(1.0) as u32
-}
-
-/// `true` when the size fits in the sheet. A quarter turn is allowed.
-pub fn fits(size: SizeMm, sheet: SizeMm) -> bool {
-    (size[0] <= sheet[0] && size[1] <= sheet[1]) || (size[1] <= sheet[0] && size[0] <= sheet[1])
 }

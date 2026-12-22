@@ -4530,6 +4530,7 @@ dependencies = [
  "bevy",
  "js-sys",
  "leather_core",
+ "leather_data",
  "serde",
  "serde_json",
  "wasm-bindgen",

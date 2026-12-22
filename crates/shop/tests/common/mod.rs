@@ -3,9 +3,8 @@
 use leather_core::Point;
 use shop::*;
 
-/// Rough facts for the tests. The game uses the facts from the item data.
 pub fn facts() -> Facts {
-    serde_json::from_str(include_str!("../facts.json")).unwrap()
+    Facts::from_data(leather_data::catalog())
 }
 
 pub fn catalog() -> Catalog {
@@ -38,14 +37,17 @@ pub fn finish(score: u8) -> ShopAction {
 pub fn make_key_fob(shop: &mut Shop, catalog: &Catalog, score: u8) -> u32 {
     shop.act(catalog, start("key_fob", "veg_tan")).unwrap();
     shop.act(catalog, ShopAction::NewFreeSheet { mode: Mode::Shop }).unwrap();
-    let outline = shop.scrap().find_room(sheet_mm(catalog, "key_fob", "veg_tan")).unwrap();
-    shop.act(catalog, use_leather(shop.scrap().id, outline)).unwrap();
+    let sheet = shop.scrap().id;
+    let outlines = pack(pieces_mm(catalog, "key_fob", "veg_tan"), shop.scrap().size_mm).unwrap();
+    for outlines in outlines {
+        shop.act(catalog, ShopAction::UseLeather { mode: Mode::Shop, sheet, outlines }).unwrap();
+    }
     match shop.act(catalog, finish(score)).unwrap() {
         ShopEvent::Finished { made, .. } => made,
         other => panic!("{other:?}"),
     }
 }
 
-pub fn sheet_mm(catalog: &Catalog, item: &str, leather: &str) -> SizeMm {
-    catalog.facts().items[item].leathers[leather].sheet_mm
+pub fn pieces_mm<'a>(catalog: &'a Catalog, item: &str, leather: &str) -> &'a [SizeMm] {
+    &catalog.facts().items[item].leathers[leather].pieces_mm
 }

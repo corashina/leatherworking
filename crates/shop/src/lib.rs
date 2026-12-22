@@ -7,6 +7,7 @@
 //! - `SaveGame` holds the `Shop` and the text parts of the other crates.
 
 pub mod catalog;
+mod facts;
 pub mod help;
 pub mod quality;
 pub mod save;

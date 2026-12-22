@@ -77,7 +77,7 @@ fn assert_can_earn(mut shop: Shop, c: &Catalog) {
     assert!(shop.coins() > before);
 }
 
-/// Makes the highest open tier when the coins permit it. If not, makes key fobs from scrap.
+/// Makes the highest tier that the coins permit. The last choice is a key fob from scrap.
 /// Each item has this quality. Gives the number of items until `tier` opens.
 fn play_to_tier(shop: &mut Shop, c: &Catalog, tier: u8, quality: u8, limit: usize) -> usize {
     let _ = shop.act(c, ShopAction::GiveUp { mode: Mode::Shop });
@@ -85,23 +85,25 @@ fn play_to_tier(shop: &mut Shop, c: &Catalog, tier: u8, quality: u8, limit: usiz
     while shop.open_tier() < tier {
         assert!(count < limit, "tier {} after {count} items", shop.open_tier());
         count += 1;
-        let made =
-            make_next_item(shop, c, quality).unwrap_or_else(|| make_key_fob(shop, c, quality));
+        let made = (1..=shop.open_tier())
+            .rev()
+            .find_map(|tier| make_item(shop, c, tier, quality))
+            .unwrap_or_else(|| make_key_fob(shop, c, quality));
         shop.act(c, ShopAction::Sell { made }).unwrap();
     }
     count
 }
 
-/// Buys the tools and the leather for the cheapest item of the open tier, then makes it.
-fn make_next_item(shop: &mut Shop, c: &Catalog, quality: u8) -> Option<u32> {
+/// Buys the tools and the leather for the cheapest item of this tier, then makes it.
+fn make_item(shop: &mut Shop, c: &Catalog, tier: u8, quality: u8) -> Option<u32> {
     let p = c.prices();
-    let options = c.facts().items.iter().filter(|(_, item)| item.tier == shop.open_tier());
+    let options = c.facts().items.iter().filter(|(_, item)| item.tier == tier);
     let options = options.flat_map(|(id, item)| {
         item.leathers.iter().filter(|(l, _)| c.facts().leathers[*l] <= shop.open_tier()).flat_map(
             move |(leather, needs)| {
                 let sizes = p.leathers[leather].sheets.iter();
                 sizes
-                    .filter(|size| fits(needs.sheet_mm, p.sheets[*size]))
+                    .filter(|size| c.sheets_needed(id, leather, size).is_some())
                     .map(move |size| (id, needs, leather, size))
             },
         )
@@ -114,7 +116,8 @@ fn make_next_item(shop: &mut Shop, c: &Catalog, quality: u8) -> Option<u32> {
             let tools = missing(&needs.tools);
             let tool_cost: u32 =
                 tools.iter().map(|t| c.tool_cost(t, ToolLevel::Basic).unwrap()).sum();
-            let cost = tool_cost + c.sheet_cost(leather, size, Grade::Standard).unwrap();
+            let count = c.sheets_needed(id, leather, size).unwrap() as u32;
+            let cost = tool_cost + count * c.sheet_cost(leather, size, Grade::Standard).unwrap();
             (cost, id, needs, leather, tools, size)
         })
         .min_by_key(|option| option.0)?;
@@ -124,12 +127,13 @@ fn make_next_item(shop: &mut Shop, c: &Catalog, quality: u8) -> Option<u32> {
     for tool in tools {
         shop.act(c, ShopAction::BuyTool { tool, level: ToolLevel::Basic }).unwrap();
     }
-    let (leather, size) = (leather.clone(), size.clone());
-    let buy = ShopAction::BuySheet { leather: leather.clone(), size, grade: Grade::Standard };
-    let ShopEvent::SheetBought { sheet, .. } = shop.act(c, buy).unwrap() else { panic!() };
-    shop.act(c, start(id, &leather)).unwrap();
-    let outline = shop.sheets().last().unwrap().find_room(needs.sheet_mm).unwrap();
-    shop.act(c, use_leather(sheet, outline)).unwrap();
+    shop.act(c, start(id, leather)).unwrap();
+    for outlines in pack(&needs.pieces_mm, p.sheets[size]).unwrap() {
+        let (leather, size) = (leather.clone(), size.clone());
+        let buy = ShopAction::BuySheet { leather, size, grade: Grade::Standard };
+        let ShopEvent::SheetBought { sheet, .. } = shop.act(c, buy).unwrap() else { panic!() };
+        shop.act(c, ShopAction::UseLeather { mode: Mode::Shop, sheet, outlines }).unwrap();
+    }
     match shop.act(c, finish(quality)).unwrap() {
         ShopEvent::Finished { made, .. } => Some(made),
         other => panic!("{other:?}"),

@@ -197,7 +197,7 @@ fn practice_has_all_open_and_changes_nothing() {
     assert_eq!(shop.help_points(&c, Mode::Practice, "stitching_pony"), 15.0);
     assert_eq!(shop.help_points(&c, Mode::Shop, "stitching_pony"), 0.0);
     let sheet = shop.job_sheets(Mode::Practice).next().unwrap().clone();
-    assert!(fits(sheet_mm(&c, "backpack", "nubuck"), sheet.size_mm));
+    assert!(pack(pieces_mm(&c, "backpack", "nubuck"), sheet.size_mm).is_some());
     let use_it = |sheet| ShopAction::UseLeather {
         mode: Mode::Practice,
         sheet,
@@ -240,4 +240,28 @@ fn a_used_sheet_can_be_discarded_but_the_scrap_stays() {
     assert!(shop.sheets().is_empty());
     let scrap = shop.scrap().id;
     refuses(&mut shop, &c, ShopAction::DiscardSheet { sheet: scrap }, ShopError::NoSheet);
+}
+
+#[test]
+fn packed_pieces_fit_on_their_sheets() {
+    let c = catalog();
+    let mut sheet = Shop::new(&c, 1).scrap().clone();
+    for (id, item) in &c.facts().items {
+        for (leather, needs) in &item.leathers {
+            for size in &c.prices().leathers[leather].sheets {
+                sheet.size_mm = c.prices().sheets[size];
+                let Some(sheets) = pack(&needs.pieces_mm, sheet.size_mm) else { continue };
+                assert_eq!(sheets.iter().flatten().count(), needs.pieces_mm.len());
+                for outlines in sheets {
+                    sheet.used.clear();
+                    for outline in outlines {
+                        assert_eq!(sheet.check_place(&outline), Ok(()), "{id} {leather} {size}");
+                        sheet.used.push(outline);
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(c.sheets_needed("key_fob", "veg_tan", "panel"), Some(1));
+    assert_eq!(c.sheets_needed("jacket", "veg_tan", "panel"), None);
 }

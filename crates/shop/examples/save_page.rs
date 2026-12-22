@@ -1,7 +1,7 @@
 //! Lets `scripts/test-save.mjs` test the storage in a real browser.
 #![cfg(target_arch = "wasm32")]
 
-use shop::{Catalog, Facts, Mode, PartScores, Prices, SaveGame, ShopAction, web};
+use shop::{Catalog, Facts, Mode, PartScores, Prices, SaveGame, ShopAction, pack, web};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -15,8 +15,7 @@ pub struct Page {
 impl Page {
     /// Loads the game from the browser, or starts a new game.
     pub async fn load() -> Result<Page, String> {
-        let facts: Facts = serde_json::from_str(include_str!("../tests/facts.json"))
-            .map_err(|error| error.to_string())?;
+        let facts = Facts::from_data(leather_data::catalog());
         let catalog = Catalog::new(Prices::built_in(), facts).map_err(|e| e.join("\n"))?;
         let (revision, entries) = web::load().await?;
         let loaded = SaveGame::from_storage(&catalog, entries).map_err(|e| e.to_string())?;
@@ -37,7 +36,7 @@ impl Page {
         self.act(ShopAction::NewFreeSheet { mode })?;
         self.act(ShopAction::Start { item: "key_fob".into(), leather: "veg_tan".into() })?;
         let scrap = self.save.shop().scrap();
-        let outlines = vec![scrap.find_room([120.0, 60.0]).ok_or("no room")?];
+        let outlines = pack(&[[120.0, 60.0]], scrap.size_mm).ok_or("no room")?.remove(0);
         self.act(ShopAction::UseLeather { mode, sheet: scrap.id, outlines })?;
         self.act(ShopAction::Finish {
             mode,

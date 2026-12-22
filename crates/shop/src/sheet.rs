@@ -5,8 +5,6 @@ use crate::catalog::{Grade, SizeMm};
 
 /// Two pieces need this distance between them on a sheet.
 pub const CUT_GAP_MM: f32 = 1.0;
-/// `find_room` tests places at this distance.
-const SEARCH_STEP_MM: f32 = 5.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,24 +57,6 @@ impl Sheet {
         Ok(())
     }
 
-    /// Finds a place for a rectangle. Gives its outline.
-    pub fn find_room(&self, size: SizeMm) -> Option<Vec<Point>> {
-        let turned = [size[1], size[0]];
-        [size, turned].into_iter().find_map(|[w, h]| {
-            let free = [self.size_mm[0] - w, self.size_mm[1] - h];
-            if free[0] < 0.0 || free[1] < 0.0 {
-                return None;
-            }
-            let steps = free.map(|v| (v / SEARCH_STEP_MM) as usize);
-            (0..=steps[1]).flat_map(|y| (0..=steps[0]).map(move |x| (x, y))).find_map(|(x, y)| {
-                let left = x as f32 * SEARCH_STEP_MM - self.size_mm[0] / 2.0;
-                let low = y as f32 * SEARCH_STEP_MM - self.size_mm[1] / 2.0;
-                let outline = rectangle(left, low, w, h);
-                self.check_place(&outline).is_ok().then_some(outline)
-            })
-        })
-    }
-
     /// The flaws that are on a piece with this outline.
     pub fn flaws_on<'a>(&'a self, outline: &'a [Point]) -> impl Iterator<Item = &'a Flaw> {
         self.flaws.iter().filter(|flaw| {
@@ -84,6 +64,48 @@ impl Sheet {
                 || edges(outline).any(|(a, b)| point_distance(flaw.at, a, b) < flaw.radius_mm)
         })
     }
+}
+
+/// `true` when the size fits in the sheet. A quarter turn is allowed.
+pub fn fits(size: SizeMm, sheet: SizeMm) -> bool {
+    (size[0] <= sheet[0] && size[1] <= sheet[1]) || (size[1] <= sheet[0] && size[0] <= sheet[1])
+}
+
+/// Puts rectangles on new sheets in rows. Gives the outlines for each sheet.
+/// `None` when a piece is too large for the sheet.
+pub fn pack(pieces: &[SizeMm], sheet: SizeMm) -> Option<Vec<Vec<Vec<Point>>>> {
+    // Each piece lies with its long side along the sheet's long side, when the sheet permits it.
+    let turn = |[w, h]: SizeMm| [h, w];
+    let long_x = sheet[0] >= sheet[1];
+    let mut pieces: Vec<_> = pieces
+        .iter()
+        .map(|&piece| {
+            let along = if (piece[0] >= piece[1]) == long_x { piece } else { turn(piece) };
+            let on_sheet = |p: SizeMm| p[0] <= sheet[0] && p[1] <= sheet[1];
+            [along, turn(along)].into_iter().find(|p| on_sheet(*p))
+        })
+        .collect::<Option<_>>()?;
+    pieces.sort_by(|a, b| b[1].total_cmp(&a[1]));
+
+    let mut sheets = Vec::new();
+    // The rows: the sheet, the low side, the height and the used width.
+    let mut rows: Vec<(usize, f32, f32, f32)> = Vec::new();
+    for [w, h] in pieces {
+        let room = rows.iter().position(|row| h <= row.2 && row.3 + w <= sheet[0]);
+        let i = room.unwrap_or_else(|| {
+            let last = rows.last().map(|row| (row.0, row.1 + row.2 + CUT_GAP_MM));
+            let (on, low) = last.filter(|(_, low)| low + h <= sheet[1]).unwrap_or_else(|| {
+                sheets.push(Vec::new());
+                (sheets.len() - 1, 0.0)
+            });
+            rows.push((on, low, h, 0.0));
+            rows.len() - 1
+        });
+        let (on, low, _, left) = &mut rows[i];
+        sheets[*on].push(rectangle(*left - sheet[0] / 2.0, *low - sheet[1] / 2.0, w, h));
+        *left += w + CUT_GAP_MM;
+    }
+    Some(sheets)
 }
 
 fn rectangle(left: f32, low: f32, w: f32, h: f32) -> Vec<Point> {
@@ -119,7 +141,7 @@ fn edges(outline: &[Point]) -> impl Iterator<Item = (Point, Point)> {
 fn segments_near(a: Point, b: Point, c: Point, d: Point) -> bool {
     let side = |p: Point, q: Point, r: Point| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
     let cross = side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0;
-    // Rectangles from `find_room` can be exactly at the gap, so a small error is allowed.
+    // Rectangles from `pack` can be exactly at the gap, so a small error is allowed.
     let gap = CUT_GAP_MM - 1e-3;
     cross
         || [(a, c, d), (b, c, d), (c, a, b), (d, a, b)]

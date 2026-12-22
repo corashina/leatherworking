@@ -339,7 +339,7 @@ mod tests {
     use crate::{Facts, Mode, Prices};
 
     fn shop_app() -> App {
-        let facts: Facts = serde_json::from_str(include_str!("../tests/facts.json")).unwrap();
+        let facts = Facts::from_data(leather_data::catalog());
         let catalog = Catalog::new(Prices::built_in(), facts).unwrap();
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, ShopPlugin { catalog, seed: 1 }));

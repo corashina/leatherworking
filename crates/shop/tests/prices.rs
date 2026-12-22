@@ -60,18 +60,22 @@ fn a_better_grade_costs_more_and_scrap_is_not_sold() {
     assert_eq!(c.sheet_cost("shell_cordovan", "side", Grade::Prime), None);
 }
 
+/// The lowest cost of the full sheets for one item.
+fn leather_cost(c: &Catalog, item: &str, leather: &str) -> Option<u32> {
+    let sizes = c.prices().leathers[leather].sheets.iter();
+    let cost = |size: &String| {
+        let count = c.sheets_needed(item, leather, size)? as u32;
+        Some(count * c.sheet_cost(leather, size, Grade::Standard)?)
+    };
+    sizes.filter_map(cost).min()
+}
+
 #[test]
 fn a_careful_item_pays_for_its_leather() {
     let c = catalog();
     for (id, item) in &c.facts().items {
-        for (leather, needs) in &item.leathers {
-            let cost = c.prices().leathers[leather]
-                .sheets
-                .iter()
-                .filter(|size| fits(needs.sheet_mm, c.prices().sheets[*size]))
-                .filter_map(|size| c.sheet_cost(leather, size, Grade::Standard))
-                .min()
-                .unwrap();
+        for leather in item.leathers.keys() {
+            let cost = leather_cost(&c, id, leather).unwrap();
             let price = c.sale_price(id, leather, Grade::Standard, 60).unwrap();
             assert!(price > cost, "{id} in {leather}: costs {cost}, sells for {price}");
         }
@@ -82,7 +86,7 @@ fn a_careful_item_pays_for_its_leather() {
 fn data_errors_are_found() {
     let mut facts = facts();
     let fob = facts.items.get_mut("key_fob").unwrap();
-    fob.leathers.get_mut("veg_tan").unwrap().sheet_mm = [290.0, 60.0];
+    fob.leathers.get_mut("veg_tan").unwrap().pieces_mm = vec![[290.0, 60.0]];
     let errors = Catalog::new(Prices::built_in(), facts).unwrap_err();
     assert_eq!(errors, ["no tier 1 item fits on the free scrap"]);
 
