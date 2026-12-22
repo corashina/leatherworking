@@ -21,8 +21,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let folder = args.get(1).map_or("/tmp/shots", |s| s).to_owned();
     let wanted = |place: usize, name: &str| {
-        args.get(place)
-            .is_none_or(|list| list == "all" || list.split(',').any(|item| item == name))
+        args.get(place).is_none_or(|list| list == "all" || list.split(',').any(|item| item == name))
     };
     let width: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(960);
     std::fs::create_dir_all(&folder).expect("the folder for the pictures");
