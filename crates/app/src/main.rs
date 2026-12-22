@@ -1,6 +1,7 @@
 //! Joins the crates and starts the game.
 
 mod flow;
+mod pictures;
 mod probe;
 mod save;
 mod test_hook;

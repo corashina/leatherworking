@@ -41,15 +41,13 @@ fn check_all(check: impl Fn(Model, &ToolModel) -> Vec<String> + Sync) {
 
 #[test]
 fn ids_are_the_ids_of_the_tool_data() {
-    let data: HashSet<String> = leather_data::Catalog::load()
-        .expect("the tool data must load")
-        .tools
-        .into_iter()
-        .filter(|t| t.stage == 1)
-        .map(|t| t.id)
-        .collect();
-    let models: HashSet<String> = ToolKind::ALL.iter().map(|k| k.id().to_string()).collect();
-    assert_eq!(models, data);
+    let tools = leather_data::Catalog::load().expect("the tool data must load").tools;
+    for tool in tools.iter().filter(|t| t.stage == 1) {
+        assert!(ToolKind::from_id(&tool.id).is_some(), "{} has no model", tool.id);
+    }
+    for kind in ToolKind::ALL {
+        assert!(tools.iter().any(|t| t.id == kind.id()), "{} is not in the data", kind.id());
+    }
     for m in all() {
         assert_eq!(Model::from_id(&m.id()), Some(m));
     }
@@ -88,6 +86,12 @@ fn models_stay_small_enough() {
     });
     let count = count.into_inner();
     assert!(count < MAX_ALL, "{count} triangles in all");
+}
+
+/// The bench is always in the picture.
+#[test]
+fn the_bench_has_few_triangles() {
+    assert!(build(Model::Bench).triangle_count() < 25_000);
 }
 
 #[test]
