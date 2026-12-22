@@ -881,7 +881,6 @@ pub fn rivet_setter() -> ToolModel {
 }
 
 /// The small anvil below a rivet: a steel disc with a dish. The origin is the middle of its base.
-
 pub fn rivet_anvil() -> ToolModel {
     let top = 0.8;
     let mut points = vec![(0.0, 0.0, 0.0), (1.21, 0.0, 0.03), (1.25, 0.04, 0.03)];

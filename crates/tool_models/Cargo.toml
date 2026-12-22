@@ -8,3 +8,6 @@ publish.workspace = true
 [dependencies]
 bevy.workspace = true
 leather_core = { workspace = true, features = ["bevy"] }
+
+[dev-dependencies]
+leather_data.workspace = true
