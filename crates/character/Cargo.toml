@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 bevy.workspace = true
+game_ui = { path = "../game_ui" }
 serde.workspace = true
 serde_json.workspace = true
 
