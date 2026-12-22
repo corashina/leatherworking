@@ -1,8 +1,9 @@
-use leather_core::{Hole, Point, polygon_contains};
+use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
 use leather_data::{Action, Edge, EdgeSpan, Piece, StepKind};
 
 use crate::plan::{Plan, seam_piece};
 use crate::score::{mean, open};
+use crate::target::{HitTarget, Target};
 use crate::work::ItemWork;
 
 /// Everything that the graphics need for one piece. It is calculated from the records.
@@ -129,11 +130,8 @@ impl ItemWork {
                         let holes = self.seam_holes(&row.seam);
                         let n = holes.len();
                         let back = kind == StepKind::SecureThread;
-                        // The last hole of a closed seam meets the first one.
-                        let most = if back { n.saturating_sub(1) } else { n };
-                        for (i, tension) in pulls.iter().enumerate().take(most) {
-                            let (a, b) =
-                                if back { (n - 1 - i, n - 2 - i) } else { (i, (i + 1) % n) };
+                        for (i, tension) in pulls.iter().enumerate() {
+                            let Some((a, b)) = stitch_ends(back, i, n) else { break };
                             let to_piece = |h: &Hole| self.to_layer(&row.seam, piece, h);
                             if let (Some(a), Some(b)) = (to_piece(&holes[a]), to_piece(&holes[b])) {
                                 view.stitches.push((a.at, b.at, *tension));
@@ -149,6 +147,48 @@ impl ItemWork {
             }
         }
         view
+    }
+
+    /// The place where the tool must go next: the next hit, the hole where the next stitch ends, or
+    /// the place where a line starts or continues. The angle is the direction of the tool or line.
+    /// `None` for the other steps.
+    pub fn next_place(&self) -> Option<HitTarget> {
+        let (plan, log) = (self.plan()?, self.current());
+        match &plan {
+            Plan::Hit { .. } => self.next_hit(),
+            Plan::Follow(paths) => {
+                let piece = self.active_piece()?;
+                let mm = |i| log.paths.iter().find(|l| l.path == i).map_or(0.0, |l| l.mm);
+                let open = |i: &usize| {
+                    paths[*i].piece == piece
+                        && !log.paths.iter().any(|l| l.path == *i && l.is_done(&paths[*i]))
+                };
+                // The line in work comes first.
+                let started = log.paths.last().map(|l| l.path).filter(open);
+                let i = started.or_else(|| (0..paths.len()).find(open))?;
+                let (at, angle_rad) =
+                    (point_along(&paths[i].path, mm(i)), angle_along(&paths[i].path, mm(i)));
+                Some(HitTarget { piece: piece.into(), at, angle_rad })
+            }
+            Plan::Pull(rows) => {
+                let (row, start, _) = plan.row_of(log.pulls.len())?;
+                let holes = self.seam_holes(&rows[row].seam);
+                let back = self.step()?.action.kind() == StepKind::SecureThread;
+                let (a, b) = stitch_ends(back, log.pulls.len() - start, holes.len())?;
+                let (a, b) = (holes.get(a)?.at, holes.get(b)?.at);
+                let angle_rad = (b.y - a.y).atan2(b.x - a.x);
+                Some(HitTarget { piece: rows[row].piece.clone(), at: b, angle_rad })
+            }
+            Plan::Place(_) | Plan::Cover { .. } => None,
+        }
+    }
+
+    /// The patterns on the sheet in the layout step: piece, centre and turn in degrees. The lower
+    /// left corner of the sheet is 0,0. Empty in all other steps.
+    pub fn placed(&self) -> Vec<(String, Point, f32)> {
+        let layout = matches!(self.target(), Target::Layout { .. });
+        let places = self.current().places.iter().filter(|_| layout);
+        places.map(|p| (p.piece.clone(), p.at, p.turn_deg)).collect()
     }
 
     /// Finds each edge that gets a finish, and how far the work on it is.
@@ -225,5 +265,15 @@ impl ItemWork {
         let ahead = moved(Point { x: hole.at.x + cos, y: hole.at.y + sin });
         let angle_rad = (ahead.y - at.y).atan2(ahead.x - at.x);
         polygon_contains(&piece.outline.0, at).then_some(Hole { at, angle_rad, ..*hole })
+    }
+}
+
+/// The holes where stitch `i` of a row starts and ends, for `n` holes. `back`: it goes back from
+/// the last hole. The last hole of a closed seam meets the first one.
+fn stitch_ends(back: bool, i: usize, n: usize) -> Option<(usize, usize)> {
+    if back {
+        (i + 1 < n).then(|| (n - 1 - i, n - 2 - i))
+    } else {
+        (i < n).then(|| (i, (i + 1) % n))
     }
 }

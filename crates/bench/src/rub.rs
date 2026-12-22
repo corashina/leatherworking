@@ -1,0 +1,105 @@
+//! Hold the left button and rub: dye, glue, sand, finish an edge. Or press a fold.
+
+use craft::{Gesture, Target};
+use leather_core::{Point, angle_along, distance_to_path, nearest_on_path, polygon_contains};
+
+use crate::goal::Goal;
+use crate::hit::force;
+use crate::tool::Desk;
+
+/// The pressure of a brush or a stick. A mouse cannot measure it.
+const RUB_PRESSURE: f32 = 0.8;
+/// The radius of the tool on a surface, and on an edge or a fold.
+const AREA_REACH_MM: f32 = 10.0;
+const LINE_REACH_MM: f32 = 5.0;
+
+/// One movement of the tool, from press to release.
+#[derive(Default)]
+pub struct Rub {
+    /// The last place that was sent. `None` when the pointer was too far away.
+    last: Option<Point>,
+    held_s: f32,
+}
+
+impl Rub {
+    pub fn move_to(&mut self, pointer: Option<Point>, desk: &mut Desk) {
+        let Some(goal) = desk.goal.as_ref() else { return };
+        let reach = reach_mm(goal);
+        // From a place far away, the tool goes down again. So a jump makes no long line.
+        let Some(p) = pointer.filter(|p| distance(*p, goal) <= 4.0 * reach) else {
+            self.last = None;
+            return;
+        };
+        let Some(start) = self.last else {
+            self.dab(p, desk);
+            return;
+        };
+        let (moved, step) = (start.distance(p), reach / 2.0);
+        for i in 1..=(moved / step) as usize {
+            self.dab(start.lerp(p, i as f32 * step / moved), desk);
+        }
+    }
+
+    fn dab(&mut self, at: Point, desk: &mut Desk) {
+        self.last = Some(at);
+        let Some(goal) = desk.goal.as_ref() else { return };
+        if distance(at, goal) > reach_mm(goal) {
+            return;
+        }
+        let pressure = self.pressure(goal);
+        desk.send(if matches!(goal.target, Target::Press { .. }) {
+            Gesture::Press { at, pressure }
+        } else {
+            Gesture::Cover { at, pressure }
+        });
+    }
+
+    /// A press gets more pressure while the player holds the button.
+    pub fn hold(&mut self, seconds: f32, desk: &mut Desk) {
+        let Some(goal) = desk.goal.as_ref() else { return };
+        let before = self.pressure(goal);
+        self.held_s += seconds;
+        if self.pressure(goal) > before
+            && let Some(at) = self.last
+        {
+            self.dab(at, desk);
+        }
+    }
+
+    pub fn pressure(&self, goal: &Goal) -> f32 {
+        let press = matches!(goal.target, Target::Press { .. });
+        if press { force(self.held_s) } else { RUB_PRESSURE }
+    }
+}
+
+fn reach_mm(goal: &Goal) -> f32 {
+    if matches!(goal.target, Target::Area { .. }) { AREA_REACH_MM } else { LINE_REACH_MM }
+}
+
+/// True when the tool can work here.
+pub fn is_near(p: Point, goal: &Goal) -> bool {
+    distance(p, goal) <= reach_mm(goal)
+}
+
+/// The distance from the work.
+fn distance(p: Point, goal: &Goal) -> f32 {
+    match &goal.target {
+        Target::Area { outline, .. } if polygon_contains(outline, p) => 0.0,
+        Target::Area { outline, .. } => distance_to_path(p, outline),
+        Target::Press { line, .. } => distance_to_path(p, line),
+        _ => goal.paths().map(|t| distance_to_path(p, &t.path)).fold(f32::INFINITY, f32::min),
+    }
+}
+
+/// The direction of the edge or the fold near `p`, in radians.
+pub fn edge_angle(p: Point, goal: &Goal) -> f32 {
+    let angle = |path: &[Point]| {
+        let hit = nearest_on_path(p, path)?;
+        Some((hit.distance_mm, angle_along(path, hit.along_mm)))
+    };
+    let nearest = match &goal.target {
+        Target::Press { line, .. } => angle(line),
+        _ => goal.paths().filter_map(|t| angle(&t.path)).min_by(|a, b| a.0.total_cmp(&b.0)),
+    };
+    nearest.map_or(0.0, |n| n.1)
+}

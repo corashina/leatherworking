@@ -1,4 +1,5 @@
 //! The right button turns the camera. The wheel zooms to the pointer.
+//! A new step or a new piece gets a new view that shows all its work.
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -6,13 +7,21 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use leather_core::Point;
-use leather_core::ecs::{BenchCamera, MM_TO_WORLD, Work, to_world};
+use leather_core::ecs::{BenchCamera, MM_TO_WORLD, to_world};
 
-use crate::{LEATHER_TOP_MM, ease, screen_to_leather};
+use crate::goal::{CurrentGoal, Goal};
+use crate::{Ui, ease, screen_to_leather};
 
 /// The nearest view shows this much leather from left to right.
 const NEAREST_WIDTH_CM: f32 = 5.0;
+/// The farthest view, for a small piece. For a large piece, it is `FAR_PART` of the full view.
 const FARTHEST_CM: f32 = 20.0;
+const FAR_PART: f32 = 1.3;
+/// The angle of a new view.
+const NEW_PITCH: f32 = 0.98;
+/// A new view shows this much leather around the work, and not less than `LEAST_HALF_MM`.
+const SPACE_MM: f32 = 10.0;
+const LEAST_HALF_MM: Vec2 = Vec2::new(40.0, 25.0);
 /// The lowest and highest angle above the bench. The lowest keeps the camera above the bench.
 const PITCH: std::ops::RangeInclusive<f32> = 0.17..=1.55;
 const TURN_RAD_PER_PIXEL: f32 = 0.005;
@@ -28,23 +37,36 @@ struct View {
     yaw: f32,
     pitch: f32,
     distance_cm: f32,
+    /// The height of the leather's top.
+    top_mm: f32,
 }
 
 impl View {
     /// The view that a camera has now, so the picture does not move at the start.
-    fn of(camera: &Transform) -> Self {
+    fn of(camera: &Transform, top_mm: f32) -> Self {
         let forward = camera.forward();
-        let top = LEATHER_TOP_MM * MM_TO_WORLD;
+        let top = top_mm * MM_TO_WORLD;
         let distance_cm = ((top - camera.translation.y) / forward.y).clamp(1.0, FARTHEST_CM);
         let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);
         let focus = leather_core::ecs::from_world(camera.translation + *forward * distance_cm);
-        Self { focus, yaw, pitch: -pitch, distance_cm }
+        Self { focus, yaw, pitch: -pitch, distance_cm, top_mm }
+    }
+
+    /// Shows all of an area. `lens` is from `lens`.
+    fn show((low, high): (Vec2, Vec2), top_mm: f32, lens: Vec2) -> Self {
+        let middle = (low + high) / 2.0;
+        let half = ((high - low) / 2.0 + SPACE_MM).max(LEAST_HALF_MM) * MM_TO_WORLD;
+        // The near side of the area is nearer to the camera than its centre.
+        let nearer = half.y * NEW_PITCH.cos();
+        let distance_cm = (half.x / lens.x).max(half.y * NEW_PITCH.sin() / lens.y) + nearer;
+        let focus = Point { x: middle.x, y: middle.y };
+        Self { focus, yaw: 0.0, pitch: NEW_PITCH, distance_cm, top_mm }
     }
 
     fn transform(&self) -> Transform {
         let rotation = Quat::from_euler(EulerRot::YXZ, self.yaw, -self.pitch, 0.0);
         let back = rotation * Vec3::Z * self.distance_cm;
-        Transform::from_translation(to_world(self.focus, LEATHER_TOP_MM) + back)
+        Transform::from_translation(to_world(self.focus, self.top_mm) + back)
             .with_rotation(rotation)
     }
 
@@ -56,22 +78,23 @@ impl View {
     }
 
     /// `below` is the place below the pointer. It stays there.
-    fn zoom(&mut self, lines: f32, below: Option<Point>, nearest_cm: f32) {
+    fn zoom(&mut self, lines: f32, below: Option<Point>, limits: &Limits) {
         if !lines.is_finite() {
             return;
         }
         let before = self.distance_cm;
-        self.distance_cm = (before * (-lines * ZOOM_PER_LINE).exp()).clamp(nearest_cm, FARTHEST_CM);
+        self.distance_cm =
+            (before * (-lines * ZOOM_PER_LINE).exp()).clamp(limits.nearest_cm, limits.farthest_cm);
         if let Some(below) = below {
             self.focus = below.lerp(self.focus, self.distance_cm / before);
         }
     }
 
-    /// `half_size` is half of the piece, in mm. A far view shows the full piece in the centre.
-    fn limit(&mut self, nearest_cm: f32, half_size: Vec2) {
-        self.distance_cm = self.distance_cm.clamp(nearest_cm, FARTHEST_CM);
+    /// A far view shows the full piece in the centre.
+    fn limit(&mut self, limits: &Limits) {
+        self.distance_cm = self.distance_cm.clamp(limits.nearest_cm, limits.farthest_cm);
         self.pitch = self.pitch.clamp(*PITCH.start(), *PITCH.end());
-        let reach = half_size * (1.0 - self.distance_cm / FARTHEST_CM);
+        let reach = limits.half_size * (1.0 - self.distance_cm / limits.farthest_cm);
         self.focus.x = self.focus.x.clamp(-reach.x, reach.x);
         self.focus.y = self.focus.y.clamp(-reach.y, reach.y);
     }
@@ -81,6 +104,25 @@ impl View {
         self.yaw += (goal.yaw - self.yaw) * part;
         self.pitch += (goal.pitch - self.pitch) * part;
         self.distance_cm += (goal.distance_cm - self.distance_cm) * part;
+        self.top_mm += (goal.top_mm - self.top_mm) * part;
+    }
+}
+
+/// How far the player can move the camera.
+struct Limits {
+    nearest_cm: f32,
+    farthest_cm: f32,
+    /// Half of the piece or the sheet, in mm.
+    half_size: Vec2,
+}
+
+impl Limits {
+    fn new(goal: &Goal, lens: Vec2) -> Self {
+        let (low, high) = goal.full_area();
+        let full_cm = View::show((low, high), goal.top_mm, lens).distance_cm;
+        let farthest_cm = FARTHEST_CM.max(FAR_PART * full_cm);
+        let nearest_cm = (NEAREST_WIDTH_CM / (2.0 * lens.x)).min(farthest_cm);
+        Self { nearest_cm, farthest_cm, half_size: low.abs().max(high.abs()) }
     }
 }
 
@@ -89,6 +131,8 @@ impl View {
 pub struct Rig {
     /// The view now and the view that the player wants.
     views: Option<(View, View)>,
+    /// `Goal::view` of the last new view.
+    shown: Option<(String, String, Option<String>)>,
     cursor: Option<Vec2>,
     turning: bool,
     tool_works: bool,
@@ -98,64 +142,80 @@ pub fn move_camera(
     mut events: MessageReader<WindowEvent>,
     mut rig: Local<Rig>,
     time: Res<Time>,
-    work: Res<Work>,
+    goal: Res<CurrentGoal>,
+    ui: Ui,
     camera: Single<(&Camera, &Projection, &mut Transform), With<BenchCamera>>,
 ) {
     let (camera, projection, mut transform) = camera.into_inner();
-    let Rig { views, cursor, turning, tool_works } = &mut *rig;
-    let (now, goal) = views.get_or_insert_with(|| (View::of(&transform), View::of(&transform)));
-    let nearest_cm = nearest_distance(camera, projection);
-    let half_size =
-        work.0.spec.outline.iter().fold(Vec2::ZERO, |size, p| size.max(Vec2::new(p.x, p.y).abs()));
+    let Some(step) = &goal.0 else {
+        // The camera can move for other reasons now, so forget its view.
+        events.clear();
+        *rig = Rig { cursor: rig.cursor, ..default() };
+        return;
+    };
+    let Rig { views, shown, cursor, turning, tool_works } = &mut *rig;
+    let (now, goal) = views.get_or_insert_with(|| {
+        let view = View::of(&transform, step.top_mm);
+        (view, view)
+    });
+    let lens = lens(camera, projection);
+    let limits = Limits::new(step, lens);
 
     for event in events.read() {
         match event {
             WindowEvent::CursorMoved(moved) => {
                 if *turning && let Some(before) = *cursor {
                     goal.turn(moved.position - before);
-                    goal.limit(nearest_cm, half_size);
+                    goal.limit(&limits);
                 }
                 *cursor = moved.position.is_finite().then_some(moved.position);
             }
-            WindowEvent::MouseWheel(wheel) if !*tool_works => {
-                let below = cursor.and_then(|c| screen_to_leather(camera, &transform, c));
-                goal.zoom(wheel_lines(wheel), below, nearest_cm);
-                goal.limit(nearest_cm, half_size);
+            WindowEvent::MouseWheel(wheel) if !*tool_works && ui.takes_mouse() => {
+                let below =
+                    cursor.and_then(|c| screen_to_leather(camera, &transform, c, step.top_mm));
+                goal.zoom(wheel_lines(wheel), below, &limits);
+                goal.limit(&limits);
             }
-            WindowEvent::MouseButtonInput(input) => match input.button {
-                MouseButton::Right => *turning = input.state.is_pressed() && !*tool_works,
-                // The leather must not move below a tool that works.
-                MouseButton::Left => {
-                    *tool_works = input.state.is_pressed() && !*turning;
-                    if *tool_works {
-                        *goal = *now;
-                    }
+            WindowEvent::MouseButtonInput(input) => {
+                let pressed = input.state.is_pressed() && ui.takes_mouse();
+                match input.button {
+                    MouseButton::Right => *turning = pressed && !*tool_works,
+                    // The leather must not move below a tool that works.
+                    MouseButton::Left => *tool_works = pressed && !*turning,
+                    _ => {}
                 }
-                _ => {}
-            },
+            }
             WindowEvent::WindowFocused(focus) if !focus.focused => {
                 (*turning, *tool_works) = (false, false);
             }
             _ => {}
         }
     }
+    if *tool_works {
+        return;
+    }
+    if shown.as_ref() != Some(&step.view) {
+        *shown = Some(step.view.clone());
+        *goal = View::show(step.work_area(), step.top_mm, lens);
+    }
     // A new window size changes the nearest distance.
-    goal.distance_cm = goal.distance_cm.max(nearest_cm);
+    goal.distance_cm = goal.distance_cm.max(limits.nearest_cm);
     now.ease_to(goal, ease(EASE_RATE, time.delta_secs()));
     transform.set_if_neq(now.transform());
 }
 
-/// The distance at which the picture is `NEAREST_WIDTH_CM` wide.
-fn nearest_distance(camera: &Camera, projection: &Projection) -> f32 {
+/// Half of the picture's width and height at a distance of 1.
+fn lens(camera: &Camera, projection: &Projection) -> Vec2 {
     let fov = if let Projection::Perspective(p) = projection { p.fov } else { FRAC_PI_4 };
     let aspect = camera
         .logical_viewport_size()
         .filter(|size| size.min_element() > 0.0)
         .map_or(16.0 / 9.0, |size| size.x / size.y);
-    (NEAREST_WIDTH_CM / (2.0 * (fov / 2.0).tan() * aspect)).min(FARTHEST_CM)
+    let tan = (fov / 2.0).tan();
+    Vec2::new(tan * aspect, tan)
 }
 
-fn wheel_lines(wheel: &MouseWheel) -> f32 {
+pub fn wheel_lines(wheel: &MouseWheel) -> f32 {
     match wheel.unit {
         MouseScrollUnit::Line => wheel.y,
         MouseScrollUnit::Pixel => wheel.y / PIXELS_PER_LINE,

@@ -1,13 +1,20 @@
 use std::time::Duration;
 
 use bevy::camera::RenderTargetInfo;
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorLeft, CursorMoved, WindowEvent, WindowFocused, WindowResized};
+use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
+use craft::robot::{self, Player};
+use craft::{Change, Gesture, HitTarget, ItemWork, Target};
+use game_ui::MouseOnUi;
+use game_ui::screen::{Place, Screens};
 use leather_core::ecs::*;
 use leather_core::*;
+use leather_data::StepKind;
 
 use super::*;
 use crate::mark::NextMark;
@@ -16,20 +23,35 @@ const FRAME_S: f32 = 1.0 / 64.0;
 const VIEW: Vec2 = Vec2::new(1600.0, 900.0);
 
 #[derive(Resource, Default)]
-struct Sent(Vec<BenchEvent>);
+struct Sent(Vec<Gesture>);
 
-/// Does the work of `app`, and keeps each event.
-fn record(mut inputs: MessageReader<BenchInput>, mut work: ResMut<Work>, mut sent: ResMut<Sent>) {
-    for BenchInput(event) in inputs.read() {
-        sent.0.push(*event);
-        let _ = work.0.apply(*event);
+#[derive(Resource, Default)]
+struct Changes(Vec<Change>);
+
+/// Does the work of `app`, and keeps each gesture and each change.
+fn record(
+    mut inputs: MessageReader<CraftInput>,
+    mut outputs: MessageWriter<CraftOutput>,
+    bench: Option<ResMut<Bench>>,
+    mut sent: ResMut<Sent>,
+    mut changes: ResMut<Changes>,
+) {
+    let Some(mut bench) = bench else { return };
+    for CraftInput(gesture) in inputs.read() {
+        sent.0.push(gesture.clone());
+        let result = bench.bypass_change_detection().0.apply(gesture.clone());
+        if let Ok(change) = result {
+            bench.set_changed();
+            changes.0.push(change);
+        }
+        outputs.write(CraftOutput(result));
     }
 }
 
-struct Bench(App);
+struct Game(App);
 
-impl Bench {
-    fn new() -> Self {
+impl Game {
+    fn empty() -> Self {
         let mut projection = Projection::Perspective(PerspectiveProjection::default());
         projection.update(VIEW.x, VIEW.y);
         let mut camera = Camera::default();
@@ -38,9 +60,10 @@ impl Bench {
         camera.computed.clip_from_view = projection.get_clip_from_view();
 
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, InputPlugin, ContractPlugin, BenchPlugin))
+        app.add_plugins((MinimalPlugins, InputPlugin, ContractPlugin, CraftPlugin, BenchPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(FRAME_S)))
             .init_resource::<Sent>()
+            .init_resource::<Changes>()
             .add_systems(Update, record.in_set(BenchSet::Record));
         app.world_mut().spawn((
             camera,
@@ -52,26 +75,41 @@ impl Bench {
         Self(app)
     }
 
-    /// The cut is ready.
-    fn at_punch() -> Self {
-        let mut bench = Self::new();
-        let record = &mut bench.0.world_mut().resource_mut::<Work>().0;
-        for p in record.spec.cut_line.clone() {
-            record.apply(BenchEvent::CutTo(p)).unwrap();
+    /// The item waits at its first step of this kind.
+    fn at(item: &str, leather: &str, kind: StepKind) -> Self {
+        let mut work = ItemWork::start(item, leather, "AB").unwrap();
+        while work.step().expect("the item has this step").action.kind() != kind {
+            robot::play_step(&mut work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
         }
-        record.apply(BenchEvent::CutDone).unwrap();
-        bench
+        let mut game = Self::empty();
+        game.0.insert_resource(Bench(work));
+        game.settle();
+        game
     }
 
-    /// All holes are ready.
-    fn at_stitch() -> Self {
-        let mut bench = Self::at_punch();
-        let record = &mut bench.0.world_mut().resource_mut::<Work>().0;
-        while let Some(at) = record.next_hole() {
-            let angle_rad = record.next_hole_angle();
-            record.apply(BenchEvent::Punch { at, angle_rad, force: 1.0 }).unwrap();
+    fn cut() -> Self {
+        Self::at("card_holder", "veg_tan", StepKind::Cut)
+    }
+
+    fn punch() -> Self {
+        Self::at("card_holder", "veg_tan", StepKind::PunchSeam)
+    }
+
+    fn stitch() -> Self {
+        Self::at("card_holder", "veg_tan", StepKind::Stitch)
+    }
+
+    /// Waits until the camera is still.
+    fn settle(&mut self) {
+        for _ in 0..400 {
+            let before = self.camera();
+            self.0.update();
+            if self.camera().translation.distance(before.translation) < 1e-6 {
+                return;
+            }
         }
-        bench
+        panic!("the camera does not stop");
     }
 
     fn event(&mut self, event: impl Into<WindowEvent>) {
@@ -82,12 +120,20 @@ impl Bench {
         self.event(CursorMoved { window: Entity::PLACEHOLDER, position, delta: None });
     }
 
+    /// The height of the leather's top.
+    fn top_mm(&self) -> f32 {
+        let work = self.work();
+        let piece = work.active_piece().unwrap();
+        work.job().thickness_mm(work.job().piece(piece).unwrap())
+    }
+
     fn point(&mut self, p: Point) {
+        let top = self.top_mm();
         let world = self.0.world_mut();
         let (camera, transform) =
             world.query::<(&Camera, &Transform)>().single(world).expect("one camera");
         let position =
-            camera.world_to_viewport(&GlobalTransform::from(*transform), to_world(p, 2.0));
+            camera.world_to_viewport(&GlobalTransform::from(*transform), to_world(p, top));
         self.cursor(position.unwrap());
     }
 
@@ -101,6 +147,21 @@ impl Bench {
 
     fn release(&mut self) {
         self.button(MouseButton::Left, ButtonState::Released);
+    }
+
+    /// Presses and releases a key.
+    fn key(&mut self, key_code: KeyCode) {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            self.0.world_mut().write_message(KeyboardInput {
+                key_code,
+                logical_key: Key::Dead(None),
+                state,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            self.frames(1);
+        }
     }
 
     fn wheel(&mut self, y: f32) {
@@ -123,21 +184,29 @@ impl Bench {
         }
     }
 
-    fn work(&self) -> &PieceRecord {
-        &self.0.world().resource::<Work>().0
+    fn work(&self) -> &ItemWork {
+        &self.0.world().resource::<Bench>().0
     }
 
-    fn sent(&self) -> &[BenchEvent] {
+    fn sent(&self) -> &[Gesture] {
         &self.0.world().resource::<Sent>().0
     }
 
-    fn cuts(&self) -> Vec<Point> {
-        let cut = |e: &BenchEvent| if let BenchEvent::CutTo(p) = e { Some(*p) } else { None };
-        self.sent().iter().filter_map(cut).collect()
+    /// The gestures without `Lift`.
+    fn actions(&self) -> Vec<Gesture> {
+        self.sent().iter().filter(|g| **g != Gesture::Lift).cloned().collect()
+    }
+
+    fn changes(&self) -> &[Change] {
+        &self.0.world().resource::<Changes>().0
     }
 
     fn pose(&self) -> &ToolPose {
         self.0.world().resource::<ToolPose>()
+    }
+
+    fn tool(&self) -> Option<&str> {
+        self.0.world().resource::<HeldTool>().0.as_deref()
     }
 
     fn camera(&mut self) -> Transform {
@@ -153,15 +222,184 @@ impl Bench {
             .unwrap();
         (t.translation, *v)
     }
-}
 
-fn cut_at(fraction: f32) -> Point {
-    let line = PieceSpec::sample().cut_line;
-    point_along(&line, path_length(&line) * fraction)
+    /// The first line of the active piece.
+    fn line(&self) -> Vec<Point> {
+        let Target::Paths(paths) = self.work().target() else { panic!() };
+        let active = self.work().active_piece();
+        paths.into_iter().find(|p| Some(&*p.piece) == active).unwrap().path
+    }
+
+    fn next(&self) -> HitTarget {
+        self.work().next_hit().unwrap()
+    }
+
+    /// Drags along a path in steps of `step` mm, one for each frame.
+    fn drag(&mut self, path: &[Point], step: f32) {
+        self.point(path[0]);
+        self.press();
+        self.frames(1);
+        let length = path_length(path);
+        let count = (length / step).ceil().max(1.0) as usize;
+        for i in 1..=count {
+            self.point(point_along(path, length * i as f32 / count as f32));
+            self.frames(1);
+        }
+        self.release();
+        self.frames(1);
+    }
+
+    /// One pass of a careful player over the open work of the active piece.
+    fn work_on_piece(&mut self) {
+        let active = self.work().active_piece().unwrap().to_string();
+        match self.work().target() {
+            Target::Layout { .. } => {
+                let sheet = self.work().job().sheet();
+                let half = Point { x: sheet.width_mm / 2.0, y: sheet.height_mm / 2.0 };
+                let place = sheet.pieces.iter().find(|p| p.piece == active);
+                let (at, turned) =
+                    place.map_or((Point { x: -60.0, y: 0.0 }, false), |p| (p.at, p.turned));
+                // No pattern lies here, so the mouse takes a new one.
+                self.point(Point { x: half.x + 55.0, y: half.y + 55.0 });
+                self.press();
+                self.frames(1);
+                if turned {
+                    self.key(KeyCode::KeyR);
+                }
+                self.point(Point { x: at.x - half.x, y: at.y - half.y });
+                self.frames(1);
+                self.release();
+                self.frames(1);
+            }
+            Target::Paths(paths) => {
+                for path in paths.iter().filter(|p| p.piece == active) {
+                    self.drag(&path.path, 6.0);
+                }
+            }
+            Target::Hits(_) => {
+                self.point(self.next().at);
+                self.press();
+                self.frames(35);
+                self.release();
+                self.frames(1);
+            }
+            Target::Stitches { .. } => {
+                let next = self.work().next_place().unwrap();
+                self.point(next.at);
+                self.press();
+                self.frames(1);
+                let (sin, cos) = next.angle_rad.sin_cos();
+                self.point(shifted(next.at, -15.0 * sin, 15.0 * cos));
+                self.release();
+                self.frames(1);
+            }
+            Target::Edge(paths) => {
+                for path in paths.iter().filter(|p| p.piece == active) {
+                    self.drag(&path.path, 4.0);
+                }
+            }
+            Target::Area { outline, .. } => {
+                let low = outline.iter().fold(Vec2::MAX, |m, p| m.min(Vec2::new(p.x, p.y)));
+                let high = outline.iter().fold(Vec2::MIN, |m, p| m.max(Vec2::new(p.x, p.y)));
+                let mut path = Vec::new();
+                let mut y = low.y + 5.0;
+                while y < high.y + 5.0 {
+                    let ends = [Point { x: low.x, y }, Point { x: high.x, y }];
+                    let back = path.len() % 4 == 2;
+                    path.extend(if back { [ends[1], ends[0]] } else { ends });
+                    y += 10.0;
+                }
+                self.drag(&path, 40.0);
+            }
+            Target::Press { line, .. } => {
+                self.point(line[0]);
+                self.press();
+                self.frames(40);
+                self.point(line[1]);
+                self.frames(1);
+                self.release();
+                self.frames(1);
+            }
+        }
+        self.settle();
+    }
+
+    fn work_on_step(&mut self) {
+        for _ in 0..400 {
+            if self.work().progress() >= 1.0 {
+                return;
+            }
+            self.work_on_piece();
+        }
+        panic!("no progress: {:?} {}", self.work().step(), self.work().progress());
+    }
 }
 
 fn shifted(p: Point, x: f32, y: f32) -> Point {
     Point { x: p.x + x, y: p.y + y }
+}
+
+// The full game
+
+/// The mouse makes all items in all leathers. This has each kind of step.
+fn play(item: &str) {
+    let mut kinds = Vec::new();
+    for leather in ["veg_tan", "pull_up", "carpincho"] {
+        let mut g = Game::empty();
+        g.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
+        g.settle();
+        while let Some(step) = g.work().step() {
+            kinds.push(step.action.kind());
+            assert_eq!(g.tool(), step.tools.first().map(String::as_str));
+            g.work_on_step();
+            let count = g.changes().len();
+            g.key(KeyCode::Enter);
+            g.settle();
+            let change = g.changes()[count];
+            let score = g.work().step_score(&step.id);
+            assert!(matches!(change, Change::StepDone(_) | Change::ItemDone), "{change:?}");
+            assert!(score.unwrap() >= 85, "{item} {leather} {}: {score:?}", step.id);
+        }
+        assert_eq!(g.changes().last(), Some(&Change::ItemDone));
+        g.frames(2);
+        assert!(!g.pose().visible);
+        assert_eq!(g.tool(), None);
+    }
+    for kind in [StepKind::ChooseLeather, StepKind::Mark, StepKind::Cut, StepKind::Stamp] {
+        assert!(kinds.contains(&kind), "{kind:?}");
+    }
+}
+
+#[test]
+fn the_mouse_makes_a_key_fob() {
+    play("key_fob");
+}
+
+#[test]
+fn the_mouse_makes_a_card_holder() {
+    play("card_holder");
+}
+
+#[test]
+fn the_mouse_makes_a_folding_wallet() {
+    play("folding_wallet");
+}
+
+#[test]
+fn an_empty_bench_does_nothing() {
+    let mut g = Game::empty();
+    let start = g.camera();
+    g.cursor(VIEW / 2.0);
+    g.press();
+    g.wheel(2.0);
+    g.frames(3);
+    g.key(KeyCode::Enter);
+    g.release();
+    g.frames(3);
+    assert!(g.sent().is_empty());
+    assert_eq!(g.camera(), start);
+    assert_eq!(g.mark().1, Visibility::Hidden);
+    assert_eq!((g.pose().visible, g.tool()), (false, None));
 }
 
 // The pointer
@@ -169,21 +407,21 @@ fn shifted(p: Point, x: f32, y: f32) -> Point {
 #[test]
 fn a_ray_from_above_gives_the_point() {
     let ray = Ray3d::new(Vec3::new(1.0, 5.0, -2.0), Dir3::NEG_Y);
-    let p = pointer_on_leather(ray).unwrap();
+    let p = pointer_on_leather(ray, 2.0).unwrap();
     assert!(p.distance(Point { x: 10.0, y: 20.0 }) < 1e-3, "{p:?}");
 }
 
 #[test]
 fn a_slanted_ray_meets_the_top_of_the_leather() {
     let ray = Ray3d::new(Vec3::new(0.0, 1.2, 0.0), Dir3::new(Vec3::new(1.0, -1.0, 0.0)).unwrap());
-    let p = pointer_on_leather(ray).unwrap();
+    let p = pointer_on_leather(ray, 2.0).unwrap();
     assert!(p.distance(Point { x: 10.0, y: 0.0 }) < 1e-3, "{p:?}");
 }
 
 #[test]
 fn a_ray_that_does_not_meet_the_leather_gives_none() {
     for direction in [Dir3::X, Dir3::Y] {
-        assert_eq!(pointer_on_leather(Ray3d::new(Vec3::Y, direction)), None);
+        assert_eq!(pointer_on_leather(Ray3d::new(Vec3::Y, direction), 2.0), None);
     }
 }
 
@@ -196,348 +434,538 @@ fn tension_follows_the_pull() {
     }
 }
 
-// The cut
+// The interface
 
 #[test]
-fn a_fast_cut_has_no_gap_and_no_extra_points() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.frames(1);
-    for i in 1..=5 {
-        b.point(cut_at(i as f32 / 5.0));
-        b.frames(1);
+fn a_press_on_a_sheet_does_nothing_but_a_drag_continues_over_it() {
+    let mut g = Game::cut();
+    let line = g.line();
+    g.0.insert_resource(MouseOnUi(true));
+    let start = g.camera();
+    g.wheel(3.0);
+    g.point(line[0]);
+    g.press();
+    g.point(point_along(&line, 10.0));
+    g.frames(5);
+    g.release();
+    g.frames(1);
+    assert!(g.actions().is_empty(), "{:?}", g.sent());
+    let moved = g.camera().translation.distance(start.translation);
+    assert!(moved < 1e-4, "the wheel moves the sheet");
+
+    g.0.insert_resource(MouseOnUi(false));
+    g.point(line[0]);
+    g.press();
+    g.frames(1);
+    g.0.insert_resource(MouseOnUi(true));
+    let count = g.actions().len();
+    g.point(point_along(&line, 10.0));
+    g.frames(1);
+    assert!(g.actions().len() > count && g.pose().visible);
+}
+
+#[test]
+fn an_open_menu_stops_the_tool() {
+    let mut g = Game::cut();
+    let line = g.line();
+    let mut screens = Screens::default();
+    screens.go(Place::Bench);
+    g.0.insert_resource(screens);
+    g.point(line[0]);
+    g.press();
+    g.frames(1);
+    assert_eq!(g.actions().len(), 1);
+    g.0.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    g.point(point_along(&line, 10.0));
+    g.frames(2);
+    g.key(KeyCode::Enter);
+    assert_eq!(g.actions().len(), 1);
+    assert_eq!(g.sent().last(), Some(&Gesture::Lift));
+    assert!(!g.pose().visible);
+}
+
+#[test]
+fn enter_goes_to_the_next_step_and_f_finishes_the_row() {
+    let mut g = Game::stitch();
+    g.key(KeyCode::KeyF);
+    assert!(g.sent().is_empty(), "the row has no good stitches");
+    for _ in 0..5 {
+        g.work_on_piece();
     }
-    b.release();
-    b.frames(1);
-    let cuts = b.cuts();
-    assert!(cuts.len() > 100, "{}", cuts.len());
-    for pair in cuts.windows(2) {
-        let gap = pair[0].distance(pair[1]);
-        assert!((0.25..=0.5).contains(&gap), "{gap} mm");
-    }
-    assert_eq!(b.work().step, Step::Punch);
+    assert!(g.work().can_finish_row());
+    g.key(KeyCode::KeyF);
+    assert_eq!(g.sent().last(), Some(&Gesture::FinishRow));
+    assert_eq!(g.work().progress(), 1.0);
+    g.key(KeyCode::Enter);
+    assert_eq!(g.sent().last(), Some(&Gesture::NextStep));
+    assert_eq!(g.work().step().unwrap().action.kind(), StepKind::SecureThread);
+}
+
+// Place
+
+#[test]
+fn a_pattern_follows_the_mouse_and_turns() {
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::ChooseLeather);
+    let piece = g.work().active_piece().unwrap().to_string();
+    let sheet = g.work().job().sheet();
+    let (w, h) = (sheet.width_mm / 2.0, sheet.height_mm / 2.0);
+    let start = g.camera();
+    g.point(Point { x: 5.0, y: 5.0 });
+    g.press();
+    g.frames(1);
+    let (id, at, turn) = g.work().placed()[0].clone();
+    assert_eq!((&id, turn), (&piece, 0.0));
+    assert!(at.distance(Point { x: w + 5.0, y: h + 5.0 }) < 0.1, "{at:?}");
+    g.wheel(1.0);
+    g.frames(1);
+    assert_eq!(g.work().placed()[0].2, 15.0);
+    g.key(KeyCode::KeyR);
+    assert_eq!(g.work().placed()[0].2, 105.0);
+    g.release();
+    g.settle();
+    assert_eq!(g.camera().translation, start.translation, "the wheel turned the pattern");
+
+    // Pick it up again, not at its centre.
+    let count = g.actions().len();
+    g.point(Point { x: 8.0, y: 5.0 });
+    g.press();
+    g.frames(3);
+    assert_eq!(g.actions().len(), count, "it did not move yet");
+    g.point(Point { x: 18.0, y: 5.0 });
+    g.frames(1);
+    g.release();
+    g.frames(1);
+    assert_eq!(g.work().placed().len(), 1);
+    let (_, at, turn) = g.work().placed()[0].clone();
+    assert!(at.distance(Point { x: w + 15.0, y: h + 5.0 }) < 0.1, "{at:?}");
+    assert_eq!(turn, 105.0);
+}
+
+// Follow
+
+#[test]
+fn a_fast_cut_stays_on_the_line() {
+    let mut g = Game::cut();
+    let line = g.line();
+    let piece = g.work().active_piece().unwrap().to_string();
+    // The first side is straight, so a movement of 30 mm in one frame is on the line.
+    g.drag(&[line[0], point_along(&line, 30.0)], 30.0);
+    let cut = &g.work().piece_view(&piece).cut_so_far[0];
+    assert!(path_length(cut) > 29.0);
+    assert!(cut.iter().all(|p| distance_to_path(*p, &line) < 0.1));
 }
 
 #[test]
 fn a_still_knife_sends_nothing_more() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.frames(20);
-    assert_eq!(b.cuts().len(), 1);
+    let mut g = Game::cut();
+    g.point(g.line()[0]);
+    g.press();
+    g.frames(20);
+    assert_eq!(g.actions().len(), 1);
 }
 
 #[test]
-fn a_cut_can_stop_and_continue_from_its_end() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.point(cut_at(0.5));
-    b.release();
-    b.frames(1);
-    let half = b.work().cut_progress_mm();
-    assert!((38.0..42.0).contains(&half), "{half}");
+fn a_cut_can_stop_and_continue_only_from_its_end() {
+    let mut g = Game::cut();
+    let line = g.line();
+    let done = |g: &Game| g.work().next_place().unwrap().at;
+    let part = |from, to| [point_along(&line, from), point_along(&line, to)];
+    g.drag(&part(0.0, 20.0), 5.0);
+    let end = done(&g);
+    assert!(end.distance(point_along(&line, 20.0)) < 0.5, "{end:?}");
+    g.drag(&part(35.0, 40.0), 5.0);
+    assert_eq!(done(&g), end, "a start far from the end does nothing");
+    g.drag(&part(19.0, 40.0), 5.0);
+    assert!(done(&g).distance(point_along(&line, 40.0)) < 0.5);
+}
 
-    b.point(cut_at(0.9));
-    b.press();
-    b.point(cut_at(1.0));
-    b.release();
-    b.frames(1);
-    assert_eq!(b.work().cut_progress_mm(), half, "a start far from the end does nothing");
-
-    b.point(cut_at(0.49));
-    b.press();
-    b.point(cut_at(1.0));
-    b.release();
-    b.frames(1);
-    assert_eq!(b.work().step, Step::Punch);
+#[test]
+fn the_next_piece_comes_only_after_the_release() {
+    let mut g = Game::at("folding_wallet", "veg_tan", StepKind::MarkStitchLine);
+    let first = g.work().active_piece().unwrap().to_string();
+    let line = g.line();
+    g.point(line[0]);
+    g.press();
+    for i in 1..=60 {
+        g.point(point_along(&line, path_length(&line) * i as f32 / 60.0));
+        g.frames(1);
+    }
+    assert_eq!(g.work().active_piece(), Some(&*first));
+    g.release();
+    g.frames(1);
+    assert_eq!(g.sent().last(), Some(&Gesture::Lift));
 }
 
 #[test]
 fn loss_of_focus_stops_the_cut_and_hides_the_tool() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.point(cut_at(0.3));
-    b.frames(1);
-    assert!(b.pose().visible && b.pose().effort > 0.0);
-    let count = b.cuts().len();
-    b.lose_focus();
-    b.point(cut_at(0.6));
-    b.frames(3);
-    assert!(!b.pose().visible);
-    assert_eq!(b.pose().effort, 0.0);
-    assert_eq!(b.cuts().len(), count);
+    let mut g = Game::cut();
+    let line = g.line();
+    g.point(line[0]);
+    g.press();
+    g.point(point_along(&line, 10.0));
+    g.frames(1);
+    assert!(g.pose().visible && g.pose().effort > 0.0);
+    let count = g.actions().len();
+    g.lose_focus();
+    g.point(point_along(&line, 20.0));
+    g.frames(3);
+    assert!(!g.pose().visible);
+    assert_eq!(g.pose().effort, 0.0);
+    assert_eq!(g.actions().len(), count);
+    assert_eq!(g.sent().last(), Some(&Gesture::Lift));
     // The player comes back with a new press.
-    b.release();
-    b.point(cut_at(0.3));
-    b.press();
-    b.point(cut_at(0.5));
-    b.frames(1);
-    assert!(b.pose().visible);
-    assert!(b.cuts().len() > count);
+    g.release();
+    g.point(point_along(&line, 10.0));
+    g.press();
+    g.point(point_along(&line, 20.0));
+    g.frames(1);
+    assert!(g.pose().visible && g.actions().len() > count);
 }
 
 #[test]
 fn a_new_window_size_stops_the_tool() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.frames(1);
-    b.event(WindowResized { window: Entity::PLACEHOLDER, width: 800.0, height: 600.0 });
-    b.point(cut_at(0.5));
-    b.frames(1);
-    assert_eq!(b.cuts().len(), 1);
+    let mut g = Game::cut();
+    let line = g.line();
+    g.point(line[0]);
+    g.press();
+    g.frames(1);
+    g.event(WindowResized { window: Entity::PLACEHOLDER, width: 800.0, height: 600.0 });
+    g.point(point_along(&line, 10.0));
+    g.frames(1);
+    assert_eq!(g.actions().len(), 1);
 }
 
 #[test]
-fn a_drag_outside_the_window_makes_no_jump() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
-    b.press();
-    b.point(cut_at(0.3));
-    b.frames(1);
-    b.event(CursorLeft { window: Entity::PLACEHOLDER });
-    for position in [Vec2::new(-900.0, 2000.0), Vec2::splat(-1e7), Vec2::splat(1e7), Vec2::NAN] {
-        b.cursor(position);
-        b.frames(1);
+fn a_drag_outside_the_window_is_safe_for_each_step() {
+    for kind in [
+        StepKind::ChooseLeather,
+        StepKind::Cut,
+        StepKind::Dye,
+        StepKind::Glue,
+        StepKind::PunchSeam,
+        StepKind::Stitch,
+        StepKind::Fold,
+    ] {
+        let mut g = Game::at("folding_wallet", "veg_tan", kind);
+        g.point(Point::default());
+        g.press();
+        g.frames(1);
+        g.event(CursorLeft { window: Entity::PLACEHOLDER });
+        for position in [Vec2::new(-900.0, 2000.0), Vec2::splat(-1e7), Vec2::splat(1e7), Vec2::NAN]
+        {
+            g.cursor(position);
+            g.frames(1);
+        }
+        g.point(Point { x: 10.0, y: 10.0 });
+        g.release();
+        g.frames(1);
+        assert!(g.sent().len() < 500, "{kind:?}: {}", g.sent().len());
+        assert!(ItemWork::from_text(&g.work().to_text()).is_ok());
     }
-    b.point(cut_at(0.5));
-    b.release();
-    b.frames(1);
-    for pair in b.work().cut.windows(2) {
-        assert!(pair[0].distance(pair[1]) <= 3.0, "{pair:?}");
-    }
-    assert!(b.sent().len() < 2000, "{}", b.sent().len());
 }
 
 #[test]
 fn the_tool_hides_when_the_pointer_leaves() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.5));
-    b.frames(1);
-    assert!(b.pose().visible);
-    assert!(b.pose().at.distance(cut_at(0.5)) < 0.01);
-    b.event(CursorLeft { window: Entity::PLACEHOLDER });
-    b.frames(1);
-    assert!(!b.pose().visible);
+    let mut g = Game::cut();
+    let p = g.line()[0];
+    g.point(p);
+    g.frames(1);
+    assert!(g.pose().visible);
+    assert!(g.pose().at.distance(p) < 0.05);
+    g.event(CursorLeft { window: Entity::PLACEHOLDER });
+    g.frames(1);
+    assert!(!g.pose().visible);
 }
 
-// The punch
+// Hit
 
-fn punches(b: &Bench) -> Vec<(Point, f32, f32)> {
-    let punch = |e: &BenchEvent| match e {
-        BenchEvent::Punch { at, angle_rad, force } => Some((*at, *angle_rad, *force)),
+fn hits(g: &Game) -> Vec<(Point, f32, f32)> {
+    let hit = |e: &Gesture| match e {
+        Gesture::Hit { at, angle_rad, force } => Some((*at, *angle_rad, *force)),
         _ => None,
     };
-    b.sent().iter().filter_map(punch).collect()
+    g.sent().iter().filter_map(hit).collect()
 }
 
 #[test]
-fn one_press_and_release_sends_one_punch() {
-    let mut b = Bench::at_punch();
-    let target = b.work().next_hole().unwrap();
-    let angle = b.work().next_hole_angle();
-    b.point(target);
-    b.press();
-    b.frames(45);
-    assert!(b.sent().is_empty(), "the hit comes with the release");
-    assert_eq!(b.pose().effort, 1.0);
-    b.release();
-    b.frames(30);
-    let punches = punches(&b);
-    assert_eq!((b.sent().len(), punches.len()), (1, 1));
-    let (at, angle_rad, force) = punches[0];
-    assert!(at.distance(target) < 0.01);
-    assert!((angle_rad - angle).abs() < 0.01);
-    assert_eq!(force, 1.0);
+fn one_press_and_release_sends_one_hit() {
+    let mut g = Game::punch();
+    let target = g.next();
+    g.point(target.at);
+    g.press();
+    g.frames(45);
+    assert!(g.sent().is_empty(), "the hit comes with the release");
+    assert_eq!(g.pose().effort, 1.0);
+    g.release();
+    g.frames(30);
+    let [Gesture::Hit { at, angle_rad, force }, Gesture::Lift] = g.sent() else {
+        panic!("{:?}", g.sent())
+    };
+    assert!(at.distance(target.at) < 0.05);
+    assert!((angle_rad - target.angle_rad).abs() < 0.01);
+    assert_eq!(*force, 1.0);
 }
 
 #[test]
 fn a_shorter_hold_gives_less_force() {
     let mut forces = Vec::new();
     for frames in [1, 20] {
-        let mut b = Bench::at_punch();
-        b.point(b.work().next_hole().unwrap());
-        b.press();
-        b.frames(frames);
-        b.release();
-        b.frames(1);
-        forces.push(punches(&b)[0].2);
+        let mut g = Game::punch();
+        g.point(g.next().at);
+        g.press();
+        g.frames(frames);
+        g.release();
+        g.frames(1);
+        forces.push(hits(&g)[0].2);
     }
     assert!(0.1 < forces[0] && forces[0] < forces[1] && forces[1] < 0.8, "{forces:?}");
 }
 
 #[test]
-fn the_chisel_keeps_up_to_1_mm_of_error() {
+fn the_chisel_keeps_up_to_1_mm_of_error_across_the_line() {
     for (off, kept) in [(0.6, 0.6), (3.0, 1.0)] {
-        let mut b = Bench::at_punch();
-        let target = b.work().next_hole().unwrap();
-        b.point(shifted(target, 0.0, off));
-        b.press();
-        b.release();
-        b.frames(1);
-        let error = distance_to_path(punches(&b)[0].0, &b.work().spec.stitch_line);
+        let mut g = Game::punch();
+        let target = g.next();
+        let (sin, cos) = (target.angle_rad - SLIT_SLANT_RAD).sin_cos();
+        g.point(shifted(target.at, -off * sin, off * cos));
+        g.press();
+        g.release();
+        g.frames(1);
+        let error = hits(&g)[0].0.distance(target.at);
         assert!((error - kept).abs() < 0.05, "{off} mm gives {error} mm");
     }
 }
 
 #[test]
 fn fast_clicks_count_once_and_stop_at_the_last_hole() {
-    let mut b = Bench::at_punch();
-    let spec = b.work().spec.clone();
-    for i in 0..spec.hole_count() + 5 {
-        b.point(spec.hole_target(i));
-        b.press();
-        b.release();
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::Stamp);
+    let Target::Hits(targets) = g.work().target() else { panic!() };
+    for i in 0..targets.len() + 5 {
+        g.point(targets[i.min(targets.len() - 1)].at);
+        g.press();
+        g.release();
     }
-    b.frames(2);
-    assert_eq!(punches(&b).len(), 18);
-    assert_eq!((b.work().holes.len(), b.work().step), (18, Step::Stitch));
+    g.frames(2);
+    assert_eq!(hits(&g).len(), targets.len());
+    assert_eq!(g.work().progress(), 1.0);
 }
 
 #[test]
 fn a_second_hit_in_the_same_hole_or_far_away_does_nothing() {
-    let mut b = Bench::at_punch();
-    let target = b.work().next_hole().unwrap();
+    let mut g = Game::punch();
+    let target = g.next().at;
     for p in [target, target, shifted(target, 0.0, 20.0)] {
-        b.point(p);
-        b.press();
-        b.release();
-        b.frames(1);
+        g.point(p);
+        g.press();
+        g.release();
+        g.frames(1);
     }
-    assert_eq!(punches(&b).len(), 1);
+    assert_eq!(hits(&g).len(), 1);
 }
 
 #[test]
 fn loss_of_focus_cancels_the_hit() {
-    let mut b = Bench::at_punch();
-    b.point(b.work().next_hole().unwrap());
-    b.press();
-    b.frames(5);
-    b.lose_focus();
-    b.release();
-    b.frames(2);
-    assert!(b.sent().is_empty());
+    let mut g = Game::punch();
+    g.point(g.next().at);
+    g.press();
+    g.frames(5);
+    g.lose_focus();
+    g.release();
+    g.frames(2);
+    assert!(g.actions().is_empty());
 }
 
 #[test]
 fn a_and_d_turn_the_tool() {
-    let mut b = Bench::at_punch();
-    b.point(b.work().next_hole().unwrap());
-    b.frames(1);
-    let start = b.pose().angle_rad;
-    b.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyA);
-    b.frames(10);
-    let turned = b.pose().angle_rad;
+    let mut g = Game::punch();
+    g.point(g.next().at);
+    g.frames(1);
+    let start = g.pose().angle_rad;
+    g.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyA);
+    g.frames(10);
+    let turned = g.pose().angle_rad;
     assert!(turned > start + 0.05, "A turns counter-clockwise");
-    let mut keys = b.0.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    let mut keys = g.0.world_mut().resource_mut::<ButtonInput<KeyCode>>();
     keys.release(KeyCode::KeyA);
     keys.press(KeyCode::KeyD);
-    b.frames(10);
-    assert!((b.pose().angle_rad - start).abs() < 1e-4);
+    g.frames(10);
+    assert!((g.pose().angle_rad - start).abs() < 1e-4);
 }
 
-// The stitch
+// Pull
 
 #[test]
 fn a_pull_of_15_mm_makes_a_correct_stitch() {
     for side in [1.0, -1.0] {
-        let mut b = Bench::at_stitch();
-        let hole = b.work().holes[1].at;
-        b.point(hole);
-        b.press();
-        b.frames(1);
-        b.point(shifted(hole, 0.0, 15.0 * side));
-        b.frames(2);
-        assert!(b.sent().is_empty());
-        assert!((b.pose().effort - 1.0).abs() < 0.02, "{}", b.pose().effort);
-        b.release();
-        b.frames(5);
-        let [BenchEvent::Stitch { tension }] = b.sent() else { panic!("{:?}", b.sent()) };
+        let mut g = Game::stitch();
+        let next = g.work().next_place().unwrap();
+        let (sin, cos) = next.angle_rad.sin_cos();
+        g.point(next.at);
+        g.press();
+        g.frames(1);
+        g.point(shifted(next.at, -15.0 * side * sin, 15.0 * side * cos));
+        g.frames(2);
+        assert!(g.sent().is_empty());
+        assert!((g.pose().effort - 1.0).abs() < 0.02, "{}", g.pose().effort);
+        g.release();
+        g.frames(5);
+        let [Gesture::Pull { tension }, Gesture::Lift] = g.sent() else { panic!("{:?}", g.sent()) };
         assert!((tension - 1.0).abs() < 0.02, "{tension}");
     }
 }
 
 #[test]
-fn fast_stitches_count_once_and_stop_at_the_last_hole() {
-    let mut b = Bench::at_stitch();
-    let holes = b.work().holes.clone();
-    for i in 1..holes.len() + 5 {
-        let at = holes[i.min(holes.len() - 1)].at;
-        b.point(at);
-        b.press();
-        b.point(shifted(at, 0.0, 15.0));
-        b.release();
-    }
-    b.frames(2);
-    assert_eq!(b.sent().len(), 17);
-    assert_eq!(b.work().step, Step::Done);
-    assert!(!b.pose().visible);
+fn loss_of_focus_cancels_the_stitch() {
+    let mut g = Game::stitch();
+    let hole = g.work().next_place().unwrap().at;
+    g.point(hole);
+    g.press();
+    g.point(shifted(hole, 0.0, 15.0));
+    g.lose_focus();
+    g.release();
+    g.frames(2);
+    assert!(g.actions().is_empty());
+}
+
+// Cover and press
+
+#[test]
+fn a_rub_leaves_no_gap_and_a_still_brush_sends_nothing() {
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::Glue);
+    let Target::Edge(paths) = g.work().target() else { panic!() };
+    let line = &paths[0].path;
+    g.point(line[0]);
+    g.frames(5);
+    assert!(g.sent().is_empty(), "the button is up");
+    g.press();
+    g.frames(10);
+    assert_eq!(g.actions().len(), 1);
+    assert!(g.pose().effort > 0.0);
+    g.release();
+    g.drag(&line[..2], 100.0);
+    let places: Vec<Point> = g
+        .actions()
+        .iter()
+        .map(|a| if let Gesture::Cover { at, .. } = a { *at } else { panic!("{a:?}") })
+        .collect();
+    assert!(places.len() > 5);
+    assert!(places.windows(2).all(|p| p[0].distance(p[1]) < 3.0), "{places:?}");
 }
 
 #[test]
-fn loss_of_focus_cancels_the_stitch() {
-    let mut b = Bench::at_stitch();
-    let hole = b.work().holes[1].at;
-    b.point(hole);
-    b.press();
-    b.point(shifted(hole, 0.0, 15.0));
-    b.lose_focus();
-    b.release();
-    b.frames(2);
-    assert!(b.sent().is_empty());
+fn a_longer_hold_on_the_fold_line_presses_more() {
+    let mut g = Game::at("key_fob", "veg_tan", StepKind::Fold);
+    let Target::Press { line, .. } = g.work().target() else { panic!() };
+    g.point(line[0].lerp(line[1], 0.5));
+    g.press();
+    g.frames(60);
+    let presses: Vec<f32> = g
+        .actions()
+        .iter()
+        .map(|a| if let Gesture::Press { pressure, .. } = a { *pressure } else { panic!("{a:?}") })
+        .collect();
+    assert!(presses[0] < 0.4 && presses.windows(2).all(|p| p[0] < p[1]), "{presses:?}");
+    assert_eq!(presses.last(), Some(&1.0));
+    assert_eq!(g.pose().effort, 1.0);
 }
 
 // The mark
 
 #[test]
-fn the_mark_shows_the_next_hole() {
-    let mut b = Bench::new();
-    b.frames(1);
-    assert_eq!(b.mark().1, Visibility::Hidden);
-    let mut b = Bench::at_punch();
-    let spec = b.work().spec.clone();
-    for i in 0..2 {
-        b.frames(1);
-        let (place, visibility) = b.mark();
+fn the_mark_shows_the_next_place() {
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::Glue);
+    assert_eq!(g.mark().1, Visibility::Hidden);
+    let mut g = Game::cut();
+    assert!(from_world(g.mark().0).distance(g.line()[0]) < 0.01);
+    let mut g = Game::punch();
+    for _ in 0..2 {
+        g.frames(1);
+        let target = g.next().at;
+        let (place, visibility) = g.mark();
         assert_ne!(visibility, Visibility::Hidden);
-        assert!(from_world(place).distance(spec.hole_target(i)) < 0.01);
-        assert!(place.y > 2.0 * MM_TO_WORLD);
-        b.point(spec.hole_target(i));
-        b.press();
-        b.release();
-        b.frames(1);
+        assert!(from_world(place).distance(target) < 0.01);
+        assert!(place.y > g.top_mm() * MM_TO_WORLD);
+        g.point(target);
+        g.press();
+        g.release();
+        g.frames(1);
     }
 }
 
 // The camera
 
 /// What the screen shows from left to right, in cm, at the centre of the picture.
-fn view_width(b: &mut Bench) -> f32 {
+fn view_width(b: &mut Game) -> f32 {
     let transform = GlobalTransform::from(b.camera());
+    let top = b.top_mm();
     let world = b.0.world_mut();
     let camera = world.query::<&Camera>().single(world).unwrap();
     let edge = |x| {
         let ray = camera.viewport_to_world(&transform, Vec2::new(x, VIEW.y / 2.0)).unwrap();
-        pointer_on_leather(ray).unwrap()
+        pointer_on_leather(ray, top).unwrap()
     };
     edge(0.0).distance(edge(VIEW.x)) * MM_TO_WORLD
 }
 
 #[test]
-fn the_camera_does_not_move_without_input() {
-    let mut b = Bench::new();
+fn the_camera_moves_only_at_a_new_step_or_piece() {
+    let mut b = Game::cut();
+    let first = b.camera();
     b.frames(60);
-    let start = Transform::from_xyz(0.0, 9.0, 6.0).looking_at(Vec3::ZERO, Vec3::Y);
-    assert!(b.camera().translation.distance(start.translation) < 1e-3);
-    assert!(b.camera().rotation.angle_between(start.rotation) < 1e-3);
+    assert!(b.camera().translation.distance(first.translation) < 1e-3);
+    b.work_on_piece();
+    let second = b.camera();
+    assert!(second.translation.distance(first.translation) > 0.5, "a new piece");
+    // The player can change the view immediately.
+    b.cursor(VIEW / 2.0);
+    b.wheel(3.0);
+    b.settle();
+    assert!(b.camera().translation.y < second.translation.y * 0.8);
+}
+
+/// Each target is in the window, for all steps of all items.
+#[test]
+fn a_new_view_shows_all_the_work() {
+    for item in ["key_fob", "card_holder", "folding_wallet"] {
+        let mut b = Game::empty();
+        b.0.insert_resource(Bench(ItemWork::start(item, "veg_tan", "AB").unwrap()));
+        while let Some(step) = b.work().step() {
+            b.settle();
+            let active = b.work().active_piece().unwrap().to_string();
+            let points: Vec<Point> = match b.work().target() {
+                Target::Layout { .. } => {
+                    let s = b.work().job().sheet();
+                    let (x, y) = (s.width_mm / 2.0, s.height_mm / 2.0);
+                    vec![Point { x, y }, Point { x: -x, y: -y }, Point { x: -x, y }]
+                }
+                Target::Paths(p) | Target::Edge(p) => {
+                    p.into_iter().filter(|p| p.piece == active).flat_map(|p| p.path).collect()
+                }
+                Target::Hits(h) => {
+                    h.into_iter().filter(|h| h.piece == active).map(|h| h.at).collect()
+                }
+                Target::Stitches { .. } => vec![b.work().next_place().unwrap().at],
+                Target::Area { outline, .. } => outline,
+                Target::Press { line, .. } => line.to_vec(),
+            };
+            let transform = GlobalTransform::from(b.camera());
+            let world = b.0.world_mut();
+            let camera = world.query::<&Camera>().single(world).unwrap();
+            for p in points {
+                let at = camera.world_to_viewport(&transform, to_world(p, 1.0)).unwrap();
+                let inside = at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all();
+                assert!(inside, "{item} {}: {p:?} is at {at:?}", step.id);
+            }
+            let work = &mut b.0.world_mut().resource_mut::<Bench>().0;
+            robot::play_step(work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
+        }
+    }
 }
 
 #[test]
 fn the_nearest_view_shows_5_cm() {
-    let mut b = Bench::new();
+    let mut b = Game::cut();
     b.cursor(VIEW / 2.0);
     for _ in 0..100 {
         b.wheel(1.0);
@@ -549,7 +977,7 @@ fn the_nearest_view_shows_5_cm() {
 
 #[test]
 fn zoom_keeps_the_point_below_the_pointer() {
-    let mut b = Bench::new();
+    let mut b = Game::cut();
     let p = Point { x: -20.0, y: -15.0 };
     b.point(p);
     b.frames(1);
@@ -563,7 +991,7 @@ fn the_camera_stays_above_the_bench() {
     for (x, y) in [(0.0, -1e5), (0.0, 1e5), (1e5, -1e5), (-1e5, -300.0), (f32::NAN, f32::INFINITY)]
     {
         for wheel in [1e6, -1e6, f32::NAN, 0.0] {
-            let mut b = Bench::new();
+            let mut b = Game::cut();
             b.cursor(VIEW / 2.0);
             b.wheel(wheel);
             b.button(MouseButton::Right, ButtonState::Pressed);
@@ -582,7 +1010,7 @@ fn the_camera_stays_above_the_bench() {
 fn camera_movement_does_not_depend_on_the_frame_rate() {
     let mut places = Vec::new();
     for (fps, frames) in [(30, 6), (150, 30)] {
-        let mut b = Bench::new();
+        let mut b = Game::cut();
         b.0.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1) / fps));
         b.cursor(VIEW / 2.0);
         b.button(MouseButton::Right, ButtonState::Pressed);
@@ -596,8 +1024,8 @@ fn camera_movement_does_not_depend_on_the_frame_rate() {
 
 #[test]
 fn the_camera_is_still_while_a_tool_works() {
-    let mut b = Bench::new();
-    b.point(cut_at(0.0));
+    let mut b = Game::cut();
+    b.point(Point::default());
     b.wheel(2.0);
     b.frames(1);
     b.press();

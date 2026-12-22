@@ -78,7 +78,7 @@ impl ItemWork {
         Plan::new(&self.job(), step, &self.initials).expect("`start` checks each step")
     }
 
-    fn plan(&self) -> Option<Plan> {
+    pub(crate) fn plan(&self) -> Option<Plan> {
         self.step().map(|step| self.plan_of(step))
     }
 
@@ -89,7 +89,7 @@ impl ItemWork {
         worked.map(|(step, log)| (step, self.plan_of(step), log))
     }
 
-    fn current(&self) -> &StepLog {
+    pub(crate) fn current(&self) -> &StepLog {
         self.log.last().expect("the log is never empty")
     }
 

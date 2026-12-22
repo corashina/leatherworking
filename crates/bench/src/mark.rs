@@ -1,10 +1,9 @@
-//! A faint ring shows the place of the next hole.
+//! A faint ring shows the next hole, or the place where a line starts or continues.
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
-use leather_core::ecs::{MM_TO_WORLD, Work, to_world};
-
-use crate::LEATHER_TOP_MM;
+use craft::ecs::Bench;
+use leather_core::ecs::{MM_TO_WORLD, to_world};
 
 const RADIUS_MM: f32 = 1.3;
 const LINE_MM: f32 = 0.2;
@@ -37,11 +36,22 @@ pub fn spawn_mark(
     ));
 }
 
-pub fn move_mark(work: Res<Work>, mark: Single<(&mut Transform, &mut Visibility), With<NextMark>>) {
+pub fn move_mark(
+    bench: Option<Res<Bench>>,
+    mark: Single<(&mut Transform, &mut Visibility), With<NextMark>>,
+) {
+    if bench.as_ref().is_some_and(|bench| !bench.is_changed()) {
+        return;
+    }
     let (mut transform, mut visibility) = mark.into_inner();
-    let next = work.0.next_hole();
-    if let Some(p) = next {
-        transform.set_if_neq(Transform::from_translation(to_world(p, LEATHER_TOP_MM + ABOVE_MM)));
+    let next = bench.and_then(|bench| {
+        let (work, next) = (&bench.0, bench.0.next_place()?);
+        let job = work.job();
+        let top_mm = job.thickness_mm(job.piece(&next.piece)?);
+        Some(to_world(next.at, top_mm + ABOVE_MM))
+    });
+    if let Some(place) = next {
+        transform.set_if_neq(Transform::from_translation(place));
     }
     visibility.set_if_neq(if next.is_some() { Visibility::Inherited } else { Visibility::Hidden });
 }

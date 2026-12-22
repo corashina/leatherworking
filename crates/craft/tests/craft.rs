@@ -358,3 +358,52 @@ fn a_fast_drag_cuts_a_full_piece_and_the_next_piece_waits_for_the_lift() {
     }
     assert_eq!(work.active_piece(), Some("front_l"));
 }
+
+/// The tool goes to `next_place`, and the record has the same place after that.
+#[test]
+fn next_place_is_where_the_work_continues() {
+    for (item, leather) in jobs() {
+        let mut work = start(item, leather);
+        while let Some(step) = work.step() {
+            let next = work.next_place();
+            match work.target() {
+                Target::Layout { .. } | Target::Edge(_) | Target::Area { .. } => {
+                    assert_eq!(next, None);
+                }
+                Target::Press { .. } => assert_eq!(next, None),
+                Target::Hits(hits) => assert_eq!(next.as_ref(), hits.first()),
+                Target::Paths(paths) => {
+                    let next = next.unwrap();
+                    assert_eq!((&next.piece, next.at), (&paths[0].piece, paths[0].path[0]));
+                    work.apply(Gesture::Follow { at: next.at }).unwrap();
+                    let at = leather_core::point_along(&paths[0].path, 4.0);
+                    work.apply(Gesture::Follow { at }).unwrap();
+                    assert!(work.next_place().unwrap().at.distance(at) < 0.02);
+                    work.apply(Gesture::Lift).unwrap();
+                }
+                Target::Stitches { .. } => {
+                    let next = next.unwrap();
+                    work.apply(Gesture::Pull { tension: 1.0 }).unwrap();
+                    let view = work.piece_view(&next.piece);
+                    assert_eq!(view.stitches.last().unwrap().1, next.at, "{item} {}", step.id);
+                }
+            }
+            robot::play_step(&mut work, &Player::PERFECT);
+            assert_eq!(work.next_place(), None, "{item} {}", step.id);
+            work.apply(Gesture::NextStep).unwrap();
+        }
+    }
+}
+
+#[test]
+fn placed_gives_the_patterns_of_the_layout_step_only() {
+    let mut work = start("key_fob", "veg_tan");
+    assert!(work.placed().is_empty());
+    let Target::Layout { pieces } = work.target() else { panic!() };
+    let at = Point { x: 30.0, y: 40.0 };
+    work.apply(Gesture::Place { piece: pieces[0].clone(), at, turn_deg: 90.0 }).unwrap();
+    assert_eq!(work.placed(), [(pieces[0].clone(), at, 90.0)]);
+    robot::play_step(&mut work, &Player::PERFECT);
+    work.apply(Gesture::NextStep).unwrap();
+    assert!(work.placed().is_empty());
+}

@@ -1,23 +1,32 @@
 //! The tool in the player's hand: the left button uses it, A and D turn it.
 
 use std::borrow::Cow;
+use std::f32::consts::FRAC_PI_2;
 
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use leather_core::ecs::{BenchCamera, BenchInput, ToolPose, Work};
-use leather_core::{BenchEvent, PieceRecord, Point, Step};
+use craft::ecs::{Bench, CraftInput, HeldTool};
+use craft::{Change, Gesture, ItemWork, Target};
+use leather_core::Point;
+use leather_core::ecs::{BenchCamera, ToolPose};
+use leather_data::StepKind;
 
-use crate::cut::{Stroke, knife};
-use crate::punch::{chisel_place, force, is_open};
-use crate::stitch::{Pull, line_angle, needle_place};
-use crate::{LEATHER_TOP_MM, ease, screen_to_leather};
+use crate::camera::wheel_lines;
+use crate::follow::{Stroke, blade};
+use crate::goal::{CurrentGoal, Goal};
+use crate::hit::{force, hit_place};
+use crate::place::Drag;
+use crate::pull::{Pull, needle_place};
+use crate::rub::{Rub, edge_angle, is_near};
+use crate::{Ui, ease, screen_to_leather};
 
 const TURN_RAD_PER_S: f32 = 1.0;
 /// Height of a tool that can work here, and of a tool that cannot.
 const READY_MM: f32 = 1.5;
 const WAIT_MM: f32 = 6.0;
 const LIFT_RATE: f32 = 25.0;
-/// The chisel stays in the leather for this time after a hit.
+/// The tool stays in the leather for this time after a hit.
 const HIT_S: f32 = 0.08;
 
 #[derive(Resource, Default)]
@@ -28,36 +37,56 @@ pub struct Hand {
     camera_turns: bool,
     /// The turn from the normal angle of the tool.
     turn_rad: f32,
+    /// The step of `turn_rad`.
+    step: Option<String>,
     action: Option<Action>,
     hit: Option<Hit>,
 }
 
 /// What the tool does while the player holds the left button.
 enum Action {
-    Cut(Stroke),
-    Punch { at: Point, held_s: f32 },
-    Stitch(Pull),
+    Place(Drag),
+    Follow(Stroke),
+    Hit { at: Point, held_s: f32 },
+    Pull(Pull),
+    Rub(Rub),
 }
 
-/// The last hit of the chisel, for the picture only.
+/// The last hit, for the picture only.
 struct Hit {
     at: Point,
     depth_mm: f32,
     left_s: f32,
 }
 
-/// The record as it will be after the events of this frame.
+/// The item as it will be after the gestures of this frame.
 /// So a second click in one frame knows about the first.
 pub struct Desk<'a> {
-    pub record: Cow<'a, PieceRecord>,
-    events: Vec<BenchEvent>,
+    pub work: Cow<'a, ItemWork>,
+    pub goal: Cow<'a, Option<Goal>>,
+    gestures: Vec<Gesture>,
 }
 
 impl Desk<'_> {
-    /// Sends only an event that the record accepts.
-    pub fn send(&mut self, event: BenchEvent) {
-        if self.record.to_mut().apply(event).is_ok() {
-            self.events.push(event);
+    /// Sends only a gesture that the item accepts. `None`: the item did not accept it.
+    pub fn send(&mut self, gesture: Gesture) -> Option<Change> {
+        // A dab is slow to calculate, and no other gesture of this frame needs it.
+        let dab = matches!(gesture, Gesture::Cover { .. } | Gesture::Press { .. });
+        let change =
+            if dab { Change::Marked } else { self.work.to_mut().apply(gesture.clone()).ok()? };
+        // The place on a line comes from the pointer, not from the goal.
+        if !dab && !matches!(gesture, Gesture::Follow { .. }) {
+            let goal = Goal::read(&self.work, self.goal.as_ref().as_ref());
+            self.goal = Cow::Owned(goal);
+        }
+        self.gestures.push(gesture);
+        Some(change)
+    }
+
+    /// Sends a gesture also when it is too early. Then `app` tells the player why.
+    fn ask(&mut self, gesture: Gesture) {
+        if self.send(gesture.clone()).is_none() {
+            self.gestures.push(gesture);
         }
     }
 }
@@ -69,90 +98,111 @@ impl Hand {
         if self.camera_turns {
             return;
         }
-        let record = &*desk.record;
-        self.action = match record.step {
-            Step::Cut => {
-                let mut stroke = Stroke::default();
-                stroke.move_to(pointer, desk);
-                Some(Action::Cut(stroke))
+        let Some(goal) = desk.goal.as_ref().as_ref() else { return };
+        self.action = match &goal.target {
+            Target::Layout { .. } => pointer.and_then(|p| Drag::new(p, desk)).map(Action::Place),
+            Target::Paths(_) => Some(Action::Follow(Stroke::default())),
+            Target::Hits(_) => {
+                pointer.and_then(|p| hit_place(p, goal)).map(|at| Action::Hit { at, held_s: 0.0 })
             }
-            Step::Punch => pointer
-                .and_then(|p| chisel_place(p, record))
-                .filter(|at| !is_open(*at, record))
-                .map(|at| Action::Punch { at, held_s: 0.0 }),
-            Step::Stitch => pointer.and_then(|p| {
-                needle_place(p, record).map(|hole| Action::Stitch(Pull::new(p, hole, record)))
-            }),
-            Step::Done => None,
+            Target::Stitches { .. } => pointer.and_then(|p| Pull::new(p, goal)).map(Action::Pull),
+            Target::Edge(_) | Target::Area { .. } | Target::Press { .. } => {
+                Some(Action::Rub(Rub::default()))
+            }
         };
         if self.action.is_some() {
             self.hit = None;
         }
+        self.move_to(pointer, desk);
     }
 
     fn move_to(&mut self, pointer: Option<Point>, desk: &mut Desk) {
         match (&mut self.action, pointer) {
-            (Some(Action::Cut(stroke)), _) => stroke.move_to(pointer, desk),
-            (Some(Action::Stitch(pull)), Some(p)) => pull.move_to(p),
+            (Some(Action::Follow(stroke)), _) => stroke.move_to(pointer, desk),
+            (Some(Action::Rub(rub)), _) => rub.move_to(pointer, desk),
+            (Some(Action::Pull(pull)), Some(p)) => pull.move_to(p),
+            (Some(Action::Place(drag)), Some(p)) => drag.move_to(p),
             _ => {}
         }
     }
 
     fn release(&mut self, desk: &mut Desk) {
-        match self.action.take() {
-            Some(Action::Cut(stroke)) => stroke.end(desk),
-            Some(Action::Punch { at, held_s }) => {
-                let force = force(held_s);
-                let angle_rad = desk.record.next_hole_angle() + self.turn_rad;
-                desk.send(BenchEvent::Punch { at, angle_rad, force });
-                self.hit = Some(Hit { at, depth_mm: force * LEATHER_TOP_MM, left_s: HIT_S });
+        match &mut self.action {
+            Some(Action::Hit { at, held_s }) => {
+                let (at, force) = (*at, force(*held_s));
+                if let Some(goal) = desk.goal.as_ref()
+                    && let Some(next) = &goal.next
+                {
+                    let depth_mm = force * hit_depth_mm(goal);
+                    let angle_rad = next.angle_rad + self.turn_rad;
+                    desk.send(Gesture::Hit { at, angle_rad, force });
+                    self.hit = Some(Hit { at, depth_mm, left_s: HIT_S });
+                }
             }
-            Some(Action::Stitch(pull)) => {
-                desk.send(BenchEvent::Stitch { tension: pull.tension() });
+            Some(Action::Pull(pull)) => {
+                desk.send(Gesture::Pull { tension: pull.tension() });
             }
-            None => {}
+            _ => {}
         }
+        self.stop(desk);
     }
 
-    /// Stops without a hit or a stitch. A cut stays, and the player can continue it.
+    /// Lifts the tool without a hit or a stitch. All other work stays.
     fn stop(&mut self, desk: &mut Desk) {
-        if let Some(Action::Cut(stroke)) = self.action.take() {
-            stroke.end(desk);
+        if let Some(Action::Place(drag)) = &mut self.action {
+            drag.send(desk);
+        }
+        if self.action.take().is_some() {
+            desk.send(Gesture::Lift);
         }
     }
 
     /// `lift_mm` is the height that the tool goes to.
-    fn pose(&self, pointer: Point, record: &PieceRecord) -> ToolPose {
-        let (at, angle_rad, lift_mm, effort) = match (&self.action, record.step) {
-            (Some(Action::Punch { at, held_s }), _) => {
-                (*at, record.next_hole_angle(), 0.0, force(*held_s))
+    fn pose(&self, pointer: Point, goal: &Goal) -> ToolPose {
+        let lift = |ready: bool| if ready { READY_MM } else { WAIT_MM };
+        let next_angle = goal.next.as_ref().map_or(0.0, |n| n.angle_rad);
+        let (at, angle_rad, lift_mm, effort) = match (&self.action, &goal.target) {
+            (Some(Action::Hit { at, held_s }), _) => (*at, next_angle, 0.0, force(*held_s)),
+            (Some(Action::Pull(pull)), _) => {
+                (pull.needle(), pull.line_angle + FRAC_PI_2, WAIT_MM, pull.tension())
             }
-            (Some(Action::Stitch(pull)), _) => {
-                let at = pull.needle();
-                let tension = pull.tension();
-                (at, line_angle(at, record) + std::f32::consts::FRAC_PI_2, WAIT_MM, tension)
+            (Some(Action::Follow(stroke)), _) if stroke.in_leather => {
+                let (at, angle) = blade(pointer, true, goal);
+                let depth_mm = if goal.kind == StepKind::Cut { goal.top_mm } else { 0.0 };
+                (at, angle, -depth_mm, 1.0)
             }
-            (Some(Action::Cut(stroke)), _) if stroke.in_leather => {
-                let (at, angle) = knife(pointer, true, record);
-                (at, angle, -LEATHER_TOP_MM, 1.0)
+            (Some(Action::Rub(rub)), _) if is_near(pointer, goal) => {
+                (pointer, edge_angle(pointer, goal), 0.0, rub.pressure(goal))
             }
-            (_, Step::Cut) => {
-                let (at, angle) = knife(pointer, false, record);
+            (Some(Action::Place(drag)), _) => (pointer, drag.turn_rad(), READY_MM, 1.0),
+            (_, Target::Layout { .. }) => (pointer, 0.0, READY_MM, 0.0),
+            (_, Target::Paths(_)) => {
+                let (at, angle) = blade(pointer, false, goal);
                 (at, angle, READY_MM, 0.0)
             }
-            (_, Step::Punch) => {
-                let place = chisel_place(pointer, record);
-                let lift = if place.is_some() { READY_MM } else { WAIT_MM };
-                (place.unwrap_or(pointer), record.next_hole_angle(), lift, 0.0)
+            (_, Target::Hits(_)) => {
+                let place = hit_place(pointer, goal);
+                (place.unwrap_or(pointer), next_angle, lift(place.is_some()), 0.0)
             }
-            (_, Step::Stitch | Step::Done) => {
-                let place = needle_place(pointer, record);
-                let lift = if place.is_some() { READY_MM } else { WAIT_MM };
+            (_, Target::Stitches { .. }) => {
+                let place = needle_place(pointer, goal);
                 let at = place.unwrap_or(pointer);
-                (at, line_angle(at, record) + std::f32::consts::FRAC_PI_2, lift, 0.0)
+                (at, next_angle + FRAC_PI_2, lift(place.is_some()), 0.0)
+            }
+            (_, Target::Edge(_) | Target::Area { .. } | Target::Press { .. }) => {
+                (pointer, edge_angle(pointer, goal), lift(is_near(pointer, goal)), 0.0)
             }
         };
         ToolPose { visible: true, at, angle_rad: angle_rad + self.turn_rad, lift_mm, effort }
+    }
+}
+
+/// How deep the hardest hit goes. A stamp and a rivet setter stay on the leather.
+fn hit_depth_mm(goal: &Goal) -> f32 {
+    match goal.kind {
+        StepKind::PunchSeam | StepKind::PunchRound => goal.top_mm,
+        StepKind::Stamp => goal.top_mm * 0.3,
+        _ => 0.0,
     }
 }
 
@@ -161,23 +211,57 @@ pub fn use_tool(
     mut events: MessageReader<WindowEvent>,
     mut hand: ResMut<Hand>,
     mut pose: ResMut<ToolPose>,
-    mut out: MessageWriter<BenchInput>,
+    mut held: ResMut<HeldTool>,
+    mut out: MessageWriter<CraftInput>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    work: Res<Work>,
+    bench: Option<Res<Bench>>,
+    goal: Res<CurrentGoal>,
+    ui: Ui,
+    focus: Option<Res<InputFocus>>,
+    windows: Query<(), With<Window>>,
     camera: Single<(&Camera, &Transform), With<BenchCamera>>,
 ) {
     let (camera, transform) = *camera;
     let hand = &mut *hand;
     let seconds = time.delta_secs();
-    let mut desk = Desk { record: Cow::Borrowed(&work.0), events: Vec::new() };
-    let on_leather =
-        |cursor: Option<Vec2>| cursor.and_then(|c| screen_to_leather(camera, transform, c));
+    held.set_if_neq(HeldTool(goal.0.as_ref().and_then(|g| g.tool.clone())));
 
+    let (Some(bench), Some(top_mm)) = (bench, goal.0.as_ref().map(|g| g.top_mm)) else {
+        // Nothing to work on. Only the place of the mouse is important.
+        for event in events.read() {
+            if let WindowEvent::CursorMoved(moved) = event {
+                hand.cursor = Some(moved.position);
+            }
+        }
+        *hand = Hand { cursor: hand.cursor, ..default() };
+        pose.set_if_neq(ToolPose { visible: false, effort: 0.0, ..pose.clone() });
+        return;
+    };
+    let mut desk =
+        Desk { work: Cow::Borrowed(&bench.0), goal: Cow::Borrowed(&goal.0), gestures: Vec::new() };
+    let on_leather =
+        |cursor: Option<Vec2>| cursor.and_then(|c| screen_to_leather(camera, transform, c, top_mm));
+
+    let active = ui.bench_is_active();
+    if !active {
+        hand.stop(&mut desk);
+    }
+    let step = goal.0.as_ref().map(|g| g.view.1.clone());
+    if hand.step != step {
+        // The new step can come while the button is down. Its tool waits for a new press.
+        hand.stop(&mut desk);
+        (hand.step, hand.turn_rad, hand.hit) = (step, 0.0, None);
+    }
     let turn = f32::from(keys.pressed(KeyCode::KeyA)) - f32::from(keys.pressed(KeyCode::KeyD));
-    hand.turn_rad += turn * TURN_RAD_PER_S * seconds;
-    if let Some(Action::Punch { held_s, .. }) = &mut hand.action {
-        *held_s += seconds;
+    if active && !matches!(hand.action, Some(Action::Place(_))) {
+        hand.turn_rad += turn * TURN_RAD_PER_S * seconds;
+    }
+    match &mut hand.action {
+        Some(Action::Hit { held_s, .. }) => *held_s += seconds,
+        Some(Action::Rub(rub)) => rub.hold(seconds, &mut desk),
+        Some(Action::Place(drag)) if keys.just_pressed(KeyCode::KeyR) => drag.turn(90.0),
+        _ => {}
     }
 
     for event in events.read() {
@@ -187,12 +271,20 @@ pub fn use_tool(
                 hand.move_to(on_leather(hand.cursor), &mut desk);
             }
             WindowEvent::CursorLeft(_) if hand.action.is_none() => hand.cursor = None,
+            WindowEvent::MouseWheel(wheel) => {
+                if let Some(Action::Place(drag)) = &mut hand.action {
+                    drag.turn_lines(wheel_lines(wheel));
+                }
+            }
             WindowEvent::MouseButtonInput(input) => {
                 match (input.button, input.state.is_pressed()) {
-                    (MouseButton::Left, true) => hand.press(on_leather(hand.cursor), &mut desk),
+                    // A drag that started on the leather continues over a sheet.
+                    (MouseButton::Left, true) if ui.takes_mouse() => {
+                        hand.press(on_leather(hand.cursor), &mut desk);
+                    }
                     (MouseButton::Left, false) => hand.release(&mut desk),
                     (MouseButton::Right, pressed) => {
-                        hand.camera_turns = pressed && hand.action.is_none();
+                        hand.camera_turns = pressed && hand.action.is_none() && ui.takes_mouse();
                     }
                     _ => {}
                 }
@@ -208,6 +300,20 @@ pub fn use_tool(
             _ => {}
         }
     }
+    // One place in each frame is sufficient for the picture.
+    if let Some(Action::Place(drag)) = &mut hand.action {
+        drag.send(&mut desk);
+    }
+
+    // Enter on a button of the interface is for that button.
+    let on_button = focus.and_then(|f| f.get()).is_some_and(|entity| !windows.contains(entity));
+    if active && !on_button && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+        hand.stop(&mut desk);
+        desk.ask(Gesture::NextStep);
+    } else if active && keys.just_pressed(KeyCode::KeyF) && desk.work.can_finish_row() {
+        hand.stop(&mut desk);
+        desk.send(Gesture::FinishRow);
+    }
 
     let in_window = |c: &Vec2| {
         camera
@@ -220,8 +326,8 @@ pub fn use_tool(
     }
 
     let pointer = on_leather(hand.cursor);
-    let mut next = match pointer {
-        Some(p) if !hand.away && desk.record.step != Step::Done => hand.pose(p, &desk.record),
+    let mut next = match (pointer, desk.goal.as_ref()) {
+        (Some(p), Some(goal)) if active && !hand.away => hand.pose(p, goal),
         _ => ToolPose { visible: false, effort: 0.0, ..pose.clone() },
     };
     next.lift_mm = pose.lift_mm + (next.lift_mm - pose.lift_mm) * ease(LIFT_RATE, seconds);
@@ -233,5 +339,5 @@ pub fn use_tool(
         }
     }
     pose.set_if_neq(next);
-    out.write_batch(desk.events.into_iter().map(BenchInput));
+    out.write_batch(desk.gestures.into_iter().map(CraftInput));
 }
