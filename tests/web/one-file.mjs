@@ -1,0 +1,52 @@
+// Checks the one-file build: the robot makes the first three items. Usage: node tests/web/one-file.mjs [file] [folder for pictures]
+import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const [file = "dist/leatherworking.html", out = "test-output"] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+// Mesa draws without a graphics card.
+process.env.VK_ICD_FILENAMES ??= "/usr/share/vulkan/icd.d/lvp_icd.json";
+const browser = await chromium.launch({ args: [
+  "--enable-unsafe-webgpu", "--enable-features=Vulkan,VulkanFromANGLE", "--use-angle=vulkan",
+  "--disable-vulkan-surface", "--ignore-gpu-blocklist",
+] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
+page.on("pageerror", (e) => errors.push(e.message));
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  console.log(ok ? "PASS" : "FAIL", name, detail);
+  if (!ok) failed++;
+};
+const state = () => page.evaluate(() => ({ ...document.body.dataset }));
+const act = async (command) => {
+  await page.evaluate((c) => { document.body.dataset.do = c; }, command);
+  await page.waitForFunction(() => !("do" in document.body.dataset) && document.body.dataset.busy !== "true", null, { timeout: 60_000, polling: 100 });
+  await page.waitForTimeout(400);
+};
+const picture = async (name) => {
+  const address = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+    requestAnimationFrame(() => done(document.getElementById("game").toDataURL()));
+  })));
+  writeFileSync(`${out}/${name}.png`, Buffer.from(address.split(",")[1], "base64"));
+};
+
+await page.goto(`${pathToFileURL(file).href}?test=1`);
+await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 170_000 });
+await act("scene off");
+await picture("one-file-choose");
+for (const [item, leather] of [["key_fob", "pull_up"], ["card_holder", "carpincho"], ["folding_wallet", "veg_tan"]]) {
+  await act(`start ${item} ${leather}`);
+  await act("play_to end");
+  const { step, place, scores } = await state();
+  const quality = JSON.parse(scores || "{}").quality;
+  check(`${item} in ${leather}`, step === "done" && place === "result" && quality >= 90, `${step} ${place} ${quality}`);
+}
+await act("go shelf");
+await picture("one-file-shelf");
+check("no errors", !errors.length, errors.join(" | ").slice(0, 600));
+await browser.close();
+process.exit(failed ? 1 : 0);

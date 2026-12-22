@@ -23,7 +23,7 @@ pub const TOOTH_SLANT_DEG: f32 = 45.0;
 // ---------------------------------------------------------------- shared parts
 
 /// The number of sides of a steel rod.
-const SIDES: usize = 96;
+pub(super) const SIDES: usize = 96;
 /// "No flat side", for `rod`.
 const ROUND: f32 = 9.0;
 
@@ -34,7 +34,7 @@ pub(super) fn lying(tilt: f32) -> Quat {
         * Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y))
 }
 
-fn soft_step(low: f32, high: f32, x: f32) -> f32 {
+pub(super) fn soft_step(low: f32, high: f32, x: f32) -> f32 {
     let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -46,7 +46,7 @@ fn round_point(angle: f32, radius: f32, y: f32) -> Vec3 {
 
 /// A turned surface around Y. Each point is (radius, height).
 /// The profile starts at the lower side, goes outward and up. A hole goes the other way.
-fn turned(profile: &[Vec2], sides: usize) -> Shape {
+pub(super) fn turned(profile: &[Vec2], sides: usize) -> Shape {
     let ring = |p: &Vec2| {
         (0..sides).map(|i| round_point(TAU * i as f32 / sides as f32, p.x, p.y)).collect()
     };
@@ -55,7 +55,7 @@ fn turned(profile: &[Vec2], sides: usize) -> Shape {
 
 /// A turned rod with flat places at the front and at the back.
 /// `flat(y)` is the distance from the axis to the flat place.
-fn rod(profile: &[Vec2], bevel: f32, flat: impl Fn(f32) -> f32) -> Shape {
+pub(super) fn rod(profile: &[Vec2], bevel: f32, flat: impl Fn(f32) -> f32) -> Shape {
     let half = SIDES / 2;
     let ring = |p: &Vec2| -> Vec<Vec3> {
         let (r, h) = (p.x, flat(p.y).min(p.x));
@@ -90,7 +90,7 @@ fn rod(profile: &[Vec2], bevel: f32, flat: impl Fn(f32) -> f32) -> Shape {
 }
 
 /// Rounds the corners of a profile. Each point is (radius, height, round).
-fn profile(points: &[(f32, f32, f32)]) -> Vec<Vec2> {
+pub(super) fn profile(points: &[(f32, f32, f32)]) -> Vec<Vec2> {
     let last = points.len() - 1;
     let each: Vec<_> = points
         .iter()
@@ -102,28 +102,28 @@ fn profile(points: &[(f32, f32, f32)]) -> Vec<Vec2> {
 
 /// A round rod with a milled flat place at the front and at the back, from `low` to `high`.
 /// The mill leaves a curve at both ends. The shape goes past the curves by a small distance.
-struct Milled {
-    radius: f32,
-    low: f32,
-    high: f32,
+pub(super) struct Milled {
+    pub(super) radius: f32,
+    pub(super) low: f32,
+    pub(super) high: f32,
     /// From the axis to the flat place.
-    flat: f32,
-    mill: f32,
+    pub(super) flat: f32,
+    pub(super) mill: f32,
 }
 
 impl Milled {
     /// The length of the curve at each end.
-    fn run(&self) -> f32 {
+    pub(super) fn run(&self) -> f32 {
         let rest = self.mill - (self.radius - self.flat);
         (self.mill * self.mill - rest * rest).sqrt()
     }
 
     /// The lower and the upper end of the shape.
-    fn ends(&self) -> (f32, f32) {
+    pub(super) fn ends(&self) -> (f32, f32) {
         (self.low - self.run() - 0.01, self.high + self.run() + 0.01)
     }
 
-    fn shape(&self) -> Shape {
+    pub(super) fn shape(&self) -> Shape {
         let (first, last) = self.ends();
         // The outline changes fast at the tip of the curve, so the rings are near each other there.
         let over: Vec<f32> = (0..=14)
@@ -142,13 +142,13 @@ impl Milled {
 }
 
 /// The distance to a milled flat from `low` to `high`. The mill leaves a curve at both ends.
-fn milled(y: f32, low: f32, high: f32, distance: f32, mill: f32) -> f32 {
+pub(super) fn milled(y: f32, low: f32, high: f32, distance: f32, mill: f32) -> f32 {
     let over = (low - y).max(y - high).max(0.0);
     if over >= mill { ROUND } else { distance + mill - (mill * mill - over * over).sqrt() }
 }
 
 /// The side of the top of a rod after many hits: wider, with a rolled lip.
-fn hit_lip(radius: f32, top: f32, lip: f32) -> Vec<Vec2> {
+pub(super) fn hit_lip(radius: f32, top: f32, lip: f32) -> Vec<Vec2> {
     [
         (0.0, 0.55),
         (0.08, 0.40),
@@ -166,7 +166,7 @@ fn hit_lip(radius: f32, top: f32, lip: f32) -> Vec<Vec2> {
 }
 
 /// The face at the top, up to the lip of `hit_lip`. It has a low dome.
-fn hit_face(radius: f32, top: f32, lip: f32) -> Shape {
+pub(super) fn hit_face(radius: f32, top: f32, lip: f32) -> Shape {
     let edge = radius + lip * 0.20;
     let points: Vec<Vec2> = (0..=20)
         .map(|i| {
@@ -328,7 +328,7 @@ fn back_half(low: f32, high: f32, radius: f32, sides: usize, inside: bool) -> Sh
 }
 
 /// A number such as `4.0`. The point has a small space only.
-fn short_number(whole: char, part: char, height: f32, line: f32) -> Shape {
+pub(super) fn short_number(whole: char, part: char, height: f32, line: f32) -> Shape {
     let one = |c: char, x: f32| {
         text::raised(&c.to_string(), height, line, 0.0012).moved(x * height, 0.0, 0.0)
     };
@@ -336,7 +336,7 @@ fn short_number(whole: char, part: char, height: f32, line: f32) -> Shape {
 }
 
 /// A size in mm on a flat place at the front. It reads from the bottom to the top.
-fn etched_size(whole: char, height: f32, y: f32, z: f32) -> Shape {
+pub(super) fn etched_size(whole: char, height: f32, y: f32, z: f32) -> Shape {
     let line = height * 0.13;
     short_number(whole, '0', height, line)
         .moved(-1.15 * height, 0.0, 0.0)
@@ -345,25 +345,23 @@ fn etched_size(whole: char, height: f32, y: f32, z: f32) -> Shape {
         .moved(0.0, y, z)
 }
 
-fn etch() -> Surface {
+pub(super) fn etch() -> Surface {
     Surface::ink().colors(Color::srgb(0.10, 0.095, 0.09), Color::srgb(0.32, 0.31, 0.30)).age(0.5)
 }
 
 // ---------------------------------------------------------------- stitching chisel
 
 /// The height where the teeth go into the head.
-const TOOTH_ROOT: f32 = 1.18;
+pub(super) const TOOTH_ROOT: f32 = 1.18;
 /// Half of the thickness of the head at the teeth.
-const ROOT_HALF: f32 = 0.155;
-/// Half of the width of the head.
-const HEAD_HALF: f32 = 0.745;
+pub(super) const ROOT_HALF: f32 = 0.155;
 
 /// One tooth with its middle at x = 0. `sides` gives the left and the right limit at the root.
-fn tooth(sides: (f32, f32)) -> Shape {
+pub(super) fn tooth(sides: (f32, f32), pitch: f32) -> Shape {
     // Half of the long and of the short side of the diamond section.
     let (long, short) = (0.132, 0.050);
     let slant = Vec2::from_angle(TOOTH_SLANT_DEG.to_radians());
-    let gap = TOOTH_PITCH_CM / 2.0 - long * slant.x;
+    let gap = pitch / 2.0 - long * slant.x;
     let mut heights: Vec<f32> =
         [0.0, 0.03, 0.08, 0.15, 0.22, 0.28, 0.33, 0.38, 0.44, 0.52, 0.62].to_vec();
     // The grinding wheel makes a round end. There the rings are close to each other.
@@ -402,29 +400,55 @@ fn tooth(sides: (f32, f32)) -> Shape {
 /// Diamond stitching chisel: 4 teeth, 4 mm from tooth to tooth.
 /// The origin is the middle of the row at the tips.
 pub fn stitching_chisel_4mm() -> ToolModel {
-    let first = -TOOTH_PITCH_CM * (TOOTH_COUNT as f32 - 1.0) / 2.0;
+    let mark = short_number('4', '0', 0.32, 0.044)
+        .moved(0.0, 3.06, 0.205)
+        .and(text::raised("MM", 0.19, 0.026, 0.0012).moved(0.0, 2.71, 0.205));
+    chisel((TOOTH_COUNT, TOOTH_PITCH_CM), 0.745, (3.25, 4.35), mark)
+        .view("teeth", Vec3::new(0.0, 0.8, 0.0), Vec3::new(0.45, 0.22, 1.0), 2.9)
+        .view("tips", Vec3::new(0.0, 0.35, 0.0), Vec3::new(-0.35, -0.75, 0.8), 2.2)
+        .view("mark", Vec3::new(0.0, 3.2, 0.2), Vec3::new(-0.35, 0.25, 1.0), 3.6)
+        .view("hit_end", Vec3::new(0.0, 10.4, 0.0), Vec3::new(0.35, 0.75, 0.8), 2.6)
+}
+
+/// The chisel for tight curves and for the last hole. Its tooth is equal to those of the 4 mm chisel.
+pub fn one_tooth_chisel() -> ToolModel {
+    let mark = text::raised("1", 0.15, 0.022, 0.0012).moved(0.0, 2.2, 0.205);
+    chisel((1, TOOTH_PITCH_CM), 0.25, (2.5, 4.35), mark)
+        .view("teeth", Vec3::new(0.0, 0.8, 0.0), Vec3::new(0.45, 0.22, 1.0), 2.4)
+        .view("mark", Vec3::new(0.0, 2.4, 0.2), Vec3::new(-0.35, 0.25, 1.0), 2.4)
+}
+
+/// A chisel with a number of teeth and the distance from tooth to tooth in cm.
+/// `head_half` is half of the width of the head. The head becomes round between the two heights.
+pub(super) fn chisel(
+    (count, pitch): (usize, f32),
+    head_half: f32,
+    (low, high): (f32, f32),
+    mark: Shape,
+) -> ToolModel {
+    let first = -pitch * (count as f32 - 1.0) / 2.0;
     // The sides of the head are round, so its corners are a little nearer to the middle.
-    let limit = (HEAD_HALF * HEAD_HALF - ROOT_HALF * ROOT_HALF).sqrt();
-    let teeth = Shape::join((0..TOOTH_COUNT).map(|i| {
-        let x = first + TOOTH_PITCH_CM * i as f32;
-        let half = TOOTH_PITCH_CM / 2.0;
+    let limit = (head_half * head_half - ROOT_HALF * ROOT_HALF).sqrt();
+    let teeth = Shape::join((0..count).map(|i| {
+        let x = first + pitch * i as f32;
+        let half = pitch / 2.0;
         let sides = (
             if i == 0 { -limit - x } else { -half },
-            if i + 1 == TOOTH_COUNT { limit - x } else { half },
+            if i + 1 == count { limit - x } else { half },
         );
-        tooth(sides).moved(x, 0.0, 0.0)
+        tooth(sides, pitch).moved(x, 0.0, 0.0)
     }));
 
     let mut head = vec![Vec2::new(0.0, TOOTH_ROOT)];
     let steps = 80;
     head.extend((0..=steps).map(|i| {
         let y = TOOTH_ROOT + (4.56 - TOOTH_ROOT) * i as f32 / steps as f32;
-        let r = HEAD_HALF + (0.49 - HEAD_HALF) * soft_step(3.25, 4.35, y);
+        let r = head_half + (0.49 - head_half) * soft_step(low, high, y);
         Vec2::new(r, y)
     }));
     let flat = |y: f32| {
         let thin = (0.205 - ROOT_HALF) * soft_step(TOOTH_ROOT, 2.1, y);
-        milled(y, 0.0, 3.35, ROOT_HALF + thin, 1.9)
+        milled(y, 0.0, low + 0.1, ROOT_HALF + thin, 1.9)
     };
     let head = rod(&head, 0.022, flat);
 
@@ -443,10 +467,6 @@ pub fn stitching_chisel_4mm() -> ToolModel {
     shaft.extend(hit_lip(radius, top, lip));
     let hit = |s| battered(s, radius, top, 11, 0.13);
 
-    let mark = short_number('4', '0', 0.32, 0.044)
-        .moved(0.0, 3.06, 0.205)
-        .and(text::raised("MM", 0.19, 0.026, 0.0012).moved(0.0, 2.71, 0.205));
-
     ToolModel::default()
         .part("teeth", Surface::polished_steel().age(0.12).seed(0.1), teeth)
         .part("head", Surface::steel().roughness(0.26).age(0.4).seed(0.2), head)
@@ -458,10 +478,6 @@ pub fn stitching_chisel_4mm() -> ToolModel {
         .part("hit_face", hammered().seed(0.35), hit(hit_face(radius, top, lip)))
         .part("mark", etch().seed(0.4), mark)
         .lies(lying(-0.6))
-        .view("teeth", Vec3::new(0.0, 0.8, 0.0), Vec3::new(0.45, 0.22, 1.0), 2.9)
-        .view("tips", Vec3::new(0.0, 0.35, 0.0), Vec3::new(-0.35, -0.75, 0.8), 2.2)
-        .view("mark", Vec3::new(0.0, 3.2, 0.2), Vec3::new(-0.35, 0.25, 1.0), 3.6)
-        .view("hit_end", Vec3::new(0.0, 10.4, 0.0), Vec3::new(0.35, 0.75, 0.8), 2.6)
 }
 
 // ---------------------------------------------------------------- mallet
@@ -810,7 +826,7 @@ pub fn round_hole_punch() -> ToolModel {
 // ---------------------------------------------------------------- rivet setter
 
 /// The points of a hollow part of a ball, from the middle to the edge at height 0.
-fn dish(radius: f32, depth: f32, steps: usize) -> Vec<Vec2> {
+pub(super) fn dish(radius: f32, depth: f32, steps: usize) -> Vec<Vec2> {
     let ball = (radius * radius + depth * depth) / (2.0 * depth);
     let end = (radius / ball).asin();
     (0..=steps)
@@ -908,9 +924,14 @@ mod tests {
     /// Parts without a hole point outward, also when they are open.
     #[test]
     fn faces_point_outward() {
-        for tool in
-            [stitching_chisel_4mm(), mallet(), round_hole_punch(), rivet_setter(), rivet_anvil()]
-        {
+        for tool in [
+            stitching_chisel_4mm(),
+            one_tooth_chisel(),
+            mallet(),
+            round_hole_punch(),
+            rivet_setter(),
+            rivet_anvil(),
+        ] {
             for part in &tool.parts {
                 let (low, high) = part.shape.bounds();
                 assert!(low.is_finite() && high.is_finite(), "{}", part.name);

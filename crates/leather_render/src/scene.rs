@@ -7,12 +7,11 @@ use bevy::light::{
     CascadeShadowConfigBuilder, DirectionalLightShadowMap, GeneratedEnvironmentMapLight,
     ShadowFilteringMethod,
 };
-use bevy::pbr::ContactShadows;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
-use leather_core::ecs::BenchCamera;
+use leather_core::ecs::{BenchCamera, BenchSet, SceneReady};
 use tool_models::Model;
 
 pub struct ScenePlugin;
@@ -22,7 +21,8 @@ impl Plugin for ScenePlugin {
         app.insert_resource(ClearColor(Color::srgb(0.17, 0.135, 0.105)))
             .insert_resource(DirectionalLightShadowMap { size: 4096 })
             .add_systems(Startup, (spawn_light, spawn_table))
-            .add_systems(PostStartup, prepare_camera);
+            .add_systems(PostStartup, prepare_camera)
+            .add_systems(Update, keep_reflections.in_set(BenchSet::Draw));
     }
 }
 
@@ -42,13 +42,26 @@ fn prepare_camera(
             Msaa::Sample4,
             Tonemapping::TonyMcMapface,
             ShadowFilteringMethod::Gaussian,
-            ContactShadows { linear_steps: 12, thickness: 0.06, length: 0.12 },
             GeneratedEnvironmentMapLight {
                 environment_map: room.clone(),
                 intensity: 420.0,
                 ..default()
             },
         ));
+    }
+}
+
+/// The room does not change, so Bevy must calculate its reflections only one time, not in each frame.
+/// The result stays on the camera.
+fn keep_reflections(
+    mut commands: Commands,
+    ready: Res<SceneReady>,
+    cameras: Query<Entity, (With<BenchCamera>, With<GeneratedEnvironmentMapLight>)>,
+) {
+    if ready.0 {
+        for camera in &cameras {
+            commands.entity(camera).remove::<GeneratedEnvironmentMapLight>();
+        }
     }
 }
 
@@ -59,7 +72,6 @@ fn spawn_light(mut commands: Commands) {
             color: Color::srgb(1.0, 0.965, 0.91),
             illuminance: 4_600.0,
             shadow_maps_enabled: true,
-            contact_shadows_enabled: true,
             shadow_depth_bias: 0.01,
             shadow_normal_bias: 0.8,
             ..default()

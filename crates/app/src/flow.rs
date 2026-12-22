@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::{Change, Gesture, ItemWork, Refused};
 use game_ui::view::Notice;
-use game_ui::{Panel, Place, Screens, UiAction};
+use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
 use shop::Mode;
@@ -17,7 +17,7 @@ use crate::save::{self, Made};
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
 
-/// There is no setting for the letters yet.
+/// The letters when the player removed the initials in the settings.
 const INITIALS: &str = "AB";
 
 /// The systems that change the place in the game. They run before and after `BenchSet::Record`.
@@ -56,16 +56,21 @@ struct Game<'w, 's> {
     screens: ResMut<'w, Screens>,
     notice: ResMut<'w, Notice>,
     trade: Trade<'w>,
+    settings: Res<'w, Settings>,
 }
 
 impl Game<'_, '_> {
+    fn initials(&self) -> &str {
+        if self.settings.initials.is_empty() { INITIALS } else { &self.settings.initials }
+    }
+
     /// Continues the saved work on this item, or starts a new item.
     fn start(&mut self, item: &str, leather: &str, mode: Mode) {
         if self.trade.is_open() {
             return self.start_job(item, leather, mode);
         }
         let saved = save::read_work(&mut self.save.0, item, leather, &mut self.notice);
-        match saved.map_or_else(|| ItemWork::start(item, leather, INITIALS), Ok) {
+        match saved.map_or_else(|| ItemWork::start(item, leather, self.initials()), Ok) {
             Ok(work) => {
                 save::open_work(&mut self.save.0, &save::old_work_name(&work), &work);
                 self.commands.insert_resource(Bench(work));
@@ -79,6 +84,7 @@ impl Game<'_, '_> {
 
     /// The same with the rules of the shop.
     fn start_job(&mut self, item: &str, leather: &str, mode: Mode) {
+        let initials = self.initials().to_owned();
         let save = &mut self.save.0;
         match self.trade.start(save, item, leather, mode) {
             Ok(()) => {}
@@ -98,7 +104,7 @@ impl Game<'_, '_> {
             |mut work: ItemWork| self.trade.lay_sheet(save, &mut work).then_some(work);
         let work = match saved.and_then(&mut on_sheet) {
             Some(work) => Ok(work),
-            None => ItemWork::start(item, leather, INITIALS)
+            None => ItemWork::start(item, leather, &initials)
                 .map(|work| on_sheet(work.clone()).unwrap_or(work)),
         };
         match work {
