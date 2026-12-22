@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::visibility::NoFrustumCulling;
+use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -28,6 +28,13 @@ pub struct WornPlace {
     /// Half of the width and half of the depth of the body part there, in cm.
     pub half_width: f32,
     pub half_depth: f32,
+}
+
+/// The size of the body, in cm. The crate adds it to the character and changes it with the `Look`.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct BodySize {
+    pub height: f32,
+    pub eye_height: f32,
 }
 
 pub struct CharacterPlugin;
@@ -67,12 +74,16 @@ impl Default for Workshop {
 #[derive(Component)]
 struct Body {
     drawn: Look,
+    /// The parts are on the same layers as the character.
+    layers: RenderLayers,
     bones: Vec<Entity>,
     heads: Vec<Vec3>,
     hip_half_width: f32,
     turns: Vec<Quat>,
     bind: Handle<SkinnedMeshInverseBindposes>,
     parts: Vec<Entity>,
+    /// The parts that are drawn now, with their meshes.
+    last: Vec<(Part, Handle<Mesh>)>,
     places: Vec<Entity>,
     head_picture: Handle<Image>,
     eye_picture: Handle<Image>,
@@ -86,15 +97,17 @@ struct Stores<'w> {
     binds: ResMut<'w, Assets<SkinnedMeshInverseBindposes>>,
 }
 
+type Drawn<'a> = (Entity, &'a Character, Option<&'a RenderLayers>, Option<&'a mut Body>);
+
 fn rebuild(
     mut commands: Commands,
     mut shop: ResMut<Workshop>,
     mut stores: Stores,
-    mut characters: Query<(Entity, &Character, Option<&mut Body>), Changed<Character>>,
+    mut characters: Query<Drawn, Changed<Character>>,
 ) {
-    for (entity, Character(look), body) in &mut characters {
+    for (entity, Character(look), layers, body) in &mut characters {
         let Some(mut body) = body else {
-            let body = first_build(&mut commands, entity, look, &mut shop, &mut stores);
+            let body = first_build(&mut commands, entity, look, layers, &mut shop, &mut stores);
             commands.entity(entity).insert(body);
             continue;
         };
@@ -115,6 +128,7 @@ fn first_build(
     commands: &mut Commands,
     entity: Entity,
     look: &Look,
+    layers: Option<&RenderLayers>,
     shop: &mut Workshop,
     stores: &mut Stores,
 ) -> Body {
@@ -142,12 +156,14 @@ fn first_build(
     });
     let mut body = Body {
         drawn: look.clone(),
+        layers: layers.cloned().unwrap_or_default(),
         turns: vec![Quat::IDENTITY; bones.len()],
         bones,
         heads: Vec::new(),
         hip_half_width: 0.0,
         bind: stores.binds.add(Vec::<Mat4>::new()),
         parts: Vec::new(),
+        last: Vec::new(),
         places: places.to_vec(),
         head_picture: stores.images.add(shop.head_paint.image(&look.colors)),
         eye_picture: stores.images.add(pictures::eye(look.colors.eyes)),
@@ -170,6 +186,7 @@ fn dress(
     let _ = stores.binds.insert(&body.bind, bind.into());
     body.heads.clone_from(&figure.bones);
     body.hip_half_width = figure.hip_half_width;
+    commands.entity(entity).insert(size(figure));
 
     for (&place, &at) in Place::ALL.iter().zip(&body.places) {
         let Anchor { bone, at: point, half_width, half_depth } =
@@ -180,9 +197,14 @@ fn dress(
         ));
     }
 
+    let last = std::mem::take(&mut body.last);
     for (i, part) in figure.parts.iter().enumerate() {
         let (material, tile) = material(part.material, look, shop, &mut stores.images, body);
-        let mesh = Mesh3d(stores.meshes.add(mesh(part, tile)));
+        // A slider for the nose does not change the shoes. The upload of a mesh is slow.
+        let same = last.get(i).filter(|(old, _)| same_mesh(old, part));
+        let mesh = same.map_or_else(|| stores.meshes.add(mesh(part, tile)), |(_, m)| m.clone());
+        body.last.push((part.clone(), mesh.clone()));
+        let mesh = Mesh3d(mesh);
         let material = MeshMaterial3d(stores.materials.add(material));
         if let Some(&old) = body.parts.get(i) {
             commands.entity(old).insert((mesh, material, Visibility::Inherited));
@@ -190,14 +212,31 @@ fn dress(
             let skin =
                 SkinnedMesh { inverse_bindposes: body.bind.clone(), joints: body.bones.clone() };
             // The bounds of the mesh do not follow the bones.
-            let part =
-                commands.spawn((mesh, material, skin, NoFrustumCulling, ChildOf(entity))).id();
+            let part = (mesh, material, skin, NoFrustumCulling, body.layers.clone());
+            let part = commands.spawn((part, ChildOf(entity))).id();
             body.parts.push(part);
         }
     }
     for &extra in &body.parts[figure.parts.len()..] {
         commands.entity(extra).insert(Visibility::Hidden);
     }
+}
+
+fn same_mesh(a: &Part, b: &Part) -> bool {
+    let fabric = |p: &Part| match p.material {
+        Matter::Cloth(piece) => Some(piece.fabric),
+        _ => None,
+    };
+    a.positions == b.positions && a.triangles == b.triangles && fabric(a) == fabric(b)
+}
+
+fn size(figure: &Figure) -> BodySize {
+    let heights = |material| {
+        let parts = figure.parts.iter().filter(move |p| p.material == material);
+        parts.flat_map(|p| p.positions.iter().map(|p| p.y))
+    };
+    let eyes = heights(Matter::Eye).fold((0.0, 0.0), |(sum, n), y| (sum + y, n + 1.0));
+    BodySize { height: heights(Matter::Head).fold(0.0, f32::max), eye_height: eyes.0 / eyes.1 }
 }
 
 fn color(c: Rgb) -> Color {

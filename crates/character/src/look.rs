@@ -278,7 +278,8 @@ pub static SLIDERS: &[Slider] = &[
         Mouth,
         Two(&[("mouth-angles-down", "mouth-angles-up")]),
         0.7,
-    ),
+    )
+    .from(0.3),
     slider(
         "upper_lip",
         "Upper lip",
@@ -335,6 +336,13 @@ impl Values {
         }
     }
 
+    /// Puts all sliders of a group back to their start.
+    pub fn reset(&mut self, group: Group) {
+        for slider in SLIDERS.iter().filter(|s| s.group == group) {
+            self.0.remove(slider.id);
+        }
+    }
+
     pub fn with(mut self, id: &str, value: f32) -> Self {
         self.set(id, value);
         self
@@ -375,9 +383,9 @@ choices!(
     Pose {
         Relaxed = "Relaxed",
         Hip = "Hand on hip",
-        Show = "Show the hands",
+        Show = "Show hands",
         Confident = "Hands on hips",
-        Turn = "Look to the side",
+        Turn = "Look aside",
     }
 );
 
