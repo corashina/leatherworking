@@ -1,0 +1,126 @@
+//! Draws any step of any item without a window, and saves pictures.
+//! `cargo run -p leather_render --example steps -- [folder] [width] item:leather:step:part[:view]...`
+//! `step` can be `end`. With `step+1`, the first part of the step is complete. `part` is the part
+//! of this work that is done, 0 to 1.
+//! `view`: `all` (default), `near`, `low`, `side` or `bench`.
+
+use std::path::Path;
+
+use bevy::camera::RenderTarget;
+use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::window::ExitCondition;
+use bevy::winit::WinitPlugin;
+use craft::ecs::{Bench, CraftPlugin};
+use craft::robot::{Player, gestures, play_step};
+use craft::{Gesture, ItemWork};
+use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, to_world};
+use leather_render::{Drawings, LeatherRenderPlugin};
+
+#[derive(Resource, Default)]
+struct Saved(usize);
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [folder, width, shots @ ..] = &args[..] else {
+        panic!("give a folder, a width and one or more item:leather:step:part");
+    };
+    let width: u32 = width.parse().expect("the width is a number");
+    std::fs::create_dir_all(folder).expect("the folder for the pictures");
+
+    let window =
+        WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() };
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(window).disable::<WinitPlugin>())
+        .add_plugins((ContractPlugin, CraftPlugin, LeatherRenderPlugin))
+        .init_resource::<Saved>()
+        .add_observer(|_: On<ScreenshotCaptured>, mut saved: ResMut<Saved>| saved.0 += 1);
+    let target = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new_target_texture(
+        width,
+        width * 9 / 16,
+        TextureFormat::Rgba8UnormSrgb,
+        None,
+    ));
+    let camera = app
+        .world_mut()
+        .spawn((Camera3d::default(), BenchCamera, RenderTarget::Image(target.clone().into())))
+        .id();
+    app.finish();
+    app.cleanup();
+
+    for shot in shots {
+        let words: Vec<&str> = shot.split(':').collect();
+        let [item, leather, step, part, view @ ..] = &words[..] else {
+            panic!("{shot}: give item:leather:step:part");
+        };
+        let part = part.parse().expect("the part is a number");
+        app.world_mut().insert_resource(Bench(play(item, leather, step, part)));
+        // The drawings of a new item come in the next frame.
+        app.update();
+        app.update();
+        let view = view.first().copied().unwrap_or("all");
+        let (from, to) = look(app.world().resource::<Drawings>(), view);
+        *app.world_mut().get_mut::<Transform>(camera).unwrap() =
+            Transform::from_translation(from).looking_at(to, Vec3::Y);
+        for _ in 0..600 {
+            app.update();
+            if app.world().resource::<SceneReady>().0 {
+                break;
+            }
+        }
+        // The new shapes need some frames.
+        for _ in 0..4 {
+            app.update();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let path = Path::new(folder).join(format!("{item}-{step}-{part}-{view}.png"));
+        let before = app.world().resource::<Saved>().0;
+        app.world_mut().spawn(Screenshot::image(target.clone())).observe(save_to_disk(path));
+        while app.world().resource::<Saved>().0 == before {
+            app.update();
+        }
+    }
+}
+
+/// The camera and the point that it looks at. The active piece is the first piece.
+fn look(drawings: &Drawings, view: &str) -> (Vec3, Vec3) {
+    let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+    let count = if view == "bench" { drawings.pieces.len() } else { 1 };
+    for piece in drawings.pieces.iter().take(count) {
+        for p in &piece.view.outline {
+            let at = piece.place.transform_point(to_world(*p, 0.0)).into();
+            (low, high) = (low.min(at), high.max(at));
+        }
+    }
+    let middle = low.midpoint(high);
+    let size = (high - low).max_element().max(1.0);
+    let front = Vec3::new(low.x + (high.x - low.x) * 0.3, middle.y, high.z - 0.6);
+    match view {
+        "near" => (front + Vec3::new(0.0, 3.6, 2.6), front),
+        "low" => (front + Vec3::new(-1.2, 1.0, 2.4), front),
+        "side" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
+        _ => (middle + Vec3::new(-0.2, 1.1, 0.75) * size, middle),
+    }
+}
+
+fn play(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
+    let (step, parts) = step.split_once('+').unwrap_or((step, "0"));
+    let mut work = ItemWork::start(item, leather, "AB").unwrap();
+    while work.step().is_some_and(|s| s.id != step) {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    for _ in 0..parts.parse().expect("the number of complete parts") {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    while work.step().is_some() && work.progress() < part {
+        for gesture in gestures(&work, &Player::PERFECT) {
+            if work.progress() < part {
+                work.apply(gesture).unwrap();
+            }
+        }
+    }
+    work
+}

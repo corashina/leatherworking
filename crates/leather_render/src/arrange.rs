@@ -2,18 +2,23 @@
 //! glued to it above and below it, all other pieces in columns at its sides.
 
 use bevy::prelude::*;
-use craft::{EdgeState, ItemWork, PieceView, Target};
+use craft::{EdgeState, ItemWork, PieceView, Target, surface_reach_mm};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{
     Action, Edge, Job, Material, Piece, Place, Step, StepKind, catalog, shape::bounds,
 };
 
-use crate::fold::{bend_group, rivets};
+use crate::assembly::{
+    clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
+};
+use crate::fold::{fold_group, mm, on_leather};
+use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
 use crate::targets::{TargetMark, target_marks};
 use crate::waste::waste;
+use crate::zip::zips;
 
 /// Uncut leather around the pattern.
 pub(crate) const BLANK_MM: f32 = 8.0;
@@ -21,6 +26,8 @@ pub(crate) const BLANK_MM: f32 = 8.0;
 const GAP_MM: f32 = 14.0;
 /// The height of a rivet cap.
 const CAP_MM: f32 = 1.3;
+/// A finished bag looks a little to the warm lamp.
+const LAMP_RAD: f32 = 0.45;
 /// A column of pieces is not longer than this, if possible.
 const COLUMN_MM: f32 = 230.0;
 
@@ -41,10 +48,8 @@ pub struct PieceDrawing {
 pub struct Drawings {
     pub pieces: Vec<PieceDrawing>,
     pub targets: Vec<TargetMark>,
-    /// The caps of the rivets. +y goes out of the leather.
-    pub rivets: Vec<Isometry3d>,
-    /// The split rings.
-    pub rings: Vec<Isometry3d>,
+    /// The rings, buckles, rivets and all other parts that the player does not make.
+    pub fitted: Vec<Fitted>,
     /// The top of the bench is here: 0 or less.
     pub table_mm: f32,
 }
@@ -53,13 +58,38 @@ impl Drawings {
     /// The lowest and the highest corner of all pieces and fittings, in cm. `None` without pieces.
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
-        let rings = self.rings.iter().flat_map(|ring| {
-            let r = crate::ring::OUTSIDE_MM / 2.0 * MM_TO_WORLD;
-            let side = |v: Vec3| Vec3::from(ring.translation) + ring.rotation * v;
-            [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z].map(|v| side(v * r))
+        let parts = self.fitted.iter().flat_map(|part| match &part.what {
+            What::Zip(zip) => zip.tapes.iter().flatten().map(|(at, _)| *at * MM_TO_WORLD).collect(),
+            What::Clip => Vec::new(),
+            What::Hardware(id) => {
+                let [x, z, y] = catalog().hardware(id).map_or([0.0; 3], |h| h.size_mm);
+                let size = Vec3::new(x, y, z) * MM_TO_WORLD;
+                // A part in a fold starts at its bar. The other parts have their centre at 0,0,0.
+                let (low, high) = if id == "split_ring_25" || !hangs_in_fold(id) {
+                    (Vec3::new(-0.5, 0.0, -0.5), Vec3::new(0.5, 1.0, 0.5))
+                } else {
+                    (Vec3::new(0.0, -0.5, -0.5), Vec3::new(1.0, 0.5, 0.5))
+                };
+                [low, high].map(|p| Vec3::from(part.place * (p * size))).into()
+            }
         });
-        let caps = self.rivets.iter().map(|cap| *cap * (Vec3::Y * CAP_MM * MM_TO_WORLD));
-        points.chain(rings).chain(caps).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+        points.chain(parts).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
+    /// Moves all pieces and parts. The places are in cm.
+    pub fn move_by(&mut self, to: Isometry3d) {
+        self.pieces.iter_mut().for_each(|piece| piece.place = to * piece.place);
+        for part in &mut self.fitted {
+            if let What::Zip(zip) = &mut part.what {
+                let place = mm(to);
+                for (at, out) in zip.tapes.iter_mut().flatten() {
+                    *at = place * *at;
+                    *out = to.rotation * *out;
+                }
+            } else {
+                part.place = to * part.place;
+            }
+        }
     }
 
     /// The height of the leather at a place on the active piece.
@@ -91,13 +121,12 @@ fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
     let mut result = Vec::new();
     for i in 0..outline.len() {
         let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
-        let count = if piece.extra.bend.is_some() { a.distance(b).ceil().max(1.0) } else { 1.0 };
+        let count = if !piece.extra.form.is_flat() { a.distance(b).ceil().max(1.0) } else { 1.0 };
         for k in 0..count as usize {
             let p = a.lerp(b, k as f32 / count);
             for mm in [0.0, piece.view.thickness_mm] {
                 let at = Vec3::new(p.x, mm, -p.y);
-                let bent = piece.extra.bend.as_ref().map(|bend| bend.place(at).0.translation);
-                let at = bent.map_or(at, Vec3::from);
+                let at = Vec3::from(piece.extra.form.place(at).0.translation);
                 result.push(piece.place * (at * MM_TO_WORLD) / MM_TO_WORLD);
             }
         }
@@ -106,8 +135,90 @@ fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
 }
 
 /// The lowest place of a group on the bench, in mm.
-fn lowest(group: &[PieceDrawing]) -> f32 {
+pub(crate) fn lowest(group: &[PieceDrawing]) -> f32 {
     group.iter().flat_map(surface).map(|p| p.y).fold(f32::INFINITY, f32::min)
+}
+
+/// Pieces that hold together, and the hardware on them.
+type Together = (Vec<PieceDrawing>, Vec<Fitted>);
+
+/// The pieces that are joined to the active piece, and all other groups.
+struct Build<'a> {
+    active: &'a Piece,
+    /// The flat stack with the active piece, before the folds.
+    stack: Vec<PieceDrawing>,
+    joined: Together,
+    others: Vec<Vec<&'a Piece>>,
+}
+
+impl<'a> Build<'a> {
+    /// `with_straps`: also the shoulder straps of a backpack.
+    fn new(work: &ItemWork, job: &Job<'a>, with_straps: bool) -> Option<Self> {
+        let active = work.active_piece().and_then(|id| job.piece(id));
+        let active = active.or(job.pieces().next())?;
+        let mut others = groups(work, job);
+        let first = others.iter().position(|g| g.iter().any(|p| p.id == active.id)).unwrap_or(0);
+        let centre = others.remove(first);
+        let mut drawn = stack(work, job, &centre, active);
+        drawn.sort_by_key(|d| d.id != active.id);
+        let stack = drawn.clone();
+        let keep = place_to_keep(work, job, &drawn);
+        let mut fitted = fold_group(work, job, &mut drawn, keep);
+        fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
+        fitted.extend(on_leather(work, job, &drawn));
+        Some(Self { active, stack, joined: (drawn, fitted), others })
+    }
+
+    /// A group that is not joined to the active piece.
+    fn other(work: &ItemWork, job: &Job, group: &[&Piece]) -> Together {
+        // The piece nearest to the base piece has its grain side up.
+        let anchor = group.iter().min_by_key(|p| p.place.map_or(0, |p| p.layer.unsigned_abs()));
+        let mut drawn = stack(work, job, group, anchor.unwrap_or(&group[0]));
+        let mut fitted = fold_group(work, job, &mut drawn, None);
+        fitted.extend(on_leather(work, job, &drawn));
+        fitted.extend(zips(job, &drawn));
+        (drawn, fitted)
+    }
+}
+
+/// A complete item without the bench. All places are in the space of the item: its lowest place is
+/// at 0. A bag stands, and its front looks to +z.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Finished {
+    /// The closed item. A bag has its handles, but not its long straps.
+    pub item: Drawings,
+    /// The parts that are not joined to the item: the long straps. Each one lies flat.
+    pub loose: Vec<Drawings>,
+    /// Where the long straps start: the rings at the sides of a bag, or the four seams on the back
+    /// of a backpack. +x goes along the strap, away from the bag, and +y is its front.
+    pub strap_ends: Vec<Isometry3d>,
+}
+
+/// The finished item. Use it when the work is complete.
+pub fn finished(work: &ItemWork) -> Finished {
+    let job = work.job();
+    let Some(Build { joined: (mut drawn, mut fitted), others, .. }) = Build::new(work, &job, false)
+    else {
+        return Finished::default();
+    };
+    stand_up(&job, &mut drawn, &mut fitted, 0.0);
+    let mut strap_ends = strap_ends(work, &job, &drawn);
+    if strap_ends.is_empty() && !others.is_empty() {
+        let is_ring = |f: &&Fitted| matches!(&f.what, What::Hardware(id) if id.contains("d_ring"));
+        strap_ends = fitted.iter().filter(is_ring).map(|f| f.place).collect();
+    }
+    fitted.extend(zips(&job, &drawn));
+    let mut item = Drawings { pieces: drawn, fitted, ..default() };
+    if let Some((low, _)) = item.bounds() {
+        let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
+        item.move_by(up);
+        strap_ends.iter_mut().for_each(|end| *end = up * *end);
+    }
+    let loose = others.iter().map(|group| {
+        let (pieces, fitted) = Build::other(work, &job, group);
+        Drawings { pieces, fitted, ..default() }
+    });
+    Finished { item, loose: loose.collect(), strap_ends }
 }
 
 /// Calculates the picture of the item. The active piece is the first piece.
@@ -116,49 +227,43 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     if let (Some(_), Target::Layout { .. }) = (work.step(), work.target()) {
         return sheet(work, &job);
     }
-    let pieces: Vec<&Piece> = job.pieces().collect();
-    let Some(active) = work.active_piece().and_then(|id| job.piece(id)).or(pieces.first().copied())
-    else {
-        return Drawings::default();
-    };
-    let mut groups = groups(work, &job);
-    let first = groups.iter().position(|g| g.iter().any(|p| p.id == active.id)).unwrap_or(0);
-    let centre = groups.remove(first);
-    let mut drawn = stack(work, &job, &centre, active);
-    drawn.sort_by_key(|d| d.id != active.id);
-    let on_centre = Drawings { pieces: drawn.clone(), ..default() };
-    let rings = bend_group(work, &job, &mut drawn);
-    let rivets = rivets(work, &job, &drawn);
+    let Some(build) = Build::new(work, &job, true) else { return Drawings::default() };
+    let Build { active, stack, joined: (mut drawn, mut fitted), others } = build;
+    if work.step().is_none() {
+        stand_up(&job, &mut drawn, &mut fitted, LAMP_RAD);
+    }
+    fitted.extend(zips(&job, &drawn));
+    fitted.extend(clips(work, &job, &drawn));
     // Some rivets have a cap below the leather.
-    let caps = rivets.iter().map(|cap| {
-        let down = (cap.rotation * Vec3::Y).y < -0.5;
-        cap.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
+    let caps = fitted.iter().map(|part| {
+        if let What::Zip(zip) = &part.what {
+            let low = zip.tapes.iter().flatten().map(|(at, _)| at.y - 1.6);
+            return low.fold(0.0, f32::min);
+        }
+        let down = (part.place.rotation * Vec3::Y).y < -0.5;
+        part.place.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
     });
     let table_mm = caps.fold(lowest(&drawn).min(0.0), f32::min);
-    let mut result = Drawings { table_mm, rivets, rings, ..default() };
-    result.targets = target_marks(work, active, &on_centre);
+    let on_centre = Drawings { pieces: stack, ..default() };
+    let targets = target_marks(work, active, &on_centre);
     add_waste(work, &job, &mut drawn);
 
     let (low, high) = box_of(&drawn);
-    result.pieces = drawn;
-    let sides = groups.iter().map(|group| {
-        // The piece nearest to the base piece has its grain side up.
-        let anchor = group.iter().min_by_key(|p| p.place.map_or(0, |p| p.layer.unsigned_abs()));
-        let mut drawn = stack(work, &job, group, anchor.unwrap_or(&group[0]));
-        // A ring is only on the piece at the centre.
-        bend_group(work, &job, &mut drawn);
+    let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
+    let sides = others.iter().map(|group| {
+        let (mut drawn, fitted) = Build::other(work, &job, group);
         add_waste(work, &job, &mut drawn);
-        drawn
+        (drawn, fitted)
     });
     put_aside(&mut result, sides.collect(), low.x, high.x);
     result
 }
 
 /// Puts each group in a column at the right or at the left.
-fn put_aside(result: &mut Drawings, groups: Vec<Vec<PieceDrawing>>, mut left: f32, mut right: f32) {
+fn put_aside(result: &mut Drawings, groups: Vec<Together>, mut left: f32, mut right: f32) {
     let mut columns: Vec<(f32, Vec<_>)> = Vec::new();
     for group in groups {
-        let (low, high) = box_of(&group);
+        let (low, high) = box_of(&group.0);
         let length = high.y - low.y + GAP_MM;
         match columns.last_mut().filter(|c| c.0 + length <= COLUMN_MM) {
             Some(column) => {
@@ -181,12 +286,16 @@ fn put_aside(result: &mut Drawings, groups: Vec<Vec<PieceDrawing>>, mut left: f3
         for (group, low, high) in column {
             let to = Point { x: x - (low.x + high.x) / 2.0, y: y - high.y };
             y -= high.y - low.y + GAP_MM;
-            let bottom = lowest(&group);
+            let bottom = lowest(&group.0);
             let move_to = to_world(to, result.table_mm - bottom);
-            result.pieces.extend(group.into_iter().map(|mut d| {
-                d.place = Isometry3d::from_translation(move_to) * d.place;
-                d
-            }));
+            let move_to = Isometry3d::from_translation(move_to);
+            let (pieces, fitted) = group;
+            result
+                .pieces
+                .extend(pieces.into_iter().map(|d| PieceDrawing { place: move_to * d.place, ..d }));
+            result
+                .fitted
+                .extend(fitted.into_iter().map(|f| Fitted { place: move_to * f.place, ..f }));
         }
     }
 }
@@ -223,27 +332,73 @@ pub(crate) fn is_done(work: &ItemWork, step: &Step) -> bool {
     work.step_score(&step.id).is_some()
 }
 
-/// The pieces that glue or rivets join now. All other pieces are alone.
+/// The piece that this piece lies behind, for a lining, a core or a back without a place in the
+/// data. The second number is its layer.
+fn front_of<'a>(job: &Job<'a>, piece: &Piece) -> Option<(&'a Piece, i8)> {
+    if piece.place.is_some() {
+        return None;
+    }
+    let mut layer = 0;
+    for step in job.steps() {
+        let (front, back): (Option<&str>, &str) = match &step.action {
+            Action::AddLining { piece, lining, .. } => (Some(piece), lining),
+            Action::Glue { join, .. } => (join.first().map(String::as_str), join.last()?),
+            _ => continue,
+        };
+        let Some(front) = front.and_then(|id| job.piece(id)) else { continue };
+        let Some(other) = job.piece(back) else { continue };
+        if front.id != other.id && same_size(front, other) {
+            layer -= i8::from(other.id == piece.id || front.id != piece.id);
+            if other.id == piece.id {
+                return Some((front, layer));
+            }
+        }
+    }
+    None
+}
+
+/// The pieces that glue, rivets or a seam between two edges join now. All other pieces are alone.
 fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
     let mut groups: Vec<Vec<&Piece>> = job.pieces().map(|p| vec![p]).collect();
     for step in job.steps() {
-        let riveted: Vec<String>;
+        let found: Vec<String>;
         let join = match &step.action {
             Action::Glue { join, .. } => join,
+            Action::AddLining { piece, lining, .. } => {
+                found = vec![piece.clone(), lining.clone()];
+                &found
+            }
             Action::SetHardware { fittings } => {
                 let named = job.fittings().filter(|f| fittings.contains(&f.id));
                 let holes = named.flat_map(|f| &f.holes).filter_map(|h| h.split_once('.'));
-                riveted = holes.map(|(piece, _)| piece.to_string()).collect();
-                &riveted
+                found = holes.map(|(piece, _)| piece.to_string()).collect();
+                &found
+            }
+            Action::Stitch { seams } => {
+                let named = seams.iter().filter_map(|id| job.seam(id));
+                let lines = named.filter(|s| s.lines.len() > 1).flat_map(|s| &s.lines);
+                found = lines.map(|l| line_piece(l).to_string()).collect();
+                &found
             }
             _ => continue,
         };
-        if !is_done(work, step) {
+        // The lining lies on the piece while the player presses it.
+        let is_current = work.step().is_some_and(|s| s.id == step.id);
+        let pressed = matches!(step.action, Action::AddLining { .. })
+            && is_current
+            && work.part().is_some_and(|p| p.index > 0);
+        if !pressed && !is_done(work, step) {
             continue;
         }
+        let has_place = |p: &Piece| {
+            let front = |other: &Piece| front_of(job, other).map(|f| f.0.id.as_str());
+            let behind = front(p).is_some_and(|front| join.iter().any(|id| id == front));
+            let others = join.iter().filter_map(|id| job.piece(id));
+            p.place.is_some() || behind || others.map(front).any(|f| f == Some(&p.id))
+        };
         let (mut joined, rest): (Vec<_>, Vec<_>) = groups
             .into_iter()
-            .partition(|g| g.iter().any(|p| join.contains(&p.id) && p.place.is_some()));
+            .partition(|g| g.iter().any(|p| join.contains(&p.id) && has_place(p)));
         groups = rest;
         if !joined.is_empty() {
             let one = joined.drain(..).flatten().collect();
@@ -254,15 +409,27 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
 }
 
 /// The pieces of one group at their places in the finished item, in the space of `anchor`.
-fn stack(work: &ItemWork, job: &Job, group: &[&Piece], anchor: &Piece) -> Vec<PieceDrawing> {
+pub(crate) fn stack(
+    work: &ItemWork,
+    job: &Job,
+    group: &[&Piece],
+    anchor: &Piece,
+) -> Vec<PieceDrawing> {
+    let place_of = |piece: &Piece| {
+        let front = front_of(job, piece).map(|(front, layer)| {
+            let front = front.place.map_or([0.0; 2], |place| place.at);
+            Place { at: front, turn_deg: 0.0, layer, flipped: true }
+        });
+        let flat = Place { at: [0.0; 2], turn_deg: 0.0, layer: 0, flipped: false };
+        piece.place.or(front).unwrap_or(flat)
+    };
     let mut pieces = group.to_vec();
-    pieces.sort_by_key(|p| p.place.map_or(0, |place| place.layer));
+    pieces.sort_by_key(|p| place_of(p).layer);
     // The box on the base piece, the bottom and the top of each piece below.
     let mut below: Vec<(Vec2, Vec2, i8, f32)> = Vec::new();
     let mut result = Vec::new();
     for piece in pieces {
-        let place =
-            piece.place.unwrap_or(Place { at: [0.0; 2], turn_deg: 0.0, layer: 0, flipped: false });
+        let place = place_of(piece);
         let (view, extra) = view_of(work, job, piece);
         let corners: Vec<Point> = piece.outline.0.iter().map(|p| place.to_base(*p)).collect();
         let (low, high) = bounds(&corners);
@@ -359,10 +526,16 @@ fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
         extra.turned = true;
     }
     let step = work.step();
+    let kind = step.map(|s| s.action.kind());
     // Glue is visible only before the pieces come together.
-    if !step.is_some_and(|s| s.action.kind() == StepKind::Glue) {
+    let glues = [StepKind::Glue, StepKind::AddLining, StepKind::SetZip, StepKind::JoinPanel];
+    if !kind.is_some_and(|k| glues.contains(&k) || k == StepKind::LastShape) {
         view.dabs.retain(|d| d.0 != StepKind::Glue);
     }
+    let reach = surface_reach_mm(&piece.outline.0);
+    extra.dye_mm = reach;
+    extra.glue_mm = if kind == Some(StepKind::AddLining) { reach } else { 0.0 };
+    extra.wet = view.wet.iter().map(|(at, _)| (*at, reach)).collect();
     for step in job.steps() {
         if let Action::Skive { edges, width_mm, .. } = &step.action
             && edges.iter().any(|e| e.piece == piece.id)
@@ -371,7 +544,7 @@ fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
         }
     }
     // The player wets the leather before the stamps.
-    if step.is_some_and(|s| s.action.kind() == StepKind::Stamp)
+    if kind == Some(StepKind::Stamp)
         && let Target::Hits(hits) = work.target()
     {
         extra.wet = hits.iter().filter(|h| h.piece == piece.id).map(|h| (h.at, 9.0)).collect();
@@ -535,27 +708,32 @@ mod tests {
 
     #[test]
     fn a_folded_key_fob_has_its_ring_and_two_caps_for_each_rivet() {
+        let is_ring = |f: &Fitted| f.is("split_ring_25");
+        let rivets = |drawings: &Drawings| -> Vec<Isometry3d> {
+            drawings.fitted.iter().filter(|f| f.is("rivet_8")).map(|f| f.place).collect()
+        };
         for leather in ["veg_tan", "pull_up", "carpincho"] {
             let mut work = before("key_fob", leather, "fold");
-            assert!(arrange(&work).rings.is_empty());
+            assert!(!arrange(&work).fitted.iter().any(is_ring));
             play_step(&mut work, &Player::PERFECT);
             work.apply(Gesture::NextStep).unwrap();
             // The targets are on the side that stays flat.
             let drawings = arrange(&work);
-            assert_eq!(drawings.rings.len(), 1);
-            let bend = drawings.pieces[0].extra.bend.as_ref().unwrap();
+            assert_eq!(drawings.fitted.iter().filter(|f| is_ring(f)).count(), 1);
+            let form = &drawings.pieces[0].extra.form;
             let Target::Hits(hits) = work.target() else { panic!() };
             for hit in &hits {
                 let flat = Vec3::new(hit.at.x, 0.0, -hit.at.y);
-                let bent = Vec3::from(bend.place(flat).0.translation);
+                let bent = Vec3::from(form.place(flat).0.translation);
                 assert!(bent.distance(flat) < 0.01, "{leather}");
             }
             play_step(&mut work, &Player::PERFECT);
-            assert_eq!(arrange(&work).rivets.len(), 4);
+            assert_eq!(rivets(&arrange(&work)).len(), 4);
             work.apply(Gesture::NextStep).unwrap();
             let end = arrange(&work);
-            assert_eq!(end.rivets.len(), 4);
-            for pair in end.rivets.chunks(2) {
+            let caps = rivets(&end);
+            assert_eq!(caps.len(), 4);
+            for pair in caps.chunks(2) {
                 // The two caps are one above the other, and look away from each other.
                 let (a, b) = (pair[0].translation, pair[1].translation);
                 assert!(a.xz().distance(b.xz()) < 0.02, "{a} {b}");

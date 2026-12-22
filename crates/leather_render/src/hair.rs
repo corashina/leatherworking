@@ -26,6 +26,9 @@ const MOST_POINTS: usize = 600_000;
 /// The same limit for one finished item, for example on the shelf.
 const STILL_POINTS: usize = 60_000;
 
+/// A piece that is higher than this above the leather does not touch its hair.
+const NEAR_MM: f32 = 12.0;
+
 pub type HairMaterial = ExtendedMaterial<StandardMaterial, HairExt>;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
@@ -121,18 +124,23 @@ impl Coat {
             && a.view.round_holes == b.view.round_holes
             && a.extra.openings == b.extra.openings
             && a.extra.wet == b.extra.wet
-            && a.extra.bend == b.extra.bend
+            && a.extra.form == b.extra.form
     }
 }
 
-/// Hair is on a piece only when its grain side is up.
+/// A piece on the bench has hair only when its grain side is up. A piece that stands has hair too.
 fn coats(drawings: &Drawings) -> Vec<Coat> {
-    let up = |p: &PieceDrawing| (p.place.rotation * Vec3::Y).y > 0.5;
+    let up = |p: &PieceDrawing| (p.place.rotation * Vec3::Y).y > -0.5;
     let pieces = drawings.pieces.iter();
     let hairy = pieces.filter(|p| p.look.hair.is_some() && up(p));
     let coat = |piece: &PieceDrawing| {
-        let height = piece.place.translation.y;
-        let above = drawings.pieces.iter().filter(|p| p.place.translation.y > height + 1e-4);
+        // Only a piece that lies on this one holds the hair down.
+        let on_it = |p: &&PieceDrawing| {
+            let change = piece.place.inverse() * p.place;
+            let flat = (change.rotation * Vec3::Y).y.abs() > 0.9;
+            flat && (1e-4..NEAR_MM * MM_TO_WORLD).contains(&change.translation.y)
+        };
+        let above = drawings.pieces.iter().filter(on_it);
         let to_piece = |p: &PieceDrawing| {
             let change = piece.place.inverse() * p.place;
             let points = p.view.outline.iter().map(|at| {
@@ -357,7 +365,7 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
     let size = ((high.x - low.x) / step, (high.y - low.y) / step);
     let top = piece.view.thickness_mm;
     let (color, spots) = (hair.color.to_linear().to_vec3(), hair.spots.to_linear().to_vec3());
-    let holes = &piece.view.round_holes;
+    let (holes, form) = (&piece.view.round_holes, &piece.extra.form);
     let free = |at: Point| {
         polygon_contains(outline, at)
             && !piece.extra.openings.iter().chain(covers).any(|o| polygon_contains(o, at))
@@ -379,8 +387,8 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
         };
         for point in &mut points {
             point.y += top;
-            if let Some(bend) = &piece.extra.bend {
-                *point = Vec3::from(bend.place(*point).0.translation);
+            if !form.is_flat() {
+                *point = Vec3::from(form.place(*point).0.translation);
             }
         }
         // A spot has an edge that is not sharp, because the strands of the two colours mix.

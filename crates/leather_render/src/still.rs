@@ -7,10 +7,10 @@ use leather_core::ecs::BenchSet;
 
 use crate::arrange::Drawings;
 use crate::hair::Strand;
-use crate::marks::stitch_ends;
+use crate::hardware::Stock;
 use crate::material::LeatherMaterial;
-use crate::pieces::{Shared, leather_material, shape};
-use crate::thread::{stitch_place, stitches_mesh};
+use crate::pieces::{Shared, all_stitches, leather_material, shape};
+use crate::thread::stitch_place;
 
 pub struct StillPlugin;
 
@@ -20,8 +20,8 @@ impl Plugin for StillPlugin {
     }
 }
 
-/// Draws an item as children of this entity. Make the content with `arrange`, and use
-/// `Drawings::bounds` to find its size. The threads have less detail than on the bench.
+/// Draws an item as children of this entity. Make the content with `finished` or `arrange`, and use
+/// `Drawings::bounds` to find its size. It can also have only `fitted` parts, without pieces. The threads have less detail than on the bench.
 ///
 /// If the entity has `RenderLayers` when it is spawned, all its parts get the same layers.
 /// The leather needs the turn of its `Transform`, so insert the item again after a new turn.
@@ -33,6 +33,7 @@ fn draw(
     mut commands: Commands,
     shared: Option<Res<Shared>>,
     strand: Res<Strand>,
+    mut stock: ResMut<Stock>,
     items: Query<(Entity, &StillItem, &Transform, Option<&RenderLayers>), Changed<StillItem>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -57,11 +58,7 @@ fn draw(
                 if view.stitches.is_empty() {
                     continue;
                 }
-                let ends = view
-                    .stitches
-                    .iter()
-                    .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
-                let mesh = stitches_mesh(ends, piece.extra.bend.as_ref(), view.thickness_mm);
+                let mesh = all_stitches(piece);
                 entity.with_child((
                     Mesh3d(meshes.add(mesh)),
                     MeshMaterial3d(shared.thread.clone()),
@@ -72,11 +69,10 @@ fn draw(
             for hair in strand.still(drawings, &mut meshes) {
                 item.spawn((hair, layers.clone()));
             }
-            for cap in &drawings.rivets {
-                item.spawn((shared.rivet(*cap), layers.clone()));
-            }
-            for ring in &drawings.rings {
-                item.spawn((shared.ring(*ring), layers.clone()));
+            for part in &drawings.fitted {
+                for model in stock.models(part, &mut meshes) {
+                    item.spawn((model, Transform::from_isometry(part.place), layers.clone()));
+                }
             }
         });
     }
