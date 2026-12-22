@@ -355,20 +355,7 @@
       "action": {"do": "bevel", "edges": [{"piece": "body"}]},
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "goatskin",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "calfskin",
-          "bridle",
-          "kangaroo",
-          "shell_cordovan",
-          "ostrich",
-          "patent"
-        ]
+        "leather": ["veg_tan", "pull_up", "goatskin", "embossed_cowhide", "bridle", "kangaroo", "shell_cordovan"]
       }
     },
     {

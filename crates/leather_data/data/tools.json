@@ -6,7 +6,7 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It measures and guides the knife on straight cuts.",
-    "real_use": "Hold it down with your fingers away from its edge.",
+    "real_use": "Use a ruler with a back that does not slip. Keep your fingers away from its edge.",
     "mistake": "The ruler moves in the middle of a cut."
   },
   {
@@ -56,7 +56,7 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It makes an edge thin.",
-    "real_use": "Put the flesh side up. Push the blade almost flat, in even strokes.",
+    "real_use": "Put the flesh side up on a hard, smooth base. Hold the blade almost flat.",
     "mistake": "A steep blade cuts a hole in the leather."
   },
   {
@@ -66,7 +66,7 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It puts a thin layer of glue on the leather.",
-    "real_use": "Use little glue. Move from the centre to the edge.",
+    "real_use": "Use little glue. Put it only where the parts join.",
     "mistake": "Too much glue comes out on the front."
   },
   {
@@ -97,7 +97,7 @@
     "stage": 1,
     "purpose": "It makes the leather damp before you stamp it.",
     "real_use": "Wet all of the surface. Wait until the colour is almost normal.",
-    "mistake": "A single wet spot leaves a ring."
+    "mistake": "Leather that is too wet does not keep the mark."
   },
   {
     "id": "stitching_chisel_4mm",
@@ -106,7 +106,7 @@
     "tier": 2,
     "stage": 1,
     "purpose": "It cuts a row of slanted holes with 4 mm between them.",
-    "real_use": "Put the first tooth in the last hole. Then the distance stays the same.",
+    "real_use": "Put the first tooth in the last hole. Rock the chisel to remove it. Do not twist it.",
     "mistake": "A tilted chisel makes a crooked row on the back."
   },
   {
@@ -136,8 +136,8 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It closes the cap of a rivet.",
-    "real_use": "Put the rivet on the stone slab. Hit the setter straight.",
-    "mistake": "A tilted hit bends the rivet."
+    "real_use": "Put the round cap in a small dish-shaped anvil. Hit the setter straight.",
+    "mistake": "Without the anvil, the round cap becomes flat. A tilted hit bends the rivet."
   },
   {
     "id": "punching_board",
@@ -156,7 +156,7 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It gives a hard, heavy base for each hit.",
-    "real_use": "Put it above a leg of the bench. It bounces less there.",
+    "real_use": "Put it on a firm bench. It must not move or bounce.",
     "mistake": "A soft bench takes the force of the hit."
   },
   {
@@ -176,8 +176,8 @@
     "tier": 2,
     "stage": 1,
     "purpose": "They pull one thread through each hole from two sides.",
-    "real_use": "Always put the same needle in first. Keep the points round.",
-    "mistake": "If you change the order, the stitches change direction."
+    "real_use": "Always put the same needle in first. Use needles with a round point.",
+    "mistake": "If you change the order, the stitches do not have one direction."
   },
   {
     "id": "thread_scissors",
@@ -186,8 +186,8 @@
     "tier": 2,
     "stage": 1,
     "purpose": "They cut the ends of the thread.",
-    "real_use": "Cut near the leather after two back stitches.",
-    "mistake": "A cut that is too near can open the stitch."
+    "real_use": "Cut the ends to about 3 mm after two back stitches. Then melt them with a lighter.",
+    "mistake": "Scissors do not cut fully level with the leather. The heat does the last part."
   },
   {
     "id": "sanding_stick",
@@ -196,8 +196,8 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It makes all layers of an edge level.",
-    "real_use": "Move it along the edge in one direction.",
-    "mistake": "Quick rubs in two directions pull the fibres out."
+    "real_use": "Sand until the edge is straight and level.",
+    "mistake": "You stop too early, and the layers are not level."
   },
   {
     "id": "edge_beveler",
@@ -205,7 +205,7 @@
     "group": "edge",
     "tier": 1,
     "stage": 1,
-    "purpose": "It removes the sharp corner of an edge.",
+    "purpose": "It removes the sharp corner on each side of an edge.",
     "real_use": "Hold it at 45 degrees and push with one speed.",
     "mistake": "A steep angle cuts into the surface."
   },
@@ -217,7 +217,7 @@
     "stage": 1,
     "purpose": "It rubs a veg-tan edge until it is smooth.",
     "real_use": "Make the edge a little damp. Then rub fast with light pressure.",
-    "mistake": "Too much pressure makes the edge wide."
+    "mistake": "You press too hard. Speed makes the edge smooth, not force."
   },
   {
     "id": "edge_paint_tool",
@@ -226,8 +226,8 @@
     "tier": 1,
     "stage": 1,
     "purpose": "It puts a round line of paint on the edge.",
-    "real_use": "Let each thin layer dry. Sand it lightly before the next layer.",
-    "mistake": "A thick layer cracks when the leather bends."
+    "real_use": "Put on three thin layers. Let each layer dry and sand it lightly.",
+    "mistake": "One thick layer is used in place of three thin layers."
   },
   {
     "id": "bone_folder",
@@ -237,7 +237,7 @@
     "stage": 1,
     "purpose": "It presses folds and glued parts.",
     "real_use": "Rub along the fold with its smooth side.",
-    "mistake": "Fast rubs on a dry surface make shiny marks."
+    "mistake": "A part of the fold is not pressed, and it opens again."
   },
   {
     "id": "steel_square",

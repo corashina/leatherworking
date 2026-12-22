@@ -618,10 +618,19 @@ impl<'a, 'b> Walk<'a, 'b> {
                     if self.finished.contains(edge.piece.as_str()) && edge.from.is_none() {
                         self.say(step, format!("bevel {} before you finish its edge", edge.piece));
                     }
-                    let main = self
-                        .job
-                        .piece(&edge.piece)
-                        .is_some_and(|p| matches!(p.material, Material::Main(_)));
+                    let material = self.job.piece(&edge.piece).map(|p| &p.material);
+                    let main = matches!(material, Some(Material::Main(_)));
+                    let leather = match material {
+                        Some(Material::Main(_)) => Some(self.job.leather),
+                        Some(Material::Leather { id, .. }) => self.c.leather(id),
+                        _ => None,
+                    };
+                    if leather.is_some_and(|l| l.tan == Tan::Chrome) {
+                        self.say(
+                            step,
+                            format!("{}: do not bevel chrome-tanned leather", edge.piece),
+                        );
+                    }
                     if main && self.job.suits.edge == Edge::Fold {
                         self.say(step, "a folded edge has no bevel".into());
                     }
@@ -734,17 +743,15 @@ impl<'a, 'b> Walk<'a, 'b> {
         if let Some(on) = &fitting.on {
             self.need_cut(step, on);
         }
-        let mut grip = 0.0;
         for hole_id in &fitting.holes {
             let found = hole_id.split_once('.').and_then(|(piece, hole)| {
                 let piece = self.job.piece(piece)?;
                 Some((piece, piece.holes.iter().find(|h| h.id == hole)?))
             });
-            let Some((piece, hole)) = found else {
+            let Some((_, hole)) = found else {
                 self.say(step, format!("hole {hole_id} does not exist"));
                 continue;
             };
-            grip += self.job.thickness_mm(piece);
             if !self.holes.contains(hole_id.as_str()) {
                 self.say(step, format!("hole {hole_id} is not punched yet"));
             }
@@ -758,9 +765,10 @@ impl<'a, 'b> Walk<'a, 'b> {
                 );
             }
         }
-        if let Some([low, high]) = hardware.grip_mm
+        let grip = self.job.grip_mm(fitting);
+        if !hardware.lengths.is_empty()
             && !fitting.holes.is_empty()
-            && !(low..=high).contains(&grip)
+            && hardware.length_for(grip).is_none()
         {
             self.say(step, format!("{id}: {} does not hold {grip:.1} mm of leather", hardware.id));
         }
@@ -832,12 +840,15 @@ mod tests {
     #[test]
     fn faults_are_found() {
         type Fault = fn(&mut Item);
-        let faults: [(&str, Fault); 6] = [
+        let faults: [(&str, Fault); 7] = [
             ("is not glued to", |i| i.steps.retain(|s| s.id != "glue_pockets")),
             ("has no holes yet", |i| i.steps.retain(|s| s.id != "punch_rim")),
             ("is not secured", |i| i.steps.retain(|s| s.id != "secure_rim")),
             ("is not marked", |i| i.steps.swap(2, 4)),
             ("also goes through", |i| i.seams.iter_mut().for_each(|s| drop(s.layers.pop()))),
+            ("do not bevel chrome-tanned", |i| {
+                i.steps.iter_mut().for_each(|s| s.when.tan.clear());
+            }),
             ("leather harness is not named", |i| {
                 i.unsuitable.iter_mut().for_each(|u| u.leathers.retain(|l| l != "harness"));
             }),
@@ -849,5 +860,16 @@ mod tests {
             let found = problems(&catalog);
             assert!(found.iter().any(|p| p.contains(expected)), "{expected}: {found:?}");
         }
+    }
+
+    #[test]
+    fn a_rivet_length_follows_the_thickness() {
+        let catalog = Catalog::load().unwrap();
+        let rivet = catalog.hardware("rivet_8").unwrap();
+        let post = |mm| rivet.length_for(mm).map(|l| l.post_mm);
+        assert_eq!(post(3.6), Some(6.0));
+        assert_eq!(post(5.4), Some(7.5));
+        assert_eq!(post(6.4), Some(9.0));
+        assert_eq!(post(9.0), None);
     }
 }

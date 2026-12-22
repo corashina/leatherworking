@@ -229,22 +229,7 @@
       "action": {"do": "bevel", "edges": [{"piece": "body", "from": [88, 85], "to": [-88, 85]}]},
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "goatskin",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "calfskin",
-          "water_buffalo",
-          "bridle",
-          "latigo",
-          "kangaroo",
-          "shell_cordovan",
-          "ostrich",
-          "patent"
-        ]
+        "leather": ["veg_tan", "pull_up", "goatskin", "embossed_cowhide", "water_buffalo", "bridle", "latigo", "kangaroo", "shell_cordovan"]
       }
     },
     {
@@ -333,22 +318,7 @@
       },
       "tools": ["edge_beveler"],
       "when": {
-        "leather": [
-          "veg_tan",
-          "pull_up",
-          "goatskin",
-          "embossed_cowhide",
-          "pebbled_cowhide",
-          "nubuck",
-          "calfskin",
-          "water_buffalo",
-          "bridle",
-          "latigo",
-          "kangaroo",
-          "shell_cordovan",
-          "ostrich",
-          "patent"
-        ]
+        "leather": ["veg_tan", "pull_up", "goatskin", "embossed_cowhide", "water_buffalo", "bridle", "latigo", "kangaroo", "shell_cordovan"]
       }
     },
     {

@@ -774,7 +774,7 @@
       "id": "bevel_handles",
       "action": {"do": "bevel", "edges": [{"piece": "handle_front"}, {"piece": "handle_back"}]},
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_handles",
@@ -802,7 +802,7 @@
       "id": "bevel_pocket_top",
       "action": {"do": "bevel", "edges": [{"piece": "pocket", "from": [100, 80], "to": [-100, 80]}]},
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_pocket_top",
@@ -946,7 +946,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_tops",
@@ -1101,7 +1101,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_laps",

@@ -144,6 +144,7 @@ pub struct Job<'a> {
 impl<'a> Job<'a> {
     fn fits(&self, when: &When) -> bool {
         (when.edge.is_empty() || when.edge.contains(&self.suits.edge))
+            && (when.tan.is_empty() || when.tan.contains(&self.leather.tan))
             && when.core.is_none_or(|core| core == self.suits.core)
             && when.stamp.is_none_or(|stamp| stamp == (self.leather.stamp != Stamp::No))
             && (when.leather.is_empty() || when.leather.contains(&self.leather.id))
@@ -194,6 +195,12 @@ impl<'a> Job<'a> {
             Material::Main(Layer::Inner) => self.suits.inner_mm,
             Material::Leather { mm, .. } | Material::Fabric { mm } => mm,
         }
+    }
+
+    /// The total leather thickness that a fitting holds. 0.0: it has no holes.
+    pub fn grip_mm(&self, fitting: &Fitting) -> f32 {
+        let pieces = fitting.holes.iter().filter_map(|h| self.piece(h.split_once('.')?.0));
+        pieces.map(|p| self.thickness_mm(p)).sum()
     }
 
     /// The shape to cut. With a folded edge it is larger than the finished shape.

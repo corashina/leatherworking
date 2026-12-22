@@ -732,7 +732,7 @@
         "edges": [{"piece": "strap_short"}, {"piece": "strap_long"}, {"piece": "tab_l"}, {"piece": "tab_r"}]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_straps",
@@ -929,7 +929,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_tops",
@@ -1080,7 +1080,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_rims",

@@ -1074,7 +1074,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_straps",
@@ -1266,7 +1266,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_pocket_tops",
@@ -1415,7 +1415,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_pocket_rim",
@@ -1452,7 +1452,7 @@
         "edges": [{"piece": "pocket_gusset", "from": [-292.987, -23], "to": [292.987, -23]}]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_pocket_flange",
@@ -1630,7 +1630,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_tops",
@@ -1816,7 +1816,7 @@
         ]
       },
       "tools": ["edge_beveler"],
-      "when": {"edge": ["burnish", "paint"]}
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
     },
     {
       "id": "burnish_rims",

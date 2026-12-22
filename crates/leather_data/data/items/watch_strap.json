@@ -554,7 +554,8 @@
           {"piece": "buckle_top", "from": [38.5, 10], "to": [-36.5, 9]}
         ]
       },
-      "tools": ["edge_beveler"]
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"]}
     },
     {
       "id": "burnish",
