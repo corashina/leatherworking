@@ -25,6 +25,8 @@ struct Saved(usize);
 enum Show {
     /// From where to where the camera looks at the bench.
     Bench([f32; 3], [f32; 3]),
+    /// The result screen with this item.
+    Result(&'static str),
     Photo(PhotoLook),
     /// The number of items.
     Shelf(usize),
@@ -38,6 +40,9 @@ const SHOTS: &[(&str, Show)] = &[
     ("left", Show::Bench([24.0, 9.0, 6.0], [0.0, 3.0, 0.0])),
     ("right", Show::Bench([-24.0, 9.0, 8.0], [0.0, 4.0, 0.0])),
     ("front", Show::Bench([-4.0, 9.0, -24.0], [0.0, 3.0, 0.0])),
+    ("result_fob", Show::Result("key_fob")),
+    ("result_holder", Show::Result("card_holder")),
+    ("result_wallet", Show::Result("folding_wallet")),
     ("photo", Show::Photo(USUAL)),
     ("photo_sharp", Show::Photo(PhotoLook { blur: 0.0, ..USUAL })),
     ("photo_near", Show::Photo(PhotoLook { focus: -0.8, blur: 0.8, ..USUAL })),
@@ -105,6 +110,10 @@ fn main() {
                 *world.get_mut::<Transform>(camera).unwrap() =
                     Transform::from_translation(Vec3::from_array(*from))
                         .looking_at(Vec3::from_array(*to), Vec3::Y);
+            }
+            Show::Result(item) => {
+                world.insert_resource(Bench(made(item, "veg_tan", &Player::PERFECT)));
+                world.resource_mut::<Screens>().go(Place::Result);
             }
             Show::Photo(look) => {
                 world.insert_resource(Bench(work.clone()));
