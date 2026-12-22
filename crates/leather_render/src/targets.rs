@@ -1,16 +1,16 @@
 //! Quiet marks for the target of the current step.
 
 use craft::{ItemWork, Target};
-use leather_data::Piece;
 use leather_core::Point;
+use leather_data::Piece;
 
 use bevy::prelude::*;
 
 use crate::arrange::Drawings;
 use crate::piece_mesh::{Builder, add_band};
 
-/// The marks lie this far above the leather.
-const LIFT_MM: f32 = 0.05;
+/// The marks lie this far above the leather, but below the band of a cut.
+const LIFT_MM: f32 = 0.008;
 
 /// A thin line on the leather, in the space of the active piece.
 #[derive(Clone, Debug, PartialEq)]

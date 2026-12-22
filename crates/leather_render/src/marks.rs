@@ -35,6 +35,8 @@ pub struct Extra {
     /// Wet places: centre and radius.
     pub wet: Vec<(Point, f32)>,
     pub skive_width_mm: f32,
+    /// Edges of the pieces that are glued to this piece. Work on one edge changes all layers.
+    pub joined_edges: Vec<EdgeState>,
 }
 
 struct Mark {
@@ -77,7 +79,10 @@ pub fn stitch_ends(holes: &[Hole], from: Point, to: Point) -> [Point; 2] {
     [end(from, 1.0), end(to, -1.0)]
 }
 
-fn work_marks(view: &PieceView) -> Vec<Mark> {
+/// The edges of two layers are one edge when they are this near.
+const SAME_EDGE_MM: f32 = 1.5;
+
+fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     let mut marks: Vec<Mark> = Vec::new();
     marks.extend(view.holes.iter().map(|h| Mark::place(h.at, [h.angle_rad, h.open], SLIT, 3.0)));
     marks.extend(view.stitches.iter().map(|(from, to, _)| {
@@ -85,7 +90,9 @@ fn work_marks(view: &PieceView) -> Vec<Mark> {
         Mark::line(a, b, [STITCH, 0.0, 0.0, 0.0], 1.5)
     }));
     let round = view.round_holes.iter();
-    marks.extend(round.map(|(at, mm)| Mark::place(*at, [mm / 2.0, 0.0], ROUND_HOLE, mm / 2.0 + 1.5)));
+    marks.extend(
+        round.map(|(at, mm)| Mark::place(*at, [mm / 2.0, 0.0], ROUND_HOLE, mm / 2.0 + 1.5)),
+    );
     let mut lines = |points: &[Point], kind: [f32; 4], reach: f32| {
         marks.extend(points.windows(2).map(|p| Mark::line(p[0], p[1], kind, reach)));
     };
@@ -114,6 +121,16 @@ fn work_marks(view: &PieceView) -> Vec<Mark> {
     for edge in &view.edge_finish {
         edge_marks(edge, &mut lines);
     }
+    let mut outline = view.outline.clone();
+    outline.extend(outline.first().copied());
+    let on_edge = |p: &Point| distance_to_path(*p, &outline) < SAME_EDGE_MM;
+    for edge in &extra.joined_edges {
+        edge_marks(edge, &mut |points: &[Point], kind, reach| {
+            if points.iter().all(on_edge) {
+                lines(points, kind, reach);
+            }
+        });
+    }
     marks
 }
 
@@ -141,7 +158,8 @@ fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32))
             let done = |state: f32| if middle < state { 1.0 } else { 0.0 };
             let points = [pair[0].lerp(pair[1], part(i)), pair[0].lerp(pair[1], part(i + 1))];
             // With more coats, each coat covers the full edge again.
-            let finish = if edge.method == Edge::Paint { edge.finished } else { done(edge.finished) };
+            let finish =
+                if edge.method == Edge::Paint { edge.finished } else { done(edge.finished) };
             let kind = [EDGE + method, done(edge.sanded), done(edge.beveled), finish];
             if kind[1..] != [0.0; 3] {
                 lines(&points, kind, 3.5);
@@ -154,17 +172,18 @@ fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32))
 /// The grid, its lists and the marks.
 pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     let (low, high) = bounds(&view.outline);
-    let (low, high) = if low.x <= high.x { (v(low) - 1.0, v(high) + 1.0) } else { (Vec2::ZERO, Vec2::ONE) };
+    let (low, high) =
+        if low.x <= high.x { (v(low) - 1.0, v(high) + 1.0) } else { (Vec2::ZERO, Vec2::ONE) };
     let size = ((high - low) / CELL_MM).ceil().max(Vec2::splat(2.0)).as_uvec2();
     let (columns, rows) = (size.x as usize, size.y as usize);
-    let list = work_marks(view);
+    let list = work_marks(view, extra);
     let cells_of = |low_mm: Vec2, high_mm: Vec2| {
         let first = ((low_mm - low) / CELL_MM).floor().max(Vec2::ZERO).as_uvec2();
         let last = ((high_mm - low) / CELL_MM).floor();
         let none = last.min_element() < 0.0;
         let last = last.max(Vec2::ZERO).as_uvec2().min(size - 1);
-        let xs = if none { 1..=0 } else { first.x..=last.x };
-        xs.flat_map(move |x| (first.y..=last.y).map(move |y| (y * size.x + x) as usize))
+        let end = if none { first.x } else { last.x + 1 };
+        (first.x..end).flat_map(move |x| (first.y..=last.y).map(move |y| (y * size.x + x) as usize))
     };
     let mut near: Vec<Vec<usize>> = vec![Vec::new(); columns * rows];
     for (i, mark) in list.iter().enumerate() {
@@ -267,6 +286,22 @@ mod tests {
         let glue = (0..cells).filter(|i| data[3 + 2 * i][1] > 0.0).count();
         assert!((10..40).contains(&glue), "{glue}");
         assert_eq!(data.len(), 2 + 2 * cells);
+    }
+
+    #[test]
+    fn work_on_a_joined_edge_changes_only_the_same_edge() {
+        let edge = |y: f32| EdgeState {
+            path: vec![Point { x: -50.0, y }, Point { x: 50.0, y }],
+            sanded: 1.0,
+            beveled: 0.0,
+            finished: 0.0,
+            method: Edge::Raw,
+        };
+        let count = |y: f32| {
+            work_marks(&view(0), &Extra { joined_edges: vec![edge(y)], ..default() }).len()
+        };
+        assert_eq!(count(5.0), 0);
+        assert_eq!(count(-20.5), 25);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! glued to it above and below it, all other pieces in columns at its sides.
 
 use bevy::prelude::*;
-use craft::{ItemWork, PieceView, Target};
+use craft::{EdgeState, ItemWork, PieceView, Target};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, polygon_contains};
 use leather_data::{
@@ -60,7 +60,7 @@ impl Drawings {
 fn extent(piece: &PieceDrawing) -> (f32, f32) {
     let height = |mm: f32| {
         let at = piece.place * to_world(Point { x: 0.0, y: 0.0 }, mm);
-        Vec3::from(at).y / MM_TO_WORLD
+        at.y / MM_TO_WORLD
     };
     let (a, b) = (height(0.0), height(piece.view.thickness_mm));
     (a.min(b), a.max(b))
@@ -146,7 +146,7 @@ fn box_of(group: &[PieceDrawing]) -> (Vec2, Vec2) {
     let mut high = Vec2::NEG_INFINITY;
     for piece in group {
         for p in &piece.view.outline {
-            let at = Vec3::from(piece.place * to_world(*p, 0.0)) / MM_TO_WORLD;
+            let at = (piece.place * to_world(*p, 0.0)) / MM_TO_WORLD;
             low = low.min(Vec2::new(at.x, -at.z));
             high = high.max(Vec2::new(at.x, -at.z));
         }
@@ -167,9 +167,9 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
         if !is_done(work, step) {
             continue;
         }
-        let (mut joined, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|g| {
-            g.iter().any(|p| join.contains(&p.id) && p.place.is_some())
-        });
+        let (mut joined, rest): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|g| g.iter().any(|p| join.contains(&p.id) && p.place.is_some()));
         groups = rest;
         if !joined.is_empty() {
             let one = joined.drain(..).flatten().collect();
@@ -187,12 +187,8 @@ fn stack(work: &ItemWork, job: &Job, group: &[&Piece], anchor: &Piece) -> Vec<Pi
     let mut below: Vec<(Vec2, Vec2, i8, f32)> = Vec::new();
     let mut result = Vec::new();
     for piece in pieces {
-        let place = piece.place.unwrap_or(Place {
-            at: [0.0; 2],
-            turn_deg: 0.0,
-            layer: 0,
-            flipped: false,
-        });
+        let place =
+            piece.place.unwrap_or(Place { at: [0.0; 2], turn_deg: 0.0, layer: 0, flipped: false });
         let (view, extra) = view_of(work, job, piece);
         let corners: Vec<Point> = piece.outline.0.iter().map(|p| place.to_base(*p)).collect();
         let (low, high) = bounds(&corners);
@@ -219,7 +215,25 @@ fn stack(work: &ItemWork, job: &Job, group: &[&Piece], anchor: &Piece) -> Vec<Pi
     for drawing in &mut result {
         // The active piece is exactly at the centre.
         let is_anchor = drawing.id == anchor.id;
-        drawing.place = if is_anchor { Isometry3d::IDENTITY } else { base.inverse() * drawing.place };
+        drawing.place =
+            if is_anchor { Isometry3d::IDENTITY } else { base.inverse() * drawing.place };
+    }
+    // The player sands, bevels and finishes the edges of all layers together.
+    let worked = |e: &&EdgeState| e.sanded + e.beveled + e.finished > 0.0 && e.method != Edge::Fold;
+    let edges: Vec<_> = (0..result.len())
+        .flat_map(|i| result[i].view.edge_finish.iter().filter(worked).map(move |e| (i, e)))
+        .map(|(i, e)| (i, e.clone()))
+        .collect();
+    for i in 0..result.len() {
+        for (from, edge) in edges.iter().filter(|(from, _)| *from != i) {
+            let to = result[i].place.inverse() * result[*from].place;
+            let mut edge = edge.clone();
+            for p in &mut edge.path {
+                let at = (to * to_world(*p, 0.0)) / MM_TO_WORLD;
+                *p = Point { x: at.x, y: -at.z };
+            }
+            result[i].extra.joined_edges.push(edge);
+        }
     }
     result
 }
@@ -253,7 +267,7 @@ fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
     } else {
         view.cut_so_far.clear();
     }
-    let folded = |e: &craft::EdgeState| e.method == Edge::Fold && e.finished >= 1.0;
+    let folded = |e: &EdgeState| e.method == Edge::Fold && e.finished >= 1.0;
     if !view.edge_finish.is_empty() && view.edge_finish.iter().all(folded) {
         view.outline = piece.outline.0.clone();
         view.skived.clear();

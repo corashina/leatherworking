@@ -147,11 +147,9 @@ fn draw_pieces(
             continue;
         }
         let top = new.view.thickness_mm;
-        let same_shape = old.is_some_and(|o| {
-            o.view.outline == new.view.outline && o.view.thickness_mm == top
-        });
-        let same_cut =
-            old.is_some_and(|o| o.view.cut_so_far == new.view.cut_so_far && same_shape);
+        let same_shape =
+            old.is_some_and(|o| o.view.outline == new.view.outline && o.view.thickness_mm == top);
+        let same_cut = old.is_some_and(|o| o.view.cut_so_far == new.view.cut_so_far && same_shape);
         let same_turn = old.is_some_and(|o| o.place.rotation == new.place.rotation);
         // The place of a piece changes often, but its marks do not.
         let same_marks = old.is_some_and(|o| {

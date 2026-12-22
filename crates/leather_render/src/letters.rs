@@ -39,10 +39,9 @@ pub fn strokes(letter: char) -> Vec<Vec<Vec2>> {
         _ => "0006464000",
     };
     let size = HEIGHT_MM / 6.0;
-    let point = |p: &[u8]| {
-        Vec2::new(f32::from(p[0] - b'0') - 2.0, f32::from(p[1] - b'0') - 3.0) * size
-    };
-    let line = |s: &str| s.as_bytes().chunks_exact(2).map(point).collect();
+    let point =
+        |p: &[u8; 2]| Vec2::new(f32::from(p[0] - b'0') - 2.0, f32::from(p[1] - b'0') - 3.0) * size;
+    let line = |s: &str| s.as_bytes().as_chunks::<2>().0.iter().map(point).collect();
     let accent = if accent { "1737" } else { "" };
     text.split(' ').chain([accent]).filter(|s| !s.is_empty()).map(line).collect()
 }
