@@ -7,4 +7,8 @@ publish.workspace = true
 
 [dependencies]
 bevy.workspace = true
+craft = { workspace = true, features = ["bevy"] }
+# Only for `MouseOnUi` and `Screens`.
+game_ui.workspace = true
 leather_core = { workspace = true, features = ["bevy"] }
+leather_data.workspace = true

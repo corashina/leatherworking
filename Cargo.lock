@@ -393,7 +393,10 @@ name = "bench"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "craft",
+ "game_ui",
  "leather_core",
+ "leather_data",
 ]
 
 [[package]]

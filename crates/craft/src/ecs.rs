@@ -37,8 +37,6 @@ pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<HeldTool>()
-            .add_message::<CraftInput>()
-            .add_message::<CraftOutput>();
+        app.init_resource::<HeldTool>().add_message::<CraftInput>().add_message::<CraftOutput>();
     }
 }
