@@ -1,7 +1,7 @@
 //! Tool sounds and quiet guitar music.
 //!
-//! This crate only listens. It reads `BenchInput`, `Work` and `ToolPose` after `app` made the record.
-//! To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
+//! This crate only listens. It reads the messages and resources of `craft::ecs` and `ToolPose`
+//! after `app` made the record. To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
 //! Another crate can play a tool sound with a `PlaySound` message.
 //!
 //! The browser plays the files itself, not `bevy_audio`. `bevy_audio` fills its sound buffer between
@@ -10,6 +10,8 @@
 mod files;
 mod music;
 mod pick;
+mod play;
+mod stage0;
 mod tools;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -17,28 +19,37 @@ mod web;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
+use craft::ecs::{Bench, CraftPlugin};
 use leather_core::ecs::BenchSet;
 
 pub use files::Sound;
 pub use music::{PIECES, Piece, PlayMusic};
-pub use tools::{Level, Loops};
+pub use play::{Level, Loop};
 
-/// Needs `leather_core::ecs::ContractPlugin`.
+/// Needs `leather_core::ecs::ContractPlugin`. It adds `craft::ecs::CraftPlugin` if `app` did not.
 pub struct GameAudioPlugin;
 
 impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
+        if !app.is_plugin_added::<CraftPlugin>() {
+            app.add_plugins(CraftPlugin);
+        }
         // The game has `WindowEvent`, but a test with `MinimalPlugins` does not.
         app.add_message::<WindowEvent>()
             .add_message::<PlaySound>()
             .add_message::<PlayMusic>()
             .init_resource::<Volumes>()
-            .init_resource::<Loops>()
+            .init_resource::<Loop>()
             .init_resource::<Started>()
             .init_resource::<pick::Pick>()
             .add_systems(
                 Update,
-                (start, tools::tool_sounds, music::next_piece)
+                (
+                    start,
+                    stage0::sample_sounds.run_if(not(resource_exists::<Bench>)),
+                    tools::item_sounds,
+                    music::next_piece,
+                )
                     .chain()
                     .in_set(AudioSystems)
                     .after(BenchSet::Record),
