@@ -7,11 +7,14 @@ use serde::{Deserialize, Serialize};
 /// No coordinate is larger than this.
 pub const MAX_MM: f32 = 10_000.0;
 
-/// All records of one step. A step uses only one kind of record.
+/// All records of one step, or of one part of a step. It uses only one kind of record.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepLog {
     pub id: String,
+    /// The part of the step. A step with one part does not write it.
+    #[serde(default, skip_serializing_if = "is_first")]
+    pub part: usize,
     pub state: State,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<PlaceLog>,
@@ -109,6 +112,10 @@ impl Hits {
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+}
+
+fn is_first(part: &usize) -> bool {
+    *part == 0
 }
 
 fn to_int(x: f32) -> i64 {

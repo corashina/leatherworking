@@ -8,8 +8,10 @@ publish.workspace = true
 [dependencies]
 bevy.workspace = true
 craft = { workspace = true, features = ["bevy"] }
+game_ui.workspace = true
 leather_core = { workspace = true, features = ["bevy"] }
 leather_data.workspace = true
+shop = { workspace = true, features = ["bevy"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
