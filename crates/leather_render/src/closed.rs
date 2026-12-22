@@ -85,7 +85,7 @@ pub fn braid(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mu
 /// The path of one strand. Its centre is in the ring, and its two halves are in the braid.
 /// The two halves turn the same way. The other strand turns the other way.
 fn strand(first: bool, half: f32, braid_mm: f32, done_mm: f32, thick: f32) -> Wrap {
-    const STEP_MM: f32 = 0.5;
+    const STEP_MM: f32 = 1.2;
     let (under, over) = (WIRE_MM / 2.0 + 0.2, WIRE_MM / 2.0 + 0.3 + thick);
     let (mean, wave) = ((under + over) / 2.0, (over - under) / 2.0);
     // This turn makes the strand longer than the braid by the correct part.
@@ -136,7 +136,7 @@ fn strand(first: bool, half: f32, braid_mm: f32, done_mm: f32, thick: f32) -> Wr
 fn knot(half: f32, braid_mm: f32, thick: f32) -> Wrap {
     const TURNS: f32 = 5.0;
     const WAVES: f32 = 4.0;
-    const STEPS: usize = 400;
+    const STEPS: usize = 160;
     let inside = WIRE_MM / 2.0 + 0.5 + 2.0 * thick;
     let radius = inside + thick * 0.8;
     // The width of the knot makes the path as long as the strand.
@@ -176,7 +176,7 @@ fn stands(path: &[(Vec3, Vec3)], middle: usize, x: f32) -> Wrap {
     Wrap((0..path.len()).map(stand).collect())
 }
 
-/// Closes a cover whose two short sides meet. Its small end is down.
+/// Closes a cover whose two short sides meet, and puts its small end down.
 pub fn round_cover(job: &Job, group: &mut [PieceDrawing]) {
     let ends = job.seams().find_map(|seam| {
         let [Line::Free(a), Line::Free(b)] = &seam.lines[..] else { return None };
@@ -203,9 +203,11 @@ pub fn round_cover(job: &Job, group: &mut [PieceDrawing]) {
     let half_rad = piece.outline.0.iter().map(to_edge).fold(0.0, f32::max);
     let cone = Cone { centre, middle_rad: middle.to_angle(), half_rad, closed: 1.0 };
     let base = mm(sleeve.place);
+    let over = Isometry3d::from_rotation(Quat::from_rotation_z(PI));
     for drawing in group.iter_mut() {
         let to_sleeve = base.inverse() * mm(drawing.place);
         drawing.extra.form.cone(to_sleeve, cone);
+        drawing.place = over * drawing.place;
     }
 }
 
@@ -325,16 +327,15 @@ mod tests {
     }
 
     #[test]
-    fn timing() {
-        for item in ["rawhide_key_ring", "tote"] {
-            let start = std::time::Instant::now();
-            let (_, done) = complete(item);
-            println!("{item} play {:?}", start.elapsed());
-            for piece in &done.item.pieces {
-                let start = std::time::Instant::now();
-                let _ = shape(piece);
-                println!("  {} {} {:?}", piece.id, piece.extra.form.rows().len(), start.elapsed());
-            }
+    fn loose() {
+        for item in &catalog().items {
+            let (_, done) = complete(&item.id);
+            let ids: Vec<Vec<&str>> = done
+                .loose
+                .iter()
+                .map(|d| d.pieces.iter().map(|p| p.id.as_str()).collect())
+                .collect();
+            println!("{} {ids:?} {:?}", item.id, done.item.bounds().map(|(a, b)| b - a));
         }
     }
 }
