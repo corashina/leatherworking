@@ -7,11 +7,15 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::{Change, Gesture, ItemWork, Refused};
 use game_ui::view::Notice;
-use game_ui::{Place, Screens, Settings, UiAction};
+use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
+use leather_data::{Step, StepKind};
+use shop::Mode;
 use shop::ecs::{Save, SaveInput, ShopCatalog};
 
 use crate::save::{self, Made};
+use crate::tool_help;
+use crate::trade::{self, CannotStart, Trade};
 
 /// The letters when the player removed the initials in the settings.
 const INITIALS: &str = "AB";
@@ -51,6 +55,7 @@ struct Game<'w, 's> {
     save: ResMut<'w, Save>,
     screens: ResMut<'w, Screens>,
     notice: ResMut<'w, Notice>,
+    trade: Trade<'w>,
     settings: Res<'w, Settings>,
 }
 
@@ -60,11 +65,14 @@ impl Game<'_, '_> {
     }
 
     /// Continues the saved work on this item, or starts a new item.
-    fn start(&mut self, item: &str, leather: &str) {
+    fn start(&mut self, item: &str, leather: &str, mode: Mode) {
+        if self.trade.is_open() {
+            return self.start_job(item, leather, mode);
+        }
         let saved = save::read_work(&mut self.save.0, item, leather, &mut self.notice);
         match saved.map_or_else(|| ItemWork::start(item, leather, self.initials()), Ok) {
             Ok(work) => {
-                save::open_work(&mut self.save.0, &work);
+                save::open_work(&mut self.save.0, &save::old_work_name(&work), &work);
                 self.commands.insert_resource(Bench(work));
             }
             Err(reason) => {
@@ -74,8 +82,70 @@ impl Game<'_, '_> {
         }
     }
 
+    /// The same with the rules of the shop.
+    fn start_job(&mut self, item: &str, leather: &str, mode: Mode) {
+        let initials = self.initials().to_owned();
+        let save = &mut self.save.0;
+        match self.trade.start(save, item, leather, mode) {
+            Ok(()) => {}
+            Err(CannotStart::Reason(reason)) => {
+                self.notice.0 = Some(reason);
+                return self.screens.go(Place::Choose);
+            }
+            Err(CannotStart::OtherItem(other)) => {
+                self.trade.ask_to_replace(&other, item, leather);
+                self.screens.go(Place::Choose);
+                return self.screens.open(Panel::Question);
+            }
+        }
+        let (leather, _) = trade::read_leather_id(leather);
+        let saved = save::read_job(save, mode, &mut self.notice);
+        let mut on_sheet =
+            |mut work: ItemWork| self.trade.lay_sheet(save, &mut work).then_some(work);
+        let work = match saved.and_then(&mut on_sheet) {
+            Some(work) => Ok(work),
+            None => ItemWork::start(item, leather, &initials)
+                .map(|work| on_sheet(work.clone()).unwrap_or(work)),
+        };
+        match work {
+            Ok(work) => {
+                save::store_grade(save, self.trade.on_bench.grade);
+                save::open_work(save, &self.trade.work_name(&work), &work);
+                self.commands.insert_resource(Bench(work));
+                if self.screens.place() != Place::Bench {
+                    self.screens.go(Place::Bench);
+                }
+            }
+            Err(reason) => {
+                self.notice.0 = Some(reason);
+                self.screens.go(Place::Choose);
+            }
+        }
+    }
+
+    /// The same item, leather and grade again.
+    fn start_again(&mut self, work: &ItemWork) {
+        let (mode, grade) = (self.trade.mode(), self.trade.on_bench.grade);
+        let leather = match grade {
+            Some(grade) => trade::leather_id(work.leather(), grade),
+            None => work.leather().into(),
+        };
+        self.start(work.item(), &leather, mode);
+    }
+
+    fn show_error(&mut self, result: Result<(), String>) {
+        if let Err(reason) = result {
+            self.notice.0 = Some(reason);
+        }
+    }
+
     fn show(&mut self, id: &str) {
-        match save::read_made(&self.save.0, id) {
+        let work = if self.trade.is_open() {
+            self.trade.show(&self.save.0, id)
+        } else {
+            save::read_made(&self.save.0, id)
+        };
+        match work {
             Ok(work) => {
                 self.commands.insert_resource(Bench(work));
                 self.screens.go(Place::Result);
@@ -97,11 +167,16 @@ fn act(
             gestures.write(CraftInput(gesture));
         };
         match action {
-            UiAction::Start { item, leather } | UiAction::StartPractice { item, leather } => {
-                game.start(item, leather);
+            UiAction::Start { item, leather } => game.start(item, leather, Mode::Shop),
+            UiAction::StartPractice { item, leather } => {
+                game.start(item, leather, Mode::Practice);
+            }
+            UiAction::Replace { item, leather } => {
+                game.trade.give_up(&mut game.save.0);
+                game.start(item, leather, Mode::Shop);
             }
             UiAction::MakeAgain => match &bench {
-                Some(bench) => game.start(bench.0.item(), bench.0.leather()),
+                Some(bench) => game.start_again(&bench.0),
                 None => game.screens.go(Place::Choose),
             },
             UiAction::NextStep => send(Gesture::NextStep),
@@ -116,9 +191,39 @@ fn act(
             UiAction::NewGame => drop(saves.write(SaveInput::NewGame)),
             // The item is on the shelf since it was finished.
             UiAction::PutOnShelf => {}
-            // Stage 2.
-            UiAction::Sell | UiAction::SellItem(_) | UiAction::Buy(_) | UiAction::NewScrap => {}
+            // The buttons for these exist only while the shop is open.
+            UiAction::Sell => {
+                let result = game.trade.sell(&mut game.save.0, None);
+                game.show_error(result);
+            }
+            UiAction::SellItem(id) => {
+                let result = game.trade.sell(&mut game.save.0, Some(id));
+                game.show_error(result);
+            }
+            UiAction::Buy(id) => {
+                let result = game.trade.buy(&mut game.save.0, id);
+                game.show_error(result);
+            }
+            UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
         }
+    }
+}
+
+impl Game<'_, '_> {
+    /// With the shop, the tools help, and the end of the layout step uses the leather.
+    fn apply(&mut self, work: &mut ItemWork, gesture: &Gesture) -> Result<Change, Refused> {
+        let help = self.trade.help_points(&self.save.0, work);
+        let layout = |step: &Step| step.action.kind() == StepKind::ChooseLeather;
+        if self.trade.is_open()
+            && *gesture == Gesture::NextStep
+            && work.can_go_next()
+            && work.step().is_some_and(layout)
+            && let Err(reason) = self.trade.use_leather(&mut self.save.0, work)
+        {
+            self.notice.0 = Some(reason);
+            return Err(Refused::TooEarly("Put the patterns on free leather."));
+        }
+        work.apply(tool_help::assist(work, gesture.clone(), help))
     }
 }
 
@@ -149,7 +254,7 @@ fn record(
             gesture,
             Gesture::Follow { .. } | Gesture::Cover { .. } | Gesture::Press { .. }
         );
-        let result = work.apply(gesture.clone());
+        let result = game.apply(work, gesture);
         finished |= result == Ok(Change::ItemDone);
         outputs.write(CraftOutput(result));
     }
@@ -157,12 +262,17 @@ fn record(
         return;
     }
     bench.set_changed();
-    if finished {
+    if finished && game.trade.is_open() {
+        if let Some(line) = game.trade.finish(&mut game.save.0, &bench.0) {
+            game.notice.0 = Some(line);
+        }
+        game.screens.go(Place::Result);
+    } else if finished {
         let quality = catalog.0.prices().part_weights.quality(&bench.0.part_scores());
         made.add(&mut game.save.0, &bench.0, quality);
         game.screens.go(Place::Result);
     } else if complete {
-        save::store_work(&mut game.save.0, &bench.0);
+        save::store_work(&mut game.save.0, &game.trade.work_name(&bench.0), &bench.0);
     }
 }
 
@@ -170,6 +280,7 @@ fn leave(
     mut commands: Commands,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
+    trade: Trade,
     mut save: ResMut<Save>,
 ) {
     let Some(bench) = bench else { return };
@@ -177,7 +288,7 @@ fn leave(
         return;
     }
     if bench.0.step().is_some() {
-        save::store_work(&mut save.0, &bench.0);
+        save::store_work(&mut save.0, &trade.work_name(&bench.0), &bench.0);
         save::close_work(&mut save.0);
     }
     commands.remove_resource::<Bench>();

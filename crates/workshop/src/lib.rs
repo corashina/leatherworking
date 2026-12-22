@@ -44,6 +44,7 @@ impl Plugin for WorkshopPlugin {
         app.init_resource::<RoomLight>()
             .init_resource::<PhotoLook>()
             .init_resource::<orbit::Orbit>()
+            .init_resource::<lamp::Away>()
             .init_resource::<ShelfModels>()
             .init_resource::<WantedItems>()
             .init_resource::<shelf::Page>()
@@ -53,7 +54,14 @@ impl Plugin for WorkshopPlugin {
             .add_systems(
                 Update,
                 (
-                    (orbit::turn, photo::focus, photo::set_light, lamp::hide, room::set_light)
+                    (
+                        orbit::turn,
+                        photo::focus,
+                        photo::set_light,
+                        lamp::move_away,
+                        lamp::hide,
+                        room::set_light,
+                    )
                         .chain()
                         .after(BenchSet::Input),
                     (photo_screen::build, photo_screen::show_values, photo::save)

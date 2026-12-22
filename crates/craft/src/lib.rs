@@ -13,6 +13,7 @@ mod check;
 mod cover;
 mod follow;
 mod gesture;
+mod hide;
 mod later;
 mod log;
 mod parts;
@@ -26,6 +27,7 @@ mod view;
 mod work;
 
 pub use gesture::*;
+pub use hide::*;
 pub use parts::{Part, Work, parts as parts_of};
 pub use plan::surface_reach_mm;
 pub use score::PartScores;

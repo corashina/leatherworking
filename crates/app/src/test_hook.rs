@@ -10,7 +10,9 @@
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
-//! | `go <choose, shelf, photo or character>` | Leaves the bench. `photo` needs a finished item |
+//! | `go <choose, shelf, shop, photo or character>` | Leaves the bench. `photo` needs a finished item |
+//! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
+//! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
 
 use bevy::prelude::*;
 use craft::Gesture;
@@ -54,6 +56,10 @@ pub enum Command {
         player: Player,
     },
     Do(UiAction),
+    Practice {
+        item: String,
+        leather: String,
+    },
     Go(Place),
     Scene(bool),
 }
@@ -115,6 +121,12 @@ fn parse(text: &str) -> Option<Command> {
         ["finish_row"] => Command::Do(UiAction::FinishRow),
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
+        ["go", "shop"] => Command::Go(Place::Shop),
+        ["practice", item, leather] => {
+            Command::Practice { item: item.into(), leather: leather.into() }
+        }
+        ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
+        ["sell"] => Command::Do(UiAction::Sell),
         ["go", "photo"] => Command::Go(Place::Photo),
         ["go", "character"] => Command::Go(Place::Character),
         _ => return None,
@@ -133,6 +145,10 @@ fn act(
             Command::Start { item, leather } => {
                 screens.go(Place::Bench);
                 actions.write(UiAction::Start { item, leather });
+            }
+            Command::Practice { item, leather } => {
+                screens.go(Place::Bench);
+                actions.write(UiAction::StartPractice { item, leather });
             }
             Command::Play { until, player } => robot.0 = Some(Job { until, player, passes: 0 }),
             Command::Do(action) => drop(actions.write(action)),

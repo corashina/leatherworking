@@ -57,6 +57,28 @@ impl Sheet {
         Ok(())
     }
 
+    /// The lowest free place for a piece, as an outline. A quarter turn is allowed.
+    fn free_place(&self, piece: SizeMm, no_flaws: bool) -> Option<Vec<Point>> {
+        let corner = self.size_mm.map(|v| -v / 2.0);
+        let boxes: Vec<_> = self.used.iter().map(|outline| bounds(outline).1).collect();
+        // A good place touches the edge of the sheet, or a piece or a flaw to its left or below it.
+        let starts = |i: usize| {
+            let used = boxes.iter().map(move |high| high[i] + CUT_GAP_MM);
+            let flaws = self.flaws.iter().filter(|_| no_flaws);
+            let flaws = flaws.map(move |f| [f.at.x, f.at.y][i] + f.radius_mm + CUT_GAP_MM);
+            let mut all: Vec<f32> = used.chain(flaws).chain([corner[i]]).collect();
+            all.sort_by(f32::total_cmp);
+            all.dedup();
+            all
+        };
+        let (xs, ys) = (starts(0), starts(1));
+        let turns = [piece, [piece[1], piece[0]]];
+        let places = ys.iter().flat_map(|y| xs.iter().map(move |x| (*x, *y)));
+        places.flat_map(|(x, y)| turns.map(|[w, h]| rectangle(x, y, w, h))).find(|o| {
+            self.check_place(o).is_ok() && !(no_flaws && self.flaws_on(o).next().is_some())
+        })
+    }
+
     /// The flaws that are on a piece with this outline.
     pub fn flaws_on<'a>(&'a self, outline: &'a [Point]) -> impl Iterator<Item = &'a Flaw> {
         self.flaws.iter().filter(|flaw| {
@@ -69,6 +91,61 @@ impl Sheet {
 /// `true` when the size fits in the sheet. A quarter turn is allowed.
 pub fn fits(size: SizeMm, sheet: SizeMm) -> bool {
     (size[0] <= sheet[0] && size[1] <= sheet[1]) || (size[1] <= sheet[0] && size[0] <= sheet[1])
+}
+
+/// The pieces for each sheet: the id of the sheet and the outlines on it.
+pub type Layout = Vec<(u32, Vec<Vec<Point>>)>;
+
+/// Finds free space for all pieces of an item. It uses the smallest sheet that holds all pieces.
+/// If there is none, it uses more sheets. It keeps the pieces away from flaws when that is possible.
+/// `None` when the sheets do not have enough free space.
+pub fn find_layout(sheets: &[&Sheet], pieces: &[SizeMm]) -> Option<Layout> {
+    if pieces.is_empty() {
+        return None;
+    }
+    let mut pieces = pieces.to_vec();
+    let short = |p: &SizeMm| p[0].min(p[1]);
+    pieces.sort_by(|a, b| short(b).total_cmp(&short(a)));
+    let mut sheets: Vec<Sheet> = sheets.iter().map(|sheet| (*sheet).clone()).collect();
+    let area = |s: &Sheet| s.size_mm[0] * s.size_mm[1];
+    sheets.sort_by(|a, b| area(a).total_cmp(&area(b)));
+    let one = sheets.iter().find_map(|sheet| {
+        let sheet = std::slice::from_ref(sheet);
+        fill(sheet, &pieces, true)
+            .or_else(|| fill(sheet, &pieces, false))
+            .or_else(|| pack_new(sheet, &pieces))
+    });
+    one.or_else(|| fill(&sheets, &pieces, true))
+        .or_else(|| fill(&sheets, &pieces, false))
+        .or_else(|| pack_new(&sheets, &pieces))
+}
+
+/// Puts each piece in the lowest free place of the first sheet that has one.
+fn fill(sheets: &[Sheet], pieces: &[SizeMm], no_flaws: bool) -> Option<Layout> {
+    let mut sheets = sheets.to_vec();
+    let mut out = Layout::new();
+    for piece in pieces {
+        let (id, outline) = sheets.iter_mut().find_map(|sheet| {
+            let outline = sheet.free_place(*piece, no_flaws)?;
+            sheet.used.push(outline.clone());
+            Some((sheet.id, outline))
+        })?;
+        match out.iter_mut().find(|(sheet, _)| *sheet == id) {
+            Some((_, outlines)) => outlines.push(outline),
+            None => out.push((id, vec![outline])),
+        }
+    }
+    Some(out)
+}
+
+/// The simple rows of `pack`. The shop tells the player to buy this number of sheets.
+fn pack_new(sheets: &[Sheet], pieces: &[SizeMm]) -> Option<Layout> {
+    sheets.iter().find_map(|first| {
+        let same = |s: &&Sheet| s.used.is_empty() && s.size_mm == first.size_mm;
+        let new: Vec<u32> = sheets.iter().filter(same).map(|s| s.id).collect();
+        let packed = pack(pieces, first.size_mm).filter(|packed| packed.len() <= new.len())?;
+        Some(new.into_iter().zip(packed).collect())
+    })
 }
 
 /// Puts rectangles on new sheets in rows. Gives the outlines for each sheet.

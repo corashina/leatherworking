@@ -1,6 +1,6 @@
 # tool_models
 
-3D models of the stage 1 tools, the one-tooth chisel and the bench. All shapes and surfaces are made in code. There are no texture files.
+3D models of all 65 tools and the bench. All shapes and surfaces are made in code. There are no texture files.
 
 ## Use
 
@@ -34,6 +34,29 @@ A moving part is a child with `ToolJoint`. Change `value`, and the part moves.
 | `stitching_pony` | `jaw` | 0 to 10° | Opens the jaws. |
 | `stitching_pony` | `wing_nut` | 0 to 2.5 cm | `13.9 * tan(jaw)`. |
 | `edge_paint_tool` | `roller` | 0 to 360° | Turns when the tool moves. |
+| `thickness_gauge` | `spindle` | 0 to 1 cm | The thickness of the leather, `t`. |
+| `thickness_gauge` | `needle` | 0 to 360° | `360 * t`. |
+| `thickness_gauge` | `thumb_lever` | 0 to 39° | `asin(t / 1.6)`. |
+| `overstitch_wheel` | `wheel` | 0 to 360° | It has 12 teeth, 4 mm from tooth to tooth. One tooth is 30°. |
+| `stitch_groover` | `guide` | 0.2 to 1.5 cm | From the groove to the edge of the leather. |
+| `rotary_cutter` | `blade` | 0 to 360° | Turns when the tool moves. The blade is 4.5 cm wide. |
+| `rotary_cutter` | `guard` | 0 to 0.62 cm | 0.62 covers the edge. |
+| `strap_cutter` | `fence` | 0.6 to 11 cm | The width of the strap. |
+| `leather_shears` | `upper_half`, `lower_half` | 0 to 25° | Give both the same value. At 0 the tips are at the origin. |
+| `splitter` | `roller` | 0 to 360° | Turns when the strap moves. |
+| `splitter` | `blade` | 0.05 to 0.6 cm | The thickness that stays. |
+| `splitter` | `lever` | 0 to 60° | Move it together with `blade`. |
+| `v_gouge` | `sole` | 0.05 to 0.28 cm | The depth of the groove. |
+| `revolving_punch` | `turret` | 0 to 360° | It stops each 60°. From 0, the holes are 3, 3.5, 4, 4.5, 2 and 2.5 mm. |
+| `revolving_punch` | `anvil_handle` | 0 to 12° | At 0 the punch is closed. |
+| `revolving_punch` | `spring` | 0 to 20.4° | `1.7 * anvil_handle`. |
+| `swivel_knife` | `barrel` | -180 to 180° | Turns the blade. The yoke stays. |
+| `stitching_horse` | `jaw` | 0 to 8° | Opens the jaws. |
+| `stitching_horse` | `treadle` | 0 to 4° | 4 is down. The jaw closes then: `jaw = 2 * (4 - treadle)`. |
+| `stitching_horse` | `strap` | 0 to 4.7 cm | `66.3 * sin(treadle)`. |
+| `edge_creaser` | `guide` | 0 to 5° | The line is `0.15 + 4.4 * sin(guide)` cm from the edge. |
+| `heated_edge_iron` | `dial` | 0 to 208° | 52° for each step, from 1 to 5. |
+| `lasting_pliers` | `upper_half`, `lower_half` | 0 to 16° | Give both the same value. At 0 the jaws are closed. |
 
 ## Notes for each tool
 
@@ -48,8 +71,31 @@ A moving part is a child with `ToolJoint`. Change `value`, and the part moves.
 - `letter_stamps` is the full set. `Model::Stamp('A')` is one stamp. The letter reads to +X.
 - `harness_needles` is the full set with thread. `Model::Needle` is one needle.
 - `rivet_setter` works with `Model::RivetAnvil` below the rivet.
-
 - `one_tooth_chisel`: its tooth is at the origin. It has the same slant as the 4 mm chisel.
+- `steel_square`: the origin is the outer corner. The long arm goes to +X, the short arm to -Z.
+- `thickness_gauge`: the origin is on the lower measuring face. The leather comes from +X.
+- `stitch_groover`, `strap_cutter`: the player pulls them to +X.
+- `stitch_groover`, `edge_creaser`, `heated_edge_iron`: the edge of the leather looks to +Z.
+- `pattern_weights`: the model is a group of four weights.
+- `round_knife`: the origin is the lowest point of the round edge.
+- `strap_cutter`: the strap is on the -Z side. The fence goes 1.2 cm below the leather, so work at the edge of the bench.
+- `french_skiver`, `v_gouge`: the player pushes them to +X.
+- `splitter`: pull the strap to +Z. The cutting edge is at y = 5.1 - `blade`.
+- `strap_end_punch`: the point of the strap goes to +X. The strap is 38 mm wide.
+- `oblong_punch`: the slot is 25 x 5 mm. Its long side is X.
+- `revolving_punch`: the origin is the end of the tube that cuts. The handles go to -X.
+- `stitching_chisel_3mm`, `stitching_chisel_5mm`, `two_tooth_chisel`, `pricking_iron`: `CHISEL_3MM_*`, `CHISEL_5MM_*`, `TWO_TOOTH_*` and `PRICKING_*` give the holes. The slant is `TOOTH_SLANT_DEG`.
+- `diamond_awl`: turn it by `TOOTH_SLANT_DEG` around Y to follow the holes of a chisel.
+- `swivel_knife`: the origin is the front corner of the blade, 0.4 cm from the axis of `barrel`.
+- `bevel_stamp`: the deep edge is at z = 0.34. Put it on the cut line.
+- `basketweave_stamp`: the face is 1.24 x 0.8 cm.
+- `modelling_tool`: the origin is the spoon. The ball is at the other end.
+- `hot_foil_tool`: hide `cable`, `tie`, `plug` and `plug_pin` when the tool is in the hand.
+- `stitching_horse`: it stands on the floor. It is 88.3 cm high, and the seat is at 50 cm.
+- `curved_needle`: turn it around (3, 0, 0) to follow its curve.
+- `stitch_hammer`: it strikes to -Y. The handle goes to -X.
+- `snap_setter` has no anvil of its own.
+- `boot_last`: right foot, size 42. The toe goes to +X.
 
 ## Speed of the bench
 
@@ -68,8 +114,9 @@ This makes pictures without a window. It uses the light of the game.
 ```sh
 cargo run -q -p tool_models --example preview -- craft_knife bench --out /tmp/tools --only rest,blade
 cargo run -q -p tool_models --example preview -- all --out /tmp/tools
-# All tools together on the bench:
+# All stage 1 tools together on the bench, or all later tools:
 cargo run -q -p tool_models --example preview -- table --out /tmp/tools
+cargo run -q -p tool_models --example preview -- later --out /tmp/tools
 ```
 
 A `View` in the model gives each close picture.

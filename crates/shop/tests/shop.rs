@@ -265,3 +265,73 @@ fn packed_pieces_fit_on_their_sheets() {
     assert_eq!(c.sheets_needed("key_fob", "veg_tan", "panel"), Some(1));
     assert_eq!(c.sheets_needed("jacket", "veg_tan", "panel"), None);
 }
+
+/// New sheets with some flaws. Their ids start at 1.
+fn new_sheets(c: &Catalog, leather: &str, size: &str, count: u32) -> Vec<Sheet> {
+    let scrap = Shop::new(c, 7).scrap().clone();
+    let size_mm = c.prices().sheets[size];
+    (1..=count).map(|id| Sheet { id, leather: leather.into(), size_mm, ..scrap.clone() }).collect()
+}
+
+#[test]
+fn the_number_of_sheets_that_the_shop_tells_is_sufficient() {
+    let c = catalog();
+    for (id, item) in &c.facts().items {
+        for (leather, needs) in &item.leathers {
+            for size in &c.prices().leathers[leather].sheets {
+                let Some(count) = c.sheets_needed(id, leather, size) else { continue };
+                let mut sheets = new_sheets(&c, leather, size, count as u32);
+                let layout = find_layout(&sheets.iter().collect::<Vec<_>>(), &needs.pieces_mm);
+                let layout = layout.unwrap_or_else(|| panic!("{id} {leather} {size}"));
+                assert_eq!(
+                    layout.iter().map(|(_, o)| o.len()).sum::<usize>(),
+                    needs.pieces_mm.len()
+                );
+                for (sheet, outlines) in layout {
+                    let sheet = sheets.iter_mut().find(|s| s.id == sheet).unwrap();
+                    for outline in outlines {
+                        assert_eq!(sheet.check_place(&outline), Ok(()), "{id} {leather} {size}");
+                        sheet.used.push(outline);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_layout_stays_away_from_flaws_and_uses_the_rest_of_a_sheet() {
+    let c = catalog();
+    let mut sheets = new_sheets(&c, "veg_tan", "panel", 2);
+    let at = leather_core::Point { x: -140.0, y: -90.0 };
+    sheets[0].flaws = vec![Flaw { kind: FlawKind::Scar, at, radius_mm: 5.0 }];
+    let piece = [100.0, 80.0];
+    let mut count = 0;
+    while let Some(layout) = find_layout(&[&sheets[0]], &[piece]) {
+        let [(1, outlines)] = &layout[..] else { panic!("{layout:?}") };
+        if count == 0 {
+            assert_eq!(sheets[0].flaws_on(&outlines[0]).count(), 0);
+        }
+        sheets[0].used.extend(outlines.clone());
+        count += 1;
+    }
+    assert!((4..=7).contains(&count), "{count} pieces on 300 x 200 mm");
+    // The full first sheet does not stop the second one.
+    assert_eq!(find_layout(&sheets.iter().collect::<Vec<_>>(), &[piece]).unwrap()[0].0, 2);
+    assert_eq!(find_layout(&[], &[piece]), None);
+}
+
+#[test]
+fn old_items_can_be_sold_and_open_tiers() {
+    let c = catalog();
+    let mut save = SaveGame::new(&c, 1);
+    for item in ["card_holder", "card_holder", "key_fob"] {
+        save.add_old_item(&c, item, "veg_tan", parts(90), "records".into());
+        assert_eq!(save.shop().open_tier(), 1);
+    }
+    let id = save.add_old_item(&c, "key_fob", "veg_tan", parts(60), "records".into());
+    assert_eq!(save.shop().open_tier(), 3, "the card holders count also");
+    assert_eq!(save.part(&item_part(id)), Some("records"));
+    save.act(&c, ShopAction::Sell { made: id }).unwrap();
+    assert!(save.shop().coins() > 50 && save.part(&item_part(id)).is_none());
+}

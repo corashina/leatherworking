@@ -6,8 +6,9 @@ use bevy::math::{Mat3, Vec3};
 use tool_models::{Model, Motion, ToolKind, ToolModel, build, picture};
 
 /// The most triangles for one model. All models together must stay below `MAX_ALL`.
+/// The game never draws all of them at the same time.
 const MAX_ONE: usize = 150_000;
-const MAX_ALL: usize = 1_800_000;
+const MAX_ALL: usize = 3_000_000;
 
 fn all() -> Vec<Model> {
     let mut models: Vec<Model> = ToolKind::ALL.map(Model::Tool).to_vec();

@@ -43,6 +43,13 @@ for (const [item, leather] of [["key_fob", "pull_up"], ["card_holder", "carpinch
   await act("play_to end");
   const { step, place, scores } = await state();
   const quality = JSON.parse(scores || "{}").quality;
+  if (process.env.SCENE === item) {
+    // `SCENE=key_fob` makes a picture of the finished item. This is slow.
+    await act("scene on");
+    await page.waitForTimeout(8000);
+    await picture(`one-file-${item}`);
+    await act("scene off");
+  }
   check(`${item} in ${leather}`, step === "done" && place === "result" && quality >= 90, `${step} ${place} ${quality}`);
 }
 await act("go shelf");

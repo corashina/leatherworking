@@ -6,7 +6,11 @@ use bevy::prelude::*;
 use craft::ItemWork;
 use craft::ecs::{Bench, HeldTool};
 use leather_core::ecs::{BenchSet, ToolPose, to_world, world_rotation};
-use tool_models::{Model, TOOTH_COUNT, TOOTH_PITCH_CM, ToolKind};
+use tool_models::{
+    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
+    PRICKING_PITCH_CM, PRICKING_TEETH, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
+    TWO_TOOTH_TEETH, ToolKind, ToolPart,
+};
 
 use crate::arrange::Drawings;
 
@@ -15,7 +19,7 @@ pub struct ToolsPlugin;
 impl Plugin for ToolsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(tool_models::ToolModelsPlugin)
-            .add_systems(Update, (take_tool, draw_tool).chain().in_set(BenchSet::Draw));
+            .add_systems(Update, (take_tool, hide_cable, draw_tool).chain().in_set(BenchSet::Draw));
     }
 }
 
@@ -43,17 +47,42 @@ fn next_letter(work: Option<&ItemWork>) -> Option<char> {
 
 /// The place of the model when its working point is at the origin and the tool angle is 0.
 fn hold(model: Model) -> Transform {
+    // The front tooth makes the hole. The other teeth stand in the holes before it.
+    // The tool angle has the slant of the slit, but the row of teeth has not.
+    let teeth = |count: usize, pitch_cm: f32| {
+        let turn = Quat::from_rotation_y(-leather_core::SLIT_SLANT_RAD);
+        let front = pitch_cm * (count as f32 - 1.0) / 2.0;
+        Transform::from_translation(turn * Vec3::NEG_X * front).with_rotation(turn)
+    };
+    // A needle leans back, so the player sees the hole in front of it.
+    let lean = Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_4 / 2.0));
     match model {
-        // The front tooth makes the hole. The other teeth stand in the holes before it.
-        // The tool angle has the slant of the slit, but the row of teeth has not.
-        Model::Tool(ToolKind::StitchingChisel4mm) => {
-            let turn = Quat::from_rotation_y(-leather_core::SLIT_SLANT_RAD);
-            let front = TOOTH_PITCH_CM * (TOOTH_COUNT as f32 - 1.0) / 2.0;
-            Transform::from_translation(turn * Vec3::NEG_X * front).with_rotation(turn)
-        }
-        // The needle leans back, so the player sees the hole in front of it.
-        Model::Needle => Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_4 / 2.0)),
+        Model::Needle => lean,
+        Model::Tool(kind) => match kind {
+            ToolKind::OneToothChisel => teeth(1, 0.0),
+            ToolKind::TwoToothChisel => teeth(TWO_TOOTH_TEETH, TWO_TOOTH_PITCH_CM),
+            ToolKind::StitchingChisel3mm => teeth(CHISEL_3MM_TEETH, CHISEL_3MM_PITCH_CM),
+            ToolKind::StitchingChisel4mm => teeth(TOOTH_COUNT, TOOTH_PITCH_CM),
+            ToolKind::StitchingChisel5mm => teeth(CHISEL_5MM_TEETH, CHISEL_5MM_PITCH_CM),
+            ToolKind::PrickingIron => teeth(PRICKING_TEETH, PRICKING_PITCH_CM),
+            ToolKind::GloversNeedle | ToolKind::LacingNeedle => lean,
+            _ => Transform::IDENTITY,
+        },
         _ => Transform::IDENTITY,
+    }
+}
+
+/// The cable of the hot foil tool is stiff, so it is only on the tool that lies on the bench.
+fn hide_cable(
+    hand: Query<&Children, (With<InHand>, Changed<Children>)>,
+    mut parts: Query<(&ToolPart, &mut Visibility)>,
+) {
+    for child in hand.iter().flatten() {
+        if let Ok((part, mut visibility)) = parts.get_mut(*child)
+            && ["cable", "tie", "plug", "plug_pin"].contains(&part.0)
+        {
+            *visibility = Visibility::Hidden;
+        }
     }
 }
 

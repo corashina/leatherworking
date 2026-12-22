@@ -36,6 +36,8 @@ const EDGE: f32 = 10.0;
 pub struct Extra {
     /// Wet places: centre and radius.
     pub wet: Vec<(Point, f32)>,
+    /// Scars and bites of the animal: centre and radius.
+    pub flaws: Vec<(Point, f32)>,
     pub skive_width_mm: f32,
     /// The size of one dab of dye and of glue. 0.0: the size for a small piece.
     pub dye_mm: f32,
@@ -244,6 +246,10 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
             StepKind::Glue => cover(*at, glue_mm, 1.5, 1, 1.0),
             _ => {}
         }
+    }
+    // A healed skin is darker than the leather around it.
+    for (at, radius) in &extra.flaws {
+        cover(*at, radius.max(CELL_MM), radius.max(CELL_MM), 0, 0.8);
     }
     for (at, radius) in &extra.wet {
         cover(*at, *radius, 3.5, 2, 1.0);

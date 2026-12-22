@@ -14,6 +14,7 @@ mod material;
 mod piece_mesh;
 mod pieces;
 mod ready;
+mod reflections;
 mod ring;
 mod scene;
 mod still;
