@@ -20,6 +20,9 @@ const BAND_MM: f32 = 0.7;
 /// The band lies this far above the leather, so it does not flicker.
 const BAND_LIFT_MM: f32 = 0.012;
 
+/// With more rows than this, a piece starts with as few triangles as possible.
+const MANY_ROWS: usize = 40;
+
 const TOP: f32 = 0.0;
 const SIDE: f32 = 1.0;
 const BOTTOM: f32 = 2.0;
@@ -260,15 +263,31 @@ fn divide_loop(points: &[Vec2], form: &Form) -> Vec<Vec2> {
 fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>) {
     let mut points = loops.concat();
     let mut first = 0;
-    let rings: Vec<Vec<usize>> = loops
+    let mut rings: Vec<Vec<usize>> = loops
         .iter()
         .map(|l| {
             first += l.len();
             (first - l.len()..first).collect()
         })
         .collect();
+    let rows = form.map(Form::rows).unwrap_or_default();
+    if rows.len() > MANY_ROWS {
+        // The points on a straight side make long thin triangles. Each row cuts all of them, so
+        // these points go away. The rows make them again.
+        for ring in &mut rings {
+            let n = ring.len();
+            let is_corner = |i: &usize| {
+                let [a, b, c] = [i + n - 1, *i, i + 1].map(|k| points[ring[k % n]]);
+                (b - a).perp_dot(c - b).abs() > 1e-3 * (a.distance(b) * b.distance(c)).max(1e-6)
+            };
+            let corners: Vec<usize> = (0..n).filter(is_corner).map(|i| ring[i]).collect();
+            if corners.len() > 2 {
+                *ring = corners;
+            }
+        }
+    }
     let mut faces = triangles(&points, &join(&points, rings));
-    for row in form.map(Form::rows).unwrap_or_default() {
+    for row in rows {
         let away: Vec<f32> = points.iter().map(|p| row.normal.dot(*p) - row.at).collect();
         // The round of the edge moves the points a little away from the line.
         let side = |i: usize| if away[i].abs() < ROUND_MM * 1.5 { 0.0 } else { away[i].signum() };

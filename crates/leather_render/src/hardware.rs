@@ -230,7 +230,7 @@ pub fn block(mesh: &mut Builder, place: Isometry3d, size: Vec3) {
         for side in [1.0, -1.0] {
             let corner = |x: f32, y: f32| {
                 let p = (normal * side + a * x * side + b * y) * size / 2.0;
-                Vec3::from(place * p) * MM_TO_WORLD
+                (place * p) * MM_TO_WORLD
             };
             let first = mesh.len();
             for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {

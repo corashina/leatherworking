@@ -10,9 +10,11 @@ use leather_data::{
 };
 
 use crate::assembly::{
-    clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
+    Stands, clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
 };
-use crate::fold::{fold_group, mm, on_leather};
+use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
+use crate::dress::{dress, side_rings};
+use crate::fold::{fold_group, is_flap, mm, on_leather};
 use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
@@ -70,7 +72,7 @@ impl Drawings {
                 } else {
                     (Vec3::new(0.0, -0.5, -0.5), Vec3::new(1.0, 0.5, 0.5))
                 };
-                [low, high].map(|p| Vec3::from(part.place * (p * size))).into()
+                [low, high].map(|p| part.place * (p * size)).into()
             }
         });
         points.chain(parts).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
@@ -140,7 +142,7 @@ pub(crate) fn lowest(group: &[PieceDrawing]) -> f32 {
 }
 
 /// Pieces that hold together, and the hardware on them.
-type Together = (Vec<PieceDrawing>, Vec<Fitted>);
+pub(crate) type Together = (Vec<PieceDrawing>, Vec<Fitted>);
 
 /// The pieces that are joined to the active piece, and all other groups.
 struct Build<'a> {
@@ -163,9 +165,14 @@ impl<'a> Build<'a> {
         drawn.sort_by_key(|d| d.id != active.id);
         let stack = drawn.clone();
         let keep = place_to_keep(work, job, &drawn);
+        box_sides(work, job, &mut drawn);
         let mut fitted = fold_group(work, job, &mut drawn, keep);
+        if work.step().is_none() {
+            round_cover(job, &mut drawn);
+        }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
+        braid(work, job, &mut drawn, &mut fitted);
         Some(Self { active, stack, joined: (drawn, fitted), others })
     }
 
@@ -177,6 +184,7 @@ impl<'a> Build<'a> {
         let mut fitted = fold_group(work, job, &mut drawn, None);
         fitted.extend(on_leather(work, job, &drawn));
         fitted.extend(zips(job, &drawn));
+        braid(work, job, &mut drawn, &mut fitted);
         (drawn, fitted)
     }
 }
@@ -192,6 +200,8 @@ pub struct Finished {
     /// Where the long straps start: the rings at the sides of a bag, or the four seams on the back
     /// of a backpack. +x goes along the strap, away from the bag, and +y is its front.
     pub strap_ends: Vec<Isometry3d>,
+    /// The top of each handle. +x goes along the hand, and +y is up.
+    pub handles: Vec<Isometry3d>,
 }
 
 /// The finished item. Use it when the work is complete.
@@ -201,24 +211,26 @@ pub fn finished(work: &ItemWork) -> Finished {
     else {
         return Finished::default();
     };
-    stand_up(&job, &mut drawn, &mut fitted, 0.0);
+    let form = stand_form(work, &job, true);
+    stand_up(form, &mut drawn, &mut fitted, 0.0);
+    let mut handles = handles(&job, &drawn);
     let mut strap_ends = strap_ends(work, &job, &drawn);
     if strap_ends.is_empty() && !others.is_empty() {
-        let is_ring = |f: &&Fitted| matches!(&f.what, What::Hardware(id) if id.contains("d_ring"));
-        strap_ends = fitted.iter().filter(is_ring).map(|f| f.place).collect();
+        strap_ends = side_rings(&fitted);
     }
+    let mut others: Vec<_> = others.iter().map(|g| Build::other(work, &job, g)).collect();
+    let mut joined = (drawn, fitted);
+    dress(&job, &mut joined, &mut others, &[]);
+    let (drawn, mut fitted) = joined;
     fitted.extend(zips(&job, &drawn));
     let mut item = Drawings { pieces: drawn, fitted, ..default() };
     if let Some((low, _)) = item.bounds() {
         let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
         item.move_by(up);
-        strap_ends.iter_mut().for_each(|end| *end = up * *end);
+        strap_ends.iter_mut().chain(&mut handles).for_each(|end| *end = up * *end);
     }
-    let loose = others.iter().map(|group| {
-        let (pieces, fitted) = Build::other(work, &job, group);
-        Drawings { pieces, fitted, ..default() }
-    });
-    Finished { item, loose: loose.collect(), strap_ends }
+    let loose = others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, ..default() });
+    Finished { item, loose: loose.collect(), strap_ends, handles }
 }
 
 /// Calculates the picture of the item. The active piece is the first piece.
@@ -229,8 +241,19 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     }
     let Some(build) = Build::new(work, &job, true) else { return Drawings::default() };
     let Build { active, stack, joined: (mut drawn, mut fitted), others } = build;
+    let mut others: Vec<_> = others.iter().map(|g| Build::other(work, &job, g)).collect();
     if work.step().is_none() {
-        stand_up(&job, &mut drawn, &mut fitted, LAMP_RAD);
+        let form = stand_form(work, &job, false);
+        stand_up(form, &mut drawn, &mut fitted, 0.0);
+        let rings = side_rings(&fitted);
+        let mut joined = (drawn, fitted);
+        dress(&job, &mut joined, &mut others, &rings);
+        (drawn, fitted) = joined;
+        if form.is_some_and(|form| form != Stands::OnBack) {
+            let turn = Isometry3d::from_rotation(Quat::from_rotation_y(LAMP_RAD));
+            drawn.iter_mut().for_each(|d| d.place = turn * d.place);
+            fitted.iter_mut().for_each(|f| f.place = turn * f.place);
+        }
     }
     fitted.extend(zips(&job, &drawn));
     fitted.extend(clips(work, &job, &drawn));
@@ -250,8 +273,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
 
     let (low, high) = box_of(&drawn);
     let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
-    let sides = others.iter().map(|group| {
-        let (mut drawn, fitted) = Build::other(work, &job, group);
+    let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)
     });
@@ -352,9 +374,17 @@ fn front_of<'a>(job: &Job<'a>, piece: &Piece) -> Option<(&'a Piece, i8)> {
             if other.id == piece.id {
                 return Some((front, layer));
             }
+        } else if other.id == piece.id && front.place.is_none() && twin(job, piece).is_some() {
+            return Some((front, -1));
         }
     }
     None
+}
+
+/// The place of the same part on the front, for a part of the back that has no place in the data.
+fn twin(job: &Job, piece: &Piece) -> Option<Place> {
+    let name = piece.id.replace("back", "front");
+    job.piece(&name).filter(|front| front.id != piece.id)?.place
 }
 
 /// The pieces that glue, rivets or a seam between two edges join now. All other pieces are alone.
@@ -405,7 +435,28 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
             groups.insert(0, one);
         }
     }
+    let strands = braided(work, job);
+    if !strands.is_empty() {
+        let (joined, rest): (Vec<_>, Vec<_>) =
+            groups.into_iter().partition(|g| g.iter().any(|p| strands.contains(&p.id)));
+        groups = rest;
+        groups.insert(0, joined.concat());
+    }
     groups
+}
+
+/// How the complete item stands. `on_shelf`: small items also stand.
+fn stand_form(work: &ItemWork, job: &Job, on_shelf: bool) -> Option<Stands> {
+    let has = |kind: StepKind| job.steps().any(|s| s.action.kind() == kind);
+    if is_box(work, job) {
+        Some(Stands::OnBase)
+    } else if has(StepKind::JoinPanel) || (on_shelf && job.piece("belt_loop").is_some()) {
+        Some(Stands::Up)
+    } else if job.folds().any(is_flap) {
+        Some(Stands::OnBack)
+    } else {
+        None
+    }
 }
 
 /// The pieces of one group at their places in the finished item, in the space of `anchor`.
@@ -417,8 +468,9 @@ pub(crate) fn stack(
 ) -> Vec<PieceDrawing> {
     let place_of = |piece: &Piece| {
         let front = front_of(job, piece).map(|(front, layer)| {
-            let front = front.place.map_or([0.0; 2], |place| place.at);
-            Place { at: front, turn_deg: 0.0, layer, flipped: true }
+            let same = twin(job, piece).filter(|_| layer == -1);
+            let at = front.place.or(same).map_or([0.0; 2], |place| place.at);
+            Place { at, turn_deg: 0.0, layer, flipped: true }
         });
         let flat = Place { at: [0.0; 2], turn_deg: 0.0, layer: 0, flipped: false };
         piece.place.or(front).unwrap_or(flat)

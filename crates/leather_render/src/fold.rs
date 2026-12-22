@@ -14,6 +14,8 @@ use crate::bend::Bend;
 use crate::hardware::{Fitted, hangs_in_fold};
 use crate::ring::{RADIUS_MM, WIRE_MM};
 
+/// The radius where a flap starts to hang down.
+const HANG_MM: f32 = 25.0;
 /// The space between a closed flap and the front, on each side of the middle.
 const FLAP_GAP_MM: f32 = 0.3;
 
@@ -103,10 +105,12 @@ pub fn fold_group(
 ) -> Vec<Fitted> {
     let folds = done_folds(work, job, group);
     let many = folds.len() > 1;
+    let book = many.then(|| cover_side(work, job, group, &folds)).flatten();
     let mut bends = Vec::new();
     for (fold, to_fold, thickness_mm) in folds {
         let across = |p: Vec3| (to_fold * p).x;
         let side = match keep {
+            None if book.is_some() => across(book.unwrap_or_default()),
             Some(p) => across(Vec3::new(p.x, 0.0, -p.y)),
             None => {
                 let Some(side) = side_to_keep(work, job, group, fold, &across) else { continue };
@@ -126,7 +130,8 @@ pub fn fold_group(
                 match side {
                     // A flap turns onto the front.
                     0.0 if (many || is_flap(fold)) && middle.abs() > 1.0 => middle,
-                    0.0 => letters().unwrap_or(-1.0),
+                    // The long part of a strap stays, and its end turns over.
+                    0.0 => letters().unwrap_or(if middle.abs() > 20.0 { middle } else { -1.0 }),
                     side => side,
                 }
             }
@@ -147,7 +152,7 @@ pub fn fold_group(
         });
         let hanging: Vec<&Fitting> = job.fittings().filter(|f| hangs_in(f, fold)).collect();
         // The end of a flap lies on the pocket at the front.
-        let lean = if i == 0 && bends.len() > 1 { flap_lean(job, fold) } else { 0.0 };
+        let lean = if i == 0 && bends.len() > 1 { flap_lean(job, fold) } else { None };
         let radius_mm = if is_flap(fold) {
             // The flap lies on all pieces of the front.
             let tops = group.iter().flat_map(|d| {
@@ -159,13 +164,23 @@ pub fn fold_group(
             fold.radius_mm
         };
         let bend_from = |to_fold| {
-            let angle = fold.angle_deg.abs().to_radians() - lean;
+            let angle = fold.angle_deg.abs().to_radians() - lean.map_or(0.0, |l| l.1);
             let closed = !is_flap(fold) && (closed || !hanging.is_empty());
             Bend::new(to_fold, angle, radius_mm, thickness_mm, keep, closed)
         };
         let on_bench = bend_from(*to_fold);
         for drawing in group.iter_mut() {
             let bend = bend_from(*to_fold * mm(drawing.place));
+            // Below the top of the pocket, the flap hangs down.
+            if let Some((down_mm, lean)) = lean {
+                let to_line = Isometry3d::from_translation(Vec3::X * keep * down_mm);
+                let to_line = to_line * *to_fold * mm(drawing.place);
+                let hang = Bend::new(to_line, lean, HANG_MM, thickness_mm, keep, false);
+                let moves = |p: &Point| hang.across(Vec2::new(p.x, p.y)) * keep < 0.0;
+                if drawing.view.outline.iter().any(moves) {
+                    drawing.extra.form.bend(hang);
+                }
+            }
             let moves = |p: &Point| bend.across(Vec2::new(p.x, p.y)) * keep < 0.0;
             if drawing.view.outline.iter().any(moves) {
                 drawing.extra.form.bend(bend);
@@ -193,8 +208,34 @@ pub fn fold_group(
     fitted
 }
 
-/// How much a flap leans away from the front of a bag, because a pocket is below it.
-fn flap_lean(job: &Job, fold: &Fold) -> f32 {
+/// A cover of a book has two folds near to each other. This place on its front stays flat, with the
+/// letters on top.
+fn cover_side(
+    work: &ItemWork,
+    job: &Job,
+    group: &[PieceDrawing],
+    folds: &[(&Fold, Isometry3d, f32)],
+) -> Option<Vec3> {
+    const SPINE_MM: f32 = 40.0;
+    let quarter = |f: &&(&Fold, Isometry3d, f32)| (f.0.angle_deg.abs() - 90.0).abs() < 1.0;
+    let quarters: Vec<_> = folds.iter().filter(quarter).collect();
+    let [(a, to_a, _), (b, to_b, _)] = quarters[..] else { return None };
+    let [from, to] = [to_a, to_b].map(|to| Vec3::from(to.inverse().translation));
+    if work.step().is_some() || a.piece != b.piece || from.distance(to) > SPINE_MM {
+        return None;
+    }
+    let letters = job.steps().find_map(|s| match &s.action {
+        Action::Stamp { piece, at, .. } if is_done(work, s) => {
+            let drawing = group.iter().find(|d| d.id == *piece)?;
+            Some(drawing.place * to_world(point(*at), 0.0) / MM_TO_WORLD)
+        }
+        _ => None,
+    });
+    Some(letters.unwrap_or(from + (from - to).normalize_or(Vec3::X) * 100.0))
+}
+
+/// A flap lies on a pocket: how far down it touches the pocket, and how much it leans until there.
+fn flap_lean(job: &Job, fold: &Fold) -> Option<(f32, f32)> {
     let joins = || {
         job.steps().filter_map(|s| match &s.action {
             Action::JoinPanel { panel, to } => Some((panel, to)),
@@ -207,9 +248,9 @@ fn flap_lean(job: &Job, fold: &Fold) -> f32 {
     let front = joins().find(|(panel, to)| Some(*panel) == side && **to != fold.piece).map(|j| j.1);
     let pocket = joins().find(|(panel, to)| Some(*panel) != side && Some(*to) == front);
     let (Some((pocket, front)), true) = (pocket, (fold.angle_deg.abs() - 90.0).abs() < 1.0) else {
-        return 0.0;
+        return None;
     };
-    let Some(front) = job.piece(front) else { return 0.0 };
+    let front = job.piece(front)?;
     let folds = job.folds().filter(|f| f.piece == *pocket).map(|f| f.line[0][1].abs());
     let deep = 2.0 * folds.fold(0.0, f32::max) + 3.0 * job.thickness_mm(front);
     let lines = job.seams().filter(|s| s.lines.iter().any(|l| line_piece(l) == pocket));
@@ -220,7 +261,8 @@ fn flap_lean(job: &Job, fold: &Fold) -> f32 {
         .flatten();
     let top = on_front.map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
     let (_, high) = bounds(&front.outline.0);
-    (deep / (high.y - top).max(1.0)).atan()
+    let down = Vec2::new(deep, (high.y - top).max(1.0));
+    Some((down.length() + fold.radius_mm, down.x.atan2(down.y)))
 }
 
 /// True when the part hangs in the loop of this fold.
@@ -243,7 +285,7 @@ fn hang_place(fold: &Fold, thickness_mm: f32, keep: f32) -> Isometry3d {
 }
 
 /// From the piece to the space of the fold.
-fn fold_space(fold: &Fold, thickness_mm: f32) -> Isometry3d {
+pub fn fold_space(fold: &Fold, thickness_mm: f32) -> Isometry3d {
     let [a, b] = fold.line.map(|p| to_world(point(p), thickness_mm / 2.0) / MM_TO_WORLD);
     let y = if fold.angle_deg > 0.0 { Vec3::Y } else { Vec3::NEG_Y };
     let z = (b - a).normalize_or(Vec3::Z);
@@ -327,8 +369,8 @@ fn caps(job: &Job, group: &[PieceDrawing], fitting: &Fitting, caps: &mut Vec<Fit
         })
         .filter(|d| (d.place.rotation * Vec3::Y).dot(axis).abs() > 0.99)
         .flat_map(|d| {
-            let p = Vec3::from(mm(d.place).inverse() * start);
-            let end = |mm_high: f32| Vec3::from(mm(d.place) * Vec3::new(p.x, mm_high, p.z));
+            let p = mm(d.place).inverse() * start;
+            let end = |mm_high: f32| mm(d.place) * Vec3::new(p.x, mm_high, p.z);
             let up = d.place.rotation * Vec3::Y;
             [(end(d.view.thickness_mm), up), (end(0.0), -up)]
         })

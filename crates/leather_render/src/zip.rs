@@ -133,7 +133,7 @@ pub fn zip_meshes(zip: &Zip) -> Vec<(Mesh, Metal)> {
         let pull: Vec<Vec3> = (0..24)
             .map(|i| (i as f32 / 24.0 * std::f32::consts::TAU).sin_cos())
             .map(|(s, c)| Vec3::new(-11.0 + 10.0 * c, 4.2 - 1.2 * c, 3.0 * s))
-            .map(|p| Vec3::from(place * p))
+            .map(|p| place * p)
             .collect();
         wire(&mut teeth, &pull, |_| 0.8, true);
     }

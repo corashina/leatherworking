@@ -189,6 +189,10 @@ impl Plan {
             }
             Action::WetForm { pieces, .. } => {
                 let shape = if work == Work::Wet { Shape::Area } else { Shape::Form };
+                if let Some((piece, path)) = later::braid_area(job, pieces) {
+                    let targets = vec![CoverTarget::new(&piece, path, shape)];
+                    return Some(Plan::Cover { targets, coats: 1 });
+                }
                 surfaces(job, pieces, shape, 1)?
             }
             Action::Braid { pieces, strands, .. } => {

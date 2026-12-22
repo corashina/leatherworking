@@ -200,11 +200,26 @@ pub fn corners(job: &Job<'static>, piece: &str) -> Option<Vec<HitTarget>> {
     Some(found.into_iter().map(hit).collect())
 }
 
+/// A strand of a braid is this much longer than the braid that it makes.
+const LONGER: f32 = 1.6;
+
+/// The place of a complete braid. The player works on it, and not on each strand.
+/// It is on the strand that is in the ring.
+pub fn braid_area(job: &Job, pieces: &[String]) -> Option<(String, Vec<Point>)> {
+    let strands = job.steps().find_map(|s| match &s.action {
+        Action::Braid { pieces: strands, .. } if strands.len() > 1 => Some(strands),
+        _ => None,
+    })?;
+    let first = strands.first().filter(|id| pieces.contains(id))?;
+    let (low, high) = bounds(&job.piece(first)?.outline.0);
+    let (long, wide) = ((high.x - low.x) / 2.0 / LONGER, 2.0 * (high.y - low.y));
+    let corners = [(0.0, -wide), (long, -wide), (long, wide), (0.0, wide)];
+    Some((first.clone(), corners.map(|(x, y)| Point { x, y }).into()))
+}
+
 /// One place for each crossing of a braid. The strands come from the two sides in turn, so the
 /// player takes the outer strand of one side, then the outer strand of the other side.
 pub fn crossings(job: &Job<'static>, pieces: &[String], strands: u8) -> Option<Vec<HitTarget>> {
-    /// A strand is this much longer than the braid that it makes.
-    const LONGER: f32 = 1.6;
     /// A ring knot crosses itself this many times in one turn around the braid.
     const KNOT_CROSSINGS: usize = 4;
     let piece = pieces.first()?;

@@ -37,7 +37,8 @@ pub struct Stand {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wrap(pub Vec<Stand>);
 
-/// A part of a ring that closes to a cone. The axis of the cone is +y, its small end is down.
+/// A part of a ring that closes to a cone. The axis of the cone is y, its small end is up. The grain
+/// is outside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cone {
     /// The centre of the ring on the flat piece.
@@ -65,7 +66,7 @@ pub struct Press {
 }
 
 const GRID_MM: f32 = 3.0;
-const CONE_STEP_RAD: f32 = 0.05;
+const CONE_STEP_RAD: f32 = 0.013;
 
 impl Form {
     pub fn is_flat(&self) -> bool {
@@ -231,7 +232,7 @@ impl Cone {
         let up = (1.0 - lean * lean).sqrt();
         // The front of the cone looks to the player.
         let out = Vec3::new(sin, 0.0, cos);
-        let along = out * lean + Vec3::Y * up;
+        let along = out * lean - Vec3::Y * up;
         let around = Vec3::new(cos, 0.0, -sin);
         let grain = around.cross(-along).normalize_or(Vec3::Y);
         // The directions of the flat piece at this point.
@@ -326,8 +327,12 @@ mod tests {
         let half = 0.4;
         let cone = |closed| {
             let mut form = Form::default();
-            let turn =
-                Cone { centre: Vec2::new(0.0, -300.0), middle_rad: 1.5708, half_rad: half, closed };
+            let turn = Cone {
+                centre: Vec2::new(0.0, -300.0),
+                middle_rad: std::f32::consts::FRAC_PI_2,
+                half_rad: half,
+                closed,
+            };
             form.cone(Isometry3d::IDENTITY, turn);
             form
         };

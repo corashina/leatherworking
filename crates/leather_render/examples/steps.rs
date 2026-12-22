@@ -2,7 +2,7 @@
 //! `cargo run -p leather_render --example steps -- [folder] [width] item:leather:step:part[:view]...`
 //! `step` can be `end`. With `step+1`, the first part of the step is complete. `part` is the part
 //! of this work that is done, 0 to 1.
-//! `view`: `all` (default), `near`, `low`, `side` or `bench`.
+//! `view`: `all` (default), `near`, `low`, `side`, `back` or `bench`. `shelf` shows only the finished item.
 
 use std::path::Path;
 
@@ -16,7 +16,7 @@ use craft::ecs::{Bench, CraftPlugin};
 use craft::robot::{Player, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, to_world};
-use leather_render::{Drawings, LeatherRenderPlugin};
+use leather_render::{Drawings, LeatherRenderPlugin, PieceDrawing, finished};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
@@ -55,12 +55,22 @@ fn main() {
             panic!("{shot}: give item:leather:step:part");
         };
         let part = part.parse().expect("the part is a number");
-        app.world_mut().insert_resource(Bench(play(item, leather, step, part)));
+        let work = play(item, leather, step, part);
+        let item_pieces: Vec<String> = match work.step() {
+            None => finished(&work).item.pieces.into_iter().map(|p| p.id).collect(),
+            Some(_) => Vec::new(),
+        };
+        if view.first() == Some(&"shelf") {
+            app.world_mut().remove_resource::<Bench>();
+            app.world_mut().insert_resource(finished(&work).item);
+        } else {
+            app.world_mut().insert_resource(Bench(work));
+        }
         // The drawings of a new item come in the next frame.
         app.update();
         app.update();
         let view = view.first().copied().unwrap_or("all");
-        let (from, to) = look(app.world().resource::<Drawings>(), view);
+        let (from, to) = look(app.world().resource::<Drawings>(), &item_pieces, view);
         *app.world_mut().get_mut::<Transform>(camera).unwrap() =
             Transform::from_translation(from).looking_at(to, Vec3::Y);
         for _ in 0..600 {
@@ -84,7 +94,8 @@ fn main() {
 }
 
 /// The camera and the point that it looks at. The active piece is the first piece.
-fn look(drawings: &Drawings, view: &str) -> (Vec3, Vec3) {
+/// `complete`: the pieces of the complete item. Empty while there is work.
+fn look(drawings: &Drawings, complete: &[String], view: &str) -> (Vec3, Vec3) {
     let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
     let count = if view == "bench" { drawings.pieces.len() } else { 1 };
     for piece in drawings.pieces.iter().take(count) {
@@ -93,13 +104,20 @@ fn look(drawings: &Drawings, view: &str) -> (Vec3, Vec3) {
             (low, high) = (low.min(at), high.max(at));
         }
     }
+    if !complete.is_empty() {
+        let is_in = |p: &&PieceDrawing| complete.contains(&p.id);
+        let pieces = drawings.pieces.iter().filter(is_in).cloned().collect();
+        (low, high) = Drawings { pieces, ..default() }.bounds().unwrap_or((low, high));
+    }
     let middle = low.midpoint(high);
-    let size = (high - low).max_element().max(1.0);
+    let far = if complete.is_empty() { 1.0 } else { 1.5 };
+    let size = (high - low).max_element().max(1.0) * far;
     let front = Vec3::new(low.x + (high.x - low.x) * 0.3, middle.y, high.z - 0.6);
     match view {
         "near" => (front + Vec3::new(0.0, 3.6, 2.6), front),
         "low" => (front + Vec3::new(-1.2, 1.0, 2.4), front),
-        "side" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
+        "back" => (middle + Vec3::new(-0.35, 0.45, -0.95) * size, middle),
+        "side" | "shelf" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
         _ => (middle + Vec3::new(-0.2, 1.1, 0.75) * size, middle),
     }
 }
