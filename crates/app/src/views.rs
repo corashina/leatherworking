@@ -14,7 +14,7 @@ use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
 use crate::save::{Made, read_made};
 use crate::shop_views::is_open;
-use crate::trade::Trade;
+use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
 pub const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
@@ -379,16 +379,17 @@ fn part_views(scores: &PartScores) -> Vec<PartView> {
 /// Reads the items that the 3D shelf wants, one in each frame.
 fn fill_shelf(
     wanted: Res<WantedItems>,
-    made: Res<Made>,
+    stages: Res<Stages>,
     save: Res<Save>,
     mut items: ResMut<ShelfModels>,
 ) {
-    // After a new game, another item can have the same number.
-    if made.is_changed() {
+    // The shelf is closed. After a new game, another item can have the same number.
+    if wanted.0.is_empty() && !items.0.is_empty() {
         items.0.clear();
     }
     let Some(id) = wanted.0.iter().find(|id| !items.0.contains_key(*id)) else { return };
-    let drawings = read_made(&save.0, id).map(|work| leather_render::arrange(&work));
+    let work = if stages.shop { read_shop_item(&save.0, id) } else { read_made(&save.0, id) };
+    let drawings = work.map(|work| leather_render::finished(&work).item);
     items.0.insert(id.clone(), drawings.unwrap_or_default());
 }
 

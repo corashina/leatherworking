@@ -65,6 +65,12 @@ impl Default for OnBench {
     }
 }
 
+/// A finished item of the shop that is not sold.
+pub fn read_shop_item(save: &SaveGame, id: &str) -> Result<ItemWork, String> {
+    let records = id.parse().ok().and_then(|id| save.part(&shop::item_part(id)));
+    ItemWork::from_text(records.ok_or("This item is not in the save.")?)
+}
+
 /// Why an item cannot start.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CannotStart {
@@ -290,8 +296,7 @@ impl Trade<'_> {
         if made.sold_for.is_some() {
             return Err(ShopError::AlreadySold.to_string());
         }
-        let records = save.part(&shop::item_part(made.id));
-        let work = ItemWork::from_text(records.ok_or("This item is not in the save.")?)?;
+        let work = read_shop_item(save, id)?;
         *self.on_bench = OnBench { mode: Mode::Shop, grade: Some(made.grade), made: Some(made.id) };
         Ok(work)
     }

@@ -17,6 +17,7 @@ mod photo_screen;
 mod room;
 mod shelf;
 mod shelf_screen;
+mod small_photo;
 mod walls;
 
 use bevy::prelude::*;
@@ -28,6 +29,7 @@ use tool_models::shape::Shape;
 pub use photo::PhotoLook;
 pub use room::RoomLight;
 pub use shelf::{SHELF_LAYER, ShelfModels, WantedItems};
+pub use small_photo::{ItemPhoto, NewSmallPhoto, SMALL_PHOTO};
 
 /// The mesh of a shape for a usual material. The tool material reads its marks from the colours of
 /// the points, but here they would change the colour.
@@ -49,7 +51,9 @@ impl Plugin for WorkshopPlugin {
             .init_resource::<WantedItems>()
             .init_resource::<shelf::Page>()
             .init_resource::<shelf::Under>()
+            .init_resource::<ItemPhoto>()
             .add_message::<photo::SaveNow>()
+            .add_message::<NewSmallPhoto>()
             .add_systems(Startup, (room::spawn, lamp::spawn))
             .add_systems(
                 Update,
@@ -61,6 +65,7 @@ impl Plugin for WorkshopPlugin {
                         lamp::move_away,
                         lamp::hide,
                         room::set_light,
+                        small_photo::take,
                     )
                         .chain()
                         .after(BenchSet::Input),
