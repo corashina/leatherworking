@@ -2,9 +2,11 @@
 //!
 //! `cargo run -p tool_models --example preview -- mallet craft_knife`
 //!
-//! Options: `--out <folder>`, `--size <width>x<height>`, `--only <view>,<view>`.
+//! Options: `--out <folder>`, `--size <width>x<height>`, `--only <view>,<view>`,
+//! `--joints low` or `--joints high` (all moving parts at one end of their range).
 //! Views: `rest` (on the bench), `work` (as in use) and all views of the model.
-//! `all` as the model name takes all tools. `table` puts all tools together on the bench.
+//! `all` as the model name takes all tools. `table` puts the tools of stage 1 together on the bench.
+//! `later` does this with the tools of the later stages.
 
 use std::f32::consts::PI;
 use std::path::PathBuf;
@@ -26,7 +28,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use tool_models::{Model, Surface, ToolKind, ToolMaterial, ToolModelsPlugin, build};
+use tool_models::{Model, Surface, ToolJoint, ToolKind, ToolMaterial, ToolModelsPlugin, build};
 
 struct Shot {
     models: Vec<(Model, Transform)>,
@@ -55,20 +57,30 @@ fn main() {
     let mut out = PathBuf::from("test-output/tools");
     let mut size = UVec2::new(1120, 700);
     let mut only: Option<Vec<String>> = None;
+    let mut joints = JointEnds::Start;
     let mut models = Vec::new();
     let mut table = false;
+    let mut later = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().expect("this option needs a value");
         match arg.as_str() {
             "--out" => out = value().into(),
             "--only" => only = Some(value().split(',').map(String::from).collect()),
+            "--joints" => {
+                joints = match value().as_str() {
+                    "low" => JointEnds::Low,
+                    "high" => JointEnds::High,
+                    other => panic!("use low or high, not {other}"),
+                }
+            }
             "--size" => {
                 let text = value();
                 let (w, h) = text.split_once('x').expect("use 1280x800");
                 size = UVec2::new(w.parse().unwrap(), h.parse().unwrap());
             }
             "table" => table = true,
+            "later" => later = true,
             "all" => models.extend(ToolKind::ALL.map(Model::Tool)),
             id => models.push(Model::from_id(id).unwrap_or_else(|| panic!("no model {id}"))),
         }
@@ -111,6 +123,16 @@ fn main() {
             shots.push(Shot { models: full_table(), file, at, from, width });
         }
     }
+    if later {
+        for (name, at, from, width) in [
+            ("later", Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.0, 1.0, 0.75), 142.0),
+            ("later-left", Vec3::new(-32.0, 1.0, 0.0), Vec3::new(-0.1, 1.0, 0.7), 78.0),
+            ("later-right", Vec3::new(32.0, 1.0, 0.0), Vec3::new(0.1, 1.0, 0.7), 78.0),
+        ] {
+            let file = out.join(format!("{name}.png"));
+            shots.push(Shot { models: later_table(), file, at, from, width });
+        }
+    }
     if shots.is_empty() {
         return;
     }
@@ -130,9 +152,10 @@ fn main() {
         .add_plugins(ScheduleRunnerPlugin::default())
         .add_plugins(ToolModelsPlugin)
         .insert_resource(Plan { shots, next: 0, wait: 0, taken: Arc::default(), size })
+        .insert_resource(joints)
         .insert_resource(compiling.clone())
         .add_systems(Startup, studio)
-        .add_systems(Update, take_pictures);
+        .add_systems(Update, (move_joints, take_pictures));
     app.sub_app_mut(RenderApp)
         .insert_resource(compiling)
         .add_systems(Render, find_compiling.in_set(RenderSystems::Cleanup));
@@ -176,6 +199,66 @@ fn full_table() -> Vec<(Model, Transform)> {
         (Model::Tool(kind), place)
     })
     .to_vec()
+}
+
+/// The tools of the later stages in rows on the bench. The stitching horse stands on the floor.
+fn later_table() -> Vec<(Model, Transform)> {
+    const WIDE: f32 = 132.0;
+    const GAP: f32 = 1.6;
+    let mut tools: Vec<_> = ToolKind::ALL[24..]
+        .iter()
+        .filter(|k| **k != ToolKind::StitchingHorse)
+        .map(|&k| {
+            let model = build(Model::Tool(k));
+            let (low, high) = model.bounds(model.lies);
+            (Model::Tool(k), model.rest(), high - low)
+        })
+        .collect();
+    // Deep tools go to the back. Then no tool hides a small one.
+    tools.sort_by(|a, b| b.2.z.total_cmp(&a.2.z));
+    let mut rows: Vec<Vec<_>> = Vec::new();
+    let mut left = 0.0;
+    for tool in tools {
+        if left < tool.2.x + GAP {
+            rows.push(Vec::new());
+            left = WIDE;
+        }
+        left -= tool.2.x + GAP;
+        rows.last_mut().expect("the first tool makes a row").push(tool);
+    }
+    let deep = |row: &Vec<(Model, Transform, Vec3)>| row.iter().map(|t| t.2.z).fold(0.0, f32::max);
+    let mut z = -(rows.iter().map(|r| deep(r) + GAP).sum::<f32>()) / 2.0;
+    let mut placed = Vec::new();
+    for row in &rows {
+        let used: f32 = row.iter().map(|t| t.2.x).sum();
+        let gap = (WIDE - used) / row.len() as f32;
+        let mut x = -WIDE / 2.0;
+        for (model, rest, size) in row {
+            let at = Vec3::new(x + (gap + size.x) / 2.0, 0.0, z + deep(row) / 2.0);
+            placed.push((*model, Transform::from_translation(at) * *rest));
+            x += size.x + gap;
+        }
+        z += deep(row) + GAP;
+    }
+    placed
+}
+
+/// Where the moving parts are in the picture.
+#[derive(Resource, Clone, Copy)]
+enum JointEnds {
+    Start,
+    Low,
+    High,
+}
+
+fn move_joints(ends: Res<JointEnds>, mut joints: Query<&mut ToolJoint, Added<ToolJoint>>) {
+    for mut joint in &mut joints {
+        joint.value = match *ends {
+            JointEnds::Start => continue,
+            JointEnds::Low => joint.range.0,
+            JointEnds::High => joint.range.1,
+        };
+    }
 }
 
 fn find_compiling(cache: Res<PipelineCache>, compiling: Res<Compiling>) {
@@ -292,9 +375,9 @@ fn studio(
     ));
     if plan.shots.iter().all(|s| s.models[0].0 != Model::Bench) {
         commands.spawn((Model::Bench, Backdrop));
-        return;
     }
     commands.spawn((
+        Floor,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(900.0, 900.0))),
         MeshMaterial3d(
             materials
@@ -306,6 +389,10 @@ fn studio(
 /// The bench below the tools.
 #[derive(Component)]
 struct Backdrop;
+
+/// The floor below a thing that does not stand on the bench.
+#[derive(Component)]
+struct Floor;
 
 const FOV: f32 = 26.0 / 180.0 * PI;
 
@@ -322,6 +409,7 @@ fn take_pictures(
     mut camera: Single<&mut Transform, With<Camera3d>>,
     sun: Single<Entity, With<Sun>>,
     mut backdrop: Query<&mut Visibility, With<Backdrop>>,
+    mut floor: Single<&mut Visibility, (With<Floor>, Without<Backdrop>)>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if plan.next > 0 && plan.wait == 0 && plan.taken.load(Ordering::Relaxed) < plan.next as u32 {
@@ -342,9 +430,13 @@ fn take_pictures(
         let eye = shot.at + shot.from.normalize() * distance;
         **camera = Transform::from_translation(eye).looking_at(shot.at, Vec3::Y);
         // From below the top of the bench, the bench hides the tool.
+        let see = |yes| if yes { Visibility::Inherited } else { Visibility::Hidden };
+        let on_floor =
+            [Model::Bench, Model::Tool(ToolKind::StitchingHorse)].contains(&shot.models[0].0);
         for mut seen in &mut backdrop {
-            *seen = if eye.y > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
+            *seen = see(eye.y > 0.0 && !on_floor);
         }
+        **floor = see(on_floor);
         commands.entity(*sun).insert(
             CascadeShadowConfigBuilder {
                 num_cascades: 2,

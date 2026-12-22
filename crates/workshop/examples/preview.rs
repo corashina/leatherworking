@@ -1,0 +1,203 @@
+//! Takes pictures of the workshop, the photo mode and the shelf without a window.
+//! `cargo run -p workshop --example preview -- <folder> [names] [width]`
+//! `names` is a list with commas, or `all`. See `SHOTS`.
+//! `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
+
+use bevy::camera::RenderTarget;
+use bevy::camera::visibility::RenderLayers;
+use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::window::ExitCondition;
+use bevy::winit::WinitPlugin;
+use craft::ItemWork;
+use craft::ecs::{Bench, CraftPlugin};
+use craft::robot::{Player, finish};
+use game_ui::view::{Notice, ResultView, Shelf, ShelfItem};
+use game_ui::{GameUiPlugin, Place, Screens};
+use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
+use leather_render::{LeatherRenderPlugin, arrange};
+use workshop::{PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
+
+#[derive(Resource, Default)]
+struct Saved(usize);
+
+enum Show {
+    /// From where to where the camera looks at the bench.
+    Bench([f32; 3], [f32; 3]),
+    /// The result screen with this item.
+    Result(&'static str),
+    Photo(PhotoLook),
+    /// The number of items.
+    Shelf(usize),
+}
+
+const USUAL: PhotoLook = PhotoLook { focus: 0.0, blur: 0.3, window: 1.0, lamp: 1.0, turn: 0.0 };
+
+const SHOTS: &[(&str, Show)] = &[
+    ("work", Show::Bench([0.0, 16.0, 11.0], [0.0, 0.0, 0.0])),
+    ("back", Show::Bench([2.0, 7.0, 26.0], [0.0, 3.0, 0.0])),
+    ("left", Show::Bench([24.0, 9.0, 6.0], [0.0, 3.0, 0.0])),
+    ("right", Show::Bench([-24.0, 9.0, 8.0], [0.0, 4.0, 0.0])),
+    ("front", Show::Bench([-4.0, 9.0, -24.0], [0.0, 3.0, 0.0])),
+    ("result_fob", Show::Result("key_fob")),
+    ("result_holder", Show::Result("card_holder")),
+    ("result_wallet", Show::Result("folding_wallet")),
+    ("photo", Show::Photo(USUAL)),
+    ("photo_sharp", Show::Photo(PhotoLook { blur: 0.0, ..USUAL })),
+    ("photo_near", Show::Photo(PhotoLook { focus: -0.8, blur: 0.8, ..USUAL })),
+    ("photo_evening", Show::Photo(PhotoLook { window: 0.12, lamp: 1.7, ..USUAL })),
+    ("photo_turned", Show::Photo(PhotoLook { turn: 110.0, ..USUAL })),
+    ("shelf", Show::Shelf(6)),
+    ("shelf_pages", Show::Shelf(11)),
+    ("shelf_empty", Show::Shelf(0)),
+];
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let folder = args.get(1).map_or("/tmp/workshop", |s| s).to_owned();
+    let names = args.get(2).map_or("all", |s| s).to_owned();
+    let width: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1280);
+    std::fs::create_dir_all(&folder).expect("the folder for the pictures");
+    let window =
+        WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() };
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(window).disable::<WinitPlugin>())
+        .add_plugins((ContractPlugin, CraftPlugin, LeatherRenderPlugin))
+        .add_plugins(GameUiPlugin)
+        .insert_resource(UiScale(width as f32 / 1280.0))
+        .init_resource::<Saved>()
+        .add_observer(|_: On<ScreenshotCaptured>, mut saved: ResMut<Saved>| saved.0 += 1);
+    if std::env::var_os("PLAIN").is_none() {
+        app.add_plugins(WorkshopPlugin);
+    }
+    let target = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new_target_texture(
+        width,
+        width * 9 / 16,
+        TextureFormat::Rgba8UnormSrgb,
+        None,
+    ));
+    let camera = app
+        .world_mut()
+        .spawn((
+            Camera3d::default(),
+            BenchCamera,
+            IsDefaultUiCamera,
+            RenderLayers::default(),
+            RenderTarget::Image(target.clone().into()),
+        ))
+        .id();
+    app.finish();
+    app.cleanup();
+
+    let work = made("card_holder", "veg_tan", &Player::PERFECT);
+    app.world_mut().insert_resource(ResultView {
+        item: "Card holder".into(),
+        quality: 91,
+        ..default()
+    });
+    for (name, show) in SHOTS {
+        if names != "all" && !names.split(',').any(|n| n == *name) {
+            continue;
+        }
+        let world = app.world_mut();
+        let mut layers = RenderLayers::default();
+        match show {
+            Show::Bench(from, to) => {
+                world.insert_resource(Bench(work.clone()));
+                // This place has a sheet over the full window, so take the picture without it.
+                world.resource_mut::<Screens>().go(Place::Character);
+                *world.get_mut::<Transform>(camera).unwrap() =
+                    Transform::from_translation(Vec3::from_array(*from))
+                        .looking_at(Vec3::from_array(*to), Vec3::Y);
+            }
+            Show::Result(item) => {
+                world.insert_resource(Bench(made(item, "veg_tan", &Player::PERFECT)));
+                world.resource_mut::<Screens>().go(Place::Result);
+            }
+            Show::Photo(look) => {
+                world.insert_resource(Bench(work.clone()));
+                world.insert_resource(*look);
+                world.resource_mut::<Screens>().go(Place::Photo);
+            }
+            Show::Shelf(count) => {
+                fill_shelf(world, *count);
+                world.resource_mut::<Screens>().go(Place::Shelf);
+                layers = RenderLayers::layer(SHELF_LAYER);
+            }
+        }
+        world.resource_mut::<Notice>().0 = None;
+        world.entity_mut(camera).insert(layers);
+        for _ in 0..600 {
+            app.update();
+            if app.world().resource::<SceneReady>().0 {
+                break;
+            }
+        }
+        // New shapes, new shader programs and the movement of the camera need time.
+        let start = std::time::Instant::now();
+        for i in 0..400 {
+            app.update();
+            if i > 7 && start.elapsed().as_secs_f32() > 2.5 {
+                break;
+            }
+        }
+        let path = format!("{folder}/{name}.png");
+        let picture = app.world_mut().spawn(Screenshot::image(target.clone())).id();
+        app.world_mut().entity_mut(picture).observe(save_to_disk(path));
+        wait(&mut app);
+        if std::env::var_os("TIME").is_some() {
+            const FRAMES: usize = 10;
+            let start = std::time::Instant::now();
+            for _ in 0..FRAMES {
+                app.update();
+            }
+            app.world_mut().spawn(Screenshot::image(target.clone()));
+            wait(&mut app);
+            let ms = start.elapsed().as_secs_f64() * 1000.0 / (FRAMES as f64 + 2.0);
+            println!("{name}: about {ms:.0} ms");
+        }
+    }
+}
+
+/// Waits until the picture is ready, so all frames before it are drawn.
+fn wait(app: &mut App) {
+    let before = app.world().resource::<Saved>().0;
+    while app.world().resource::<Saved>().0 == before {
+        app.update();
+    }
+}
+
+fn made(item: &str, leather: &str, player: &Player) -> ItemWork {
+    let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
+    finish(&mut work, player);
+    work
+}
+
+fn fill_shelf(world: &mut World, count: usize) {
+    let kinds = [
+        ("card_holder", "Card holder", "veg_tan", "smooth veg-tan cowhide"),
+        ("key_fob", "Key fob", "pull_up", "waxy pull-up cowhide"),
+        ("folding_wallet", "Folding wallet", "veg_tan", "smooth veg-tan cowhide"),
+        ("key_fob", "Key fob", "veg_tan", "smooth veg-tan cowhide"),
+        ("folding_wallet", "Folding wallet", "carpincho", "carpincho"),
+        ("card_holder", "Card holder", "pull_up", "waxy pull-up cowhide"),
+    ];
+    let mut items = Vec::new();
+    for i in 0..count {
+        let (item, name, leather, leather_name) = kinds[i % kinds.len()];
+        let id = i.to_string();
+        if !world.resource::<ShelfModels>().0.contains_key(&id) {
+            let drawings = arrange(&made(item, leather, &Player::PERFECT));
+            world.resource_mut::<ShelfModels>().0.insert(id.clone(), drawings);
+        }
+        items.push(ShelfItem {
+            id,
+            name: name.into(),
+            leather: leather_name.into(),
+            quality: 96 - 7 * (i % 6) as u8,
+            ..default()
+        });
+    }
+    world.insert_resource(Shelf { items });
+}

@@ -23,6 +23,8 @@ use crate::look::Hair;
 
 /// All pieces together. Large pieces get fewer and wider strands, so the cost has a limit.
 const MOST_POINTS: usize = 600_000;
+/// The same limit for one finished item, for example on the shelf.
+const STILL_POINTS: usize = 60_000;
 
 pub type HairMaterial = ExtendedMaterial<StandardMaterial, HairExt>;
 
@@ -55,6 +57,7 @@ impl Plugin for HairPlugin {
         embedded_asset!(app, "shaders/hair.wesl");
         app.add_plugins(MaterialPlugin::<HairMaterial>::default())
             .init_resource::<DrawnHair>()
+            .init_resource::<Strand>()
             .add_systems(
                 Update,
                 draw_hair.run_if(resource_changed::<Drawings>).after(BenchSet::Draw),
@@ -64,9 +67,40 @@ impl Plugin for HairPlugin {
 
 /// The hair on the screen now, for each piece.
 #[derive(Resource, Default)]
-struct DrawnHair {
-    material: Option<Handle<HairMaterial>>,
-    pieces: HashMap<String, (Entity, Coat)>,
+struct DrawnHair(HashMap<String, (Entity, Coat)>);
+
+/// The material of all strands.
+#[derive(Resource)]
+pub(crate) struct Strand(Handle<HairMaterial>);
+
+impl FromWorld for Strand {
+    fn from_world(world: &mut World) -> Self {
+        let base = StandardMaterial {
+            cull_mode: None,
+            alpha_mode: AlphaMode::AlphaToCoverage,
+            ..default()
+        };
+        let mut materials = world.resource_mut::<Assets<HairMaterial>>();
+        Self(materials.add(HairMaterial { base, extension: HairExt {} }))
+    }
+}
+
+impl Strand {
+    /// The hair of one coat. Hair makes no shadow.
+    fn hair(&self, mesh: Mesh3d, place: Transform) -> impl Bundle + use<> {
+        (mesh, MeshMaterial3d(self.0.clone()), place, NotShadowCaster)
+    }
+
+    /// All the hair of a finished item.
+    pub fn still(&self, item: &Drawings, meshes: &mut Assets<Mesh>) -> Vec<impl Bundle + use<>> {
+        let coats = coats(item);
+        let most = STILL_POINTS / coats.len().max(1);
+        let hair = |coat: Coat| {
+            let mesh = Mesh3d(meshes.add(hair_mesh(&coat.piece, &coat.covers, most)));
+            self.hair(mesh, Transform::from_isometry(coat.piece.place))
+        };
+        coats.into_iter().map(hair).collect()
+    }
 }
 
 /// All that changes the strands of one piece.
@@ -117,10 +151,10 @@ fn draw_hair(
     drawings: Res<Drawings>,
     mut drawn: ResMut<DrawnHair>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<HairMaterial>>,
+    strand: Res<Strand>,
 ) {
     let new = coats(&drawings);
-    drawn.pieces.retain(|id, (entity, _)| {
+    drawn.0.retain(|id, (entity, _)| {
         let stays = new.iter().any(|c| c.piece.id == *id);
         if !stays {
             commands.entity(*entity).despawn();
@@ -130,21 +164,10 @@ fn draw_hair(
     if new.is_empty() {
         return;
     }
-    let material = drawn.material.get_or_insert_with(|| {
-        materials.add(HairMaterial {
-            base: StandardMaterial {
-                cull_mode: None,
-                alpha_mode: AlphaMode::AlphaToCoverage,
-                ..default()
-            },
-            extension: HairExt {},
-        })
-    });
-    let material = material.clone();
     let most = MOST_POINTS / new.len();
     for coat in new {
         let place = Transform::from_isometry(coat.piece.place);
-        let old = drawn.pieces.get(&coat.piece.id);
+        let old = drawn.0.get(&coat.piece.id);
         if let Some((entity, old)) = old
             && old.same_strands(&coat)
         {
@@ -157,12 +180,9 @@ fn draw_hair(
                 commands.entity(*entity).insert((mesh, place));
                 *entity
             }
-            None => {
-                let hair = (mesh, MeshMaterial3d(material.clone()), place, NotShadowCaster);
-                commands.spawn(hair).id()
-            }
+            None => commands.spawn(strand.hair(mesh, place)).id(),
         };
-        drawn.pieces.insert(coat.piece.id.clone(), (entity, coat));
+        drawn.0.insert(coat.piece.id.clone(), (entity, coat));
     }
 }
 

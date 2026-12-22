@@ -50,6 +50,18 @@ pub struct Drawings {
 }
 
 impl Drawings {
+    /// The lowest and the highest corner of all pieces and fittings, in cm. `None` without pieces.
+    pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
+        let rings = self.rings.iter().flat_map(|ring| {
+            let r = crate::ring::OUTSIDE_MM / 2.0 * MM_TO_WORLD;
+            let side = |v: Vec3| Vec3::from(ring.translation) + ring.rotation * v;
+            [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z].map(|v| side(v * r))
+        });
+        let caps = self.rivets.iter().map(|cap| *cap * (Vec3::Y * CAP_MM * MM_TO_WORLD));
+        points.chain(rings).chain(caps).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
     /// The height of the leather at a place on the active piece.
     pub fn top_mm(&self, at: Point) -> f32 {
         let tops = self.pieces.iter().filter_map(|piece| {
@@ -401,7 +413,7 @@ fn rectangle(low: Point, high: Point) -> Vec<Point> {
 
 /// The layout step: the sheet at the centre, with the patterns on it.
 fn sheet(work: &ItemWork, job: &Job) -> Drawings {
-    let sheet = job.sheet();
+    let sheet = work.sheet();
     let half = Point { x: sheet.width_mm / 2.0, y: sheet.height_mm / 2.0 };
     let outline = rectangle(Point { x: -half.x, y: -half.y }, half);
     let thickness_mm = job.suits.outer_mm;
@@ -431,11 +443,23 @@ fn sheet(work: &ItemWork, job: &Job) -> Drawings {
         let line = closed(job.cut_outline(piece).iter().map(place).collect());
         targets.push(TargetMark { line, height_mm: thickness_mm, strong: false });
     }
+    let mut extra = Extra::default();
+    if let Some(hide) = work.hide() {
+        // A used part at the edge of the sheet keeps a thin strip, so it is still an opening.
+        const STRIP_MM: f32 = 1.5;
+        let inside = |x: f32, half: f32| x.clamp(STRIP_MM - half, half - STRIP_MM);
+        for used in &hide.used {
+            let used = used.iter().map(|p| on_sheet(*p));
+            let used = used.map(|p| Point { x: inside(p.x, half.x), y: inside(p.y, half.y) });
+            add_opening(&outline, &mut extra.openings, used.collect());
+        }
+        extra.flaws = hide.flaws.iter().map(|f| (on_sheet(f.at), f.radius_mm)).collect();
+    }
     let view = PieceView { outline, thickness_mm, cut_free: true, ..default() };
     let pieces = vec![PieceDrawing {
         id: "the sheet".into(),
         view,
-        extra: Extra::default(),
+        extra,
         look: LeatherLook::for_leather(job.leather),
         place: Isometry3d::IDENTITY,
     }];

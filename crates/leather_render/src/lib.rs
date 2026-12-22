@@ -14,6 +14,7 @@ mod pieces;
 mod ready;
 mod ring;
 mod scene;
+mod still;
 mod targets;
 mod thread;
 mod tools;
@@ -27,6 +28,9 @@ pub use look::{Hair, LeatherLook, Surface};
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
+pub use pieces::{leather_material, thread_material};
+pub use scene::{LampLight, WindowLight};
+pub use still::StillItem;
 pub use thread::stitch_mesh;
 
 /// Draws `craft::ecs::Bench`. Without it, only the table is there.
@@ -40,6 +44,7 @@ impl Plugin for LeatherRenderPlugin {
             scene::ScenePlugin,
             pieces::PiecesPlugin,
             hair::HairPlugin,
+            still::StillPlugin,
             tools::ToolsPlugin,
             ready::ReadyPlugin,
         ));

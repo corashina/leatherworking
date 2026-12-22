@@ -13,6 +13,8 @@ pub type Id = String;
 pub struct Catalog {
     pub items: Vec<ItemView>,
     pub leathers: Vec<LeatherView>,
+    /// The item and the leather that the player started. The player can continue this work.
+    pub on_bench: Option<(Id, Id)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -263,6 +265,8 @@ pub struct Notice(pub Option<String>);
 pub struct Stages {
     pub shop: bool,
     pub character: bool,
+    /// A different crate builds the shelf as a 3D scene. It finds the root with `ScreenRoot`.
+    pub shelf_scene: bool,
 }
 
 impl Catalog {
@@ -363,6 +367,7 @@ mod tests {
                 ItemView { locked: Some("Make two card holders first.".into()), ..item("wallet") },
             ],
             leathers: vec![leather("veg"), leather("soft")],
+            ..default()
         }
     }
 

@@ -1,5 +1,7 @@
 //! Plays the full game with its real plugins, but without a window or a graphics card.
 
+mod trade;
+
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -289,7 +291,9 @@ fn a_finished_item_can_be_seen_and_made_again() {
     start(&mut app, "key_fob", "veg_tan");
     play_to(&mut app, "end");
     act(&mut app, UiAction::SavePhoto);
-    assert!(!notice(&app).is_empty(), "there are no photos yet");
+    assert_eq!((place(&app), step(&app)), (Place::Photo, "done"), "the work stays on the bench");
+    go(&mut app, Place::Result);
+    assert_eq!((place(&app), step(&app)), (Place::Result, "done"));
     go(&mut app, Place::Shelf);
     act(&mut app, UiAction::ShowItem("1".into()));
     assert_eq!((place(&app), step(&app)), (Place::Result, "done"));

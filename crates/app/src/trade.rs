@@ -1,0 +1,477 @@
+//! The shop in the game: the leather of each item, the finished items and the sale.
+//!
+//! `flow` calls this only while `Stages::shop` is true. `shop` has the rules. All shop actions of
+//! the player go through `Trade::act`, so each one gives one `ShopOutput`.
+
+use bevy::prelude::*;
+use craft::ItemWork;
+use game_ui::nav::Question;
+use game_ui::view::{Notice, Stages, StepView};
+use game_ui::{Place, Screens, UiAction};
+use leather_core::Point;
+use leather_data::catalog as data;
+use shop::ecs::{ShopCatalog, ShopOutput};
+use shop::{
+    Catalog, Grade, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
+    ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
+};
+
+use crate::own_sheet;
+use crate::probe::read_body_attribute;
+use crate::save::{self, Made};
+use crate::views::{ITEMS, LEATHERS};
+
+pub struct TradePlugin;
+
+impl Plugin for TradePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<OnBench>()
+            .add_systems(Startup, open_shop)
+            .add_systems(Update, close_news.run_if(resource_changed::<Screens>));
+    }
+}
+
+/// The start of the line about a new tier.
+const NEWS: &str = "New: you can make";
+
+/// The line about a new tier is only for the result screen. Other notices stay.
+fn close_news(screens: Res<Screens>, mut notice: ResMut<Notice>) {
+    let is_news = notice.0.as_ref().is_some_and(|line| line.starts_with(NEWS));
+    if is_news && screens.place() != Place::Result {
+        notice.0 = None;
+    }
+}
+
+/// `?shop=1` in the address of the page opens the shop.
+fn open_shop(mut stages: ResMut<Stages>) {
+    if read_body_attribute("data-shop").is_some() {
+        stages.shop = true;
+    }
+}
+
+/// What the shop knows about the item on the bench.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct OnBench {
+    pub mode: Mode,
+    /// The grade that the player selected. The leather leaves the stock after the layout step.
+    pub grade: Option<Grade>,
+    /// The id of a finished item.
+    pub made: Option<u32>,
+}
+
+impl Default for OnBench {
+    fn default() -> Self {
+        Self { mode: Mode::Shop, grade: None, made: None }
+    }
+}
+
+/// Why an item cannot start.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CannotStart {
+    /// A line for the player.
+    Reason(String),
+    /// A different item is on the bench, and its leather would be lost.
+    OtherItem(String),
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Trade<'w> {
+    stages: Res<'w, Stages>,
+    catalog: Res<'w, ShopCatalog>,
+    pub on_bench: ResMut<'w, OnBench>,
+    question: ResMut<'w, Question>,
+    outputs: MessageWriter<'w, ShopOutput>,
+}
+
+impl Trade<'_> {
+    pub fn is_open(&self) -> bool {
+        self.stages.shop
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.on_bench.mode
+    }
+
+    /// The part of the save that has this work.
+    pub fn work_name(&self, work: &ItemWork) -> String {
+        if self.is_open() { work_part(self.mode()).into() } else { save::old_work_name(work) }
+    }
+
+    pub fn act(&mut self, save: &mut SaveGame, action: ShopAction) -> Result<ShopEvent, ShopError> {
+        let result = save.act(&self.catalog.0, action);
+        self.outputs.write(ShopOutput(result.clone()));
+        result
+    }
+
+    /// The points of help from the tools in the current step.
+    pub fn help_points(&self, save: &SaveGame, work: &ItemWork) -> f32 {
+        if !self.is_open() {
+            return 0.0;
+        }
+        crate::tool_help::points(work, save.shop(), &self.catalog.0, self.mode())
+    }
+
+    /// Adds what the shop knows to the step: practice, and the level of the tool.
+    pub fn name_step(&self, save: &SaveGame, work: &ItemWork, view: &mut StepView) {
+        if !self.is_open() {
+            return;
+        }
+        if self.mode() == Mode::Practice {
+            view.item.push_str(" (practice)");
+            return;
+        }
+        let tool = work.step().and_then(|step| step.tools.first());
+        let level = tool.and_then(|tool| save.shop().tool_level(tool));
+        if let Some(level) = level.filter(|level| *level > ToolLevel::Basic) {
+            view.tool = format!("{}, {}", view.tool, level_id(level));
+        }
+    }
+
+    /// Opens a job for this item, or continues the same job.
+    /// `leather` is an id of the first screen. See `leather_id`.
+    pub fn start(
+        &mut self,
+        save: &mut SaveGame,
+        item: &str,
+        leather: &str,
+        mode: Mode,
+    ) -> Result<(), CannotStart> {
+        let (leather, grade) = read_leather_id(leather);
+        let grade = grade.or_else(|| {
+            let mut grades = grades(save.shop(), leather);
+            grades.find(|g| has_leather(save.shop(), &self.catalog.0, item, leather, *g))
+        });
+        if let Some(job) = save.shop().job(mode) {
+            if (job.item.as_str(), job.leather.as_str()) == (item, leather) {
+                *self.on_bench = OnBench { mode, grade: job.grade.or(grade), made: None };
+                return Ok(());
+            }
+            // Practice leather is free, and unused leather is still in the stock.
+            if mode == Mode::Shop && job.grade.is_some() {
+                return Err(CannotStart::OtherItem(item_name(&job.item)));
+            }
+        }
+        let shop = save.shop();
+        if mode == Mode::Shop {
+            shop.check_start(&self.catalog.0, item, leather)
+                .map_err(|error| CannotStart::Reason(explain(&error)))?;
+            if !grade.is_some_and(|g| has_leather(shop, &self.catalog.0, item, leather, g)) {
+                return Err(CannotStart::Reason(NO_LEATHER.into()));
+            }
+        }
+        if shop.job(mode).is_some() {
+            let _ = self.act(save, ShopAction::GiveUp { mode });
+        }
+        let (item, leather) = (item.to_string(), leather.to_string());
+        let action = match mode {
+            Mode::Shop => ShopAction::Start { item, leather },
+            Mode::Practice => ShopAction::StartPractice { item, leather, tools: ToolLevel::Master },
+        };
+        self.act(save, action).map_err(|error| CannotStart::Reason(explain(&error)))?;
+        *self.on_bench = OnBench { mode, grade, made: None };
+        Ok(())
+    }
+
+    /// Asks before the item on the bench is lost.
+    pub fn ask_to_replace(&mut self, other: &str, item: &str, leather: &str) {
+        let other = other.to_lowercase();
+        *self.question = Question {
+            title: format!("Stop the {other}?"),
+            text: format!(
+                "The {other} on the bench is not finished. If you stop it, you lose its leather."
+            ),
+            yes: format!("Stop the {other}"),
+            action: UiAction::Replace { item: item.into(), leather: leather.into() },
+        };
+    }
+
+    pub fn give_up(&mut self, save: &mut SaveGame) {
+        // The player can say yes only while there is a job.
+        let _ = self.act(save, ShopAction::GiveUp { mode: Mode::Shop });
+    }
+
+    /// Puts the sheet of the player on the bench. Gives `false` when the patterns of `work` are
+    /// already on a sheet of another grade. Then the work must start again.
+    pub fn lay_sheet(&mut self, save: &mut SaveGame, work: &mut ItemWork) -> bool {
+        let job = save.shop().job(Mode::Shop).filter(|job| job.grade.is_none());
+        let (Some(_), Mode::Shop, Some(grade)) = (job, self.mode(), self.on_bench.grade) else {
+            return true;
+        };
+        let leather = work.leather().to_string();
+        let sheets = |save: &SaveGame| -> Vec<Sheet> {
+            let sheets = stock(save.shop(), &leather).filter(|sheet| sheet.grade == grade);
+            sheets.cloned().collect()
+        };
+        let mut own = sheets(save);
+        if work.hide().is_some_and(|hide| own.iter().any(|sheet| sheet.id == hide.id)) {
+            return true;
+        }
+        let mut hide = own_sheet::hide(work, &own.iter().collect::<Vec<_>>());
+        if hide.is_none() && grade == Grade::Scrap {
+            new_free_sheet(save, &self.catalog.0, Mode::Shop);
+            own = sheets(save);
+            hide = own_sheet::hide(work, &own.iter().collect::<Vec<_>>());
+        }
+        hide.is_none_or(|hide| work.set_hide(hide).is_ok())
+    }
+
+    /// Takes the leather from the stock at the end of the layout step. The error is for the player.
+    pub fn use_leather(&mut self, save: &mut SaveGame, work: &ItemWork) -> Result<(), String> {
+        let mode = self.mode();
+        let Some(job) = save.shop().job(mode).filter(|job| job.grade.is_none()) else {
+            return Ok(());
+        };
+        let (item, leather) = (job.item.clone(), job.leather.clone());
+        let pieces = pieces(&self.catalog.0, &item, &leather).to_vec();
+        if mode == Mode::Practice {
+            let sheet = save.shop().job_sheets(mode).next().ok_or(NO_LEATHER)?;
+            for outlines in pack(&pieces, sheet.size_mm).ok_or(NO_LEATHER)? {
+                new_free_sheet(save, &self.catalog.0, mode);
+                let sheet = save.shop().job_sheets(mode).next().ok_or(NO_LEATHER)?.id;
+                self.cut_from(save, sheet, outlines)?;
+            }
+            return Ok(());
+        }
+        let own = work.hide().and_then(|hide| {
+            let sheet = stock(save.shop(), &leather).find(|sheet| sheet.id == hide.id)?;
+            Some((sheet.id, own_sheet::outlines(work, hide, sheet)))
+        });
+        if let Some((sheet, outlines)) = own {
+            let outlines = outlines.map_err(|error| match error {
+                PlaceError::NoSpace => "The patterns are too near to each other or to a used part.",
+                _ => "A pattern is not fully on the leather.",
+            })?;
+            return self.cut_from(save, sheet, outlines);
+        }
+        let grade = self.on_bench.grade.ok_or(NO_LEATHER)?;
+        let mut layout = find_in_stock(save.shop(), &pieces, &leather, grade);
+        if layout.is_none() && grade == Grade::Scrap {
+            new_free_sheet(save, &self.catalog.0, mode);
+            layout = find_in_stock(save.shop(), &pieces, &leather, grade);
+        }
+        for (sheet, outlines) in layout.ok_or(NO_LEATHER)? {
+            self.cut_from(save, sheet, outlines)?;
+        }
+        Ok(())
+    }
+
+    fn cut_from(
+        &mut self,
+        save: &mut SaveGame,
+        sheet: u32,
+        outlines: Vec<Vec<Point>>,
+    ) -> Result<(), String> {
+        let action = ShopAction::UseLeather { mode: self.mode(), sheet, outlines };
+        self.act(save, action).map(drop).map_err(|error| explain(&error))
+    }
+
+    /// The item is complete. Its records go from the bench to the shelf. Practice leaves nothing.
+    /// Gives a line for the player when new items are open.
+    pub fn finish(&mut self, save: &mut SaveGame, work: &ItemWork) -> Option<String> {
+        let mode = self.mode();
+        save.set_part(work_part(mode), work.to_text());
+        save::close_work(save);
+        let result = self.act(save, ShopAction::Finish { mode, parts: work.part_scores() });
+        match result {
+            Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
+                self.on_bench.made = Some(made);
+                new_items_line(save.shop(), &self.catalog.0, opened_tier?)
+            }
+            Ok(_) => None,
+            Err(error) => Some(explain(&error)),
+        }
+    }
+
+    /// The finished item that the player looks at.
+    pub fn show(&mut self, save: &SaveGame, id: &str) -> Result<ItemWork, String> {
+        let made =
+            id.parse().ok().and_then(|id: u32| save.shop().made().iter().find(|m| m.id == id));
+        let made = made.ok_or(ShopError::NoItem.to_string())?;
+        if made.sold_for.is_some() {
+            return Err(ShopError::AlreadySold.to_string());
+        }
+        let records = save.part(&shop::item_part(made.id));
+        let work = ItemWork::from_text(records.ok_or("This item is not in the save.")?)?;
+        *self.on_bench = OnBench { mode: Mode::Shop, grade: Some(made.grade), made: Some(made.id) };
+        Ok(work)
+    }
+
+    /// `None`: the item on the result screen.
+    pub fn sell(&mut self, save: &mut SaveGame, id: Option<&str>) -> Result<(), String> {
+        let made = id.map_or(self.on_bench.made, |id| id.parse().ok());
+        let made = made.ok_or(ShopError::NoItem.to_string())?;
+        self.act(save, ShopAction::Sell { made }).map(drop).map_err(|error| explain(&error))
+    }
+
+    pub fn buy(&mut self, save: &mut SaveGame, id: &str) -> Result<(), String> {
+        let action = read_offer_id(id).ok_or("The shop does not sell this.")?;
+        self.act(save, action).map(drop).map_err(|error| explain(&error))
+    }
+
+    pub fn new_scrap(&mut self, save: &mut SaveGame) {
+        let _ = self.act(save, ShopAction::NewFreeSheet { mode: Mode::Shop });
+    }
+
+    /// Reads which job the open work belongs to. False: the shop does not know this work.
+    pub fn load(&mut self, save: &SaveGame, part: &str, work: &ItemWork) -> bool {
+        let mode = if part == work_part(Mode::Practice) { Mode::Practice } else { Mode::Shop };
+        let same = (work.item(), work.leather());
+        let job = save.shop().job(mode).filter(|j| (j.item.as_str(), j.leather.as_str()) == same);
+        let Some(job) = job.filter(|_| part == work_part(mode)) else { return false };
+        let grade = job.grade.or_else(|| save::read_grade(save));
+        *self.on_bench = OnBench { mode, grade, made: None };
+        true
+    }
+
+    /// The items from the version without a shop go to the shelf of the shop.
+    pub fn take_old_items(&self, save: &mut SaveGame, made: &mut Made) {
+        made.0.retain(|old| {
+            let Ok(work) = save::read_made(save, &old.id.to_string()) else { return true };
+            let (parts, text) = (work.part_scores(), work.to_text());
+            save.add_old_item(&self.catalog.0, &old.item, &old.leather, parts, text);
+            save::remove_made(save, old.id);
+            false
+        });
+    }
+}
+
+const NO_LEATHER: &str = "Your leather is too small for this item. Buy a larger sheet in the shop.";
+
+/// The game does this without a question, so it makes no sound.
+fn new_free_sheet(save: &mut SaveGame, catalog: &Catalog, mode: Mode) {
+    let _ = save.act(catalog, ShopAction::NewFreeSheet { mode });
+}
+
+/// The error with the names of the tools.
+pub fn explain(error: &ShopError) -> String {
+    match error {
+        ShopError::MissingTools(tools) => {
+            let name = |id: &String| {
+                data().tool(id).map_or_else(|| id.clone(), |tool| tool.name.to_lowercase())
+            };
+            let names: Vec<_> = tools.iter().map(name).collect();
+            format!("Buy these tools first: {}.", names.join(", "))
+        }
+        _ => error.to_string(),
+    }
+}
+
+pub fn item_name(id: &str) -> String {
+    data().item(id).map_or_else(|| id.into(), |item| item.name.clone())
+}
+
+/// The items of a tier that this version of the game has. For example `card holder`.
+pub fn items_of_tier(catalog: &Catalog, tier: u8) -> String {
+    let items = ITEMS.iter();
+    let items = items.filter(|id| catalog.facts().items.get(**id).is_some_and(|i| i.tier == tier));
+    items.map(|id| item_name(id).to_lowercase()).collect::<Vec<_>>().join(" or ")
+}
+
+/// Tells the player about a new tier. `None` when this version has no items of it.
+fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
+    let items = items_of_tier(catalog, tier);
+    let facts = &catalog.facts().items;
+    let mut ids = ITEMS.iter().filter(|id| facts.get(**id).is_some_and(|i| i.tier == tier));
+    let no_tools = |id: &&str| {
+        let start = |leather: &&str| shop.check_start(catalog, id, leather);
+        LEATHERS.iter().all(|leather| matches!(start(leather), Err(ShopError::MissingTools(_))))
+    };
+    let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
+    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}"))
+}
+
+pub fn grade_id(grade: Grade) -> &'static str {
+    match grade {
+        Grade::Scrap => "scrap",
+        Grade::Standard => "standard",
+        Grade::Select => "select",
+        Grade::Prime => "prime",
+    }
+}
+
+fn read_grade_id(id: &str) -> Option<Grade> {
+    [Grade::Scrap, Grade::Standard, Grade::Select, Grade::Prime]
+        .into_iter()
+        .find(|grade| grade_id(*grade) == id)
+}
+
+pub fn level_id(level: ToolLevel) -> &'static str {
+    match level {
+        ToolLevel::Basic => "basic",
+        ToolLevel::Good => "good",
+        ToolLevel::Master => "master",
+    }
+}
+
+/// The first screen shows each grade as its own leather, for example `veg_tan/prime`.
+pub fn leather_id(leather: &str, grade: Grade) -> String {
+    format!("{leather}/{}", grade_id(grade))
+}
+
+/// The leather and its grade. An id from the version without a shop has no grade.
+pub fn read_leather_id(id: &str) -> (&str, Option<Grade>) {
+    match id.split_once('/') {
+        Some((leather, grade)) => (leather, read_grade_id(grade)),
+        None => (id, None),
+    }
+}
+
+pub fn tool_offer(tool: &str, level: ToolLevel) -> String {
+    format!("tool/{tool}/{}", level_id(level))
+}
+
+pub fn sheet_offer(leather: &str, size: &str, grade: Grade) -> String {
+    format!("sheet/{leather}/{size}/{}", grade_id(grade))
+}
+
+fn read_offer_id(id: &str) -> Option<ShopAction> {
+    match id.split('/').collect::<Vec<_>>()[..] {
+        ["tool", tool, level] => {
+            let level = ToolLevel::ALL.into_iter().find(|l| level_id(*l) == level)?;
+            Some(ShopAction::BuyTool { tool: tool.into(), level })
+        }
+        ["sheet", leather, size, grade] => Some(ShopAction::BuySheet {
+            leather: leather.into(),
+            size: size.into(),
+            grade: read_grade_id(grade)?,
+        }),
+        _ => None,
+    }
+}
+
+/// The sizes of the pieces from the selected leather. Empty for an unsuitable leather.
+pub fn pieces<'a>(catalog: &'a Catalog, item: &str, leather: &str) -> &'a [SizeMm] {
+    let item = catalog.facts().items.get(item);
+    item.and_then(|item| item.leathers.get(leather)).map_or(&[], |needs| &needs.pieces_mm)
+}
+
+/// The bought sheets and the free scrap.
+pub fn stock<'a>(shop: &'a Shop, leather: &'a str) -> impl Iterator<Item = &'a Sheet> {
+    shop.sheets().iter().chain([shop.scrap()]).filter(move |sheet| sheet.leather == leather)
+}
+
+/// The grades that the player has. The lowest is first.
+pub fn grades(shop: &Shop, leather: &str) -> impl Iterator<Item = Grade> + use<> {
+    let grades: std::collections::BTreeSet<_> = stock(shop, leather).map(|s| s.grade).collect();
+    grades.into_iter()
+}
+
+fn find_in_stock(shop: &Shop, pieces: &[SizeMm], leather: &str, grade: Grade) -> Option<Layout> {
+    let sheets: Vec<_> = stock(shop, leather).filter(|sheet| sheet.grade == grade).collect();
+    find_layout(&sheets, pieces)
+}
+
+/// True when the item can be cut from this leather. New scrap is always free.
+pub fn has_leather(
+    shop: &Shop,
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    grade: Grade,
+) -> bool {
+    let pieces = pieces(catalog, item, leather);
+    if grade == Grade::Scrap && leather == catalog.prices().scrap_leather {
+        return pack(pieces, catalog.prices().scrap_mm).is_some_and(|sheets| sheets.len() == 1);
+    }
+    find_in_stock(shop, pieces, leather, grade).is_some()
+}

@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, restart, careless, mouse. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse, shop. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,13 +23,13 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-async function open(context) {
+async function open(context, more = "") {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const start = Date.now();
-  await page.goto(`${site.url}?test=1`);
+  await page.goto(`${site.url}?test=1${more}`);
   await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 180_000 });
   console.log("ready after", Date.now() - start, "ms");
   const state = () => page.evaluate(() => ({ ...document.body.dataset }));
@@ -88,6 +88,40 @@ const cases = {
     await game.shot("2-shelf");
     game.noErrors();
   },
+  /** Turns the view, saves a photo and opens the shelf with the item. */
+  async photo(context) {
+    const game = await open(context);
+    const { page } = game;
+    await game.act("start key_fob veg_tan");
+    await game.act("play_to end");
+    await game.act("go photo");
+    check("the photo mode opens", (await game.state()).place === "photo");
+    await game.shot("6-photo");
+    await page.mouse.move(width * 0.3, height * 0.5);
+    await page.mouse.down();
+    await game.frames(1);
+    await page.mouse.move(width * 0.3 - 160, height * 0.5 - 40);
+    await game.frames(2);
+    await page.mouse.up();
+    await game.act("scene on");
+    // The main button is at the lower left corner of the sheet.
+    const scale = Math.min(width / 1280, height / 720);
+    const file = page.waitForEvent("download", { timeout: 240_000 });
+    await page.mouse.click(width - (452 - 90) * scale, height - 50 * scale);
+    const download = await file;
+    check("the photo is a file", /^key-fob-quality-\d+\.png$/.test(download.suggestedFilename()), download.suggestedFilename());
+    await download.saveAs(`${out}/6-saved.png`);
+    await game.act("scene off");
+    await page.keyboard.press("Escape");
+    await game.frames(2);
+    check("Escape goes back", (await game.state()).place === "result");
+    await game.shot("6-result");
+    await game.act("go shelf");
+    await game.act("scene on");
+    await game.frames(4);
+    await game.shot("6-shelf");
+    game.noErrors();
+  },
   async restart(context) {
     let game = await open(context);
     await game.act("start card_holder veg_tan");
@@ -134,6 +168,40 @@ const cases = {
     const state = await game.state();
     check("the step stays open", state.step === step, state.step);
     await game.shot("5-after");
+    game.noErrors();
+  },
+  /** Earns coins, buys a tool, sells with the shop, and finds all of it after a restart. */
+  async shop(context) {
+    let game = await open(context, "&shop=1");
+    const coins = async () => Number((await game.state()).coins);
+    check("the player starts with 50 coins", (await coins()) === 50);
+    await game.shot("6-choose");
+    for (const n of [1, 2]) {
+      await game.act("start key_fob veg_tan/scrap");
+      if (n === 2) await game.shot("6-used-sheet");
+      await game.act("play_to end 0.5 1.1");
+      if (n === 1) await game.shot("6-result");
+      const before = await coins();
+      await game.act("sell");
+      check(`key fob ${n} is sold`, (await coins()) > before, `${before} ${await coins()}`);
+    }
+    await game.act("go shop");
+    await game.shot("6-shop");
+    const before = await coins();
+    await game.act("buy tool/craft_knife/good");
+    check("a good knife costs 15 coins", (await coins()) === before - 15);
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to cut");
+    await game.shot("6-good-knife");
+    await game.act("go choose");
+    await game.shot("6-continue");
+    const old = await game.state();
+    await game.page.waitForTimeout(1500);
+    await game.page.close();
+    game = await open(context, "&shop=1");
+    check("the coins stay after a restart", (await coins()) === Number(old.coins));
+    await game.act("practice folding_wallet carpincho");
+    check("practice opens a locked item", (await game.state()).item === "folding_wallet");
     game.noErrors();
   },
 };

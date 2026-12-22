@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Grade};
+use crate::quality::PartScores;
 use crate::state::{Mode, Shop, ShopAction, ShopError, ShopEvent};
 
 /// Change this number when an older save cannot be read. Then add a step that converts it.
@@ -113,6 +114,22 @@ impl SaveGame {
             _ => {}
         }
         Ok(event)
+    }
+
+    /// Takes an item that the player made before the game had a shop. The player can sell it.
+    pub fn add_old_item(
+        &mut self,
+        catalog: &Catalog,
+        item: &str,
+        leather: &str,
+        parts: PartScores,
+        records: String,
+    ) -> u32 {
+        let (item, leather) = (item.to_owned(), leather.to_owned());
+        let (id, _) = self.shop.add_made(catalog, item, leather, Grade::Standard, parts);
+        self.changed.insert(SHOP_KEY.into());
+        self.set_part(&item_part(id), records);
+        id
     }
 
     pub fn part(&self, name: &str) -> Option<&str> {

@@ -1,12 +1,16 @@
 //! Joins the crates and starts the game.
 
 mod flow;
+mod own_sheet;
 mod pictures;
 mod probe;
 mod save;
+mod shop_views;
 mod test_hook;
 #[cfg(test)]
 mod tests;
+mod tool_help;
+mod trade;
 mod views;
 
 use bevy::asset::AssetMetaCheck;
@@ -52,12 +56,16 @@ impl Plugin for GamePlugin {
                 game_ui::GameUiPlugin,
                 // This needs `GameUiPlugin`.
                 character::CharacterScreenPlugin,
+                // This needs `GameUiPlugin` too.
+                workshop::WorkshopPlugin,
                 shop_plugin(),
             ))
             .add_plugins((
                 flow::FlowPlugin,
                 save::SavePlugin,
                 views::ViewsPlugin,
+                trade::TradePlugin,
+                shop_views::ShopViewsPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))
@@ -66,7 +74,7 @@ impl Plugin for GamePlugin {
     }
 }
 
-/// Stage 1 uses only the save of the shop. The seed is for the flaws in stage 2.
+/// The game uses its save. The other parts of the shop wait for `Stages::shop`.
 fn shop_plugin() -> ShopPlugin {
     let facts = shop::Facts::from_data(leather_data::catalog());
     let catalog = shop::Catalog::new(shop::Prices::built_in(), facts);
@@ -91,7 +99,12 @@ fn hide_scene(
     test: Res<test_hook::NoScene>,
     mut camera: Single<&mut RenderLayers, With<BenchCamera>>,
 ) {
-    let covered = !matches!(screens.place(), Place::Bench | Place::Result) || test.0;
-    let layers = if ready.0 && covered { RenderLayers::none() } else { RenderLayers::default() };
+    let layers = match screens.place() {
+        _ if !ready.0 => RenderLayers::default(),
+        _ if test.0 => RenderLayers::none(),
+        Place::Bench | Place::Result | Place::Photo => RenderLayers::default(),
+        Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
+        Place::Choose | Place::Shop | Place::Character => RenderLayers::none(),
+    };
     camera.set_if_neq(layers);
 }

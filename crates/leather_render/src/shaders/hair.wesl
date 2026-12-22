@@ -19,7 +19,8 @@ fn vertex(packed: Vertex) -> VertexOutput {
     let side = normalize(cross(along, eye) + vec3<f32>(1e-6, 0.0, 0.0));
     // A strand is never thinner than about one pixel. If not, it would flicker.
     let pixel = length(eye) / (view.clip_from_view[1][1] * view.viewport.w) * 2.0;
-    let half = max(in.uv_b.x, pixel * 0.55);
+    let scale = length(to_world[0].xyz);
+    let half = max(in.uv_b.x * scale, pixel * 0.55);
     out.world_position = vec4<f32>(centre + side * in.uv.x * half, 1.0);
     out.position = position_world_to_clip(out.world_position.xyz);
     // The direction of the strand. The fragment part makes it round.

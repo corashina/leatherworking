@@ -7,14 +7,18 @@ use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
 use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
-use shop::ecs::ShopCatalog;
+use shop::ecs::{Save, ShopCatalog};
+use workshop::{ShelfModels, WantedItems};
 
 use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
-use crate::save::Made;
+use crate::save::{Made, read_made};
+use crate::shop_views::is_open;
+use crate::trade::Trade;
 
-const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
-const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
+/// The items and leathers of this version.
+pub const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
+pub const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
 
 pub struct ViewsPlugin;
 
@@ -24,10 +28,16 @@ impl Plugin for ViewsPlugin {
             .init_resource::<Pictures>()
             .insert_resource(tool_book())
             .add_systems(Startup, add_book_pictures)
-            .add_systems(Update, (show_catalog, set_volumes))
+            .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
             .add_systems(
                 Update,
-                (show_step, show_help, (score, show_result).chain(), show_shelf)
+                (
+                    show_step,
+                    show_help,
+                    (score, show_result).chain(),
+                    show_shelf.run_if(not(is_open)),
+                    fill_shelf,
+                )
                     .after(FlowSet::Leave),
             );
     }
@@ -77,7 +87,7 @@ fn add_book_pictures(
     }
 }
 
-fn catalog_view(leather: &str) -> Catalog {
+pub fn catalog_view(leather: &str) -> Catalog {
     let data = catalog();
     let item = |id| {
         let item = data.item(id)?;
@@ -105,6 +115,7 @@ fn catalog_view(leather: &str) -> Catalog {
                 ..default()
             })
             .collect(),
+        ..default()
     }
 }
 
@@ -183,7 +194,7 @@ fn leather_page(l: &Leather) -> BookEntry {
     }
 }
 
-fn group_name(group: ToolGroup) -> &'static str {
+pub fn group_name(group: ToolGroup) -> &'static str {
     match group {
         ToolGroup::Measure => "Measure and mark",
         ToolGroup::Cut => "Cut",
@@ -198,6 +209,8 @@ fn group_name(group: ToolGroup) -> &'static str {
 
 fn show_step(
     bench: Option<Res<Bench>>,
+    trade: Trade,
+    save: Res<Save>,
     mut outputs: MessageReader<CraftOutput>,
     mut view: ResMut<StepView>,
     mut note: Local<Option<String>>,
@@ -216,7 +229,9 @@ fn show_step(
         return;
     };
     if bench.is_changed() || new_note {
-        view.set_if_neq(step_view(&bench.0, note.clone()));
+        let mut new = step_view(&bench.0, note.clone());
+        trade.name_step(&save.0, &bench.0, &mut new);
+        view.set_if_neq(new);
     }
 }
 
@@ -300,7 +315,8 @@ fn score(
     *scores = Scores { parts, quality };
 }
 
-fn show_result(bench: Option<Res<Bench>>, scores: Res<Scores>, mut view: ResMut<ResultView>) {
+/// `shop_views` adds the price.
+pub fn show_result(bench: Option<Res<Bench>>, scores: Res<Scores>, mut view: ResMut<ResultView>) {
     let Some(bench) = bench.filter(|b| scores.is_changed() && b.0.step().is_none()) else { return };
     let job = bench.0.job();
     *view = ResultView {
@@ -358,6 +374,22 @@ fn part_views(scores: &PartScores) -> Vec<PartView> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// Reads the items that the 3D shelf wants, one in each frame.
+fn fill_shelf(
+    wanted: Res<WantedItems>,
+    made: Res<Made>,
+    save: Res<Save>,
+    mut items: ResMut<ShelfModels>,
+) {
+    // After a new game, another item can have the same number.
+    if made.is_changed() {
+        items.0.clear();
+    }
+    let Some(id) = wanted.0.iter().find(|id| !items.0.contains_key(*id)) else { return };
+    let drawings = read_made(&save.0, id).map(|work| leather_render::arrange(&work));
+    items.0.insert(id.clone(), drawings.unwrap_or_default());
 }
 
 /// The newest item is first.
