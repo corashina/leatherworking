@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
-use craft::{Change, Gesture, ItemWork, PartScores, Refused};
+use craft::{Change, Gesture, ItemWork, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
@@ -10,6 +10,7 @@ use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::ShopCatalog;
 
 use crate::flow::FlowSet;
+use crate::pictures::{Pictures, read_png};
 use crate::save::Made;
 
 const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
@@ -20,7 +21,9 @@ pub struct ViewsPlugin;
 impl Plugin for ViewsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scores>()
+            .init_resource::<Pictures>()
             .insert_resource(tool_book())
+            .add_systems(Startup, add_book_pictures)
             .add_systems(Update, (show_catalog, set_volumes))
             .add_systems(
                 Update,
@@ -42,11 +45,35 @@ fn set_volumes(settings: Res<Settings>, mut volumes: ResMut<Volumes>) {
 }
 
 /// The number of steps depends on the leather that the player selected.
-fn show_catalog(choice: Res<Choice>, mut view: ResMut<Catalog>, mut shown: Local<Option<String>>) {
+fn show_catalog(
+    choice: Res<Choice>,
+    pictures: Res<Pictures>,
+    mut view: ResMut<Catalog>,
+    mut shown: Local<Option<String>>,
+) {
     let leather = choice.leather.as_deref().unwrap_or(LEATHERS[0]);
     if shown.as_deref() != Some(leather) {
         *view = catalog_view(leather);
+        for item in &mut view.items {
+            item.picture = pictures.get(&item.id);
+        }
+        for leather in &mut view.leathers {
+            leather.picture = pictures.get(&leather.id);
+        }
         *shown = Some(leather.into());
+    }
+}
+
+fn add_book_pictures(
+    pictures: Res<Pictures>,
+    mut images: ResMut<Assets<Image>>,
+    mut book: ResMut<ToolBook>,
+) {
+    for page in &mut book.tools {
+        page.picture = tool_models::picture(&page.id).map(|png| images.add(read_png(png)));
+    }
+    for page in &mut book.leathers {
+        page.picture = pictures.get(&page.id);
     }
 }
 
@@ -197,7 +224,8 @@ fn show_step(
 fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let Some(step) = work.step() else { return default() };
     let (data, job) = (catalog(), work.job());
-    let tool = step.tools.first().and_then(|id| data.tool(id));
+    let tool = work.tool().and_then(|id| data.tool(id));
+    let part = || work.part()?.text().map(String::from);
     StepView {
         item: job.item.name.clone(),
         leather: job.leather.name.to_lowercase(),
@@ -210,17 +238,43 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
-        note,
+        note: note.or_else(part),
+    }
+}
+
+/// How to do the gesture of this target. `bench` gives the control.
+fn mouse_help(target: &Target) -> &'static str {
+    match target {
+        Target::Layout { .. } => {
+            "Mouse: press on the sheet and drag a pattern. The wheel or R turns it."
+        }
+        Target::Paths(_) => "Mouse: hold the left button at the ring and follow the line.",
+        Target::Hits(_) => {
+            "Mouse: hold the left button at the ring for half a second, then release it. \
+             A longer hold is a harder hit. A and D turn the tool."
+        }
+        Target::Stitches { .. } | Target::Pulls { .. } => {
+            "Mouse: hold the left button at the ring, pull away from the line, then release it."
+        }
+        Target::Edge(_) | Target::Area { .. } => {
+            "Mouse: hold the left button and rub, until all of it is done."
+        }
+        Target::PressArea { .. } => "Mouse: hold the left button and press on all of the area.",
+        Target::Press { .. } => {
+            "Mouse: hold the left button on the line, then move slowly along it."
+        }
     }
 }
 
 fn show_help(bench: Option<Res<Bench>>, mut view: ResMut<HelpView>) {
-    let Some(step) = bench.filter(|b| b.is_changed()).and_then(|b| b.0.step()) else { return };
+    let Some(work) = bench.as_ref().filter(|b| b.is_changed()).map(|b| &b.0) else { return };
+    let Some(step) = work.step() else { return };
     let Some(help) = catalog().help.get(&step.action.kind()) else { return };
     let what = match &step.note {
         Some(note) => format!("{note} {}", help.what),
         None => help.what.clone(),
     };
+    let what = format!("{what} {}", mouse_help(&work.target()));
     let (why, mistake) = (help.why.clone(), help.mistake.clone());
     view.set_if_neq(HelpView { what, why, mistake, movement: None });
 }

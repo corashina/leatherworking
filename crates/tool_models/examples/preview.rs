@@ -88,7 +88,7 @@ fn main() {
         };
         let (low, high) = tool.bounds(tool.lies);
         let half = (high - low) / 2.0;
-        let wide = (half.x * 2.1).max(half.z * 2.6 * aspect).max(half.y * 3.0 * aspect);
+        let wide = (half.x * 2.1).max(half.z * 2.6 * aspect).max(half.y * 2.7 * aspect);
         let middle = Vec3::new(0.0, half.y, 0.0);
         add("rest", tool.rest(), middle, Vec3::new(-0.25, 1.0, 0.75), wide * 1.1);
         let (low, high) = tool.bounds(Quat::IDENTITY);

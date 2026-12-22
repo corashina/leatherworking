@@ -1,10 +1,12 @@
 //! A test player. It uses only the public targets, so it can also play through the real plugins.
 //! It stops the program with a message when the work does not continue. Do not use it in the game.
 
-use leather_core::{Point, angle_along, path_length, point_along};
+use leather_core::{
+    Point, angle_along, distance_to_path, path_length, point_along, polygon_contains,
+};
 use leather_data::shape::bounds;
 
-use crate::{Change, Gesture, ItemWork, Target};
+use crate::{Change, Gesture, ItemWork, Target, surface_reach_mm};
 
 /// How exact the player is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,17 +62,20 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
             out.push(Gesture::Lift);
         }
         Target::Area { outline, .. } => {
-            let (low, high) = bounds(&outline);
-            let mut y = low.y + 5.0;
-            while y < high.y + 5.0 {
-                let mut x = low.x;
-                while x < high.x + 5.0 {
-                    out.push(Gesture::Cover { at: Point { x, y }, pressure: 0.8 });
-                    x += 5.0;
-                }
-                y += 10.0;
-            }
+            out.extend(strokes(&outline).map(|at| Gesture::Cover { at, pressure: 0.8 }));
             out.push(Gesture::Lift);
+        }
+        Target::PressArea { outline, .. } => {
+            let (low, high) = bounds(&outline);
+            let centre = low.lerp(high, 0.5);
+            let mut places: Vec<Point> = strokes(&outline).collect();
+            places.sort_by(|a, b| a.distance(centre).total_cmp(&b.distance(centre)));
+            out.extend(places.into_iter().map(|at| Gesture::Press { at, pressure: 0.8 }));
+            out.push(Gesture::Lift);
+        }
+        Target::Pulls { .. } => {
+            let count = work.pulls_left();
+            out.extend((0..count).map(|_| Gesture::Pull { tension: player.tension }));
         }
         Target::Press { line, .. } => {
             let press = |at| out.push(Gesture::Press { at, pressure: 0.8 });
@@ -79,6 +84,21 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
         }
     }
     out
+}
+
+/// Places in strokes side by side that cover the full outline. The tool stays near to the piece.
+fn strokes(outline: &[Point]) -> impl Iterator<Item = Point> {
+    let edge: Vec<Point> = outline.iter().chain(outline.first()).copied().collect();
+    let (low, high) = bounds(outline);
+    let step = surface_reach_mm(outline) / 2.0;
+    let count = |from: f32, to: f32| ((to - from) / step / 2.0).ceil() as usize;
+    let (columns, rows) = (count(low.x, high.x), count(low.y, high.y));
+    (0..rows)
+        .flat_map(move |j| {
+            let y = low.y + (2 * j + 1) as f32 * step;
+            (0..columns).map(move |i| Point { x: low.x + (2 * i + 1) as f32 * step, y })
+        })
+        .filter(move |p| polygon_contains(&edge, *p) || distance_to_path(*p, &edge) <= step)
 }
 
 /// Visits the path at equal steps, `error` mm to its left.
