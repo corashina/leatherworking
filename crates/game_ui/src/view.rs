@@ -13,6 +13,8 @@ pub type Id = String;
 pub struct Catalog {
     pub items: Vec<ItemView>,
     pub leathers: Vec<LeatherView>,
+    /// The item and the leather that the player started. The player can continue this work.
+    pub on_bench: Option<(Id, Id)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -365,6 +367,7 @@ mod tests {
                 ItemView { locked: Some("Make two card holders first.".into()), ..item("wallet") },
             ],
             leathers: vec![leather("veg"), leather("soft")],
+            ..default()
         }
     }
 

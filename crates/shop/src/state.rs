@@ -529,14 +529,28 @@ impl Shop {
             .sale_price(&job.item, &job.leather, grade, quality)
             .ok_or_else(|| ShopError::Unknown(job.item.clone()))?;
         let Job { item, leather, .. } = self.job.take().ok_or(ShopError::NoJob)?;
-        let id = self.take_id();
-        self.made.push(MadeItem { id, item, leather, grade, parts, quality, sold_for: None });
-        let opened_tier =
-            self.unlock_progress(catalog).filter(|(good, need)| good >= need).map(|_| {
-                self.open_tier += 1;
-                self.open_tier
-            });
+        let (id, opened_tier) = self.add_made(catalog, item, leather, grade, parts);
         Ok(ShopEvent::Finished { made: id, quality, price, opened_tier })
+    }
+
+    /// Puts a complete item on the shelf. Gives its id, and the tier that it opens.
+    pub(crate) fn add_made(
+        &mut self,
+        catalog: &Catalog,
+        item: String,
+        leather: String,
+        grade: Grade,
+        parts: PartScores,
+    ) -> (u32, Option<u8>) {
+        let id = self.take_id();
+        let quality = catalog.prices().part_weights.quality(&parts);
+        self.made.push(MadeItem { id, item, leather, grade, parts, quality, sold_for: None });
+        let before = self.open_tier;
+        // Old items can already be sufficient for more than one tier.
+        while self.unlock_progress(catalog).is_some_and(|(good, need)| good >= need) {
+            self.open_tier += 1;
+        }
+        (id, (self.open_tier > before).then_some(self.open_tier))
     }
 
     fn job_mut(&mut self, mode: Mode) -> &mut Option<Job> {

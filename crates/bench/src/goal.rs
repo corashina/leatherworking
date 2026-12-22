@@ -56,7 +56,7 @@ impl Goal {
         let view = (item, format!("{} {part}", step.id), view_piece);
         let sheet = layout.then(|| {
             let old = old.filter(|o| o.view == view).and_then(|o| o.sheet.clone());
-            old.unwrap_or_else(|| job.sheet())
+            old.unwrap_or_else(|| work.sheet())
         });
         let next = work.next_place();
         let last_hit = match (&target, &next) {

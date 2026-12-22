@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use craft::ItemWork;
 use craft::ecs::Bench;
+use game_ui::view::ShopView;
 use game_ui::{Place, Screens};
 use leather_core::ecs::SceneReady;
 
@@ -25,6 +26,7 @@ fn show_frame(
     ready: Res<SceneReady>,
     screens: Res<Screens>,
     robot: Res<Robot>,
+    shop: Res<ShopView>,
     mut times: Local<FrameTimes>,
 ) {
     times.add(time.delta_secs());
@@ -32,6 +34,8 @@ fn show_frame(
     set_body_attributes(&[
         ("data-place", place_name(screens.place()).to_string()),
         ("data-busy", robot.is_busy().to_string()),
+        // 0 without the shop.
+        ("data-coins", shop.coins.to_string()),
     ]);
 }
 

@@ -44,6 +44,8 @@
 
       // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.
       if (new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
+      // The shop is not complete yet. See crates/app/src/trade.rs.
+      if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
 
       if (await hasWebGpu()) {
         try {
