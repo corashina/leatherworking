@@ -2,6 +2,7 @@
 
 mod flow;
 mod own_sheet;
+mod photos;
 mod pictures;
 mod probe;
 mod save;
@@ -66,6 +67,7 @@ impl Plugin for GamePlugin {
                 views::ViewsPlugin,
                 trade::TradePlugin,
                 shop_views::ShopViewsPlugin,
+                photos::PhotosPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))

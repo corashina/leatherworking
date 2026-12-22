@@ -9,6 +9,7 @@ use shop::ecs::{Save, ShopCatalog};
 use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel};
 
 use crate::flow::FlowSet;
+use crate::photos::Photos;
 use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
 use crate::views::{ITEMS, LEATHERS, catalog_view, group_name, show_result};
@@ -339,9 +340,14 @@ fn show_shelf(
     known: Res<Known>,
     save: Res<Save>,
     catalog: Res<ShopCatalog>,
+    mut photos: ResMut<Photos>,
+    mut images: ResMut<Assets<Image>>,
     mut view: ResMut<Shelf>,
 ) {
-    let Some(shop) = known.0.as_ref().filter(|_| known.is_changed()) else { return };
+    // A new photo does not change the shop.
+    let is_new = known.is_changed() || photos.is_changed();
+    let Some(shop) = known.0.as_ref().filter(|_| is_new) else { return };
+    let photos = photos.bypass_change_detection();
     let shown = shop.made().iter().rev().filter(|made| {
         made.sold_for.is_none() || save.0.part(&shop::photo_part(made.id)).is_some()
     });
@@ -353,9 +359,9 @@ fn show_shelf(
                 .leather(&made.leather)
                 .map_or_else(|| made.leather.clone(), |l| l.name.to_lowercase()),
             quality: made.quality,
+            picture: photos.get(&save.0, made.id, &mut images),
             sold: made.sold_for.is_some(),
             offer: shop.offer(&catalog.0, made.id).ok(),
-            ..default()
         })
         .collect();
 }
