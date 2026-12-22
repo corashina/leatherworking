@@ -1047,7 +1047,49 @@ fn the_camera_moves_only_at_a_new_step_or_piece() {
     assert!(b.camera().translation.y < second.translation.y * 0.8);
 }
 
-/// Each target is in the window, for all steps of all items.
+fn is_seen(b: &mut Game, p: Point) -> bool {
+    let transform = GlobalTransform::from(b.camera());
+    let world = b.0.world_mut();
+    let camera = world.query::<&Camera>().single(world).unwrap();
+    let at = camera.world_to_viewport(&transform, to_world(p, 1.0)).unwrap();
+    at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all()
+}
+
+/// The strap of a satchel is 1 m long.
+#[test]
+fn the_view_goes_with_the_work_on_a_long_strap() {
+    for kind in [StepKind::PunchSeam, StepKind::Stitch] {
+        let mut b = Game::at("satchel", "veg_tan", kind);
+        let width = view_width(&mut b);
+        assert!(width < 42.0, "{width} cm is too far away for exact work");
+        let mut views = 1;
+        while b.work().progress() < 1.0 {
+            let next = b.work().next_place().unwrap().at;
+            assert!(is_seen(&mut b, next), "{kind:?}: {next:?} is not in the picture");
+            let before = b.camera();
+            b.work_on_piece();
+            let moved = b.camera().translation.distance(before.translation);
+            views += usize::from(moved > 0.1);
+        }
+        assert!((8..=40).contains(&views), "{kind:?}: {views} views");
+    }
+}
+
+/// The player looks at another place, and the view does not go back before the next hit.
+#[test]
+fn the_player_can_look_away_from_the_work() {
+    let mut b = Game::at("belt", "veg_tan", StepKind::PunchSeam);
+    let next = b.next().at;
+    b.cursor(VIEW * Vec2::new(0.98, 0.5));
+    b.wheel(12.0);
+    b.settle();
+    let away = b.camera();
+    assert!(!is_seen(&mut b, next));
+    b.frames(30);
+    assert!(b.camera().translation.distance(away.translation) < 1e-3);
+}
+
+/// Each target is in the window. On large work, the next place is in the window.
 #[test]
 fn a_new_view_shows_all_the_work() {
     let first = |item| (item, "veg_tan");
@@ -1076,13 +1118,12 @@ fn a_new_view_shows_all_the_work() {
                 Target::Area { outline, .. } | Target::PressArea { outline, .. } => outline,
                 Target::Press { line, .. } => line.to_vec(),
             };
-            let transform = GlobalTransform::from(b.camera());
-            let world = b.0.world_mut();
-            let camera = world.query::<&Camera>().single(world).unwrap();
+            let points = match b.work().next_place() {
+                Some(next) if view_width(&mut b) > 39.0 => vec![next.at],
+                _ => points,
+            };
             for p in points {
-                let at = camera.world_to_viewport(&transform, to_world(p, 1.0)).unwrap();
-                let inside = at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all();
-                assert!(inside, "{item} {}: {p:?} is at {at:?}", step.id);
+                assert!(is_seen(&mut b, p), "{item} {}: {p:?} is not in the picture", step.id);
             }
             let work = &mut b.0.world_mut().resource_mut::<Bench>().0;
             robot::play_step(work, &Player::PERFECT);

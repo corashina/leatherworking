@@ -2,7 +2,7 @@
 //! `cargo run -p leather_render --example steps -- [folder] [width] item:leather:step:part[:view]...`
 //! `step` can be `end`. With `step+1`, the first part of the step is complete. `part` is the part
 //! of this work that is done, 0 to 1.
-//! `view`: `all` (default), `near`, `low`, `side`, `back` or `bench`. `shelf` shows only the finished item.
+//! `view`: `all` (default), `near`, `low`, `side`, `back`, `bench` or `work`. `shelf` shows only the finished item.
 
 use std::path::Path;
 
@@ -116,6 +116,13 @@ fn look(drawings: &Drawings, complete: &[String], view: &str) -> (Vec3, Vec3) {
     match view {
         "near" => (front + Vec3::new(0.0, 3.6, 2.6), front),
         "low" => (front + Vec3::new(-1.2, 1.0, 2.4), front),
+        "work" => {
+            // The same view as the first view of the player.
+            let (half, lens) = ((high - low) / 2.0 + 1.0, Vec2::new(0.736, 0.414));
+            let (sin, cos) = 0.98f32.sin_cos();
+            let far = (half.x / lens.x).max(half.z * sin / lens.y) + half.z * cos;
+            (middle + Vec3::new(0.0, sin, cos) * far, middle)
+        }
         "back" => (middle + Vec3::new(-0.35, 0.45, -0.95) * size, middle),
         "side" | "shelf" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
         _ => (middle + Vec3::new(-0.2, 1.1, 0.75) * size, middle),
