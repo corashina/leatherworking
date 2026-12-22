@@ -11,6 +11,8 @@ pub enum Place {
     Bench,
     Result,
     Shelf,
+    /// The finished item without the numbers. The `workshop` crate gives the content.
+    Photo,
     /// Stage 2.
     Shop,
     /// Stage 3. The `character` crate gives the content.
@@ -80,10 +82,16 @@ impl Screens {
         if self.is_open(panel) { self.close(panel) } else { self.open(panel) }
     }
 
-    /// The Escape key: closes the top panel. On the bench with no panel, it opens the menu.
+    /// The Escape key: closes the top panel. With no panel, it opens the menu on the bench, and it
+    /// goes back from the photo to the result.
     pub fn escape(&mut self) {
-        if !self.close_top() && self.place == Place::Bench {
-            self.open(Panel::Menu);
+        if self.close_top() {
+            return;
+        }
+        match self.place {
+            Place::Bench => self.open(Panel::Menu),
+            Place::Photo => self.go(Place::Result),
+            _ => {}
         }
     }
 
@@ -160,6 +168,9 @@ mod tests {
         assert!(s.bench_is_active());
         s.escape();
         assert!(s.is_open(Panel::Menu));
+        let mut photo = at(Place::Photo);
+        photo.escape();
+        assert_eq!(photo.place(), Place::Result);
         let mut choose = Screens::default();
         choose.escape();
         assert!(choose.panels().is_empty());

@@ -115,5 +115,5 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
-/// The width of the side with the numbers.
-const SIDE: f32 = 452.0;
+/// The width of the side with the numbers. The 3D item is in the middle of the space at its left.
+pub const SIDE: f32 = 452.0;
