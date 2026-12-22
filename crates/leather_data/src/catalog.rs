@@ -423,12 +423,8 @@ mod tests {
     #[test]
     fn a_window_edge_has_points() {
         let job = catalog().job("luggage_tag", "veg_tan").unwrap();
-        let edge = EdgeSpan {
-            piece: "front".into(),
-            cutout: Some("window".into()),
-            from: None,
-            to: None,
-        };
+        let edge =
+            EdgeSpan { piece: "front".into(), cutout: Some("window".into()), from: None, to: None };
         assert!(path_length(&job.edge(&edge).unwrap()) > 200.0);
     }
 

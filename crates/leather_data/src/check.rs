@@ -831,11 +831,12 @@ mod tests {
     /// The check must find a fault that we make on purpose.
     #[test]
     fn faults_are_found() {
-        let faults: [(&str, fn(&mut Item)); 6] = [
+        type Fault = fn(&mut Item);
+        let faults: [(&str, Fault); 6] = [
             ("is not glued to", |i| i.steps.retain(|s| s.id != "glue_pockets")),
             ("has no holes yet", |i| i.steps.retain(|s| s.id != "punch_rim")),
             ("is not secured", |i| i.steps.retain(|s| s.id != "secure_rim")),
-            ("is not cut", |i| i.steps.swap(2, 4)),
+            ("is not marked", |i| i.steps.swap(2, 4)),
             ("also goes through", |i| i.seams.iter_mut().for_each(|s| drop(s.layers.pop()))),
             ("leather harness is not named", |i| {
                 i.unsuitable.iter_mut().for_each(|u| u.leathers.retain(|l| l != "harness"));
