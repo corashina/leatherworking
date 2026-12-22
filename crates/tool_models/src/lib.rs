@@ -18,6 +18,7 @@ pub mod text;
 mod tools;
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use bevy::prelude::*;
 
@@ -25,7 +26,7 @@ use bevy::prelude::*;
 pub use leather_core::ecs::MM_TO_WORLD;
 pub use model::{Joint, Model, Motion, Part, ToolKind, ToolModel, View};
 pub use surface::{Surface, ToolMaterial};
-pub use tools::build;
+pub use tools::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG, build};
 
 /// Draws each entity that has a `Model`. Needs `DefaultPlugins`.
 pub struct ToolModelsPlugin;
@@ -80,28 +81,30 @@ struct Drawn {
 #[derive(Component)]
 struct Built(Model);
 
+/// A model that is new or has changed.
+type ToBuild = Or<(Changed<Model>, Without<Built>)>;
+
 fn add_parts(
     mut commands: Commands,
     mut library: ResMut<ToolLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ToolMaterial>>,
-    models: Query<(Entity, &Model, Option<&Built>), Or<(Changed<Model>, Without<Built>)>>,
+    models: Query<(Entity, &Model, Option<&Built>), ToBuild>,
 ) {
     let mut made_one = false;
     for (entity, &model, built) in &models {
         if built.is_some_and(|b| b.0 == model) {
             continue;
         }
-        if !library.0.contains_key(&model) {
+        let ready = match library.0.entry(model) {
+            Entry::Occupied(known) => known.into_mut(),
             // One new model in each frame. Then the game does not stop for a long time.
-            if made_one {
-                continue;
+            Entry::Vacant(_) if made_one => continue,
+            Entry::Vacant(free) => {
+                made_one = true;
+                free.insert(prepare(&build(model), &mut meshes, &mut materials))
             }
-            made_one = true;
-            let ready = prepare(&build(model), &mut meshes, &mut materials);
-            library.0.insert(model, ready);
-        }
-        let ready = &library.0[&model];
+        };
         let mut tool = commands.entity(entity);
         tool.despawn_related::<Children>().insert((Built(model), RestPose(ready.rest)));
         tool.with_children(|children| {
@@ -132,7 +135,10 @@ fn prepare(
         name: part.name,
         mesh: meshes
             .add(part.shape.clone().placed(Transform::from_translation(offset)).finish().to_mesh()),
-        material: materials.add(part.surface.to_material()),
+        material: materials.add(
+            Surface { centre: part.surface.centre.map(|c| c + offset), ..part.surface }
+                .to_material(),
+        ),
     };
     Ready {
         parts: model.parts.iter().map(|p| draw(p, Vec3::ZERO)).collect(),

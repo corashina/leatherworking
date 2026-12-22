@@ -168,11 +168,12 @@ fn collet_jaw(quarter: usize, gap: Vec2) -> Shape {
 /// Slim precision knife with a knurled grip.
 pub fn craft_knife() -> ToolModel {
     // First the knife stands upright: the tip is at the origin and the axis of the handle is at
-    // x = AXIS. Then the handle leans back to -X.
+    // x = AXIS. Then the handle leans to +X, which is the direction of the cut: you pull this
+    // knife. The edge then goes along the leather at a low angle and cuts in front of the tip.
     const AXIS: f32 = 0.38;
     const WIDE: f32 = 0.76;
     const HALF: f32 = 0.025;
-    let lean = Quat::from_rotation_z(30f32.to_radians());
+    let lean = Quat::from_rotation_z(-42f32.to_radians());
     let up = lean * Vec3::Y;
 
     // The blade: the edge goes from the tip to the full width.
@@ -364,7 +365,7 @@ pub fn craft_knife() -> ToolModel {
         .view("blade", at(0.4, 1.5, 0.0), Vec3::new(0.35, 0.25, 1.0), 4.4)
         .view("collet", at(AXIS, 3.05, 0.0), Vec3::new(0.7, 0.2, 1.0), 2.4)
         .view("knurl", at(AXIS, 6.4, 0.3), Vec3::new(0.2, 0.5, 1.0), 2.6)
-        .view("end", at(AXIS, 14.2, 0.0), Vec3::new(-0.4, 0.7, 1.0), 4.0)
+        .view("end", at(AXIS, 14.2, 0.0), Vec3::new(0.4, 0.7, 1.0), 4.0)
 }
 
 // ---------------------------------------------------------------- skiving knife

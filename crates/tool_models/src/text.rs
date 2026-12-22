@@ -94,7 +94,7 @@ pub fn raised(text: &str, height: f32, line: f32, raise: f32) -> Shape {
                 .map(|p| p * scale + offset)
                 .collect();
             if curve {
-                points = smooth(&points, 5, false);
+                points = smooth(&points, 8, false);
             }
             all.add(stroke_solid(&points, line, raise));
         }
@@ -151,7 +151,7 @@ fn stroke_solid(points: &[Vec2], line: f32, raise: f32) -> Shape {
             Vec2::new(r - slope, raise),
             Vec2::new(0.0, raise),
         ];
-        all.add(Shape::lathe(&cap, 14).turned_x(90.0).moved(end.x, end.y, 0.0));
+        all.add(Shape::lathe(&cap, 20).turned_x(90.0).moved(end.x, end.y, 0.0));
     }
     all
 }

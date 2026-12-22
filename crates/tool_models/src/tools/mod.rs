@@ -11,6 +11,8 @@ mod stamps;
 mod stitching;
 mod striking;
 
+pub use striking::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG};
+
 use crate::model::{Model, ToolKind, ToolModel};
 
 /// Makes the shapes of a model. This does not need a graphics card.
@@ -19,6 +21,7 @@ pub fn build(model: Model) -> ToolModel {
         Model::Tool(kind) => kind,
         Model::Stamp(c) => return stamps::stamp(c),
         Model::Needle => return stitching::needle(),
+        Model::RivetAnvil => return striking::rivet_anvil(),
         Model::Bench => return bench::bench(),
     };
     match kind {

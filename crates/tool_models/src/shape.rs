@@ -612,8 +612,16 @@ pub fn spiral(radius: impl Fn(f32) -> f32, turns: f32, length: f32, per_turn: us
 const SMOOTH_DEGREES: f32 = 38.0;
 /// Faces wider than this do not get worn edges. The narrow bevel next to them gets it.
 const WIDE_CM: f32 = 0.16;
+/// Faces that meet at less than this angle are one region.
+const REGION_DEGREES: f32 = 14.0;
+/// A triangle that is thinner than this is only a line. It has no useful direction.
+const THIN_CM: f32 = 2e-5;
+
+/// Place, normal, marks and uv. Corners with the same key are one point.
+type PointKey = (u32, [i16; 3], [u8; 4], [i32; 2]);
 
 impl Shape {
+    /// Joins the triangles, finds the normals and marks the worn edges and the deep places.
     pub fn finish(&self) -> Finished {
         let mut out = Finished::default();
         let (soft, hard): (Vec<[u32; 3]>, Vec<[u32; 3]>) = self
@@ -638,7 +646,7 @@ impl Shape {
         struct Face {
             normal: Vec3,
             weight: [f32; 3],
-            narrow: f32,
+            area: f32,
         }
         let mut around: Vec<Vec<(u32, u8)>> = vec![Vec::new(); places.len()];
         let mut edges: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
@@ -657,9 +665,9 @@ impl Shape {
                 normal: cross / double_area.max(1e-20),
                 // Large faces win. Then a flat face stays flat next to a round edge.
                 weight: [0, 1, 2].map(|k| angle(k) * double_area),
-                narrow: 1.0 - ((width - WIDE_CM * 0.5) / (WIDE_CM * 0.5)).clamp(0.0, 1.0),
+                area: if width < THIN_CM { 0.0 } else { double_area / 2.0 },
             });
-            if double_area < 1e-12 {
+            if width < THIN_CM {
                 continue;
             }
             for k in 0..3 {
@@ -668,6 +676,50 @@ impl Shape {
                 edges.entry((a.min(b), a.max(b))).or_default().push(f as u32);
             }
         }
+
+        // Faces that continue each other almost flat are one region. A narrow region is a bevel.
+        let mut region: Vec<usize> = (0..faces.len()).collect();
+        fn root(region: &mut [usize], mut f: usize) -> usize {
+            while region[f] != f {
+                region[f] = region[region[f]];
+                f = region[f];
+            }
+            f
+        }
+        let flat = REGION_DEGREES.to_radians().cos();
+        for touching in edges.values() {
+            if let &[f, g] = touching.as_slice()
+                && faces[f as usize].normal.dot(faces[g as usize].normal) > flat
+            {
+                let (f, g) = (root(&mut region, f as usize), root(&mut region, g as usize));
+                region[f] = g;
+            }
+        }
+        // Area and length of the border of each region.
+        let mut size = vec![(0.0f32, 0.0f32); faces.len()];
+        for (f, face) in faces.iter().enumerate() {
+            size[root(&mut region, f)].0 += face.area;
+        }
+        let mut spot = vec![Vec3::ZERO; places.len()];
+        for (c, &p) in self.corners.iter().zip(&place) {
+            spot[p as usize] = c.at;
+        }
+        for (&(a, b), touching) in &edges {
+            let mut roots: Vec<usize> =
+                touching.iter().map(|&f| root(&mut region, f as usize)).collect();
+            roots.dedup();
+            if roots.len() > 1 || touching.len() == 1 {
+                let length = spot[a as usize].distance(spot[b as usize]);
+                roots.iter().for_each(|&r| size[r].1 += length);
+            }
+        }
+        let narrow: Vec<f32> = (0..faces.len())
+            .map(|f| {
+                let (area, border) = size[root(&mut region, f)];
+                let width = if border > 0.0 { 2.0 * area / border } else { f32::MAX };
+                1.0 - ((width - WIDE_CM * 0.5) / (WIDE_CM * 0.5)).clamp(0.0, 1.0)
+            })
+            .collect();
 
         // How sharp each place is, outward and inward.
         let mut sharp = vec![(0.0f32, 0.0f32); places.len()];
@@ -688,9 +740,9 @@ impl Shape {
         };
 
         let limit = SMOOTH_DEGREES.to_radians().cos();
-        let mut known: HashMap<(u32, [i16; 3], [u8; 4], [i32; 2]), u32> = HashMap::new();
+        let mut known: HashMap<PointKey, u32> = HashMap::new();
         for (f, t) in hard.iter().enumerate() {
-            if faces[f].weight == [0.0; 3] {
+            if faces[f].area == 0.0 {
                 continue;
             }
             let triangle = t.map(|i| {
@@ -704,8 +756,8 @@ impl Shape {
                     .normalize_or(faces[f].normal);
                 let (wear, dirt) = sharp[spot as usize];
                 let mark = Mark {
-                    wear: (c.mark.wear + amount(wear) * faces[f].narrow).min(1.0),
-                    dirt: (c.mark.dirt + amount(dirt) * faces[f].narrow).min(1.0),
+                    wear: (c.mark.wear + amount(wear) * narrow[f]).min(1.0),
+                    dirt: (c.mark.dirt + amount(dirt) * narrow[f]).min(1.0),
                     ..c.mark
                 };
                 let key = (

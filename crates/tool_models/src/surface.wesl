@@ -15,6 +15,7 @@ struct SurfaceParams {
     second: vec4<f32>,
     grain: vec4<f32>,
     size_seed: vec4<f32>,
+    centre: vec4<f32>,
     roughness: f32,
     relief: f32,
     scale: f32,
@@ -38,6 +39,9 @@ const ABRASIVE: u32 = 7u;
 const STONE: u32 = 8u;
 const MAT: u32 = 9u;
 const LEATHER: u32 = 10u;
+
+// The direction of the surface in the space of the tool.
+var<private> facing: vec3<f32>;
 
 // ---------------------------------------------------------------- noise
 
@@ -111,8 +115,9 @@ fn seen(per_cm: f32, pixel: f32) -> f32 {
 // ---------------------------------------------------------------- shared patterns
 
 // Stretches space along the grain: many lines across it, few changes along it.
-fn grain_space(p: vec3<f32>, across: f32, along: f32) -> vec3<f32> {
+fn grain_space(place: vec3<f32>, across: f32, along: f32) -> vec3<f32> {
     let a = surface.grain.xyz;
+    let p = place - surface.centre.xyz;
     let d = dot(p, a);
     let side = p - a * d;
     if surface.grain.w > 0.5 {
@@ -128,7 +133,7 @@ fn grain_direction(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let a = surface.grain.xyz;
     var d = a;
     if surface.grain.w > 0.5 {
-        d = cross(a, p - a * dot(p, a));
+        d = cross(a, p - surface.centre.xyz);
     }
     d -= n * dot(d, n);
     if dot(d, d) < 1e-8 {
@@ -137,25 +142,52 @@ fn grain_direction(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return normalize(d);
 }
 
-// A few long thin scratches in different directions. From 0 to 1.
+// The two directions of the world of the tool that are best along the surface.
+fn flat_place(p: vec3<f32>) -> vec2<f32> {
+    let n = abs(facing);
+    if n.y >= n.x && n.y >= n.z { return p.xz; }
+    if n.x >= n.z { return p.yz; }
+    return p.xy;
+}
+
+// A few thin, almost straight scratches in different directions. From 0 to 1.
 fn scratches(p: vec3<f32>, pixel: f32) -> f32 {
-    let seed = surface.size_seed.w * 3.7;
+    let q = flat_place(p);
+    let seed = i32(surface.size_seed.w * 37.0);
     var total = 0.0;
-    var q = p;
-    for (var i = 0; i < 3; i++) {
-        q = vec3(0.36 * q.x + 0.48 * q.y - 0.80 * q.z, -0.80 * q.x + 0.60 * q.y, 0.48 * q.x + 0.64 * q.y + 0.60 * q.z);
-        let s = q * vec3(5.0, 5.0, 0.35) + seed + f32(i) * 19.0;
-        let ridge = 1.0 - abs(noise(s));
-        let width = max(0.02, pixel * 7.0);
-        let place = smoothstep(0.1, 0.6, noise(q * vec3(1.3, 1.3, 0.8) + seed + 41.0));
-        total += smoothstep(1.0 - width, 1.0, ridge) * place * (0.02 / width);
+    for (var i = 0; i < 5; i++) {
+        let turn = 0.4 + f32(i) * 1.37;
+        let way = vec2(cos(turn), sin(turn));
+        let size = vec2(1.1 + 0.5 * f32(i), 0.42);
+        let s = vec2(dot(q, way), dot(q, vec2(-way.y, way.x))) / size + f32(i) * 7.3;
+        let cell = floor(s);
+        let h = hash3(vec3<i32>(vec2<i32>(cell), seed + i * 13));
+        let k = hash3(vec3<i32>(vec2<i32>(cell), seed + i * 13 + 5));
+        if h.x > 0.45 { continue; }
+        // One line in each cell. It stays inside the cell.
+        let f = (s - cell - 0.5) * size;
+        let half = size.x * (0.08 + 0.36 * k.x * k.x);
+        let x = clamp(f.x - (h.y - 0.5) * (size.x - 2.0 * half) * 0.9, -half, half);
+        let middle = (h.y - 0.5) * (size.x - 2.0 * half) * 0.9;
+        let y = (h.z - 0.5) * 0.24 + x * (k.y - 0.5) * 0.18 + x * x * (k.z - 0.5) * 0.05;
+        let d = length(vec2(f.x - middle - x, f.y - y));
+        let real = 0.0016 + 0.0026 * k.z;
+        let width = max(real, pixel * 0.7);
+        let ends = 1.0 - smoothstep(0.5, 1.0, abs(x) / half);
+        total += (1.0 - smoothstep(width * 0.4, width, d)) * (real / width) * (0.35 + 0.65 * ends) * (0.4 + 0.6 * k.y);
     }
     return min(total, 1.0);
 }
 
+// A direction across the grain. The second one is `cross(grain, across_grain())`.
+fn across_grain() -> vec3<f32> {
+    let a = surface.grain.xyz;
+    return normalize(cross(a, select(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), abs(a.x) > 0.7)));
+}
+
 fn year_ring(p: vec3<f32>) -> vec2<f32> {
     let a = surface.grain.xyz;
-    let u = normalize(cross(a, select(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), abs(a.x) > 0.7)));
+    let u = across_grain();
     let v = cross(a, u);
     let h = hash3(vec3<i32>(i32(surface.size_seed.w * 101.0), 7, 3));
     let turn = h.x * 6.283;
@@ -170,12 +202,18 @@ fn year_ring(p: vec3<f32>) -> vec2<f32> {
 
 // Short dark lines in wood: the cut open pores. From 0 to 1.
 fn pores(p: vec3<f32>, pixel: f32) -> f32 {
-    let q = grain_space(p, 38.0 / surface.scale, 2.8 / surface.scale);
-    let c = floor(q);
-    let h = hash3(vec3<i32>(c));
-    let f = q - c - 0.5 - (h - 0.5) * 0.4;
-    let d = length(f * 2.6);
-    return smoothstep(0.62, 0.8, h.x) * (1.0 - smoothstep(0.35, 0.95, d)) * seen(30.0 / surface.scale, pixel);
+    let a = surface.grain.xyz;
+    let u = across_grain();
+    let bend = 0.5 * noise(p * 1.7 + 3.0);
+    let side = vec2(dot(p, u), dot(p, cross(a, u))) * 52.0 / surface.scale + bend;
+    let column = vec2<i32>(floor(side));
+    let seed = i32(surface.size_seed.w * 53.0);
+    // Each column starts at another place, so the pores do not make rows.
+    let d = dot(p, a) * 3.0 / surface.scale + hash1(vec3<i32>(column, seed)) * 17.0;
+    let h = hash3(vec3<i32>(column.x, column.y + seed * 7, i32(floor(d))));
+    let f = vec3(fract(side) - 0.5, fract(d) - 0.5) - vec3((h.yz - 0.5) * 0.35, 0.0);
+    let far = length(f * vec3(2.6, 2.6, 2.1 + 1.6 * h.y));
+    return smoothstep(0.66, 0.86, h.x) * (1.0 - smoothstep(0.35, 0.95, far)) * seen(38.0 / surface.scale, pixel);
 }
 
 fn chips(p: vec3<f32>, wear: f32) -> f32 {
@@ -225,10 +263,10 @@ fn height(p: vec3<f32>, pixel: f32, mark: vec4<f32>) -> f32 {
             h += 0.0004 * noise(p * 260.0) * seen(260.0, pixel);
         }
         case SPONGE: {
-            let a = cells(p * 11.0 / surface.scale + seed);
+            let a = cells((p + 0.03 * noise(p * 14.0)) * vec3(11.0, 9.0, 11.0) / surface.scale + seed);
             let b = cells(p * 27.0 / surface.scale + 3.0);
-            h -= 0.030 * (1.0 - smoothstep(0.12, 0.5, a.near));
-            h -= 0.010 * (1.0 - smoothstep(0.12, 0.5, b.near)) * seen(27.0, pixel);
+            h -= 0.034 * a.id.y * (1.0 - smoothstep(0.1, 0.14 + 0.42 * a.id.y, a.near));
+            h -= 0.011 * b.id.x * (1.0 - smoothstep(0.1, 0.14 + 0.4 * b.id.x, b.near)) * seen(27.0, pixel);
         }
         case BONE: {
             h += 0.0005 * noise(grain_space(p, 30.0, 1.2)) * seen(30.0, pixel);
@@ -294,8 +332,11 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
         }
         case WOOD: {
             let ring = year_ring(p);
-            let late = smoothstep(0.35, 0.93, ring.x) * (1.0 - smoothstep(0.95, 1.0, ring.x));
             let s = surface.scale;
+            var late = smoothstep(0.35, 0.93, ring.x) * (1.0 - smoothstep(0.95, 1.0, ring.x));
+            // Some places show strong rings, some almost none. From far away, only the average is left.
+            late *= 0.35 + 0.65 * smoothstep(-0.5, 0.5, noise(p * 0.23 + seed + 3.0));
+            late = mix(0.24, late, seen(3.2 / s, pixel));
             let fibre = noise(grain_space(p, 26.0 / s, 0.35)) * 0.6 * seen(26.0, pixel)
                 + noise(grain_space(p, 90.0 / s, 1.2)) * 0.4 * seen(90.0, pixel);
             let pore = pores(p, pixel);
@@ -307,6 +348,9 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
             // Hands make wood darker and smoother with time.
             let grease = surface.age * smoothstep(-0.3, 0.7, broad + 0.5 * mid);
             o.color *= mix(vec3(1.0), vec3(0.74, 0.66, 0.56), grease * 0.55 + dirt * 0.7);
+            // The mask is an old stain of oil or dye. Its border is uneven, and it follows the fibres.
+            let stain = smoothstep(0.35, 0.62, mark.z + 0.16 * mid + 0.10 * fibre);
+            o.color *= mix(vec3(1.0), vec3(0.50, 0.42, 0.37), stain);
             o.color = mix(o.color, o.color * 1.25 + 0.02, wear * 0.35);
             o.rough += 0.07 * fibre + 0.08 * broad - 0.10 * grease + 0.2 * pore;
             o.coat = surface.gloss * (1.0 - 0.8 * wear * surface.age) * (1.0 - 0.6 * pore);
@@ -346,13 +390,13 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
             o.color = mix(o.color, o.color * vec3(1.08, 0.97, 0.82), clamp(tint * 1.6, 0.0, 1.0));
             o.color *= 1.0 + 0.10 * noise(p * 120.0) * seen(120.0, pixel);
             o.color = mix(o.color, second, mark.z);
-            o.rough = mix(o.rough, 0.35, mark.z * 0.7);
+            o.rough = mix(o.rough, 0.35, mark.z * 0.7 * surface.centre.w);
             o.dark = 1.0 - 0.85 * dirt;
         }
         case SPONGE: {
-            let a = cells(p * 11.0 / surface.scale + seed);
+            let a = cells((p + 0.03 * noise(p * 14.0)) * vec3(11.0, 9.0, 11.0) / surface.scale + seed);
             let b = cells(p * 27.0 / surface.scale + 3.0);
-            let hole = max(1.0 - smoothstep(0.15, 0.5, a.near), 0.6 * (1.0 - smoothstep(0.15, 0.45, b.near)) * seen(27.0, pixel));
+            let hole = max(a.id.y * (1.0 - smoothstep(0.1, 0.14 + 0.42 * a.id.y, a.near)), 0.7 * b.id.x * (1.0 - smoothstep(0.1, 0.14 + 0.4 * b.id.x, b.near)) * seen(27.0, pixel));
             o.color = mix(first * (1.0 + 0.10 * broad + 0.06 * (a.id.x - 0.5)), second, hole * 0.85);
             o.color = mix(o.color, second * 0.8, clamp(dirt, 0.0, 1.0) * 0.6);
             // The mask is water: darker and with more shine.
@@ -362,9 +406,9 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
         }
         case BONE: {
             let line = noise(grain_space(p, 22.0, 0.7)) * 0.6 * seen(22.0, pixel) + noise(grain_space(p, 70.0, 2.0)) * 0.4 * seen(70.0, pixel);
-            let q = grain_space(p, 42.0, 2.2);
+            let q = grain_space(p, 48.0, 1.9) + 1.1 * noise(p * 2.6);
             let h = hash3(vec3<i32>(floor(q)));
-            let dot_ = step(0.86, h.x) * (1.0 - smoothstep(0.2, 0.45, length(fract(q) - 0.5))) * seen(42.0, pixel);
+            let dot_ = step(0.90, h.x) * h.y * (1.0 - smoothstep(0.15, 0.45, length(fract(q) - 0.5))) * seen(42.0, pixel);
             o.color = mix(first, second, clamp(0.10 + 0.22 * line + 0.28 * broad + 0.55 * dot_ + 0.5 * dirt, 0.0, 1.0));
             o.color = mix(o.color, first * 1.04, wear * 0.4);
             o.rough += 0.06 * line + 0.08 * mid * surface.age;
@@ -381,17 +425,19 @@ fn look(p: vec3<f32>, n: vec3<f32>, pixel: f32, mark: vec4<f32>) -> Look {
             o.rough = mix(o.rough, 0.25, grain * step(0.8, c.id.z) * (1.0 - dust));
         }
         case STONE: {
-            let q = p + 0.05 * vec3(noise(p * 6.0), noise(p * 6.0 + 9.0), noise(p * 6.0 + 17.0));
-            let a = cells(q * 3.4 / surface.scale + seed);
-            let b = cells(q * 8.0 / surface.scale + seed + 5.0);
-            var c = first * (0.80 + 0.35 * a.id.x);
-            c = mix(c, vec3(0.80, 0.79, 0.77), step(0.66, a.id.y) * 0.8);
-            c = mix(c, vec3(0.56, 0.43, 0.37), step(0.80, a.id.z) * 0.55);
-            c *= 0.90 + 0.10 * smoothstep(0.0, 0.08, a.next - a.near);
-            c *= 1.0 + 0.10 * noise(q * 22.0) * seen(22.0, pixel);
-            let black = step(0.74, b.id.x) * smoothstep(0.02, 0.07, b.next - b.near);
-            c = mix(c, second, black * 0.92);
-            let mica = step(0.93, b.id.y) * (1.0 - smoothstep(0.1, 0.35, b.near));
+            // Uneven borders: real grains have no straight sides.
+            let q = p + 0.07 * vec3(noise(p * 5.0), noise(p * 5.0 + 9.0), noise(p * 5.0 + 17.0))
+                + 0.022 * vec3(noise(p * 21.0), noise(p * 21.0 + 9.0), noise(p * 21.0 + 17.0));
+            let a = cells(q * 3.0 / surface.scale + seed);
+            let b = cells(q * 6.5 / surface.scale + seed + 5.0);
+            let cloud = noise(q * 9.0) * 0.6 + noise(q * 27.0) * 0.4;
+            var c = first * (0.84 + 0.26 * a.id.x);
+            c = mix(c, vec3(0.78, 0.77, 0.74), smoothstep(0.55, 0.75, a.id.y + 0.12 * cloud) * 0.75);
+            c = mix(c, vec3(0.55, 0.42, 0.36), smoothstep(0.76, 0.86, a.id.z + 0.06 * cloud) * 0.5);
+            c *= 1.0 + 0.13 * cloud;
+            let black = step(0.76, b.id.x + 0.03 * cloud);
+            c = mix(c, second * (0.8 + 0.9 * b.id.z), black * 0.94);
+            let mica = step(0.93, b.id.y) * (1.0 - black) * (1.0 - smoothstep(0.1, 0.35, b.near));
             c = mix(c, vec3(0.62, 0.56, 0.44), mica * 0.6);
             o.color = c * mix(1.0, 1.12, mark.z);
             o.rough = mix(o.rough + 0.05 * mid * surface.age - 0.05 * black, 0.78, mark.z);
@@ -419,6 +465,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let to_world = get_world_from_local(in.instance_index);
     let turn = mat3x3(normalize(to_world[0].xyz), normalize(to_world[1].xyz), normalize(to_world[2].xyz));
     let n = normalize(transpose(turn) * pbr.world_normal);
+    facing = n;
     let pixel = max(length(dpdx(p)), length(dpdy(p)));
     var mark = vec4(0.0, 0.0, 0.0, 0.5);
 @if(VERTEX_COLORS)
@@ -434,7 +481,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     pbr.N = normalize(turn * bent);
     pbr.material.base_color = vec4(clamp(o.color, vec3(0.0), vec3(1.0)), 1.0);
-    pbr.material.perceptual_roughness = clamp(o.rough, 0.05, 1.0);
+    // A bent surface inside one pixel shines like a rougher one. This stops flicker on thin edges.
+    let bend_x = dpdx(pbr.N);
+    let bend_y = dpdy(pbr.N);
+    let alpha = o.rough * o.rough;
+    let bend = min(0.5 * (dot(bend_x, bend_x) + dot(bend_y, bend_y)), 0.18);
+    let rough = sqrt(sqrt(clamp(alpha * alpha + bend, 0.0, 1.0)));
+    pbr.material.perceptual_roughness = clamp(rough, 0.05, 1.0);
     pbr.material.metallic = o.metal;
     pbr.material.clearcoat = clamp(o.coat, 0.0, 1.0);
     pbr.material.clearcoat_perceptual_roughness = 0.12 + 0.25 * surface.age;

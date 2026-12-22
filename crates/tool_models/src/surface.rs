@@ -65,6 +65,11 @@ pub struct Surface {
     pub seed: f32,
     /// Half of the size of the printed area, only for `Kind::Mat`.
     pub half_size: Vec3,
+    /// A point on the axis of a turned part, in the space of the tool. `None` is the origin of
+    /// the tool, or the hinge for a part of a joint.
+    pub centre: Option<Vec3>,
+    /// How much the mask changes the shine: 1.0 for glue, 0.0 for dye. Only for `Kind::Fibre`.
+    pub mask_shine: f32,
 }
 
 const fn srgb(r: u8, g: u8, b: u8) -> Color {
@@ -85,6 +90,8 @@ impl Surface {
         gloss: 0.0,
         seed: 0.0,
         half_size: Vec3::ZERO,
+        centre: None,
+        mask_shine: 1.0,
     };
 
     // ---- metal
@@ -242,6 +249,11 @@ impl Surface {
         self.turned = true;
         self
     }
+    /// The axis of a turned part goes through this point.
+    pub const fn centred(mut self, centre: Vec3) -> Self {
+        self.centre = Some(centre);
+        self
+    }
     pub const fn seed(mut self, seed: f32) -> Self {
         self.seed = seed;
         self
@@ -296,6 +308,8 @@ pub struct SurfaceParams {
     grain: Vec4,
     /// xyz: half size. w: seed.
     size_seed: Vec4,
+    /// xyz: a point on the axis. w: shine of the mask.
+    centre: Vec4,
     roughness: f32,
     relief: f32,
     scale: f32,
@@ -314,6 +328,7 @@ impl From<Surface> for SurfaceParams {
             second: linear(s.second),
             grain: s.grain.normalize_or(Vec3::Y).extend(if s.turned { 1.0 } else { 0.0 }),
             size_seed: s.half_size.extend(s.seed),
+            centre: s.centre.unwrap_or(Vec3::ZERO).extend(s.mask_shine),
             roughness: s.roughness,
             relief: s.relief,
             scale: s.scale.max(0.01),

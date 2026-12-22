@@ -383,6 +383,7 @@ pub fn wool_dauber() -> ToolModel {
 
     let wool = Surface {
         second: Color::srgb(0.36, 0.145, 0.055),
+        mask_shine: 0.0,
         ..Surface::fibre(Color::srgb(0.90, 0.84, 0.72))
     }
     .roughness(1.0);

@@ -13,8 +13,11 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::RenderTarget;
-use bevy::light::{CascadeShadowConfigBuilder, GeneratedEnvironmentMapLight};
+use bevy::camera::{Hdr, RenderTarget};
+use bevy::light::{
+    CascadeShadowConfigBuilder, GeneratedEnvironmentMapLight, ShadowFilteringMethod,
+};
+use bevy::pbr::ContactShadows;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, PipelineCache, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
@@ -103,7 +106,7 @@ fn main() {
 
     let compiling = Compiling::default();
     let mut app = App::new();
-    app.insert_resource(ClearColor(Color::srgb(0.16, 0.15, 0.14)))
+    app.insert_resource(ClearColor(Color::srgb(0.17, 0.135, 0.105)))
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -211,30 +214,48 @@ fn studio(
         Camera3d::default(),
         RenderTarget::Image(target.into()),
         Projection::Perspective(PerspectiveProjection { fov: FOV, near: 0.5, ..default() }),
+        Hdr,
         Msaa::Sample4,
+        ShadowFilteringMethod::Gaussian,
+        ContactShadows { linear_steps: 12, thickness: 0.06, length: 0.12 },
         GeneratedEnvironmentMapLight {
             environment_map: images.add(room_image()),
-            intensity: 520.0,
+            intensity: 420.0,
             ..default()
         },
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 4_200.0,
-            color: Color::srgb(0.93, 0.97, 1.0),
+            illuminance: 4_600.0,
+            color: Color::srgb(1.0, 0.965, 0.91),
             shadow_maps_enabled: true,
+            contact_shadows_enabled: true,
             ..default()
         },
-        Transform::from_xyz(-0.75, 0.75, -0.35).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-8.0, 6.0, -6.5).looking_at(Vec3::ZERO, Vec3::Y),
         Sun,
     ));
+    // The warm lamp. It moves with the picture, so large and small tools get the same light.
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(400.0, 400.0))),
-        MeshMaterial3d(materials.add(
-            Surface::walnut().along(Vec3::X).gloss(0.1).roughness(0.6).age(0.5).to_material(),
-        )),
+        DirectionalLight { illuminance: 1_900.0, color: Color::srgb(1.0, 0.74, 0.47), ..default() },
+        Transform::from_xyz(19.0, 21.0, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    if plan.shots.iter().all(|s| s.model != Model::Bench) {
+        commands.spawn((Model::Bench, Backdrop));
+        return;
+    }
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(900.0, 900.0))),
+        MeshMaterial3d(
+            materials
+                .add(Surface::plastic(Color::srgb(0.23, 0.20, 0.17)).roughness(0.9).to_material()),
+        ),
     ));
 }
+
+/// The bench below the tools.
+#[derive(Component)]
+struct Backdrop;
 
 const FOV: f32 = 26.0 / 180.0 * PI;
 
@@ -246,7 +267,7 @@ fn take_pictures(
     mut plan: ResMut<Plan>,
     target: Res<Target>,
     compiling: Res<Compiling>,
-    models: Query<Entity, With<Model>>,
+    models: Query<Entity, (With<Model>, Without<Backdrop>)>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
     sun: Single<Entity, With<Sun>>,
     mut exit: MessageWriter<AppExit>,

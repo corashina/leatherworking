@@ -109,6 +109,8 @@ pub enum Model {
     Stamp(char),
     /// One harness needle without thread.
     Needle,
+    /// The small steel disc below a rivet. Its dish keeps the cap round.
+    RivetAnvil,
     /// The wooden bench. Its top is at y = 0.
     Bench,
 }
@@ -119,6 +121,7 @@ impl Model {
             Self::Tool(kind) => kind.id().into(),
             Self::Stamp(c) => format!("stamp_{}", c.to_ascii_lowercase()),
             Self::Needle => "needle".into(),
+            Self::RivetAnvil => "rivet_anvil".into(),
             Self::Bench => "bench".into(),
         }
     }
@@ -126,6 +129,7 @@ impl Model {
     pub fn from_id(id: &str) -> Option<Self> {
         match id {
             "needle" => Some(Self::Needle),
+            "rivet_anvil" => Some(Self::RivetAnvil),
             "bench" => Some(Self::Bench),
             _ => match id.strip_prefix("stamp_").map(|s| s.chars().collect::<Vec<_>>()) {
                 Some(c) if c.len() == 1 => Some(Self::Stamp(c[0].to_ascii_uppercase())),

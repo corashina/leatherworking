@@ -548,7 +548,7 @@ pub fn wing_divider() -> ToolModel {
                 ),
                 part(
                     "lock_screw",
-                    brass.seed(4.1).relief(0.3),
+                    brass.seed(4.1).relief(0.3).centred(Vec3::new(hold.x, HINGE + hold.y, 0.0)),
                     up(lock_screw().moved(hold.x, hold.y, 0.37).and(screw_end)),
                 ),
             ],
