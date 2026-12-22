@@ -189,3 +189,25 @@ fn the_base_layer_is_in_each_outfit() {
         }
     }
 }
+
+#[test]
+fn the_beard_and_the_afro_start_on_the_skin_at_each_slider_value() {
+    let mut maker = Maker::new();
+    for low in [true, false] {
+        let mut look =
+            Look { hair: Hair::Afro, facial_hair: FacialHair::FullBeard, ..Default::default() };
+        for slider in SLIDERS {
+            look.values.set(slider.id, if low { slider.low } else { slider.high });
+        }
+        let figure = maker.figure(&look);
+        let head = figure.parts.iter().find(|p| p.material == Material::Head).unwrap();
+        for (material, longest) in [(Material::Beard, 2.2), (Material::Afro, 5.0)] {
+            let part = figure.parts.iter().find(|p| p.material == material).unwrap();
+            assert_eq!(part.colors.len(), part.positions.len());
+            for p in part.positions.iter().step_by(37) {
+                let far = head.positions.iter().map(|q| q.distance(*p)).fold(f32::MAX, f32::min);
+                assert!(far < longest, "{material:?} is {far} cm from the head");
+            }
+        }
+    }
+}
