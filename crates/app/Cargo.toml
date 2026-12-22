@@ -18,6 +18,7 @@ leather_render.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shop = { workspace = true, features = ["bevy"] }
+workshop.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

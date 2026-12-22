@@ -1,6 +1,6 @@
 //! The way through the game: choice, bench, result, shelf.
 //!
-//! `Bench` exists only while the bench or the result is open. An item goes on the shelf
+//! `Bench` exists only while the bench, the result or the photo is open. An item goes on the shelf
 //! immediately when it is finished, so it is safe if the player closes the page then.
 
 use bevy::prelude::*;
@@ -104,9 +104,7 @@ fn act(
             UiAction::SkipStep => send(Gesture::Skip),
             UiAction::StepBack => send(Gesture::Back),
             UiAction::ShowItem(id) => game.show(id),
-            UiAction::SavePhoto => {
-                game.notice.0 = Some("This version cannot save a photo yet.".into());
-            }
+            UiAction::SavePhoto => game.screens.go(Place::Photo),
             UiAction::ChangeSettings(new) => save::store_settings(&mut game.save.0, new),
             UiAction::ExportSave => drop(saves.write(SaveInput::Export)),
             UiAction::ImportSave => drop(saves.write(SaveInput::Import)),
@@ -170,7 +168,7 @@ fn leave(
     mut save: ResMut<Save>,
 ) {
     let Some(bench) = bench else { return };
-    if matches!(screens.place(), Place::Bench | Place::Result) {
+    if matches!(screens.place(), Place::Bench | Place::Result | Place::Photo) {
         return;
     }
     if bench.0.step().is_some() {

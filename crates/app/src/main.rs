@@ -51,6 +51,8 @@ impl Plugin for GamePlugin {
                 game_ui::GameUiPlugin,
                 // This needs `GameUiPlugin`.
                 character::CharacterScreenPlugin,
+                // This needs `GameUiPlugin` too.
+                workshop::WorkshopPlugin,
                 shop_plugin(),
             ))
             .add_plugins((
@@ -90,7 +92,12 @@ fn hide_scene(
     test: Res<test_hook::NoScene>,
     mut camera: Single<&mut RenderLayers, With<BenchCamera>>,
 ) {
-    let covered = !matches!(screens.place(), Place::Bench | Place::Result) || test.0;
-    let layers = if ready.0 && covered { RenderLayers::none() } else { RenderLayers::default() };
+    let layers = match screens.place() {
+        _ if !ready.0 => RenderLayers::default(),
+        _ if test.0 => RenderLayers::none(),
+        Place::Bench | Place::Result | Place::Photo => RenderLayers::default(),
+        Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
+        Place::Choose | Place::Shop | Place::Character => RenderLayers::none(),
+    };
     camera.set_if_neq(layers);
 }
