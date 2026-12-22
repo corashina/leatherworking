@@ -42,12 +42,30 @@ impl Plugin for PiecesPlugin {
 
 /// The materials and meshes that do not change.
 #[derive(Resource)]
-struct Shared {
-    thread: Handle<ThreadMaterial>,
+pub(crate) struct Shared {
+    pub thread: Handle<ThreadMaterial>,
     brass: Handle<StandardMaterial>,
     steel: Handle<StandardMaterial>,
     rivet: Handle<Mesh>,
     ring: Handle<Mesh>,
+}
+
+impl Shared {
+    pub fn rivet(&self, cap: Isometry3d) -> impl Bundle + use<> {
+        (
+            Mesh3d(self.rivet.clone()),
+            MeshMaterial3d(self.brass.clone()),
+            Transform::from_isometry(cap).with_scale(Vec3::new(1.0, 0.32, 1.0)),
+        )
+    }
+
+    pub fn ring(&self, place: Isometry3d) -> impl Bundle + use<> {
+        (
+            Mesh3d(self.ring.clone()),
+            MeshMaterial3d(self.steel.clone()),
+            Transform::from_isometry(place),
+        )
+    }
 }
 
 /// What is on the screen now, for each piece.
@@ -133,6 +151,32 @@ fn read_bench(
     }
 }
 
+/// The leather of a piece with all its marks. `turn` is the turn of the full item.
+pub(crate) fn leather(
+    piece: &PieceDrawing,
+    turn: Quat,
+    buffers: &mut Assets<ShaderBuffer>,
+) -> LeatherMaterial {
+    let holes = buffers.add(ShaderBuffer::from(marks(&piece.view, &piece.extra)));
+    let turn = turn * piece.place.rotation;
+    let params = LeatherParams::new(&piece.look, piece.view.thickness_mm, turn);
+    LeatherMaterial {
+        base: StandardMaterial::default(),
+        extension: LeatherExt { params, holes },
+    }
+}
+
+/// The mesh of a piece without its stitches.
+pub(crate) fn shape(piece: &PieceDrawing) -> Mesh {
+    piece_mesh(&Shape {
+        outline: &piece.view.outline,
+        openings: &piece.extra.openings,
+        thickness_mm: piece.view.thickness_mm,
+        turned: piece.extra.turned,
+        bend: piece.extra.bend.as_ref(),
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_pieces(
     mut commands: Commands,
@@ -170,16 +214,7 @@ fn draw_pieces(
         let same_marks = old.is_some_and(|o| {
             o.extra == new.extra && o.look == new.look && o.view == new.view && same_turn
         });
-        let mut material = || {
-            let data = marks(&new.view, &new.extra);
-            LeatherMaterial {
-                base: StandardMaterial::default(),
-                extension: LeatherExt {
-                    params: LeatherParams::new(&new.look, top, new.place.rotation),
-                    holes: buffers.add(ShaderBuffer::from(data)),
-                },
-            }
-        };
+        let mut material = || leather(new, Quat::IDENTITY, &mut buffers);
         let place = Transform::from_isometry(new.place);
         if let Some(old) = drawn.0.get(&new.id) {
             commands.entity(old.entity).insert(place);
@@ -200,14 +235,7 @@ fn draw_pieces(
         }
         let Some(piece) = drawn.0.get_mut(&new.id) else { continue };
         if !same_shape {
-            let mesh = meshes.add(piece_mesh(&Shape {
-                outline: &new.view.outline,
-                openings: &new.extra.openings,
-                thickness_mm: top,
-                turned: new.extra.turned,
-                bend: new.extra.bend.as_ref(),
-            }));
-            commands.entity(piece.entity).insert(Mesh3d(mesh));
+            commands.entity(piece.entity).insert(Mesh3d(meshes.add(shape(new))));
         }
         if !same_cut {
             let cuts = &new.view.cut_so_far;
@@ -274,20 +302,10 @@ fn draw_fittings(
     }
     old.iter().for_each(|fitting| commands.entity(fitting).despawn());
     for cap in &drawings.rivets {
-        commands.spawn((
-            FittingDrawing,
-            Mesh3d(shared.rivet.clone()),
-            MeshMaterial3d(shared.brass.clone()),
-            Transform::from_isometry(*cap).with_scale(Vec3::new(1.0, 0.32, 1.0)),
-        ));
+        commands.spawn((FittingDrawing, shared.rivet(*cap)));
     }
     for ring in &drawings.rings {
-        commands.spawn((
-            FittingDrawing,
-            Mesh3d(shared.ring.clone()),
-            MeshMaterial3d(shared.steel.clone()),
-            Transform::from_isometry(*ring),
-        ));
+        commands.spawn((FittingDrawing, shared.ring(*ring)));
     }
     *last = new;
 }
