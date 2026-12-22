@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use bevy::math::{Vec2, Vec3};
 use bevy::utils::default;
 
+use crate::beard::{Growth, Layers};
 use crate::clothes::{BASE, Cloth, Piece, pieces};
 use crate::data::BodyData;
-use crate::look::{Look, Shoes};
+use crate::hair::{Obstacle, Strands};
+use crate::look::{Hair, Look, Shoes};
 use crate::shape::shape;
 use crate::surface::{Surface, normals};
 
@@ -19,6 +21,9 @@ pub enum Material {
     Eye,
     Lashes,
     Mouth,
+    Hair(Hair),
+    Beard,
+    Afro,
     Cloth(Piece),
     Sole,
 }
@@ -30,6 +35,8 @@ pub struct Part {
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
     pub uvs: Vec<Vec2>,
+    /// Empty, or a colour for each point that multiplies the material.
+    pub colors: Vec<[f32; 4]>,
     pub joints: Vec<([u16; 4], [f32; 4])>,
     pub triangles: Vec<u32>,
 }
@@ -41,6 +48,7 @@ impl Part {
             positions: vec![],
             normals: vec![],
             uvs: vec![],
+            colors: vec![],
             joints: vec![],
             triangles: vec![],
         }
@@ -72,6 +80,10 @@ pub struct Maker {
     /// Points of `BodyData` on the hips and legs. A skirt must stay outside them.
     below_skirt: Vec<u16>,
     cloths: HashMap<&'static str, (Cloth, Pattern)>,
+    /// The last hair style.
+    hair: (Hair, Option<Strands>),
+    /// The beard and the afro.
+    layers: [Layers; 2],
     /// The skin below the last clothes: the hidden faces, then the head and the rest.
     skin: (Vec<bool>, [Pattern; 2]),
 }
@@ -133,6 +145,8 @@ impl Maker {
             below_skirt,
             cloths: HashMap::new(),
             skin: default(),
+            hair: (Hair::Bald, None),
+            layers: default(),
             data,
         }
     }
@@ -179,6 +193,7 @@ impl Maker {
             parts.push(eye.pattern.part(material, &at, &quad_normals(&eye.surface, &at)));
         }
         parts.push(mouth(&points, self.mouth, self.data.bone("head") as u16));
+        let mut top = (vec![], vec![]);
         for piece in BASE.iter().chain(&pieces) {
             let (cloth, pattern) = self.cloths.entry(piece.mesh).or_insert_with(|| {
                 let cloth = Cloth::new(&self.data, piece.mesh);
@@ -186,9 +201,14 @@ impl Maker {
                     .with_hem(&cloth.surface);
                 (cloth, pattern)
             });
-            let at = cloth.surface.mix.apply(&cloth.hang(&points, piece, &self.below_skirt));
-            let normals = quad_normals(&cloth.surface, &at);
-            parts.push(pattern.part(Material::Cloth(*piece), &at, &normals));
+            let cage = cloth.hang(&points, piece, &self.below_skirt);
+            let at = cloth.surface.mix.apply(&cage);
+            if piece.is_top() {
+                let out = normals(&cage, cloth.surface.cage.iter().map(|f| &f[..]));
+                top = (cage, out);
+            }
+            let out = quad_normals(&cloth.surface, &at);
+            parts.push(pattern.part(Material::Cloth(*piece), &at, &out));
         }
         if look.outfit.shoes != Shoes::None {
             let shoe = parts.last().expect("the shoes are the last piece");
@@ -196,6 +216,11 @@ impl Maker {
                 .map(|(bone, side)| sole(&shoe.positions, side, self.data.bone(bone) as u16));
             parts.extend(soles);
         }
+        // The hair is after the soles, which come after the shoes.
+        parts.extend(self.hair(look.hair, &points, &top));
+        let afro = if look.hair == Hair::Afro { Growth::Afro } else { Growth::None };
+        let layers = [Growth::Beard(look.facial_hair), afro];
+        parts.extend(self.layers(layers, &points));
         let bones = (0..self.data.bones.len()).map(|b| self.data.bone_head(&points, b)).collect();
         let hip = parts
             .iter()
@@ -204,6 +229,60 @@ impl Maker {
         let hip_y = self.data.bone_head(&points, self.data.bone("upperleg01.L")).y;
         let hip = hip.filter(|p| (p.y - hip_y).abs() < 12.0).map(|p| p.x).fold(0.0, f32::max);
         Figure { parts, bones, height_cm, hip_half_width: hip, points }
+    }
+
+    fn layers(&mut self, growths: [Growth; 2], points: &[Vec3]) -> Vec<Part> {
+        let body = &self.body;
+        for (layers, growth) in self.layers.iter_mut().zip(growths) {
+            if layers.growth != growth {
+                let start = body.mix.apply(&body.gather(&self.data.points));
+                *layers = Layers::new(growth, body, &start, &self.head);
+            }
+        }
+        if self.layers.iter().all(|l| l.from.is_empty()) {
+            return vec![];
+        }
+        let at = body.mix.apply(&body.gather(points));
+        let out = quad_normals(body, &at);
+        let part = |layers: &Layers| {
+            let each = || layers.from.iter().map(|&i| i as usize);
+            let (positions, normals) =
+                each().enumerate().map(|(k, i)| layers.place(k, at[i], out[i])).unzip();
+            let afro = layers.growth == Growth::Afro;
+            Part {
+                material: if afro { Material::Afro } else { Material::Beard },
+                positions,
+                normals,
+                uvs: layers.uvs.clone(),
+                colors: layers.colors.clone(),
+                joints: each().map(|i| body.joints[i]).collect(),
+                triangles: layers.triangles.clone(),
+            }
+        };
+        self.layers.iter().filter(|l| !l.from.is_empty()).map(part).collect()
+    }
+
+    fn hair(&mut self, hair: Hair, points: &[Vec3], top: &(Vec<Vec3>, Vec<Vec3>)) -> Option<Part> {
+        if self.hair.0 != hair {
+            self.hair = (hair, Strands::load(&self.data, hair));
+        }
+        let strands = self.hair.1.as_ref()?;
+        let skin = self.body.gather(points);
+        let skin_normals = normals(&skin, self.body.cage.iter().map(|f| &f[..]));
+        let obstacles = [
+            Obstacle { points: &skin, normals: &skin_normals, gap: 0.5 },
+            Obstacle { points: &top.0, normals: &top.1, gap: 0.9 },
+        ];
+        let (at, out) = strands.hang(&self.data, points, &obstacles);
+        Some(Part {
+            material: Material::Hair(hair),
+            positions: strands.from.iter().map(|&i| at[usize::from(i)]).collect(),
+            normals: strands.from.iter().map(|&i| out[usize::from(i)]).collect(),
+            uvs: strands.uvs.clone(),
+            colors: vec![],
+            joints: strands.joints.clone(),
+            triangles: strands.triangles.clone(),
+        })
     }
 
     /// The head and the rest of the skin share their normals, so the neck has no line.
@@ -359,6 +438,7 @@ impl Pattern {
             positions: self.from.iter().map(|&i| points[i as usize]).collect(),
             normals: self.from.iter().map(|&i| normals[i as usize]).collect(),
             uvs: self.uvs.clone(),
+            colors: vec![],
             joints: self.joints.clone(),
             triangles: self.triangles.clone(),
         };

@@ -1,12 +1,16 @@
 //! Pictures that the program paints: the face, the eyes, the lashes and the fabrics.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::{
+    CompressedImageFormats, Image, ImageAddressMode, ImageFilterMode, ImageSampler,
+    ImageSamplerDescriptor, ImageType,
+};
 use bevy::math::{Vec2, Vec3};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+use crate::beard::{self, LAYERS, REPEAT_CM, ROW_CM};
 use crate::clothes::Fabric;
-use crate::look::{Colors, Rgb};
+use crate::look::{Hair, Look, Rgb};
 
 /// Four numbers from 0 to 1 for each pixel.
 type Pixel = [f32; 4];
@@ -113,6 +117,8 @@ struct Areas {
     shadow: u8,
     liner: u8,
     freckle: u8,
+    /// Moustache, chin, and jaw with cheeks.
+    beard: [u8; 3],
     /// 128 is no change.
     tone: u8,
 }
@@ -135,13 +141,23 @@ impl HeadPaint {
         Self { pixels: pixels.collect() }
     }
 
-    pub fn image(&self, c: &Colors) -> Image {
+    pub fn image(&self, look: &Look) -> Image {
+        let c = &look.colors;
+        // The scalp is darker below the strands, as a shadow.
+        let (scalp, scalp_shade) = match look.hair {
+            Hair::Bald => (0.0, 1.0),
+            Hair::Shaved => (0.92, 1.0),
+            _ => (0.92, 0.6),
+        };
+        let beard = look.facial_hair;
         let skin = rgb(c.skin);
         let natural_lips = skin * Vec3::new(0.88, 0.67, 0.66);
         let lips = natural_lips.lerp(rgb(c.lip_color), c.lipstick.clamp(0.0, 1.0));
         let red = skin * Vec3::new(1.02, 0.66, 0.62);
         let brown = skin * Vec3::new(0.70, 0.52, 0.42);
         let hair = rgb(c.hair);
+        // Brows are darker than light hair, or they are not visible.
+        let brow = hair * (0.95 - 0.45 * hair.element_sum() / 3.0);
         let shadow = rgb(c.eye_shadow_color);
         let part = |v: u8, amount: f32| f32::from(v) / 255.0 * amount.clamp(0.0, 1.0);
         let mut data = Vec::with_capacity(self.pixels.len() * 4);
@@ -152,8 +168,10 @@ impl HeadPaint {
             color = color.lerp(shadow, part(a.shadow, c.eye_shadow * 0.8));
             color = color.lerp(lips, part(a.lips, 1.0));
             color = color.lerp(Vec3::splat(0.05), part(a.liner, 0.30 + c.eye_liner * 0.65));
-            color = color.lerp(hair, part(a.scalp, 0.92));
-            color = color.lerp(hair * 0.9, part(a.brow, 0.9));
+            color = color.lerp(hair * scalp_shade, part(a.scalp, scalp));
+            let on_face = beard.cover(a.beard.map(|v| f32::from(v) / 255.0));
+            color = color.lerp(hair * 0.8, on_face * beard.paint());
+            color = color.lerp(brow, part(a.brow, 0.9));
             data.extend(color.to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
             data.push(255);
         }
@@ -237,18 +255,9 @@ fn areas(p: Vec3, px: usize, py: usize) -> Areas {
     let liner = step(1.22, 1.06, ring) * (0.35 + 0.65 * upper) * step(5.0, 7.0, p.z);
 
     // Short hair on the scalp.
-    let around = x.atan2(p.z - 4.5);
-    let hair_edge = if around < 0.75 {
-        80.2 - 1.6 * (around / 0.75).powi(2)
-    } else if around < 1.45 {
-        78.6 - (around - 0.75) / 0.7 * 7.0
-    } else {
-        71.6 - 5.6 * step(1.7, 2.6, around)
-    };
     let grain = random(px as i32 / 2, py as i32 / 2, 9);
-    let ear = step(7.2, 7.7, x) * step(77.0, 75.5, p.y);
-    let edge = p.y - hair_edge + (grain - 0.5) * 0.5;
-    let scalp = step(-0.5, 0.7, edge) * (0.80 + 0.2 * grain) * (1.0 - ear);
+    let edge = p.y - beard::hair_edge(p) + (grain - 0.5) * 0.5;
+    let scalp = step(-0.5, 0.7, edge) * (0.80 + 0.2 * grain) * (1.0 - beard::ear(p));
 
     let mut freckle = 0.0f32;
     let zone =
@@ -283,6 +292,7 @@ fn areas(p: Vec3, px: usize, py: usize) -> Areas {
         shadow: byte(shadow),
         liner: byte(liner),
         freckle: byte(freckle),
+        beard: beard::areas(p).map(|v| byte(v * (0.55 + 0.6 * grain))),
         tone: tone as u8,
     }
 }
@@ -315,6 +325,111 @@ pub fn eye(iris: Rgb) -> Image {
         let [r, g, b] = color.clamp(Vec3::ZERO, Vec3::ONE).to_array();
         [r, g, b, 1.0]
     })
+}
+
+/// Light and cover of the hair. `file` is a PNG file from `assets/hair`.
+pub fn hair(file: &[u8]) -> Image {
+    let picture = Image::from_buffer(
+        file,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .expect("the picture is a correct PNG file");
+    let size = picture.size();
+    let data = picture.data.expect("the picture has pixels");
+    let mut made = image(size.x as usize, size.y as usize, data, true);
+    // A strip can end at the border of the picture. Then the other side must not show there.
+    if let ImageSampler::Descriptor(sampler) = &mut made.sampler {
+        sampler.address_mode_u = ImageAddressMode::ClampToEdge;
+        sampler.address_mode_v = ImageAddressMode::ClampToEdge;
+    }
+    if let Some(data) = &mut made.data {
+        keep_cover(data, size.x as usize, size.y as usize);
+    }
+    made
+}
+
+/// Dots of hair for the layers of a beard: one row for each layer. High layers have fewer dots.
+pub fn beard() -> Image {
+    const WIDTH: usize = 256;
+    const ROW: usize = 256;
+    let cells = REPEAT_CM * 9.0;
+    paint(WIDTH, ROW * LAYERS, true, |x, y| {
+        let (layer, y) = (y / ROW, y % ROW);
+        let share = (layer as f32 + 1.0) / LAYERS as f32;
+        let v = y as f32 / ROW as f32 * (ROW_CM.1 - ROW_CM.0) * 3.2;
+        let u = x as f32 / WIDTH as f32 * cells + 0.7 * (v * 0.9).sin() * share;
+        // Each hair is a dot. Its height is random.
+        let mut cover = 0.0f32;
+        let mut light = 0.0f32;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let (cx, cy) = (u.floor() as i32 + dx, v.floor() as i32 + dy);
+                let id = cx.rem_euclid(cells as i32);
+                let dot = Vec2::new(
+                    cx as f32 + 0.2 + 0.6 * random(id, cy, 51),
+                    cy as f32 + 0.2 + 0.6 * random(id, cy, 52),
+                );
+                let high = 0.45 + 0.65 * random(id, cy, 53);
+                let size = 0.62 * (1.0 - share / high).max(0.0).sqrt();
+                let c = step(size, size * 0.6, Vec2::new(u, v).distance(dot));
+                if size > 0.05 && c > cover {
+                    cover = c;
+                    light = 0.75 + 0.25 * random(id, cy, 54);
+                }
+            }
+        }
+        let light = (light * (0.45 + 0.4 * share)).max(0.3);
+        [light, light, light, cover]
+    })
+}
+
+/// Curls for an afro. The cover is the height of a curl, from 0.5 to 1.
+pub fn curls() -> Image {
+    const SIZE: usize = 512;
+    paint(SIZE, SIZE, true, |x, y| {
+        let at = Vec2::new(x as f32, y as f32) / SIZE as f32;
+        let mut height = 0.0f32;
+        for (cells, tall, salt) in [(11, 0.75, 61u32), (23, 1.0, 62), (47, 0.95, 63)] {
+            let q = at * cells as f32;
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    let (cx, cy) = (q.x.floor() as i32 + dx, q.y.floor() as i32 + dy);
+                    let id = (cx.rem_euclid(cells), cy.rem_euclid(cells));
+                    let r = |k: u32| random(id.0, id.1, salt + k * 10);
+                    let dot = Vec2::new(cx as f32 + r(1), cy as f32 + r(2));
+                    let round = 1.0 - q.distance_squared(dot) / (0.35 + 0.5 * r(3));
+                    height = height.max(round.max(0.0).sqrt() * tall * (0.35 + 0.65 * r(4)));
+                }
+            }
+        }
+        let light = 0.4 + 0.6 * height;
+        [light, light, light, 0.5 + 0.5 * height]
+    })
+}
+
+/// The smaller sizes of a picture with fine holes become clear, so hair would become thin from far
+/// away. This makes them as full as the first size.
+fn keep_cover(data: &mut [u8], mut w: usize, mut h: usize) {
+    let full = |pixels: &[u8], more: f32| {
+        let solid = |p: &&[u8; 4]| f32::from(p[3]) * more > 127.0;
+        let pixels = pixels.as_chunks::<4>().0;
+        pixels.iter().filter(solid).count() as f32 / pixels.len() as f32
+    };
+    let wanted = full(&data[..w * h * 4], 1.0);
+    let mut start = w * h * 4;
+    while w > 4 && h > 4 {
+        (w, h) = (w / 2, h / 2);
+        let level = &mut data[start..start + w * h * 4];
+        let more = (0..12).map(|i| 1.0 + i as f32 * 0.15).find(|&m| full(level, m) >= wanted);
+        for pixel in level.as_chunks_mut::<4>().0 {
+            pixel[3] = (f32::from(pixel[3]) * more.unwrap_or(2.8)).min(255.0) as u8;
+        }
+        start += w * h * 4;
+    }
 }
 
 /// Lashes on a clear background. y goes from the eyelid to the ends.

@@ -5,9 +5,9 @@
 
 use bevy::prelude::*;
 use craft::ItemWork;
-use game_ui::UiAction;
 use game_ui::nav::Question;
-use game_ui::view::{Stages, StepView};
+use game_ui::view::{Notice, Stages, StepView};
+use game_ui::{Place, Screens, UiAction};
 use leather_core::Point;
 use leather_data::catalog as data;
 use shop::ecs::{ShopCatalog, ShopOutput};
@@ -19,12 +19,26 @@ use shop::{
 use crate::own_sheet;
 use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
+use crate::views::{ITEMS, LEATHERS};
 
 pub struct TradePlugin;
 
 impl Plugin for TradePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<OnBench>().add_systems(Startup, open_shop);
+        app.init_resource::<OnBench>()
+            .add_systems(Startup, open_shop)
+            .add_systems(Update, close_news.run_if(resource_changed::<Screens>));
+    }
+}
+
+/// The start of the line about a new tier.
+const NEWS: &str = "New: you can make";
+
+/// The line about a new tier is only for the result screen. Other notices stay.
+fn close_news(screens: Res<Screens>, mut notice: ResMut<Notice>) {
+    let is_news = notice.0.as_ref().is_some_and(|line| line.starts_with(NEWS));
+    if is_news && screens.place() != Place::Result {
+        notice.0 = None;
     }
 }
 
@@ -261,8 +275,7 @@ impl Trade<'_> {
         match result {
             Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
                 self.on_bench.made = Some(made);
-                let items = items_of_tier(&self.catalog.0, opened_tier?);
-                (!items.is_empty()).then(|| format!("New: you can make a {items}."))
+                new_items_line(save.shop(), &self.catalog.0, opened_tier?)
             }
             Ok(_) => None,
             Err(error) => Some(explain(&error)),
@@ -349,9 +362,22 @@ pub fn item_name(id: &str) -> String {
 
 /// The items of a tier that this version of the game has. For example `card holder`.
 pub fn items_of_tier(catalog: &Catalog, tier: u8) -> String {
-    let items = crate::views::ITEMS.iter();
+    let items = ITEMS.iter();
     let items = items.filter(|id| catalog.facts().items.get(**id).is_some_and(|i| i.tier == tier));
     items.map(|id| item_name(id).to_lowercase()).collect::<Vec<_>>().join(" or ")
+}
+
+/// Tells the player about a new tier. `None` when this version has no items of it.
+fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
+    let items = items_of_tier(catalog, tier);
+    let facts = &catalog.facts().items;
+    let mut ids = ITEMS.iter().filter(|id| facts.get(**id).is_some_and(|i| i.tier == tier));
+    let no_tools = |id: &&str| {
+        let start = |leather: &&str| shop.check_start(catalog, id, leather);
+        LEATHERS.iter().all(|leather| matches!(start(leather), Err(ShopError::MissingTools(_))))
+    };
+    let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
+    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}"))
 }
 
 pub fn grade_id(grade: Grade) -> &'static str {

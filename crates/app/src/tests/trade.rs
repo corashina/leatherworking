@@ -145,7 +145,10 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     for _ in 0..2 {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
     }
-    assert_eq!(notice(&app), "New: you can make a card holder.");
+    assert_eq!(notice(&app), "New: you can make a card holder. First buy its tools in the shop.");
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    app.update();
+    assert_eq!(notice(&app), "", "the line is only for the result");
     let tools = reason(&mut app, "card_holder", "veg_tan/scrap");
     assert!(tools.contains("stitching chisel"), "{tools}");
     app.world_mut().resource_mut::<Screens>().go(Place::Bench);
