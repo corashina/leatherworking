@@ -2,12 +2,17 @@
 
 use bevy::prelude::*;
 
-use crate::Started;
 use crate::pick::Pick;
+use crate::{PlaySound, Sound, Started};
 
 /// The time from the first click to the first piece.
 const FIRST_WAIT_S: f32 = 4.0;
 const SILENCE_S: (f32, f32) = (20.0, 60.0);
+/// The guitar signs last about this time.
+const SIGN_S: f32 = 3.0;
+/// The music is this loud during a sign.
+const LOW: f32 = 0.15;
+const LOW_RATE: f32 = 6.0;
 
 pub struct Piece {
     pub title: &'static str,
@@ -64,5 +69,39 @@ pub fn next_piece(
         turn.last = Some(piece);
         turn.wait_s = PIECES[piece].seconds + pick.between(SILENCE_S.0, SILENCE_S.1);
         out.write(PlayMusic(piece));
+    }
+}
+
+/// The music is almost silent while a guitar sign plays, because the two can have different keys.
+#[derive(Resource, Debug)]
+pub struct Quiet {
+    /// The signs that come: the times to their starts.
+    signs: Vec<f32>,
+    /// The loudness of the music now, from `LOW` to 1.0.
+    pub part: f32,
+}
+
+impl Default for Quiet {
+    fn default() -> Self {
+        Self { signs: Vec::new(), part: 1.0 }
+    }
+}
+
+pub fn be_quiet(time: Res<Time>, mut plays: MessageReader<PlaySound>, mut quiet: ResMut<Quiet>) {
+    let signs = plays.read().filter(|p| matches!(p.sound, Sound::ItemDone | Sound::TierOpen));
+    let new: Vec<f32> = signs.map(|p| p.delay_s).collect();
+    if new.is_empty() && quiet.signs.is_empty() && quiet.part >= 1.0 {
+        return;
+    }
+    let seconds = time.delta_secs();
+    quiet.signs.extend(new);
+    quiet.signs.iter_mut().for_each(|start_s| *start_s -= seconds);
+    quiet.signs.retain(|start_s| *start_s > -SIGN_S);
+    // The music goes down a little before the sign.
+    let low = quiet.signs.iter().any(|start_s| *start_s < 0.4);
+    let goal = if low { LOW } else { 1.0 };
+    quiet.part += (goal - quiet.part) * (1.0 - (-LOW_RATE * seconds).exp());
+    if (quiet.part - goal).abs() < 0.01 {
+        quiet.part = goal;
     }
 }
