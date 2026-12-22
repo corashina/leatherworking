@@ -1,7 +1,7 @@
 //! Quiet marks for the target of the current step.
 
 use craft::{ItemWork, Target};
-use leather_core::{Point, distance_to_path};
+use leather_core::{Hole, Point, distance_to_path};
 use leather_data::{Piece, shape::inset};
 
 use bevy::prelude::*;
@@ -44,7 +44,7 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             vec![mark(line, false)]
         }
         Target::Stitches { .. } => next_stitch(work, active)
-            .map(|line| vec![mark(line.to_vec(), true)])
+            .map(|holes| holes.map(|h| mark(short_line(h.at, h.angle_rad), true)).into())
             .unwrap_or_default(),
         Target::Paths(paths) => paths
             .into_iter()
@@ -55,29 +55,32 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             let next = work.next_hit();
             let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
             let rest = hits.iter().enumerate().skip(done).filter(|(_, h)| h.piece == active.id);
-            rest.map(|(i, h)| {
-                let (x, y) = (h.angle_rad.cos() * 1.1, h.angle_rad.sin() * 1.1);
-                let ends = [-1.0, 1.0].map(|s| Point { x: h.at.x + x * s, y: h.at.y + y * s });
-                mark(ends.to_vec(), i == done)
-            })
-            .collect()
+            rest.map(|(i, h)| mark(short_line(h.at, h.angle_rad), i == done)).collect()
         }
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }
 }
 
-/// The holes where the next stitch starts and ends.
-fn next_stitch(work: &ItemWork, active: &Piece) -> Option<[Point; 2]> {
+/// A mark along a slit.
+fn short_line(at: Point, angle_rad: f32) -> Vec<Point> {
+    let (x, y) = (angle_rad.cos() * 1.1, angle_rad.sin() * 1.1);
+    [-1.0, 1.0].map(|s| Point { x: at.x + x * s, y: at.y + y * s }).into()
+}
+
+/// The holes where the next stitch starts and ends. A line between them looks like a stitch.
+fn next_stitch(work: &ItemWork, active: &Piece) -> Option<[Hole; 2]> {
     let end = work.next_place().filter(|place| place.piece == active.id)?;
     let (sin, cos) = end.angle_rad.sin_cos();
     // The start is the nearest hole exactly behind the end.
     let behind = |p: Point| (end.at.x - p.x) * cos + (end.at.y - p.y) * sin;
-    let holes = work.piece_view(&active.id).holes.into_iter().map(|h| h.at);
+    let holes = work.piece_view(&active.id).holes;
+    let last = *holes.iter().find(|h| h.at == end.at)?;
     let start = holes
-        .filter(|p| behind(*p) > 0.1 && p.distance(end.at) - behind(*p) < 0.001)
-        .min_by(|a, b| behind(*a).total_cmp(&behind(*b)))?;
-    Some([start, end.at])
+        .into_iter()
+        .filter(|h| behind(h.at) > 0.1 && h.at.distance(end.at) - behind(h.at) < 0.001)
+        .min_by(|a, b| behind(a.at).total_cmp(&behind(b.at)))?;
+    Some([start, last])
 }
 
 /// A line on the leather beside an edge. The leather is at the left of its edge, but at the right
@@ -137,12 +140,12 @@ mod tests {
         for step in ["stitch_rim", "secure_rim"] {
             let mut work = before("card_holder", step);
             let first = arrange(&work).targets;
-            assert_eq!(first.len(), 1, "{step}");
-            let length = first[0].line[0].distance(first[0].line[1]);
+            assert_eq!(first.len(), 2, "{step}");
+            let length = first[0].line[0].distance(first[1].line[0]);
             assert!((3.0..5.0).contains(&length), "{length}");
             work.apply(Gesture::Pull { tension: 1.0 }).unwrap();
             let second = arrange(&work).targets;
-            assert_eq!(second[0].line[0], first[0].line[1]);
+            assert_eq!(second[0], first[1]);
         }
     }
 
