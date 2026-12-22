@@ -105,10 +105,13 @@ impl Hand {
             Target::Hits(_) => {
                 pointer.and_then(|p| hit_place(p, goal)).map(|at| Action::Hit { at, held_s: 0.0 })
             }
-            Target::Stitches { .. } => pointer.and_then(|p| Pull::new(p, goal)).map(Action::Pull),
-            Target::Edge(_) | Target::Area { .. } | Target::Press { .. } => {
-                Some(Action::Rub(Rub::default()))
+            Target::Stitches { .. } | Target::Pulls { .. } => {
+                pointer.and_then(|p| Pull::new(p, goal)).map(Action::Pull)
             }
+            Target::Edge(_)
+            | Target::Area { .. }
+            | Target::Press { .. }
+            | Target::PressArea { .. } => Some(Action::Rub(Rub::default())),
         };
         if self.action.is_some() {
             self.hit = None;
@@ -184,14 +187,18 @@ impl Hand {
                 let place = hit_place(pointer, goal);
                 (place.unwrap_or(pointer), next_angle, lift(place.is_some()), 0.0)
             }
-            (_, Target::Stitches { .. }) => {
+            (_, Target::Stitches { .. } | Target::Pulls { .. }) => {
                 let place = needle_place(pointer, goal);
                 let at = place.unwrap_or(pointer);
                 (at, next_angle + FRAC_PI_2, lift(place.is_some()), 0.0)
             }
-            (_, Target::Edge(_) | Target::Area { .. } | Target::Press { .. }) => {
-                (pointer, edge_angle(pointer, goal), lift(is_near(pointer, goal)), 0.0)
-            }
+            (
+                _,
+                Target::Edge(_)
+                | Target::Area { .. }
+                | Target::Press { .. }
+                | Target::PressArea { .. },
+            ) => (pointer, edge_angle(pointer, goal), lift(is_near(pointer, goal)), 0.0),
         };
         ToolPose { visible: true, at, angle_rad: angle_rad + self.turn_rad, lift_mm, effort }
     }

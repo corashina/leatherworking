@@ -19,13 +19,13 @@ use crate::target::{HitTarget, PathTarget};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PartScores {
-    /// Stitches and thread ends.
+    /// Stitches, thread ends and braids.
     pub stitches: Option<u8>,
     /// Marks, cuts and skiving.
     pub cuts: Option<u8>,
     pub edges: Option<u8>,
     pub holes: Option<u8>,
-    /// Glue, folds and hardware.
+    /// Glue, folds, hardware, linings, zips, side panels and shapes.
     pub assembly: Option<u8>,
     /// Dye, stamp and flaws.
     pub surface: Option<u8>,
@@ -39,11 +39,21 @@ impl PartScores {
             mean(steps.iter().filter(|s| kinds.contains(&s.0)).map(|s| f32::from(s.1))).map(to_u8)
         };
         Self {
-            stitches: part(&[Stitch, SecureThread]),
+            stitches: part(&[Stitch, SecureThread, Braid]),
             cuts: part(&[Mark, Cut, Skive, MarkStitchLine]),
             edges: part(&[Bevel, Sand, FinishEdge]),
             holes: part(&[PunchSeam, PunchRound]),
-            assembly: part(&[Glue, Fold, SetHardware]),
+            assembly: part(&[
+                Glue,
+                Fold,
+                SetHardware,
+                AddLining,
+                SetZip,
+                JoinPanel,
+                WetForm,
+                TurnOut,
+                LastShape,
+            ]),
             surface: part(&[ChooseLeather, Stamp, Dye]),
         }
     }
@@ -58,7 +68,7 @@ fn to_u8(score: f32) -> u8 {
     score.clamp(0.0, 100.0).round() as u8
 }
 
-/// The score of a complete step.
+/// The score of a complete step, or of one part of it.
 pub fn step_score(job: &Job<'static>, plan: &Plan, log: &StepLog) -> u8 {
     let score = match plan {
         Plan::Place(_) => Some(layout(job, &log.places)),

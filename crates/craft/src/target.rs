@@ -17,6 +17,12 @@ pub enum Target {
     Area { piece: String, outline: Vec<Point> },
     /// Press along this fold line.
     Press { piece: String, line: [Point; 2] },
+    /// Press the full piece, from the centre to the edges.
+    PressArea { piece: String, outline: Vec<Point> },
+    /// Pull at each of these places, in this order. The pull goes to the left of
+    /// `HitTarget::angle_rad`: across the braid, or out over the edge of the last.
+    /// `ItemWork::next_place` gives the next one.
+    Pulls { piece: String, places: Vec<HitTarget> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
