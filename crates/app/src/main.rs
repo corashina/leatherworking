@@ -27,7 +27,11 @@ fn main() {
         // Draw at full speed also without focus. Then `data-fps` stays correct.
         .insert_resource(WinitSettings::continuous())
         .add_plugins((ContractPlugin, RecordPlugin, probe::ProbePlugin))
-        .add_plugins((bench::BenchPlugin, leather_render::LeatherRenderPlugin))
+        .add_plugins((
+            bench::BenchPlugin,
+            leather_render::LeatherRenderPlugin,
+            game_audio::GameAudioPlugin,
+        ))
         .add_systems(Startup, spawn_camera)
         .run();
 }

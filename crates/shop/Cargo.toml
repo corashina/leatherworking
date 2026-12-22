@@ -10,6 +10,7 @@ publish.workspace = true
 bevy = ["dep:bevy"]
 
 [dependencies]
+craft.workspace = true
 leather_core.workspace = true
 leather_data.workspace = true
 serde.workspace = true

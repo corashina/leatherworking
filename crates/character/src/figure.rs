@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::math::{Vec2, Vec3};
+use bevy::utils::default;
 
 use crate::clothes::{BASE, Cloth, Piece, pieces};
 use crate::data::BodyData;
@@ -23,6 +24,7 @@ pub enum Material {
 }
 
 /// One mesh. The points are in the start pose, in cm.
+#[derive(Clone)]
 pub struct Part {
     pub material: Material,
     pub positions: Vec<Vec3>,
@@ -66,16 +68,17 @@ pub struct Maker {
     mouth: [usize; 3],
     head: Vec<bool>,
     eyes: [Eye; 2],
-    lashes: [Surface; 2],
-    lash_uvs: [Vec<[Vec2; 4]>; 2],
+    lashes: [Eye; 2],
     /// Points of `BodyData` on the hips and legs. A skirt must stay outside them.
     below_skirt: Vec<u16>,
-    cloths: HashMap<&'static str, (Cloth, Vec<[Vec2; 4]>)>,
+    cloths: HashMap<&'static str, (Cloth, Pattern)>,
+    /// The skin below the last clothes: the hidden faces, then the head and the rest.
+    skin: (Vec<bool>, [Pattern; 2]),
 }
 
 struct Eye {
     surface: Surface,
-    uvs: Vec<[Vec2; 4]>,
+    pattern: Pattern,
 }
 
 const SOLE_CM: f32 = 1.8;
@@ -97,14 +100,16 @@ impl Maker {
                 let angle = d.z.clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
                 Vec2::splat(0.5) + Vec2::new(d.x, -d.y).normalize_or_zero() * angle * 0.5
             };
-            let uvs = surface.quads.iter().map(|q| q.map(|p| uv(points[p as usize]))).collect();
-            Eye { surface, uvs }
+            let uvs: Vec<_> =
+                surface.quads.iter().map(|q| q.map(|p| uv(points[p as usize]))).collect();
+            Eye { pattern: Pattern::new(&surface, &uvs, |_| true), surface }
         });
-        let lashes =
-            ["lashes_l", "lashes_r"].map(|name| Surface::new(&data, &data.meshes[name], 1));
-        let lash_uvs = [0, 1].map(|side| {
-            let eye = eyes[side].surface.mix.apply(&eyes[side].surface.gather(&data.points));
-            lash_uvs(&lashes[side], &data, middle(&eye))
+        let lashes = [("lashes_l", 0), ("lashes_r", 1)].map(|(name, side)| {
+            let surface = Surface::new(&data, &data.meshes[name], 1);
+            let eye: &Surface = &eyes[side].surface;
+            let eye = eye.mix.apply(&eye.gather(&data.points));
+            let uvs = lash_uvs(&surface, &data, middle(&eye));
+            Eye { pattern: Pattern::new(&surface, &uvs, |_| true), surface }
         });
         let mut below_skirt =
             [&data.meshes["trousers"].corner[..], &data.meshes["tee_in"].corner[..]].concat();
@@ -125,9 +130,9 @@ impl Maker {
             head,
             eyes,
             lashes,
-            lash_uvs,
             below_skirt,
             cloths: HashMap::new(),
+            skin: default(),
             data,
         }
     }
@@ -160,27 +165,30 @@ impl Maker {
                 hidden[face as usize] = true;
             }
         }
-        let mut parts = Vec::from(self.skin(&points, &hidden));
-        for side in 0..2 {
-            let eye = &self.eyes[side];
+        let mut parts = Vec::from(self.skin(&points, hidden));
+        for (eye, material) in self
+            .eyes
+            .iter()
+            .map(|e| (e, Material::Eye))
+            .chain(self.lashes.iter().map(|e| (e, Material::Lashes)))
+        {
             let mut at = eye.surface.mix.apply(&eye.surface.gather(&points));
-            round_eye(&mut at);
-            parts.push(part(Material::Eye, &eye.surface, at, &eye.uvs, |_| true));
-            let lashes = &self.lashes[side];
-            let at = lashes.mix.apply(&lashes.gather(&points));
-            parts.push(part(Material::Lashes, lashes, at, &self.lash_uvs[side], |_| true));
+            if material == Material::Eye {
+                round_eye(&mut at);
+            }
+            parts.push(eye.pattern.part(material, &at, &quad_normals(&eye.surface, &at)));
         }
         parts.push(mouth(&points, self.mouth, self.data.bone("head") as u16));
         for piece in BASE.iter().chain(&pieces) {
-            let (cloth, uvs) = self.cloths.entry(piece.mesh).or_insert_with(|| {
+            let (cloth, pattern) = self.cloths.entry(piece.mesh).or_insert_with(|| {
                 let cloth = Cloth::new(&self.data, piece.mesh);
-                let uvs = cloth.uvs_in_cm();
-                (cloth, uvs)
+                let pattern = Pattern::new(&cloth.surface, &cloth.uvs_in_cm(), |_| true)
+                    .with_hem(&cloth.surface);
+                (cloth, pattern)
             });
             let at = cloth.surface.mix.apply(&cloth.hang(&points, piece, &self.below_skirt));
-            let mut made = part(Material::Cloth(*piece), &cloth.surface, at, uvs, |_| true);
-            add_hem(&mut made);
-            parts.push(made);
+            let normals = quad_normals(&cloth.surface, &at);
+            parts.push(pattern.part(Material::Cloth(*piece), &at, &normals));
         }
         if look.outfit.shoes != Shoes::None {
             let shoe = parts.last().expect("the shoes are the last piece");
@@ -199,13 +207,20 @@ impl Maker {
     }
 
     /// The head and the rest of the skin share their normals, so the neck has no line.
-    fn skin(&self, points: &[Vec3], hidden: &[bool]) -> [Part; 2] {
-        let at = self.body.mix.apply(&self.body.gather(points));
-        [(Material::Head, true), (Material::Skin, false)].map(|(material, head)| {
-            part(material, &self.body, at.clone(), &self.body.quad_uvs, |q| {
-                self.head[q] == head && !hidden[self.body.origin[q] as usize]
-            })
-        })
+    fn skin(&mut self, points: &[Vec3], hidden: Vec<bool>) -> [Part; 2] {
+        let body = &self.body;
+        if self.skin.0 != hidden {
+            let patterns = [true, false].map(|head| {
+                Pattern::new(body, &body.quad_uvs, |q| {
+                    self.head[q] == head && !hidden[body.origin[q] as usize]
+                })
+            });
+            self.skin = (hidden, patterns);
+        }
+        let at = body.mix.apply(&body.gather(points));
+        let normals = quad_normals(body, &at);
+        let [head, rest] = &self.skin.1;
+        [head.part(Material::Head, &at, &normals), rest.part(Material::Skin, &at, &normals)]
     }
 }
 
@@ -265,82 +280,98 @@ fn lash_uvs(lashes: &Surface, data: &BodyData, eye: Vec3) -> Vec<[Vec2; 4]> {
     lashes.quads.iter().map(|q| q.map(|i| uv(points[i as usize]))).collect()
 }
 
-/// Makes one mesh from the faces that `keep` selects.
-fn part(
-    material: Material,
-    surface: &Surface,
-    points: Vec<Vec3>,
-    uvs: &[[Vec2; 4]],
-    keep: impl Fn(usize) -> bool,
-) -> Part {
-    let normals = normals(&points, surface.quads.iter().map(|q| &q[..]));
-    let mut part = Part::empty(material);
-    // A point can have more than one place in the picture. Then it is in the mesh more than once.
-    let mut made: HashMap<(u32, [u32; 2]), u32> = HashMap::new();
-    for (q, (corners, uv)) in surface.quads.iter().zip(uvs).enumerate() {
-        if !keep(q) {
-            continue;
-        }
-        let [a, b, c, d] = [0, 1, 2, 3].map(|k| {
-            let i = corners[k] as usize;
-            *made.entry((corners[k], uv[k].to_array().map(f32::to_bits))).or_insert_with(|| {
-                part.positions.push(points[i]);
-                part.normals.push(normals[i]);
-                part.uvs.push(uv[k]);
-                part.joints.push(surface.joints[i]);
-                part.positions.len() as u32 - 1
-            })
-        });
-        part.triangles.extend([a, b, c, a, c, d]);
-    }
-    part
+/// Everything of a mesh that does not change with the sliders. It is slow to make, so keep it.
+#[derive(Default)]
+struct Pattern {
+    /// The point of the surface for each point of the mesh.
+    from: Vec<u32>,
+    /// Here the hem starts: one point on the edge, then one point on the inside, and so on.
+    hem: usize,
+    uvs: Vec<Vec2>,
+    joints: Vec<([u16; 4], [f32; 4])>,
+    triangles: Vec<u32>,
 }
 
-/// Bends the open edges of the cloth to the inside, so the cloth looks thick.
-fn add_hem(part: &mut Part) {
-    let mut count: HashMap<[u64; 2], u32> = HashMap::new();
-    // A seam in the picture is not an open edge, so compare places, not numbers.
-    let key = |p: Vec3| {
-        let [x, y, z] = p.to_array().map(|v| (v * 1000.0).round() as i64 as u64 & 0x1f_ffff);
-        x << 42 | y << 21 | z
-    };
-    let edge = |a: Vec3, b: Vec3| {
-        let (a, b) = (key(a), key(b));
-        [a.min(b), a.max(b)]
-    };
-    let sides: Vec<[u32; 2]> = part
-        .triangles
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])
-        .collect();
-    for [a, b] in &sides {
-        *count
-            .entry(edge(part.positions[*a as usize], part.positions[*b as usize]))
-            .or_default() += 1;
-    }
-    let mut inner: HashMap<u32, [u32; 2]> = HashMap::new();
-    for [a, b] in sides {
-        if count[&edge(part.positions[a as usize], part.positions[b as usize])] != 1 {
-            continue;
+impl Pattern {
+    /// Uses the faces that `keep` selects.
+    fn new(surface: &Surface, uvs: &[[Vec2; 4]], keep: impl Fn(usize) -> bool) -> Self {
+        let mut pattern = Self::default();
+        // A point can have more than one place in the picture. Then it is in the mesh more than once.
+        let mut made: HashMap<(u32, [u32; 2]), u32> = HashMap::new();
+        for (q, (corners, uv)) in surface.quads.iter().zip(uvs).enumerate() {
+            if !keep(q) {
+                continue;
+            }
+            let [a, b, c, d] = [0, 1, 2, 3].map(|k| {
+                let key = (corners[k], uv[k].to_array().map(f32::to_bits));
+                *made.entry(key).or_insert_with(|| pattern.add(surface, corners[k], uv[k]))
+            });
+            pattern.triangles.extend([a, b, c, a, c, d]);
         }
-        let [a, b] = [a, b].map(|i| {
-            *inner.entry(i).or_insert_with(|| {
-                let old = i as usize;
-                let (p, n) = (part.positions[old], part.normals[old]);
-                for (p, n) in [(p, n), (p - n * HEM_CM, -n)] {
-                    part.positions.push(p);
-                    part.normals.push(n);
-                    part.uvs.push(part.uvs[old]);
-                    part.joints.push(part.joints[old]);
-                }
-                let last = part.positions.len() as u32;
-                [last - 2, last - 1]
-            })
-        });
-        part.triangles.extend([b[0], a[0], a[1], b[0], a[1], b[1]]);
+        pattern.hem = pattern.from.len();
+        pattern
     }
+
+    fn add(&mut self, surface: &Surface, point: u32, uv: Vec2) -> u32 {
+        self.from.push(point);
+        self.uvs.push(uv);
+        self.joints.push(surface.joints[point as usize]);
+        self.from.len() as u32 - 1
+    }
+
+    /// Bends the open edges of the cloth to the inside, so the cloth looks thick.
+    fn with_hem(mut self, surface: &Surface) -> Self {
+        let sides: Vec<[u32; 2]> = self
+            .triangles
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])
+            .collect();
+        // A seam in the picture is not an open edge, so compare the points of the surface.
+        let edge = |from: &[u32], [a, b]: [u32; 2]| {
+            let (a, b) = (from[a as usize], from[b as usize]);
+            [a.min(b), a.max(b)]
+        };
+        let mut count: HashMap<[u32; 2], u32> = HashMap::new();
+        for side in &sides {
+            *count.entry(edge(&self.from, *side)).or_default() += 1;
+        }
+        let mut inner: HashMap<u32, [u32; 2]> = HashMap::new();
+        for side in sides {
+            if count[&edge(&self.from, side)] != 1 {
+                continue;
+            }
+            let [a, b] = side.map(|i| {
+                *inner.entry(i).or_insert_with(|| {
+                    let (point, uv) = (self.from[i as usize], self.uvs[i as usize]);
+                    [0, 1].map(|_| self.add(surface, point, uv))
+                })
+            });
+            self.triangles.extend([b[0], a[0], a[1], b[0], a[1], b[1]]);
+        }
+        self
+    }
+
+    fn part(&self, material: Material, points: &[Vec3], normals: &[Vec3]) -> Part {
+        let mut part = Part {
+            material,
+            positions: self.from.iter().map(|&i| points[i as usize]).collect(),
+            normals: self.from.iter().map(|&i| normals[i as usize]).collect(),
+            uvs: self.uvs.clone(),
+            joints: self.joints.clone(),
+            triangles: self.triangles.clone(),
+        };
+        for i in (self.hem + 1..self.from.len()).step_by(2) {
+            part.positions[i] -= part.normals[i] * HEM_CM;
+            part.normals[i] = -part.normals[i];
+        }
+        part
+    }
+}
+
+fn quad_normals(surface: &Surface, points: &[Vec3]) -> Vec<Vec3> {
+    normals(points, surface.quads.iter().map(|q| &q[..]))
 }
 
 /// A flat sole below one shoe. `side` is 1 for the left foot and -1 for the right foot.

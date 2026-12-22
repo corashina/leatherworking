@@ -1,0 +1,116 @@
+//! A test player. It uses only the public targets, so it can also play through the real plugins.
+//! It stops the program with a message when the work does not continue. Do not use it in the game.
+
+use leather_core::{Point, angle_along, path_length, point_along};
+use leather_data::shape::bounds;
+
+use crate::{Change, Gesture, ItemWork, Target};
+
+/// How exact the player is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Player {
+    /// The distance from each line, hole and edge.
+    pub error_mm: f32,
+    /// 1.0 is correct.
+    pub tension: f32,
+}
+
+impl Player {
+    pub const PERFECT: Self = Self { error_mm: 0.0, tension: 1.0 };
+}
+
+/// One pass over the work that is open now. A step with more pieces or coats needs more passes.
+pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
+    let active = work.active_piece().unwrap_or_default();
+    let mut out = Vec::new();
+    match work.target() {
+        Target::Layout { pieces } => {
+            let sheet = work.job().sheet();
+            for (i, piece) in pieces.into_iter().enumerate() {
+                let placed = sheet.pieces.iter().find(|p| p.piece == piece);
+                // A piece of another leather is not on the sheet.
+                let aside = Point { x: -500.0, y: 500.0 * i as f32 };
+                let (at, turned) = placed.map_or((aside, false), |p| (p.at, p.turned));
+                out.push(Gesture::Place { piece, at, turn_deg: if turned { 90.0 } else { 0.0 } });
+            }
+        }
+        Target::Paths(paths) => {
+            for path in paths.iter().filter(|p| p.piece == active) {
+                along(&path.path, 1.0, player.error_mm, |at| out.push(Gesture::Follow { at }));
+                out.push(Gesture::Lift);
+            }
+        }
+        Target::Hits(hits) => {
+            let next = work.next_hit();
+            let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
+            out.extend(hits[done..].iter().map(|h| Gesture::Hit {
+                at: Point { x: h.at.x + player.error_mm, y: h.at.y },
+                angle_rad: h.angle_rad,
+                force: 0.9,
+            }));
+        }
+        Target::Stitches { count, .. } => {
+            out.extend((0..count).map(|_| Gesture::Pull { tension: player.tension }));
+        }
+        Target::Edge(paths) => {
+            for path in paths.iter().filter(|p| p.piece == active) {
+                let cover = |at| out.push(Gesture::Cover { at, pressure: 0.8 });
+                along(&path.path, 2.5, player.error_mm, cover);
+            }
+            out.push(Gesture::Lift);
+        }
+        Target::Area { outline, .. } => {
+            let (low, high) = bounds(&outline);
+            let mut y = low.y + 5.0;
+            while y < high.y + 5.0 {
+                let mut x = low.x;
+                while x < high.x + 5.0 {
+                    out.push(Gesture::Cover { at: Point { x, y }, pressure: 0.8 });
+                    x += 5.0;
+                }
+                y += 10.0;
+            }
+            out.push(Gesture::Lift);
+        }
+        Target::Press { line, .. } => {
+            let press = |at| out.push(Gesture::Press { at, pressure: 0.8 });
+            along(&line, 2.5, player.error_mm, press);
+            out.push(Gesture::Lift);
+        }
+    }
+    out
+}
+
+/// Visits the path at equal steps, `error` mm to its left.
+fn along(path: &[Point], step: f32, error: f32, mut visit: impl FnMut(Point)) {
+    let length = path_length(path);
+    let count = (length / step).ceil().max(1.0) as usize;
+    for i in 0..=count {
+        let mm = length * i as f32 / count as f32;
+        let (p, angle) = (point_along(path, mm), angle_along(path, mm));
+        visit(Point { x: p.x - error * angle.sin(), y: p.y + error * angle.cos() });
+    }
+}
+
+/// Works until the current step is complete. It does not go to the next step.
+pub fn play_step(work: &mut ItemWork, player: &Player) {
+    for _ in 0..100 {
+        if work.progress() >= 1.0 {
+            return;
+        }
+        for gesture in gestures(work, player) {
+            work.apply(gesture).expect("the target accepts its gesture");
+        }
+    }
+    panic!("no progress: {:?} at {}", work.step(), work.progress());
+}
+
+/// Works until the item is complete. Gives the last change.
+pub fn finish(work: &mut ItemWork, player: &Player) -> Change {
+    let mut change = Change::None;
+    while work.step().is_some() {
+        play_step(work, player);
+        change = work.apply(Gesture::NextStep).expect("the step is complete");
+    }
+    change
+}

@@ -443,7 +443,7 @@ mod tests {
         }
         let stage_1 = catalog().tools.iter().filter(|t| t.stage == 1).map(|t| t.id.as_str());
         assert_eq!(used, stage_1.collect());
-        assert_eq!((used.len(), catalog().tools.len()), (24, 62));
+        assert_eq!((used.len(), catalog().tools.len()), (24, 65));
         assert_eq!(catalog().leathers.len(), 24);
     }
 

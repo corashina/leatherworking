@@ -421,6 +421,8 @@ pub enum StitchKind {
     Cross,
     /// A lace goes through larger holes.
     Lace,
+    /// One glover's needle goes in and out of soft leather. It needs no holes before the stitch.
+    Running,
 }
 
 /// A row of stitches.

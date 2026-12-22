@@ -592,8 +592,16 @@ impl<'a, 'b> Walk<'a, 'b> {
             }
             Action::Stitch { seams } => {
                 for seam in self.need_seams(step, seams) {
-                    if !self.punched.contains(seam.id.as_str()) {
-                        self.say(step, format!("{} has no holes yet", seam.id));
+                    let running = seam.kind == StitchKind::Running;
+                    if running == self.punched.contains(seam.id.as_str()) {
+                        let holes = if running { "needs no holes" } else { "has no holes yet" };
+                        self.say(step, format!("{} {holes}", seam.id));
+                    }
+                    if running != step.tools.iter().any(|t| t == "glovers_needle") {
+                        self.say(
+                            step,
+                            format!("{}: use a glover's needle only for a running stitch", seam.id),
+                        );
                     }
                     once(&mut self.stitched, &seam.id, &at, self.out);
                     let ids: Vec<&'a str> = seam.lines.iter().map(|l| l.piece()).collect();

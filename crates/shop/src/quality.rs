@@ -1,20 +1,5 @@
+pub use craft::PartScores;
 use serde::{Deserialize, Serialize};
-
-/// The score of each part, 0..=100. `None` when the item does not use the part.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PartScores {
-    /// Stitches and thread ends.
-    pub stitches: Option<u8>,
-    /// Marks, cuts and skiving.
-    pub cuts: Option<u8>,
-    pub edges: Option<u8>,
-    pub holes: Option<u8>,
-    /// Glue, folds and hardware.
-    pub assembly: Option<u8>,
-    /// Dye, stamp and flaws.
-    pub surface: Option<u8>,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

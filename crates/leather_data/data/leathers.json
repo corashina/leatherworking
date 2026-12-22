@@ -145,14 +145,15 @@
     "edges": ["paint", "fold", "burnish"],
     "firmness": 0.45,
     "reactions": [],
-    "look": "The surface has a fine, deep grain.",
+    "look": "The surface has a fine, deep grain. The pores are in half-moon groups.",
     "used_for": "Card holders, wallets and linings.",
     "tip": "It is strong when it is thin. Use it for many layers.",
     "sources": [
       {"fact": "tan", "url": "https://www.rmleathersupply.com/products/alran-sully-chevre-chagrin-goat-leather-samples"},
       {"fact": "thickness", "url": "https://www.rmleathersupply.com/products/alran-sully-chevre-chagrin-goat-leather-samples"},
       {"fact": "edge", "url": "https://www.rmleathersupply.com/products/alran-sully-chevre-chagrin-goat-leather-samples"},
-      {"fact": "look", "url": "https://www.rmleathersupply.com/products/alran-sully-chevre-chagrin-goat-leather-samples"}
+      {"fact": "look", "url": "https://www.rmleathersupply.com/products/alran-sully-chevre-chagrin-goat-leather-samples"},
+      {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Leather_hair_pores_-_Hair_follicles"}
     ],
     "open_facts": ["stamp"]
   },
@@ -189,14 +190,15 @@
     "edges": ["paint", "fold"],
     "firmness": 0.5,
     "reactions": [],
-    "look": "The grain is very fine and smooth.",
+    "look": "The grain is very fine and smooth. It has about three times more pores than adult cow leather.",
     "used_for": "Fine wallets, watch straps and small bags.",
     "tip": "Work slowly. Each small mark is visible on this surface.",
     "sources": [
       {"fact": "tan", "url": "https://www.leather-dictionary.com/index.php/Calfskin"},
       {"fact": "thickness", "url": "https://www.leather-dictionary.com/index.php/Calfskin"},
       {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
-      {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Calfskin"}
+      {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Calfskin"},
+      {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Leather_hair_pores_-_Hair_follicles"}
     ],
     "open_facts": ["edge"]
   },
@@ -251,18 +253,19 @@
     "tier": 4,
     "stage": 3,
     "tan": "vegetable",
-    "thickness_mm": [3.2, 5.2],
+    "thickness_mm": [2.0, 5.2],
     "stamp": "weak",
     "edges": ["burnish", "paint"],
     "firmness": 0.85,
     "reactions": [],
     "look": "The leather is dense and has much wax and tallow. The colour changes from place to place.",
     "used_for": "Dog collars, straps and work gear.",
-    "tip": "It is thick. Make the cut in several light passes.",
+    "tip": "Most of it is thick. Make the cut in several light passes.",
     "sources": [
       {"fact": "tan", "url": "https://weaverleathersupply.com/products/hermann-oak-old-world-russet-harness-leather"},
       {"fact": "thickness", "url": "https://weaverleathersupply.com/products/hermann-oak-old-world-russet-harness-leather"},
-      {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
+      {"fact": "thickness", "url": "https://www.rmleathersupply.com/products/wickett-craig-glazed-harness-leather-veg-tan"},
+      {"fact": "edge", "url": "https://www.rmleathersupply.com/products/wickett-craig-glazed-harness-leather-veg-tan"},
       {"fact": "look", "url": "https://weaverleathersupply.com/products/hermann-oak-old-world-russet-harness-leather"}
     ],
     "open_facts": ["stamp"]
@@ -297,7 +300,7 @@
     "tan": "chrome",
     "thickness_mm": [1.2, 2.0],
     "stamp": "no",
-    "edges": ["bind", "fold"],
+    "edges": ["raw", "bind"],
     "firmness": 0.3,
     "reactions": ["hair"],
     "look": "The hair stays on. It lies flat in one direction.",
@@ -307,9 +310,10 @@
       {"fact": "tan", "url": "https://weaverleathersupply.com/products/hair-on-hide-3-to-4-oz"},
       {"fact": "thickness", "url": "https://tandyleather.eu/products/hair-on-cowhides"},
       {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
+      {"fact": "edge", "url": "https://tandyleather.com/blogs/tandy-blog/a-complete-guide-to-working-with-and-caring-for-hair-on-leather-hides"},
       {"fact": "look", "url": "https://weaverleathersupply.com/products/hair-on-hide-3-to-4-oz"}
     ],
-    "open_facts": ["edge"]
+    "open_facts": []
   },
   {
     "id": "rawhide",
@@ -460,9 +464,10 @@
     "sources": [
       {"fact": "tan", "url": "https://www.stitchdown.com/how-leathers-age/horween-boot-shoe-leathers/"},
       {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
+      {"fact": "thickness", "url": "https://www.rmleathersupply.com/products/shinki-hikaku-shell-cordovan-veg-tanned-cedar"},
       {"fact": "look", "url": "https://www.stitchdown.com/how-leathers-age/horween-boot-shoe-leathers/"}
     ],
-    "open_facts": ["thickness", "stamp"]
+    "open_facts": ["stamp"]
   },
   {
     "id": "lambskin_nappa",
@@ -475,14 +480,15 @@
     "edges": ["fold"],
     "firmness": 0.05,
     "reactions": [],
-    "look": "It is thin, very smooth and has a light shine.",
+    "look": "It is thin, very smooth and has a light shine. The pores are in rows.",
     "used_for": "Clothes, gloves and linings.",
     "tip": "A nail can mark it. Use clips, not pins.",
     "sources": [
       {"fact": "tan", "url": "https://nona-source.com/products/c24vl0082"},
       {"fact": "thickness", "url": "https://nona-source.com/products/c24vl0082"},
       {"fact": "stamp", "url": "https://cdn.shopify.com/s/files/1/0577/8253/4343/files/Identity_Guides_Stamping_Embossing_Leather.pdf"},
-      {"fact": "look", "url": "https://nona-source.com/products/c24vl0082"}
+      {"fact": "look", "url": "https://nona-source.com/products/c24vl0082"},
+      {"fact": "look", "url": "https://www.leather-dictionary.com/index.php/Leather_hair_pores_-_Hair_follicles"}
     ],
     "open_facts": ["edge"]
   },
@@ -524,10 +530,9 @@
     "tip": "Make it damp before you cut or shape it.",
     "sources": [
       {"fact": "tan", "url": "https://tandyleather.com/collections/all/products/veg-tan-sole-bend"},
-      {"fact": "thickness", "url": "https://tandyleather.com/collections/all/products/veg-tan-sole-bend"},
       {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
       {"fact": "look", "url": "https://tandyleather.com/collections/all/products/veg-tan-sole-bend"}
     ],
-    "open_facts": ["stamp"]
+    "open_facts": ["thickness", "stamp"]
   }
 ]
