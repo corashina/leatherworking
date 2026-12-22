@@ -56,6 +56,8 @@ This makes pictures without a window. It uses the light of the game.
 ```sh
 cargo run -q -p tool_models --example preview -- craft_knife bench --out /tmp/tools --only rest,blade
 cargo run -q -p tool_models --example preview -- all --out /tmp/tools
+# All tools together on the bench:
+cargo run -q -p tool_models --example preview -- table --out /tmp/tools
 ```
 
 A `View` in the model gives each close picture.

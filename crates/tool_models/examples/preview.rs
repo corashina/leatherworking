@@ -4,7 +4,7 @@
 //!
 //! Options: `--out <folder>`, `--size <width>x<height>`, `--only <view>,<view>`.
 //! Views: `rest` (on the bench), `work` (as in use) and all views of the model.
-//! `all` as the model name takes all tools.
+//! `all` as the model name takes all tools. `table` puts all tools together on the bench.
 
 use std::f32::consts::PI;
 use std::path::PathBuf;
@@ -17,7 +17,6 @@ use bevy::camera::{Hdr, RenderTarget};
 use bevy::light::{
     CascadeShadowConfigBuilder, GeneratedEnvironmentMapLight, ShadowFilteringMethod,
 };
-use bevy::pbr::ContactShadows;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, PipelineCache, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
@@ -30,9 +29,8 @@ use bevy::winit::WinitPlugin;
 use tool_models::{Model, Surface, ToolKind, ToolMaterial, ToolModelsPlugin, build};
 
 struct Shot {
-    model: Model,
+    models: Vec<(Model, Transform)>,
     file: PathBuf,
-    place: Transform,
     at: Vec3,
     from: Vec3,
     width: f32,
@@ -58,6 +56,7 @@ fn main() {
     let mut size = UVec2::new(1120, 700);
     let mut only: Option<Vec<String>> = None;
     let mut models = Vec::new();
+    let mut table = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().expect("this option needs a value");
@@ -69,6 +68,7 @@ fn main() {
                 let (w, h) = text.split_once('x').expect("use 1280x800");
                 size = UVec2::new(w.parse().unwrap(), h.parse().unwrap());
             }
+            "table" => table = true,
             "all" => models.extend(ToolKind::ALL.map(Model::Tool)),
             id => models.push(Model::from_id(id).unwrap_or_else(|| panic!("no model {id}"))),
         }
@@ -83,7 +83,7 @@ fn main() {
         let mut add = |name: &str, place: Transform, at: Vec3, from: Vec3, width: f32| {
             if only.as_ref().is_none_or(|o| o.iter().any(|n| n == name)) {
                 let file = out.join(format!("{}-{name}.png", model.id()));
-                shots.push(Shot { model, file, place, at, from, width });
+                shots.push(Shot { models: vec![(model, place)], file, at, from, width });
             }
         };
         let (low, high) = tool.bounds(tool.lies);
@@ -98,6 +98,17 @@ fn main() {
         add("work", work, middle + work.translation, Vec3::new(0.55, 0.45, 1.0), wide);
         for v in &tool.views {
             add(v.name, work, v.at + work.translation, v.from, v.width);
+        }
+    }
+    if table {
+        for (name, at, from, width) in [
+            ("table", Vec3::new(0.0, 5.0, -2.0), Vec3::new(-0.1, 0.72, 1.0), 122.0),
+            ("table-left", Vec3::new(-29.0, 2.0, 4.0), Vec3::new(-0.3, 0.75, 1.0), 50.0),
+            ("table-right", Vec3::new(27.0, 2.0, 6.0), Vec3::new(0.3, 0.75, 1.0), 50.0),
+            ("table-mat", Vec3::new(-2.0, 0.5, 9.0), Vec3::new(-0.35, 0.6, 1.0), 36.0),
+        ] {
+            let file = out.join(format!("{name}.png"));
+            shots.push(Shot { models: full_table(), file, at, from, width });
         }
     }
     if shots.is_empty() {
@@ -126,6 +137,45 @@ fn main() {
         .insert_resource(compiling)
         .add_systems(Render, find_compiling.in_set(RenderSystems::Cleanup));
     app.run();
+}
+
+/// All tools on the bench: x and z in cm, the height below the tool, and the turn in degrees.
+fn full_table() -> Vec<(Model, Transform)> {
+    use ToolKind::*;
+    const MAT: f32 = 0.3;
+    [
+        (CuttingMat, -2.0, 8.0, 0.0, 0.0),
+        (SteelRuler, -3.0, 1.5, MAT, 3.0),
+        (CraftKnife, -7.0, 9.5, MAT, 24.0),
+        (WingDivider, 9.0, 10.5, MAT, -32.0),
+        (ScratchAwl, 1.5, 15.5, MAT, 14.0),
+        (HarnessNeedles, -15.0, 17.5, MAT, 6.0),
+        (StoneSlab, -40.0, -14.0, 0.0, 4.0),
+        (SkivingKnife, -39.5, -14.0, 3.35, 28.0),
+        (LetterStamps, -19.0, -18.0, 0.0, -4.0),
+        (WaterSponge, -31.0, -1.5, 0.0, 20.0),
+        (PunchingBoard, 4.0, -19.0, 0.0, -3.0),
+        (StitchingChisel4mm, 3.0, -22.0, 1.3, 12.0),
+        (RoundHolePunch, 2.0, -18.0, 1.3, 9.0),
+        (RivetSetter, 4.0, -14.5, 1.3, 14.0),
+        (StitchingPony, 40.0, -19.0, 0.0, -14.0),
+        (Mallet, 32.0, 1.0, 0.0, -20.0),
+        (WoodBurnisher, 29.0, 10.5, 0.0, 12.0),
+        (EdgeBeveler, 46.0, 11.0, 0.0, 16.0),
+        (EdgePaintTool, 47.0, 14.5, 0.0, 10.0),
+        (SandingStick, 32.0, 17.5, 0.0, 4.0),
+        (ThreadScissors, -32.0, 21.0, 0.0, 35.0),
+        (GlueBrush, -40.0, 7.0, 0.0, 14.0),
+        (WoolDauber, -38.0, 12.0, 0.0, -12.0),
+        (BoneFolder, -45.0, 18.5, 0.0, 48.0),
+    ]
+    .map(|(kind, x, z, y, turn): (_, f32, f32, f32, f32)| {
+        let place = Transform::from_xyz(x, y, z)
+            .with_rotation(Quat::from_rotation_y(turn.to_radians()))
+            * build(Model::Tool(kind)).rest();
+        (Model::Tool(kind), place)
+    })
+    .to_vec()
 }
 
 fn find_compiling(cache: Res<PipelineCache>, compiling: Res<Compiling>) {
@@ -217,7 +267,6 @@ fn studio(
         Hdr,
         Msaa::Sample4,
         ShadowFilteringMethod::Gaussian,
-        ContactShadows { linear_steps: 12, thickness: 0.06, length: 0.12 },
         GeneratedEnvironmentMapLight {
             environment_map: images.add(room_image()),
             intensity: 420.0,
@@ -229,7 +278,8 @@ fn studio(
             illuminance: 4_600.0,
             color: Color::srgb(1.0, 0.965, 0.91),
             shadow_maps_enabled: true,
-            contact_shadows_enabled: true,
+            shadow_depth_bias: 0.01,
+            shadow_normal_bias: 0.8,
             ..default()
         },
         Transform::from_xyz(-8.0, 6.0, -6.5).looking_at(Vec3::ZERO, Vec3::Y),
@@ -240,7 +290,7 @@ fn studio(
         DirectionalLight { illuminance: 1_900.0, color: Color::srgb(1.0, 0.74, 0.47), ..default() },
         Transform::from_xyz(19.0, 21.0, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    if plan.shots.iter().all(|s| s.model != Model::Bench) {
+    if plan.shots.iter().all(|s| s.models[0].0 != Model::Bench) {
         commands.spawn((Model::Bench, Backdrop));
         return;
     }
@@ -271,6 +321,7 @@ fn take_pictures(
     models: Query<Entity, (With<Model>, Without<Backdrop>)>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
     sun: Single<Entity, With<Sun>>,
+    mut backdrop: Query<&mut Visibility, With<Backdrop>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if plan.next > 0 && plan.wait == 0 && plan.taken.load(Ordering::Relaxed) < plan.next as u32 {
@@ -285,11 +336,15 @@ fn take_pictures(
         for entity in &models {
             commands.entity(entity).despawn();
         }
-        commands.spawn((shot.model, shot.place));
+        commands.spawn_batch(shot.models.clone());
         let aspect = plan.size.x as f32 / plan.size.y as f32;
         let distance = shot.width / aspect / 2.0 / (FOV / 2.0).tan();
         let eye = shot.at + shot.from.normalize() * distance;
         **camera = Transform::from_translation(eye).looking_at(shot.at, Vec3::Y);
+        // From below the top of the bench, the bench hides the tool.
+        for mut seen in &mut backdrop {
+            *seen = if eye.y > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
+        }
         commands.entity(*sun).insert(
             CascadeShadowConfigBuilder {
                 num_cascades: 2,
@@ -304,7 +359,8 @@ fn take_pictures(
         return;
     }
     // The first frames make the shader programs and the soft room light.
-    let enough = if plan.next == 0 { 12 } else { 4 };
+    // The plugin makes one new model in each frame.
+    let enough = if plan.next == 0 { 12 + shot.models.len() as u32 } else { 4 };
     plan.wait += 1;
     if plan.wait < enough || compiling.0.load(Ordering::Relaxed) {
         return;
