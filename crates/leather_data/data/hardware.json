@@ -1,0 +1,202 @@
+[
+  {
+    "id": "split_ring_25",
+    "name": "Split key ring, 25 mm",
+    "size_mm": [25, 25, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It holds keys."
+  },
+  {
+    "id": "rivet_8",
+    "name": "Double cap rivet, 8 mm cap, long",
+    "size_mm": [8, 8, 8],
+    "hole_mm": 3.0,
+    "grip_mm": [3.0, 6.5],
+    "purpose": "It joins layers without thread."
+  },
+  {
+    "id": "rivet_8_short",
+    "name": "Double cap rivet, 8 mm cap, short",
+    "size_mm": [8, 8, 5],
+    "hole_mm": 3.0,
+    "grip_mm": [1.4, 3.5],
+    "purpose": "It joins thin layers without thread."
+  },
+  {
+    "id": "snap_12",
+    "name": "Snap, 12.5 mm cap",
+    "size_mm": [12.5, 12.5, 6],
+    "hole_mm": 4.0,
+    "grip_mm": null,
+    "purpose": "It closes a flap. It opens with a pull."
+  },
+  {
+    "id": "magnet_snap_18",
+    "name": "Magnetic snap, 18 mm",
+    "size_mm": [18, 18, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a flap without force."
+  },
+  {
+    "id": "belt_buckle_38",
+    "name": "Belt buckle for a 38 mm strap",
+    "size_mm": [60, 50, 8],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a belt."
+  },
+  {
+    "id": "watch_buckle_18",
+    "name": "Watch buckle, 18 mm",
+    "size_mm": [24, 18, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a watch strap."
+  },
+  {
+    "id": "spring_bar_20",
+    "name": "Spring bar, 20 mm",
+    "size_mm": [20, 1.5, 1.5],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It holds a strap on a watch."
+  },
+  {
+    "id": "roller_buckle_25",
+    "name": "Roller buckle, 25 mm",
+    "size_mm": [38, 33, 6],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a strap. The roller protects the leather."
+  },
+  {
+    "id": "d_ring_20",
+    "name": "D-ring, 20 mm",
+    "size_mm": [24, 16, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It holds a strap or a hook."
+  },
+  {
+    "id": "d_ring_25",
+    "name": "D-ring, 25 mm",
+    "size_mm": [30, 20, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It holds a strap or a hook."
+  },
+  {
+    "id": "slider_25",
+    "name": "Strap slider, 25 mm",
+    "size_mm": [32, 20, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It changes the length of a strap."
+  },
+  {
+    "id": "swivel_hook_25",
+    "name": "Swivel hook, 25 mm",
+    "size_mm": [30, 55, 8],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It joins a strap to a ring."
+  },
+  {
+    "id": "o_ring_32",
+    "name": "O-ring, 32 mm",
+    "size_mm": [40, 40, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It joins straps."
+  },
+  {
+    "id": "chicago_screw_10",
+    "name": "Chicago screw, 10 mm head",
+    "size_mm": [10, 10, 10],
+    "hole_mm": 5.0,
+    "grip_mm": [4.0, 10.0],
+    "purpose": "It joins layers. You can open it again."
+  },
+  {
+    "id": "zip_metal_200",
+    "name": "Metal zip, 200 mm",
+    "size_mm": [200, 30, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes an opening."
+  },
+  {
+    "id": "zip_metal_300",
+    "name": "Metal zip, 300 mm",
+    "size_mm": [300, 30, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes an opening."
+  },
+  {
+    "id": "zip_metal_420",
+    "name": "Metal zip, 420 mm",
+    "size_mm": [420, 30, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes an opening on more than one side."
+  },
+  {
+    "id": "zip_metal_600",
+    "name": "Metal zip, 600 mm, opens at the end",
+    "size_mm": [600, 32, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes the front of a jacket."
+  },
+  {
+    "id": "zip_metal_700",
+    "name": "Metal zip, 700 mm, two sliders",
+    "size_mm": [700, 32, 3],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a large bag."
+  },
+  {
+    "id": "tuck_lock",
+    "name": "Tuck lock",
+    "size_mm": [35, 30, 8],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a flap with a turn or a push."
+  },
+  {
+    "id": "lace_eyelet_5",
+    "name": "Eyelet, 5 mm",
+    "size_mm": [9, 9, 4],
+    "hole_mm": 5.0,
+    "grip_mm": [0.8, 3.0],
+    "purpose": "It protects a hole for a lace."
+  },
+  {
+    "id": "elastic_band_40",
+    "name": "Elastic band, 40 mm wide",
+    "size_mm": [60, 40, 1.5],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It lets a boot open and close."
+  },
+  {
+    "id": "button_20",
+    "name": "Horn button, 20 mm",
+    "size_mm": [20, 20, 4],
+    "hole_mm": 0,
+    "grip_mm": null,
+    "purpose": "It closes a vest."
+  },
+  {
+    "id": "bag_foot_12",
+    "name": "Bag foot, 12 mm",
+    "size_mm": [12, 12, 8],
+    "hole_mm": 4.0,
+    "grip_mm": null,
+    "purpose": "It keeps the base of a bag off the ground."
+  }
+]

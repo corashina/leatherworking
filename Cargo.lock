@@ -3126,6 +3126,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "leather_data"
+version = "0.1.0"
+dependencies = [
+ "leather_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "leather_render"
 version = "0.1.0"
 dependencies = [
