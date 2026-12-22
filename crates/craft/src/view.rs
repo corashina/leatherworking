@@ -45,6 +45,11 @@ pub struct EdgeState {
 }
 
 impl ItemWork {
+    /// The patterns on the hide so far: piece, centre and turn in degrees. In the space of `Place`.
+    pub fn patterns(&self) -> impl Iterator<Item = (&str, Point, f32)> {
+        self.log.iter().flat_map(|l| &l.places).map(|p| (p.piece.as_str(), p.at, p.turn_deg))
+    }
+
     /// A piece that is not in this item gives an empty view.
     pub fn piece_view(&self, piece: &str) -> PieceView {
         let job = self.job();

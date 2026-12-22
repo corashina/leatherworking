@@ -1,9 +1,10 @@
-//! The knife, the chisel and the needle.
+//! Temporary tools: a knife, a chisel, a needle and a simple stick for all other tools.
 
 use bevy::prelude::*;
-use leather_core::Step;
-use leather_core::ecs::{BenchSet, MM_TO_WORLD, ToolPose, Work, to_world, world_rotation};
+use craft::ecs::HeldTool;
+use leather_core::ecs::{BenchSet, MM_TO_WORLD, ToolPose, to_world, world_rotation};
 
+use crate::arrange::Drawings;
 use crate::piece_mesh::Builder;
 
 pub struct ToolsPlugin;
@@ -14,9 +15,31 @@ impl Plugin for ToolsPlugin {
     }
 }
 
-/// The tool for this step. Its point is at the origin and its long side goes along x.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Knife,
+    Chisel,
+    Needle,
+    Stick,
+}
+
+/// `id` is a tool id of `leather_data`.
+fn shape_of(id: &str) -> Shape {
+    let has = |words: &[&str]| words.iter().any(|w| id.contains(w));
+    if has(&["knife"]) {
+        Shape::Knife
+    } else if has(&["needle"]) {
+        Shape::Needle
+    } else if has(&["chisel", "_punch", "_iron"]) {
+        Shape::Chisel
+    } else {
+        Shape::Stick
+    }
+}
+
+/// One tool. Its point is at the origin and its long side goes along x.
 #[derive(Component)]
-struct Tool(Step);
+struct Tool(Shape);
 
 /// A ring of a tool: height, then the middle, half length and half width at that height. In mm.
 type Ring = (f32, f32, f32, f32);
@@ -57,7 +80,7 @@ fn spawn_tools(
         ),
         (brass.clone(), 20, vec![(25.0, -15.5, 5.6, 3.6), (31.0, -19.0, 5.8, 3.9)]),
         (
-            handle,
+            handle.clone(),
             20,
             vec![
                 (31.0, -19.0, 4.4, 3.2),
@@ -101,13 +124,26 @@ fn spawn_tools(
             (44.0, -17.6, 0.2, 0.12),
         ],
     )];
+    let stick = [(
+        handle,
+        20,
+        vec![
+            (0.0, 0.0, 1.2, 1.2),
+            (0.8, 0.0, 2.4, 2.4),
+            (12.0, 0.0, 3.0, 3.0),
+            (70.0, 0.0, 4.6, 4.6),
+            (96.0, 0.0, 4.2, 4.2),
+            (99.0, 0.0, 2.2, 2.2),
+        ],
+    )];
     let groups = [
-        (Step::Cut, knife.to_vec()),
-        (Step::Punch, chisel.to_vec()),
-        (Step::Stitch, needle.to_vec()),
+        (Shape::Knife, knife.to_vec()),
+        (Shape::Chisel, chisel.to_vec()),
+        (Shape::Needle, needle.to_vec()),
+        (Shape::Stick, stick.to_vec()),
     ];
-    for (step, parts) in groups {
-        commands.spawn((Tool(step), Transform::default(), Visibility::Hidden)).with_children(
+    for (shape, parts) in groups {
+        commands.spawn((Tool(shape), Transform::default(), Visibility::Hidden)).with_children(
             |tool| {
                 for (material, sides, rings) in parts {
                     tool.spawn((
@@ -121,16 +157,19 @@ fn spawn_tools(
 }
 
 fn draw_tool(
-    work: Res<Work>,
+    held: Res<HeldTool>,
+    drawings: Res<Drawings>,
     pose: Res<ToolPose>,
     mut tools: Query<(&Tool, &mut Transform, &mut Visibility)>,
 ) {
+    let held = held.0.as_deref().map(shape_of);
     let finite = pose.at.is_finite() && pose.lift_mm.is_finite() && pose.angle_rad.is_finite();
     for (tool, mut place, mut visibility) in &mut tools {
-        let show = pose.visible && finite && tool.0 == work.0.step;
+        let show = pose.visible && finite && held == Some(tool.0);
         visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
         if show {
-            place.translation = to_world(pose.at, work.0.spec.thickness_mm + pose.lift_mm);
+            // `craft` gives the place on the active piece, but another piece can lie on it.
+            place.translation = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
             place.rotation = world_rotation(pose.angle_rad);
         }
     }
@@ -173,4 +212,25 @@ fn ring_mesh(rings: &[Ring], sides: usize) -> Mesh {
         }
     }
     mesh.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tool_ids_give_the_correct_shapes() {
+        for (id, shape) in [
+            ("craft_knife", Shape::Knife),
+            ("skiving_knife", Shape::Knife),
+            ("stitching_chisel_4mm", Shape::Chisel),
+            ("round_hole_punch", Shape::Chisel),
+            ("pricking_iron", Shape::Chisel),
+            ("harness_needles", Shape::Needle),
+            ("scratch_awl", Shape::Stick),
+            ("punching_board", Shape::Stick),
+        ] {
+            assert_eq!(shape_of(id), shape, "{id}");
+        }
+    }
 }

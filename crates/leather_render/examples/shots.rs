@@ -1,4 +1,4 @@
-//! Draws each state of the sample without a window and saves pictures.
+//! Draws the sample and items in different steps without a window, and saves pictures.
 //! `cargo run -p leather_render --example shots -- [folder] [states] [width] [views]`
 //! `states` and `views` are lists with commas, or `all`: `/tmp/shots whole,stitched 1600 near,low`.
 
@@ -10,9 +10,12 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, ToolPose, Work};
+use craft::ecs::{Bench, CraftPlugin, HeldTool};
+use craft::robot::{Player, gestures, play_step};
+use craft::{Gesture, ItemWork, PieceView};
+use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, ToolPose};
 use leather_core::{BenchEvent, PieceRecord, PieceSpec, Point, angle_along};
-use leather_render::LeatherRenderPlugin;
+use leather_render::{Drawings, Extra, LeatherLook, LeatherRenderPlugin, PieceDrawing};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
@@ -30,7 +33,7 @@ fn main() {
         WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() };
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(window).disable::<WinitPlugin>())
-        .add_plugins((ContractPlugin, LeatherRenderPlugin))
+        .add_plugins((ContractPlugin, CraftPlugin, LeatherRenderPlugin))
         .init_resource::<Saved>()
         .add_observer(|_: On<ScreenshotCaptured>, mut saved: ResMut<Saved>| saved.0 += 1);
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new_target_texture(
@@ -46,20 +49,44 @@ fn main() {
     app.finish();
     app.cleanup();
 
+    let mut shots = Vec::new();
     for state in ["whole", "cutting", "cut", "punched", "stitched"] {
-        if !wanted(2, state) {
-            continue;
+        if wanted(2, state) {
+            shots.push((state, None));
         }
-        let (record, pose) = prepare(state);
-        app.world_mut().resource_mut::<Work>().0 = record;
-        *app.world_mut().resource_mut::<ToolPose>() = pose;
+    }
+    for item in ITEMS {
+        if wanted(2, item.0) {
+            shots.push((item.0, Some(item)));
+        }
+    }
+    for (state, item) in shots {
+        let world = app.world_mut();
+        *world.resource_mut::<ToolPose>() = ToolPose::default();
+        if let Some((_, id, leather, step, part, _)) = item {
+            world.insert_resource(Bench(play(id, leather, step, *part)));
+        } else {
+            let (record, pose, tool) = prepare(state);
+            world.resource_mut::<Drawings>().pieces = vec![drawing(&record)];
+            *world.resource_mut::<ToolPose>() = pose;
+            world.resource_mut::<HeldTool>().0 = Some(tool.into());
+        }
         let near =
             if state == "whole" { Vec3::new(1.0, 0.2, 0.6) } else { Vec3::new(0.0, 0.2, 1.7) };
-        for (view, from, to) in [
+        let mut views = [
             ("full", Vec3::new(0.0, 9.0, 6.0), Vec3::ZERO),
             ("near", near + Vec3::new(0.0, 3.0, 2.0), near),
             ("low", Vec3::new(-2.6, 1.0, 4.6), Vec3::new(-0.4, 0.15, 1.4)),
-        ] {
+        ];
+        if let Some((_, _, _, _, _, near)) = item {
+            let near = Vec3::from_array(*near);
+            views = [
+                ("full", Vec3::new(0.0, 24.0, 14.0), Vec3::new(0.0, 0.0, 0.6)),
+                ("near", near + Vec3::new(0.0, 3.6, 2.6), near),
+                ("low", near + Vec3::new(-1.2, 0.9, 2.2), near),
+            ];
+        }
+        for (view, from, to) in views {
             if !wanted(4, view) {
                 continue;
             }
@@ -71,10 +98,10 @@ fn main() {
                     break;
                 }
             }
-            // The waste needs time to move.
+            // The new shapes need some frames.
             for _ in 0..4 {
                 app.update();
-                std::thread::sleep(std::time::Duration::from_millis(150));
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
             let path = Path::new(&folder).join(format!("{state}-{view}.png"));
             let before = app.world().resource::<Saved>().0;
@@ -86,11 +113,71 @@ fn main() {
     }
 }
 
-fn prepare(state: &str) -> (PieceRecord, ToolPose) {
+/// Name, item, leather, step, the part of the step that is done, and the place for a near view.
+type Shot = (&'static str, &'static str, &'static str, &'static str, f32, [f32; 3]);
+
+const ITEMS: &[Shot] = &[
+    ("layout", "card_holder", "veg_tan", "choose", 0.6, [0.0, 0.1, 0.0]),
+    ("wet", "key_fob", "veg_tan", "stamp", 0.7, [3.5, 0.2, 0.0]),
+    ("letters", "key_fob", "veg_tan", "dye", 0.0, [3.5, 0.2, 0.0]),
+    ("dye", "key_fob", "veg_tan", "dye", 0.3, [0.0, 0.2, 0.0]),
+    ("bevel", "key_fob", "veg_tan", "bevel", 0.5, [0.0, 0.2, 1.2]),
+    ("burnish", "key_fob", "veg_tan", "burnish", 0.5, [0.0, 0.2, 1.2]),
+    ("rivets", "key_fob", "pull_up", "end", 0.0, [-3.5, 0.2, 0.6]),
+    ("skive", "card_holder", "carpincho", "skive_turns", 0.6, [-3.6, 0.1, 3.0]),
+    ("cutting_holder", "card_holder", "veg_tan", "cut", 0.1, [-4.0, 0.1, 3.4]),
+    ("glue", "card_holder", "veg_tan", "glue_pockets", 0.4, [-3.6, 0.1, 2.0]),
+    ("punch", "card_holder", "veg_tan", "punch_rim", 0.5, [-3.6, 0.3, 3.2]),
+    ("stitch", "card_holder", "veg_tan", "stitch_rim", 0.6, [-3.6, 0.3, 3.2]),
+    ("holder", "card_holder", "pull_up", "end", 0.0, [-3.6, 0.3, 3.2]),
+    ("paint", "card_holder", "goatskin", "end", 0.0, [-3.6, 0.3, 3.2]),
+    ("wallet", "folding_wallet", "veg_tan", "stitch_rim", 0.5, [-9.0, 0.1, 3.6]),
+    ("wallet_end", "folding_wallet", "carpincho", "fold", 0.0, [-1.0, 0.3, 3.6]),
+];
+
+fn play(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
+    let mut work = ItemWork::start(item, leather, "AÑB").unwrap();
+    while work.step().is_some_and(|s| s.id != step) {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    while work.step().is_some() && work.progress() < part {
+        for gesture in gestures(&work, &Player::PERFECT) {
+            if work.progress() < part {
+                work.apply(gesture).unwrap();
+            }
+        }
+    }
+    work
+}
+
+/// The sample of stage 0. Its look must stay the same.
+fn drawing(r: &PieceRecord) -> PieceDrawing {
+    let at = |i: usize| r.holes[i].at;
+    let cutting = r.step == leather_core::Step::Cut;
+    let view = PieceView {
+        outline: r.outline_after_cut(),
+        thickness_mm: r.spec.thickness_mm,
+        cut_so_far: if cutting { vec![r.cut.clone()] } else { Vec::new() },
+        cut_free: !cutting,
+        holes: r.holes.clone(),
+        stitches: r.stitches.iter().map(|s| (at(s.from), at(s.to), s.tension)).collect(),
+        ..default()
+    };
+    PieceDrawing {
+        id: "sample".into(),
+        view,
+        extra: Extra::default(),
+        look: LeatherLook::VEG_TAN,
+        place: Isometry3d::IDENTITY,
+    }
+}
+
+fn prepare(state: &str) -> (PieceRecord, ToolPose, &'static str) {
     let mut r = PieceRecord::new(PieceSpec::sample());
     let mut pose = ToolPose::default();
     if state == "whole" {
-        return (r, pose);
+        return (r, pose, "craft_knife");
     }
     let line = r.spec.cut_line.clone();
     let wave = |p: &Point| Point { x: p.x, y: p.y + 0.25 * (p.x * 0.21).sin() };
@@ -102,7 +189,7 @@ fn prepare(state: &str) -> (PieceRecord, ToolPose) {
         let angle_rad = angle_along(&line, 47.0);
         let at = *r.cut.last().unwrap();
         pose = ToolPose { visible: true, at, angle_rad, lift_mm: -1.8, effort: 1.0 };
-        return (r, pose);
+        return (r, pose, "craft_knife");
     }
     r.apply(BenchEvent::CutDone).unwrap();
     let holes = match state {
@@ -125,5 +212,5 @@ fn prepare(state: &str) -> (PieceRecord, ToolPose) {
             r.apply(BenchEvent::Stitch { tension: if i == 7 { 0.35 } else { 1.0 } }).unwrap();
         }
     }
-    (r, pose)
+    (r, pose, if state == "punched" { "stitching_chisel_4mm" } else { "harness_needles" })
 }

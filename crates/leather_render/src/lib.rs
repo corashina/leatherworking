@@ -1,19 +1,29 @@
 //! Draws the leather, the bench and the tools.
 
+mod arrange;
+mod letters;
+mod look;
+mod marks;
 mod material;
 mod piece_mesh;
+mod pieces;
 mod ready;
 mod scene;
+mod targets;
 mod thread;
 mod tools;
 
 use bevy::prelude::*;
 
+pub use arrange::{Drawings, PieceDrawing, arrange};
+pub use look::LeatherLook;
+pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial, WoodMaterial};
 pub use piece_mesh::{cut_band_mesh, piece_mesh};
 pub use thread::stitch_mesh;
 
-/// Needs `leather_core::ecs::ContractPlugin` and `DefaultPlugins`.
+/// Draws `craft::ecs::Bench`. Without it, only the table is there.
+/// Needs `leather_core::ecs::ContractPlugin`, `craft::ecs::CraftPlugin` and `DefaultPlugins`.
 pub struct LeatherRenderPlugin;
 
 impl Plugin for LeatherRenderPlugin {
@@ -21,6 +31,7 @@ impl Plugin for LeatherRenderPlugin {
         app.add_plugins((
             material::MaterialsPlugin,
             scene::ScenePlugin,
+            pieces::PiecesPlugin,
             tools::ToolsPlugin,
             ready::ReadyPlugin,
         ));

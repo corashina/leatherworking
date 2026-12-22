@@ -1,4 +1,4 @@
-// Undyed vegetable-tanned leather. The grain is calculated in piece space, in mm.
+// Leather and the work on it. The grain is calculated in piece space, in mm.
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
@@ -14,10 +14,13 @@ struct LeatherParams {
     roughness: f32,
     seed: u32,
     thickness_mm: f32,
+    // The world directions of piece +x and piece +y.
+    x_axis: vec4<f32>,
+    y_axis: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> params: LeatherParams;
-// Item 0: count of holes, count of stitches. Then the holes (x, y, angle, open), then the stitches (from, to).
+// `marks.rs` gives the layout: a grid, then a list of near marks for each cell.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage, read> marks: array<vec4<f32>>;
 
 struct Grain { height: f32, wrinkle: f32, pore: f32, scar: f32 }
@@ -92,41 +95,130 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     return out;
 }
 
-struct Marks { height: f32, inside: f32, press: f32 }
+struct Marks {
+    height: f32,
+    inside: f32,
+    press: f32,
+    line: f32,
+    // Distance to the nearest edge with work on it, then its state: finish, sanded, bevelled, finished.
+    edge_away: f32,
+    edge: vec4<f32>,
+}
+
+fn line_distance(p: vec2<f32>, ends: vec4<f32>) -> f32 {
+    let a = ends.xy;
+    let b = ends.zw;
+    let along = clamp(dot(p - a, b - a) / max(dot(b - a, b - a), 0.01), 0.0, 1.0);
+    return distance(p, mix(a, b, along));
+}
 
 fn work_marks(p: vec2<f32>) -> Marks {
     var out: Marks;
-    let holes = u32(marks[0].x);
-    let stitches = u32(marks[0].y);
-    for (var i = 1u; i <= holes; i++) {
-        let hole = marks[i];
-        let d = p - hole.xy;
-        if dot(d, d) > 9.0 { continue; }
-        let c = cos(hole.z);
-        let s = sin(hole.z);
-        let q = vec2<f32>(c * d.x + s * d.y, -s * d.x + c * d.y);
-        let half_long = 0.25 + 1.05 * hole.w;
-        let half_wide = 0.09 + 0.20 * hole.w;
-        let t = q.x / half_long;
-        // The slit is a thin leaf shape with sharp ends.
-        let side = abs(q.y) - half_wide * max(1.0 - t * t, 0.0);
-        let away = length(vec2<f32>(max(abs(q.x) - half_long, 0.0), max(side, 0.0)));
-        let inside = select(0.0, smoothstep(0.03, -0.05, side), abs(t) < 1.0);
-        out.inside = max(out.inside, inside);
-        out.height -= 0.13 * exp(-away * away / 0.075) + 0.05 * exp(-away * away / 0.5);
-        // A small lip outside the pressed rim.
-        out.height += 0.022 * exp(-(away - 0.62) * (away - 0.62) / 0.04);
-        out.press = max(out.press, exp(-away * away / 0.10));
+    out.edge_away = 100.0;
+    let c = floor((p - marks[1].xy) / marks[0].z);
+    if any(c < vec2<f32>(0.0)) || any(c >= marks[0].xy) { return out; }
+    let cell = marks[2u + 2u * u32(c.y * marks[0].x + c.x)];
+    let first = u32(cell.x);
+    let end = first + 2u * u32(cell.y);
+    for (var i = first; i < end; i += 2u) {
+        let mark = marks[i];
+        let more = marks[i + 1u];
+        let kind = u32(more.x);
+        if kind == 0u {
+            // A slit.
+            let d = p - mark.xy;
+            if dot(d, d) > 9.0 { continue; }
+            let c = cos(mark.z);
+            let s = sin(mark.z);
+            let q = vec2<f32>(c * d.x + s * d.y, -s * d.x + c * d.y);
+            let half_long = 0.25 + 1.05 * mark.w;
+            let half_wide = 0.09 + 0.20 * mark.w;
+            let t = q.x / half_long;
+            // The slit is a thin leaf shape with sharp ends.
+            let side = abs(q.y) - half_wide * max(1.0 - t * t, 0.0);
+            let away = length(vec2<f32>(max(abs(q.x) - half_long, 0.0), max(side, 0.0)));
+            let inside = select(0.0, smoothstep(0.03, -0.05, side), abs(t) < 1.0);
+            out.inside = max(out.inside, inside);
+            out.height -= 0.13 * exp(-away * away / 0.075) + 0.05 * exp(-away * away / 0.5);
+            // A small lip outside the pressed rim.
+            out.height += 0.022 * exp(-(away - 0.62) * (away - 0.62) / 0.04);
+            out.press = max(out.press, exp(-away * away / 0.10));
+        } else if kind == 1u {
+            // Below a stitch.
+            let d = line_distance(p, mark);
+            out.height -= 0.12 * exp(-d * d / 0.16);
+            out.press = max(out.press, 0.8 * exp(-d * d / 0.13));
+        } else if kind == 2u {
+            // A round hole.
+            let away = distance(p, mark.xy) - mark.z;
+            out.inside = max(out.inside, smoothstep(0.04, -0.06, away));
+            let outside = max(away, 0.0);
+            out.height -= 0.12 * exp(-outside * outside / 0.08);
+            out.press = max(out.press, 0.8 * exp(-outside * outside / 0.08));
+        } else if kind == 3u {
+            // A scratched line.
+            let d = line_distance(p, mark);
+            out.line = max(out.line, exp(-d * d / 0.018));
+        } else if kind == 4u {
+            // A line of a letter: flat at the bottom, with steep sides.
+            let deep = 1.0 - smoothstep(0.28, 0.55, line_distance(p, mark));
+            out.press = max(out.press, deep * (0.5 + 0.5 * more.y));
+            out.height = min(out.height, -0.22 * deep * (0.4 + 0.6 * more.y));
+        } else if kind == 5u {
+            // The line of a fold.
+            let d = line_distance(p, mark);
+            out.height = min(out.height, -0.25 * exp(-d * d / 0.8));
+            out.press = max(out.press, 0.6 * exp(-d * d / 0.5));
+        } else {
+            let d = line_distance(p, mark);
+            if d < out.edge_away {
+                out.edge_away = d;
+                out.edge = vec4<f32>(more.x - 10.0, more.yzw);
+            }
+        }
     }
-    for (var i = 1u + holes; i <= holes + stitches; i++) {
-        let a = marks[i].xy;
-        let b = marks[i].zw;
-        let along = clamp(dot(p - a, b - a) / max(dot(b - a, b - a), 0.01), 0.0, 1.0);
-        let d = distance(p, mix(a, b, along));
-        out.height -= 0.12 * exp(-d * d / 0.16);
-        out.press = max(out.press, 0.8 * exp(-d * d / 0.13));
-    }
+    out.height -= out.line * 0.05;
+    // The beveler removes the corner.
+    out.height -= 0.30 * out.edge.z * (1.0 - smoothstep(0.0, 0.75, out.edge_away));
     return out;
+}
+
+// Colour and roughness of a finished edge. `top` is the colour of the grain side.
+fn edge_finish(color: vec3<f32>, top: vec3<f32>, edge: vec4<f32>) -> vec4<f32> {
+    if edge.x < 0.5 { return vec4<f32>(color, 0.9); }
+    if edge.x < 1.5 {
+        // Burnished: dark, dense and shiny.
+        return vec4<f32>(mix(color, top * vec3<f32>(0.50, 0.40, 0.32), edge.w), 0.30);
+    }
+    if edge.x < 2.5 {
+        // Painted: one even colour.
+        return vec4<f32>(mix(color, vec3<f32>(0.040, 0.021, 0.014), sqrt(edge.w)), 0.26);
+    }
+    return vec4<f32>(mix(color, top, edge.w), 0.6);
+}
+
+struct Amounts { dye: f32, glue: f32, wet: f32, skived: f32 }
+
+fn amounts_at(cell: vec2<f32>) -> vec4<f32> {
+    let i = 2u + 2u * u32(cell.y * marks[0].x + cell.x);
+    return vec4<f32>(marks[i + 1u].xyz, marks[i].z);
+}
+
+// The amounts between the centres of four cells.
+fn amounts(p: vec2<f32>) -> Amounts {
+    let q = clamp((p - marks[1].xy) / marks[0].z - 0.5, vec2<f32>(0.0), marks[0].xy - 1.001);
+    let c = floor(q);
+    let f = q - c;
+    let low = mix(amounts_at(c), amounts_at(c + vec2<f32>(1.0, 0.0)), f.x);
+    let high = mix(amounts_at(c + vec2<f32>(0.0, 1.0)), amounts_at(c + vec2<f32>(1.0, 1.0)), f.x);
+    let all = mix(low, high, f.y);
+    return Amounts(all.x, all.y, all.z, all.w);
+}
+
+// The colour of the wear layer after dye and water.
+fn stained(color: vec3<f32>, on: Amounts) -> vec3<f32> {
+    let dyed = color * vec3<f32>(0.34, 0.20, 0.135);
+    return mix(color, dyed, on.dye) * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.49, 0.43), on.wet);
 }
 
 @fragment
@@ -146,22 +238,44 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     base *= 1.0 + slow * 0.36 + mottle * 0.10;
     base *= mix(vec3<f32>(0.99, 1.0, 1.03), vec3<f32>(1.03, 0.97, 0.88), clamp(slow2 * 1.7 + 0.5, 0.0, 1.0));
 
-    if zone > 0.5 && zone < 1.5 && n.y < 0.5 {
+    let up = normalize(cross(params.x_axis.xyz, params.y_axis.xyz));
+    let on = amounts(p);
+    let m0 = work_marks(p);
+
+    if zone > 0.5 && zone < 1.5 && dot(n, up) < 0.5 {
         let along = select(p.y, p.x, abs(n.z) > abs(n.x));
         let look = cut_side(along, in.uv_b.x, params.thickness_mm, base, side_pixel);
         let t = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), n) + vec3<f32>(1e-5, 0.0, 0.0));
-        pbr.material.base_color = vec4<f32>(look.color, 1.0);
-        pbr.N = normalize(n + (t * look.bump.x + vec3<f32>(0.0, look.bump.y, 0.0)) * 0.8);
+        pbr.N = normalize(n + (t * look.bump.x + up * look.bump.y) * 0.8);
         pbr.material.perceptual_roughness = look.roughness;
         pbr.material.reflectance = vec3<f32>(0.3);
+        // The work on the edge, from the first to the last.
+        var color = mix(look.color, look.color * vec3<f32>(0.55, 0.40, 0.31), on.dye * 0.45);
+        let mean = base * vec3<f32>(1.32, 1.18, 1.02);
+        let smooth_side = max(m0.edge.y * 0.65, m0.edge.w);
+        color = mix(color, mix(mean, stained(mean, on), 0.45), m0.edge.y * 0.55);
+        pbr.N = normalize(mix(pbr.N, n, smooth_side));
+        let corner = m0.edge.z * smoothstep(0.5, 0.15, params.thickness_mm - in.uv_b.x);
+        pbr.N = normalize(pbr.N + up * corner * 0.9);
+        let finish = edge_finish(color, stained(base, on), m0.edge);
+        color = finish.rgb;
+        pbr.material.perceptual_roughness = mix(pbr.material.perceptual_roughness, finish.a, m0.edge.w);
+        pbr.material.base_color = vec4<f32>(color, 1.0);
         pbr.diffuse_occlusion = vec3<f32>(look.occlusion);
         pbr.specular_occlusion = look.occlusion;
+    } else if zone > 1.5 && zone < 2.5 {
+        // The flesh side: loose short fibres.
+        let q = p + (vec2<f32>(value(p * 0.9, 41u), value(p * 0.9 + 7.0, 42u)) - 0.5) * 0.8;
+        let nap = fbm(q * vec2<f32>(3.2, 4.6), 43u);
+        let color = base * vec3<f32>(1.22, 1.14, 1.04) * (0.80 + 0.4 * nap);
+        pbr.material.base_color = vec4<f32>(mix(color, vec3<f32>(0.022, 0.012, 0.007), m0.inside), 1.0);
+        pbr.material.perceptual_roughness = 0.95;
+        pbr.material.reflectance = vec3<f32>(0.25);
     } else {
         let e = max(0.012, pixel * 0.5);
         let g0 = grain(p, pixel);
         let gx = grain(p + vec2<f32>(e, 0.0), pixel);
         let gy = grain(p + vec2<f32>(0.0, e), pixel);
-        let m0 = work_marks(p);
         let mx = work_marks(p + vec2<f32>(e, 0.0));
         let my = work_marks(p + vec2<f32>(0.0, e));
         var slope = vec2<f32>(gx.height - g0.height, gy.height - g0.height) / e * (1.0 - 0.6 * m0.press);
@@ -182,16 +296,34 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.72, 0.62, 0.53), g0.pore * 0.55);
         // Pressed leather is darker and smoother.
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.76, 0.68, 0.60), max(m0.press * 0.75, dark));
+        color = mix(color, vec3<f32>(0.80, 0.69, 0.58) * color, m0.line);
+        color = stained(color, on);
+        // The skived part is thin, with open fibres.
+        let skived = smoothstep(0.02, 0.25, on.skived);
+        color = mix(color, base * vec3<f32>(1.28, 1.20, 1.10) * (0.88 + 0.24 * worn), skived * 0.75);
+        // The finish goes a little over the corner.
+        let rim = 1.0 - smoothstep(0.15, 0.15 + max(0.25, pixel), m0.edge_away);
+        let finish = edge_finish(color, color, m0.edge);
+        color = mix(color, finish.rgb, rim);
+        color = mix(color, color * vec3<f32>(0.90, 0.86, 0.76), on.glue * 0.8);
         color = mix(color, vec3<f32>(0.022, 0.012, 0.007), inside);
 
         // Lost detail becomes roughness, so the surface does not sparkle.
         let lost = 1.0 - visible(params.grain_mm * 0.3, pixel);
         let rough = params.roughness + (worn - 0.5) * 0.12 + g0.pore * 0.12 - g0.scar * 0.08 - m0.press * 0.07;
         pbr.material.perceptual_roughness = clamp(sqrt(rough * rough + lost * 0.05), 0.42, 0.95);
+        var shine = pbr.material.perceptual_roughness;
+        shine = mix(shine, 0.92, skived * 0.8);
+        shine = mix(shine, finish.a, rim * m0.edge.w);
+        shine = mix(shine, 0.40, on.wet * 0.7);
+        shine = mix(shine, 0.17, smoothstep(0.15, 0.7, on.glue));
+        pbr.material.perceptual_roughness = shine;
+        // Glue fills the grain. Then its surface has soft waves.
+        let waves = vec2<f32>(value(p * 0.8, 51u), value(p * 0.8 + 11.0, 52u)) - 0.5;
+        slope = mix(slope, slope * 0.25 + waves * 0.12, on.glue);
         pbr.material.base_color = vec4<f32>(color, 1.0);
-        pbr.material.reflectance = vec3<f32>(0.42 * (1.0 - inside));
-        // Piece +y is world -z.
-        pbr.N = normalize(n - vec3<f32>(slope.x, 0.0, -slope.y) * 1.25);
+        pbr.material.reflectance = vec3<f32>(mix(0.42, 0.55, on.glue) * (1.0 - inside));
+        pbr.N = normalize(n - (params.x_axis.xyz * slope.x + params.y_axis.xyz * slope.y) * 1.25);
         let open = (1.0 - g0.wrinkle * 0.08) * (1.0 - g0.pore * 0.5) * (1.0 - inside * 0.9);
         pbr.diffuse_occlusion = vec3<f32>(open);
         pbr.specular_occlusion = open;

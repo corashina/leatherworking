@@ -3184,7 +3184,9 @@ name = "leather_render"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "craft",
  "leather_core",
+ "leather_data",
 ]
 
 [[package]]

@@ -153,25 +153,32 @@ fn triangles(points: &[Vec2]) -> Vec<[usize; 3]> {
     result
 }
 
-/// A thin band along the cut. The leather shader draws the dark gap in it.
-pub fn cut_band_mesh(cut: &[Point], top_mm: f32) -> Mesh {
+/// A thin band along each cut. The leather shader draws the dark gap in it.
+pub fn cut_band_mesh(cuts: &[Vec<Point>], top_mm: f32) -> Mesh {
     let mut mesh = Builder::default();
+    for cut in cuts {
+        add_band(&mut mesh, cut, BAND_MM, top_mm + BAND_LIFT_MM);
+    }
+    mesh.build()
+}
+
+/// `half_mm` is half of the width.
+pub(crate) fn add_band(mesh: &mut Builder, cut: &[Point], half_mm: f32, height_mm: f32) {
     let v = |p: Point| Vec2::new(p.x, p.y);
     let mut last: Option<[u32; 2]> = None;
     for i in 0..cut.len() {
         let ahead = v(cut[(i + 1).min(cut.len() - 1)]) - v(cut[i.saturating_sub(1)]);
         let side = ahead.normalize_or(Vec2::X).perp();
         let row = [-1.0, 1.0].map(|s: f32| {
-            let p = v(cut[i]) + side * s * BAND_MM;
-            let at = to_world(Point { x: p.x, y: p.y }, top_mm + BAND_LIFT_MM);
-            mesh.add(at, Vec3::Y, p.to_array(), [s * BAND_MM, CUT])
+            let p = v(cut[i]) + side * s * half_mm;
+            let at = to_world(Point { x: p.x, y: p.y }, height_mm);
+            mesh.add(at, Vec3::Y, p.to_array(), [s * half_mm, CUT])
         });
         if let Some(before) = last {
             mesh.quad(before[0], row[0], row[1], before[1]);
         }
         last = Some(row);
     }
-    mesh.build()
 }
 
 #[cfg(test)]
@@ -239,8 +246,8 @@ mod tests {
 
     #[test]
     fn the_cut_band_looks_up() {
-        assert_eq!(cut_band_mesh(&[], 2.0).count_vertices(), 0);
-        let mesh = cut_band_mesh(&PieceSpec::sample().cut_line, 2.0);
+        assert_eq!(cut_band_mesh(&[vec![]], 2.0).count_vertices(), 0);
+        let mesh = cut_band_mesh(&[PieceSpec::sample().cut_line], 2.0);
         assert!(corners(&mesh).iter().all(|t| (t[1] - t[0]).cross(t[2] - t[0]).y > 0.0));
     }
 }
