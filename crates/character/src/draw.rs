@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 use crate::clothes::Fabric;
 use crate::figure::{Figure, Maker, Material as Matter, Part};
-use crate::look::{Look, Rgb};
+use crate::look::{Colors, FacialHair, Hair, Look, Rgb};
 use crate::pictures::{self, HeadPaint};
 use crate::places::{Anchor, Place, anchor};
 use crate::pose::{Stance, rotations};
@@ -51,6 +51,9 @@ struct Workshop {
     maker: Maker,
     head_paint: HeadPaint,
     lashes: Option<Handle<Image>>,
+    beard: Option<Handle<Image>>,
+    curls: Option<Handle<Image>>,
+    hairs: HashMap<Hair, Handle<Image>>,
     fabrics: HashMap<Fabric, FabricHandles>,
 }
 
@@ -66,7 +69,15 @@ impl Default for Workshop {
     fn default() -> Self {
         let maker = Maker::new();
         let head_paint = HeadPaint::new(maker.head_triangles());
-        Self { maker, head_paint, lashes: None, fabrics: HashMap::new() }
+        Self {
+            maker,
+            head_paint,
+            lashes: None,
+            beard: None,
+            curls: None,
+            hairs: HashMap::new(),
+            fabrics: HashMap::new(),
+        }
     }
 }
 
@@ -114,8 +125,8 @@ fn rebuild(
         if body.drawn == *look {
             continue;
         }
-        if body.drawn.colors != look.colors {
-            body.head_picture = stores.images.add(shop.head_paint.image(&look.colors));
+        if head_colors(&body.drawn) != head_colors(look) {
+            body.head_picture = stores.images.add(shop.head_paint.image(look));
             body.eye_picture = stores.images.add(pictures::eye(look.colors.eyes));
         }
         let figure = shop.maker.figure(look);
@@ -165,7 +176,7 @@ fn first_build(
         parts: Vec::new(),
         last: Vec::new(),
         places: places.to_vec(),
-        head_picture: stores.images.add(shop.head_paint.image(&look.colors)),
+        head_picture: stores.images.add(shop.head_paint.image(look)),
         eye_picture: stores.images.add(pictures::eye(look.colors.eyes)),
     };
     dress(commands, entity, look, &figure, shop, stores, &mut body);
@@ -239,6 +250,17 @@ fn size(figure: &Figure) -> BodySize {
     BodySize { height: heights(Matter::Head).fold(0.0, f32::max), eye_height: eyes.0 / eyes.1 }
 }
 
+/// Everything that changes the picture of the head. The picture is slow to make.
+fn head_colors(look: &Look) -> (&Colors, [bool; 2], FacialHair) {
+    (&look.colors, [Hair::Bald, Hair::Shaved].map(|h| h == look.hair), look.facial_hair)
+}
+
+/// The picture of the hair is grey, so the colour must be lighter.
+fn lighter(c: Rgb, times: f32) -> Color {
+    let c = color(c).to_linear();
+    Color::linear_rgb(c.red * times, c.green * times, c.blue * times)
+}
+
 fn color(c: Rgb) -> Color {
     Color::srgb_u8(c[0], c[1], c[2])
 }
@@ -272,6 +294,40 @@ fn material(
             reflectance: 0.0,
             cull_mode: None,
             double_sided: true,
+            ..default()
+        },
+        Matter::Hair(hair) => {
+            let picture = shop.hairs.entry(hair).or_insert_with(|| {
+                images.add(pictures::hair(hair.picture().expect("this style has a picture")))
+            });
+            StandardMaterial {
+                base_color: lighter(look.colors.hair, 1.9),
+                base_color_texture: Some(picture.clone()),
+                alpha_mode: AlphaMode::AlphaToCoverage,
+                perceptual_roughness: 0.5,
+                reflectance: 0.25,
+                cull_mode: None,
+                ..default()
+            }
+        }
+        Matter::Beard => StandardMaterial {
+            base_color: lighter(look.colors.hair, 1.7),
+            base_color_texture: Some(
+                shop.beard.get_or_insert_with(|| images.add(pictures::beard())).clone(),
+            ),
+            alpha_mode: AlphaMode::AlphaToCoverage,
+            perceptual_roughness: 0.8,
+            reflectance: 0.15,
+            ..default()
+        },
+        Matter::Afro => StandardMaterial {
+            base_color: lighter(look.colors.hair, 1.8),
+            base_color_texture: Some(
+                shop.curls.get_or_insert_with(|| images.add(pictures::curls())).clone(),
+            ),
+            alpha_mode: AlphaMode::Mask(0.499),
+            perceptual_roughness: 0.9,
+            reflectance: 0.1,
             ..default()
         },
         Matter::Mouth => StandardMaterial {
@@ -327,6 +383,9 @@ fn mesh(part: &Part, tile: f32) -> Mesh {
             part.joints.iter().map(|(_, w)| *w).collect::<Vec<_>>(),
         )
         .with_inserted_indices(Indices::U32(part.triangles.clone()));
+    if !part.colors.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, part.colors.clone());
+    }
     if matches!(part.material, Matter::Cloth(_)) {
         mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents(part));
     }

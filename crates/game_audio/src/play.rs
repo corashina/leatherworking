@@ -47,12 +47,8 @@ impl Loop {
     }
 
     /// A tight thread does not run.
-    pub fn thread(speed_mm_s: f32, tension: f32) -> Self {
-        if tension < 1.0 {
-            Self::moving(Sound::ThreadPull, speed_mm_s, FAST_THREAD_MM_S)
-        } else {
-            Self(None)
-        }
+    pub fn thread(sound: Sound, speed_mm_s: f32, tension: f32) -> Self {
+        if tension < 1.0 { Self::moving(sound, speed_mm_s, FAST_THREAD_MM_S) } else { Self(None) }
     }
 }
 
@@ -86,24 +82,30 @@ impl Play<'_> {
     }
 }
 
-/// One pull of the thread. It tells the player when the thread is tight, and when it is too tight.
+/// One pull of a thread, a strand or an edge. It tells the player when the pull is correct, and
+/// when it is too strong.
 #[derive(Default)]
-pub struct Pull(Option<Sound>);
+pub struct Pull(Option<Tension>);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Tension {
+    Tight,
+    TooTight,
+}
 
 impl Pull {
-    /// A loose thread is silent.
-    pub fn tension(&mut self, tension: f32, play: &mut Play) {
-        let now = if tension >= TOO_TIGHT {
-            Sound::ThreadTooTight
+    /// A loose thread is silent. `tight` is the sound of a correct pull.
+    pub fn tension(&mut self, tension: f32, tight: Sound, play: &mut Play) {
+        let (now, sound) = if tension >= TOO_TIGHT {
+            (Tension::TooTight, Sound::ThreadTooTight)
         } else if tension >= TIGHT {
-            Sound::ThreadTight
+            (Tension::Tight, tight)
         } else {
             return;
         };
-        // `ThreadTooTight` is after `ThreadTight` in the list, so it is greater.
         if self.0 < Some(now) {
             self.0 = Some(now);
-            play.once(now);
+            play.once(sound);
         }
     }
 

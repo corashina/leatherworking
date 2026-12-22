@@ -70,18 +70,20 @@ enum Tab {
     Nose,
     Mouth,
     Ears,
+    Hair,
     Colors,
     Clothes,
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 8] = [
+    const ALL: [(Self, &'static str); 9] = [
         (Self::Body, "Body"),
         (Self::Head, "Head"),
         (Self::Eyes, "Eyes"),
         (Self::Nose, "Nose"),
         (Self::Mouth, "Mouth"),
         (Self::Ears, "Ears"),
+        (Self::Hair, "Hair"),
         (Self::Colors, "Colours"),
         (Self::Clothes, "Clothes"),
     ];
@@ -94,7 +96,7 @@ impl Tab {
             Self::Nose => Some(Group::Nose),
             Self::Mouth => Some(Group::Mouth),
             Self::Ears => Some(Group::Ears),
-            Self::Colors | Self::Clothes => None,
+            Self::Hair | Self::Colors | Self::Clothes => None,
         }
     }
 
@@ -175,6 +177,7 @@ fn build(
                 &format!("character {:?}", page.0),
                 theme.gap,
                 |p| match page.0 {
+                    Tab::Hair => hair(p, &theme, &look.0),
                     Tab::Colors => colors(p, &theme, &look.0.colors),
                     Tab::Clothes => clothes(p, &theme, &look.0.outfit),
                     tab => shapes(p, &theme, &look.0.values, tab),
@@ -434,11 +437,25 @@ fn make_visible(amount: &mut f32) {
     }
 }
 
+fn hair(p: &mut ChildSpawnerCommands, theme: &Theme, now: &Look) {
+    list(p, theme, "Style", |p| {
+        for &hair in Hair::ALL {
+            choice(p, theme, "hair", hair.label(), hair == now.hair, move |l| l.hair = hair);
+        }
+    });
+    palette(p, theme, "Hair colour", HAIR, now.colors.hair, |l, c| l.colors.hair = c);
+    list(p, theme, "Facial hair", |p| {
+        for &hair in FacialHair::ALL {
+            let current = hair == now.facial_hair;
+            choice(p, theme, "facial hair", hair.label(), current, move |l| l.facial_hair = hair);
+        }
+    });
+}
+
 fn colors(p: &mut ChildSpawnerCommands, theme: &Theme, now: &Colors) {
     palette(p, theme, "Skin", SKIN, now.skin, |l, c| l.colors.skin = c);
     amount(p, theme, "Freckles", now.freckles, |c, v| c.freckles = v);
     palette(p, theme, "Eyes", EYES, now.eyes, |l, c| l.colors.eyes = c);
-    palette(p, theme, "Hair", HAIR, now.hair, |l, c| l.colors.hair = c);
     palette(p, theme, "Lipstick", LIPS, now.lip_color, |l, c| {
         l.colors.lip_color = c;
         make_visible(&mut l.colors.lipstick);
