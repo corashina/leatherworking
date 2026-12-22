@@ -145,10 +145,20 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
             p.spawn(theme.text_in(TextStyle::Name, Weight::Bold, theme.palette.ink, title));
             p.spawn(theme.soft_text(TextStyle::Body, line));
         });
-        let mut start = button(p, theme, ButtonLook::Main, "Start work");
-        start.insert(Do::Start);
-        if check.is_err() {
-            start.insert(bevy::ui::InteractionDisabled);
-        }
+        p.spawn(Node { flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
+            // Without a shop nothing is locked, so practice is not different.
+            if v.stages.shop {
+                let mut practice = button(p, theme, ButtonLook::Normal, "Practice");
+                practice.insert(Do::Practice);
+                if v.choice.check_practice(&v.catalog).is_err() {
+                    practice.insert(bevy::ui::InteractionDisabled);
+                }
+            }
+            let mut start = button(p, theme, ButtonLook::Main, "Start work");
+            start.insert(Do::Start);
+            if check.is_err() {
+                start.insert(bevy::ui::InteractionDisabled);
+            }
+        });
     });
 }

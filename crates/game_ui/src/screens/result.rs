@@ -99,6 +99,11 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 let mut entry = |look, name: &str, action| {
                     button(p, theme, look, name).insert(Do::Send(action));
                 };
+                if result.practice {
+                    entry(ButtonLook::Main, "Again", UiAction::MakeAgain);
+                    button(p, theme, ButtonLook::Normal, "Leave").insert(Do::Go(Place::Choose));
+                    return;
+                }
                 entry(ButtonLook::Main, "Put on shelf", UiAction::PutOnShelf);
                 if result.price.is_some() && v.stages.shop {
                     entry(ButtonLook::Normal, "Sell", UiAction::Sell);

@@ -141,6 +141,8 @@ pub struct ResultView {
     pub parts: Vec<PartView>,
     /// The sale price in coins. `None` when there is no shop, or in practice mode.
     pub price: Option<u32>,
+    /// The player cannot keep or sell a practice item.
+    pub practice: bool,
     /// `None` when the 3D item itself is behind the screen.
     pub picture: Option<Handle<Image>>,
 }
@@ -187,7 +189,71 @@ pub struct ShelfItem {
     pub picture: Option<Handle<Image>>,
     /// The item is sold. Its photo stays.
     pub sold: bool,
+    /// What the shop pays now. `None` when the player cannot sell the item.
+    pub offer: Option<u32>,
 }
+
+/// What the shop sells. For the items that the player can sell, see `ShelfItem::offer`.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ShopView {
+    pub coins: u32,
+    /// `None` when all items are open.
+    pub next: Option<NextTier>,
+    pub tools: Vec<Goods>,
+    pub leathers: Vec<Goods>,
+    /// The free scrap that the player has now, in one line. `None` hides this part.
+    pub scrap: Option<String>,
+}
+
+/// What the player must do to open more items.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NextTier {
+    /// For example `Make 2 items with quality 60 or more.`
+    pub text: String,
+    pub done: usize,
+    pub needed: usize,
+}
+
+/// One tool or leather in the shop, with a table of prices.
+#[derive(Clone, Debug, Default)]
+pub struct Goods {
+    pub id: Id,
+    pub name: String,
+    /// The heading in the list.
+    pub group: String,
+    /// What it is for.
+    pub text: String,
+    pub picture: Option<Handle<Image>>,
+    /// Why the player cannot buy it yet.
+    pub locked: Option<String>,
+    /// What the player has, for example `You have 2 sheets.`
+    pub stock: Option<String>,
+    /// The names of the columns, for example `Basic`, `Good`, `Master`.
+    pub columns: Vec<String>,
+    pub rows: Vec<GoodsRow>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GoodsRow {
+    /// For example `300 x 200 mm`. Empty when there is only one row.
+    pub name: String,
+    /// One for each column.
+    pub offers: Vec<Offer>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Offer {
+    /// `app` selects this name. `UiAction::Buy` gives it back.
+    pub id: Id,
+    pub price: u32,
+    /// The player has this level or a better one.
+    pub owned: bool,
+}
+
+/// One line for the player, for example when the save fails. `app` sets it.
+/// It stays until the player closes it or `app` removes it.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notice(pub Option<String>);
 
 /// The screens that this stage of the game has.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,9 +284,18 @@ pub enum CannotStart {
 impl Choice {
     /// Checks the choice against the catalog.
     pub fn check(&self, catalog: &Catalog) -> Result<(Id, Id), CannotStart> {
+        self.check_for(catalog, false)
+    }
+
+    /// The same check for practice, where nothing is locked.
+    pub fn check_practice(&self, catalog: &Catalog) -> Result<(Id, Id), CannotStart> {
+        self.check_for(catalog, true)
+    }
+
+    fn check_for(&self, catalog: &Catalog, practice: bool) -> Result<(Id, Id), CannotStart> {
         let item =
             self.item.as_deref().and_then(|id| catalog.item(id)).ok_or(CannotStart::NoItem)?;
-        if let Some(reason) = &item.locked {
+        if let Some(reason) = item.locked.as_ref().filter(|_| !practice) {
             return Err(CannotStart::Reason(reason.clone()));
         }
         let leather = self
@@ -228,7 +303,7 @@ impl Choice {
             .as_deref()
             .and_then(|id| catalog.leather(id))
             .ok_or(CannotStart::NoLeather)?;
-        if let Some(reason) = &leather.locked {
+        if let Some(reason) = leather.locked.as_ref().filter(|_| !practice) {
             return Err(CannotStart::Reason(reason.clone()));
         }
         if let Some((_, reason)) = item.not_suitable.iter().find(|(id, _)| *id == leather.id) {

@@ -8,9 +8,9 @@
 //!    a sheet. Use `MouseOnUi` for this.
 //! 5. Go to the result with `Screens::go(Place::Result)` when the item is finished.
 //!
-//! How to make a screen in a different crate, such as the shop:
+//! How to make a screen in a different crate, such as the character:
 //! 1. Set its field in `Stages` to true. Then the button that opens it appears.
-//! 2. Find the new entity with `ScreenRoot::Place(Place::Shop)` and add children to it.
+//! 2. Find the new entity with `ScreenRoot::Place(Place::Character)` and add children to it.
 //! 3. Use `Theme` for each colour and text, and `widgets` for each control.
 //!    Add `Do` to a button, or observe `Activate`.
 //!    `screens::place_buttons` goes to the other screens. `scroll::scroll_column` scrolls.
@@ -62,6 +62,10 @@ impl Plugin for GameUiPlugin {
             .init_resource::<Settings>()
             .init_resource::<MouseOnUi>()
             .init_resource::<nav::OpenPage>()
+            .init_resource::<nav::ShopPage>()
+            .init_resource::<nav::Question>()
+            .init_resource::<view::ShopView>()
+            .init_resource::<view::Notice>()
             .init_resource::<view::Stages>()
             .init_resource::<view::Catalog>()
             .init_resource::<view::Choice>()
