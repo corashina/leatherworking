@@ -120,7 +120,8 @@ pub fn fold_group(
                 let middle = across(Vec3::ZERO);
                 match side {
                     0.0 if many && middle.abs() > 1.0 => middle,
-                    0.0 => letters().unwrap_or(-1.0),
+                    // The long part of a strap stays, and its end turns over.
+                    0.0 => letters().unwrap_or(if middle.abs() > 20.0 { middle } else { -1.0 }),
                     side => side,
                 }
             }

@@ -2,7 +2,7 @@
 //! `cargo run -p leather_render --example steps -- [folder] [width] item:leather:step:part[:view]...`
 //! `step` can be `end`. With `step+1`, the first part of the step is complete. `part` is the part
 //! of this work that is done, 0 to 1.
-//! `view`: `all` (default), `near`, `low`, `side` or `bench`.
+//! `view`: `all` (default), `near`, `low`, `side`, `back` or `bench`. `shelf` shows only the finished item.
 
 use std::path::Path;
 
@@ -60,7 +60,12 @@ fn main() {
             None => finished(&work).item.pieces.into_iter().map(|p| p.id).collect(),
             Some(_) => Vec::new(),
         };
-        app.world_mut().insert_resource(Bench(work));
+        if view.first() == Some(&"shelf") {
+            app.world_mut().remove_resource::<Bench>();
+            app.world_mut().insert_resource(finished(&work).item);
+        } else {
+            app.world_mut().insert_resource(Bench(work));
+        }
         // The drawings of a new item come in the next frame.
         app.update();
         app.update();
@@ -111,7 +116,8 @@ fn look(drawings: &Drawings, complete: &[String], view: &str) -> (Vec3, Vec3) {
     match view {
         "near" => (front + Vec3::new(0.0, 3.6, 2.6), front),
         "low" => (front + Vec3::new(-1.2, 1.0, 2.4), front),
-        "side" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
+        "back" => (middle + Vec3::new(-0.35, 0.45, -0.95) * size, middle),
+        "side" | "shelf" => (middle + Vec3::new(-0.55, 0.45, 0.85) * size, middle),
         _ => (middle + Vec3::new(-0.2, 1.1, 0.75) * size, middle),
     }
 }

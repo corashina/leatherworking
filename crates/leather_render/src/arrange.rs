@@ -13,6 +13,7 @@ use crate::assembly::{
     Stands, clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
 };
 use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
+use crate::dress::{dress, side_rings};
 use crate::fold::{fold_group, mm, on_leather};
 use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
@@ -141,7 +142,7 @@ pub(crate) fn lowest(group: &[PieceDrawing]) -> f32 {
 }
 
 /// Pieces that hold together, and the hardware on them.
-type Together = (Vec<PieceDrawing>, Vec<Fitted>);
+pub(crate) type Together = (Vec<PieceDrawing>, Vec<Fitted>);
 
 /// The pieces that are joined to the active piece, and all other groups.
 struct Build<'a> {
@@ -215,9 +216,12 @@ pub fn finished(work: &ItemWork) -> Finished {
     let mut handles = handles(&job, &drawn);
     let mut strap_ends = strap_ends(work, &job, &drawn);
     if strap_ends.is_empty() && !others.is_empty() {
-        let is_ring = |f: &&Fitted| matches!(&f.what, What::Hardware(id) if id.contains("d_ring"));
-        strap_ends = fitted.iter().filter(is_ring).map(|f| f.place).collect();
+        strap_ends = side_rings(&fitted);
     }
+    let mut others: Vec<_> = others.iter().map(|g| Build::other(work, &job, g)).collect();
+    let mut joined = (drawn, fitted);
+    dress(&job, &mut joined, &mut others, &[]);
+    let (drawn, mut fitted) = joined;
     fitted.extend(zips(&job, &drawn));
     let mut item = Drawings { pieces: drawn, fitted, ..default() };
     if let Some((low, _)) = item.bounds() {
@@ -225,10 +229,7 @@ pub fn finished(work: &ItemWork) -> Finished {
         item.move_by(up);
         strap_ends.iter_mut().chain(&mut handles).for_each(|end| *end = up * *end);
     }
-    let loose = others.iter().map(|group| {
-        let (pieces, fitted) = Build::other(work, &job, group);
-        Drawings { pieces, fitted, ..default() }
-    });
+    let loose = others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, ..default() });
     Finished { item, loose: loose.collect(), strap_ends, handles }
 }
 
@@ -240,8 +241,19 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     }
     let Some(build) = Build::new(work, &job, true) else { return Drawings::default() };
     let Build { active, stack, joined: (mut drawn, mut fitted), others } = build;
+    let mut others: Vec<_> = others.iter().map(|g| Build::other(work, &job, g)).collect();
     if work.step().is_none() {
-        stand_up(stand_form(work, &job, false), &mut drawn, &mut fitted, LAMP_RAD);
+        let form = stand_form(work, &job, false);
+        stand_up(form, &mut drawn, &mut fitted, 0.0);
+        let rings = side_rings(&fitted);
+        let mut joined = (drawn, fitted);
+        dress(&job, &mut joined, &mut others, &rings);
+        (drawn, fitted) = joined;
+        if form.is_some() {
+            let turn = Isometry3d::from_rotation(Quat::from_rotation_y(LAMP_RAD));
+            drawn.iter_mut().for_each(|d| d.place = turn * d.place);
+            fitted.iter_mut().for_each(|f| f.place = turn * f.place);
+        }
     }
     fitted.extend(zips(&job, &drawn));
     fitted.extend(clips(work, &job, &drawn));
@@ -261,8 +273,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
 
     let (low, high) = box_of(&drawn);
     let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
-    let sides = others.iter().map(|group| {
-        let (mut drawn, fitted) = Build::other(work, &job, group);
+    let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)
     });
@@ -363,9 +374,17 @@ fn front_of<'a>(job: &Job<'a>, piece: &Piece) -> Option<(&'a Piece, i8)> {
             if other.id == piece.id {
                 return Some((front, layer));
             }
+        } else if other.id == piece.id && front.place.is_none() && twin(job, piece).is_some() {
+            return Some((front, -1));
         }
     }
     None
+}
+
+/// The place of the same part on the front, for a part of the back that has no place in the data.
+fn twin(job: &Job, piece: &Piece) -> Option<Place> {
+    let name = piece.id.replace("back", "front");
+    job.piece(&name).filter(|front| front.id != piece.id)?.place
 }
 
 /// The pieces that glue, rivets or a seam between two edges join now. All other pieces are alone.
@@ -447,8 +466,9 @@ pub(crate) fn stack(
 ) -> Vec<PieceDrawing> {
     let place_of = |piece: &Piece| {
         let front = front_of(job, piece).map(|(front, layer)| {
-            let front = front.place.map_or([0.0; 2], |place| place.at);
-            Place { at: front, turn_deg: 0.0, layer, flipped: true }
+            let same = twin(job, piece).filter(|_| layer == -1);
+            let at = front.place.or(same).map_or([0.0; 2], |place| place.at);
+            Place { at, turn_deg: 0.0, layer, flipped: true }
         });
         let flat = Place { at: [0.0; 2], turn_deg: 0.0, layer: 0, flipped: false };
         piece.place.or(front).unwrap_or(flat)

@@ -51,7 +51,7 @@ fn flat(p: Point, height_mm: f32) -> Vec3 {
 }
 
 /// Where a place of the piece is on the bench.
-fn on_bench(piece: &PieceDrawing, p: Vec3) -> Isometry3d {
+pub fn on_bench(piece: &PieceDrawing, p: Vec3) -> Isometry3d {
     mm(piece.place) * piece.extra.form.place(p).0
 }
 
@@ -277,7 +277,7 @@ pub fn clips(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> 
 }
 
 /// The lowest and the highest surface of a stack at a place of `piece`, in the space of `piece`.
-fn span_at(piece: &PieceDrawing, near: &[&PieceDrawing], at: Point) -> (f32, f32) {
+pub fn span_at(piece: &PieceDrawing, near: &[&PieceDrawing], at: Point) -> (f32, f32) {
     let spans = near.iter().filter_map(|other| {
         let to = mm(other.place).inverse() * mm(piece.place);
         let p = to * flat(at, 0.0);
@@ -629,7 +629,7 @@ fn shoulder_loop(ends: [(Vec2, Isometry3d); 2], long: f32, is_upper: bool) -> Wr
     Wrap(stands)
 }
 
-fn path_mm(points: &[Vec3]) -> f32 {
+pub fn path_mm(points: &[Vec3]) -> f32 {
     points.windows(2).map(|p| p[0].distance(p[1])).sum()
 }
 

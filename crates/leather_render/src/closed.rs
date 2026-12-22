@@ -160,7 +160,7 @@ fn knot(half: f32, braid_mm: f32, thick: f32) -> Wrap {
 
 /// The strip follows the points. `middle`: the point where the x of the strip is `x`.
 /// The second vector of each point is the direction of the grain.
-fn stands(path: &[(Vec3, Vec3)], middle: usize, x: f32) -> Wrap {
+pub fn stands(path: &[(Vec3, Vec3)], middle: usize, x: f32) -> Wrap {
     let mut along = vec![0.0; path.len()];
     for i in 1..path.len() {
         along[i] = along[i - 1] + path[i].0.distance(path[i - 1].0);
@@ -315,7 +315,7 @@ mod tests {
     use leather_data::catalog;
 
     use super::*;
-    use crate::pieces::shape;
+
     use crate::{Finished, finished};
 
     fn complete(item: &str) -> (ItemWork, Finished) {
@@ -327,15 +327,67 @@ mod tests {
     }
 
     #[test]
-    fn loose() {
-        for item in &catalog().items {
-            let (_, done) = complete(&item.id);
-            let ids: Vec<Vec<&str>> = done
-                .loose
-                .iter()
-                .map(|d| d.pieces.iter().map(|p| p.id.as_str()).collect())
-                .collect();
-            println!("{} {ids:?} {:?}", item.id, done.item.bounds().map(|(a, b)| b - a));
+    fn each_item_is_complete_and_has_its_real_size() {
+        std::thread::scope(|scope| {
+            for item in &catalog().items {
+                scope.spawn(move || {
+                    let id = &item.id;
+                    let (work, done) = complete(id);
+                    let (low, high) = done.item.bounds().unwrap();
+                    assert!(low.is_finite() && high.is_finite(), "{id}");
+                    assert!(low.y.abs() < 0.01, "{id} starts at {}", low.y);
+                    // Only the long straps of a bag are loose, and two stiff parts of a boot.
+                    for group in &done.loose {
+                        let name = &group.pieces[0].id;
+                        let known = ["strap", "upper", "lower", "buckle_", "counter", "toe_piece"];
+                        assert!(known.iter().any(|k| name.starts_with(k)), "{id}: {name} is loose");
+                    }
+                    let all = crate::arrange(&work);
+                    let (low, high) = all.bounds().unwrap();
+                    assert!((high - low).max_element() < 170.0, "{id}: {low} {high}");
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_bag_stands_on_its_base_with_its_handles_up() {
+        for (item, height) in [("tote", 32.0), ("travel_bag", 28.0)] {
+            let (_, done) = complete(item);
+            assert_eq!(done.handles.len(), 2, "{item}");
+            for hand in &done.handles {
+                assert!(hand.translation.y > height, "{item}: {}", hand.translation);
+                assert!((hand.rotation * Vec3::Y).y > 0.9, "{item}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sheath_stands_with_its_belt_loop_behind() {
+        let (_, done) = complete("knife_sheath");
+        let (low, high) = done.item.bounds().unwrap();
+        assert!((high.y - low.y - 16.0).abs() < 0.5, "{low} {high}");
+        let of = |id: &str| {
+            let pieces = done.item.pieces.iter().filter(|p| p.id == id).cloned().collect();
+            crate::Drawings { pieces, ..default() }.bounds().unwrap()
+        };
+        let (loop_low, loop_high) = of("belt_loop");
+        assert!(loop_low.y > 6.0 && loop_high.z < of("welt").0.z, "{loop_low} {loop_high}");
+    }
+
+    #[test]
+    fn the_long_strap_of_a_bag_hangs_from_its_rings() {
+        for item in ["satchel", "flap_purse", "shoulder_bag"] {
+            let (work, done) = complete(item);
+            assert_eq!(done.strap_ends.len(), 2, "{item}");
+            let all = crate::arrange(&work);
+            let (low, high) = done.item.bounds().unwrap();
+            for piece in all.pieces.iter().filter(|p| p.id.starts_with("strap")) {
+                let one = crate::Drawings { pieces: vec![piece.clone()], ..default() };
+                let (a, b) = one.bounds().unwrap();
+                assert!(b.y < high.y + 4.0 && a.y > low.y - 0.5, "{item} {}: {a} {b}", piece.id);
+                assert!(b.x - a.x < high.x - low.x + 12.0, "{item} {}: {a} {b}", piece.id);
+            }
         }
     }
 }

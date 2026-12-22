@@ -240,7 +240,7 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     for (kind, at, pressure) in &view.dabs {
         match kind {
             StepKind::Dye => {
-                let (wide, most) = (dye_mm * 1.25, 0.5 * (0.4 + 0.6 * pressure));
+                let (wide, most) = (dye_mm * 1.25, 0.56 * (0.4 + 0.6 * pressure));
                 cover(*at, wide, wide, 0, most);
             }
             StepKind::Glue => cover(*at, glue_mm, 1.5, 1, 1.0),
