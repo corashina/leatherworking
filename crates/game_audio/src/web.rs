@@ -12,6 +12,7 @@ use web_sys::{
     BlobPropertyBag, GainNode, HtmlAudioElement, OfflineAudioContext, Url,
 };
 
+use crate::music::Quiet;
 use crate::pick::Pick;
 use crate::{AudioSystems, Level, Loop, PIECES, PlayMusic, PlaySound, Sound, Started, Volumes};
 
@@ -199,6 +200,7 @@ fn play_loops(current: Res<Loop>, mut pick: ResMut<Pick>, mut speaker: NonSendMu
 fn play_music(
     mut plays: MessageReader<PlayMusic>,
     volumes: Res<Volumes>,
+    quiet: Res<Quiet>,
     mut speaker: NonSendMut<Speaker>,
 ) {
     for PlayMusic(piece) in plays.read() {
@@ -206,7 +208,7 @@ fn play_music(
             let _ = old.player.pause();
             let _ = Url::revoke_object_url(&old.address);
         }
-        match start_music(PIECES[*piece].file, volumes.music_gain()) {
+        match start_music(PIECES[*piece].file, volumes.music_gain() * quiet.part) {
             Ok(music) => speaker.music = Some(music),
             Err(error) => warn!("Cannot play the music: {error:?}"),
         }
@@ -232,16 +234,18 @@ fn start_music(file: &[u8], gain: f32) -> Result<Music, JsValue> {
 
 fn set_volumes(
     volumes: Res<Volumes>,
+    quiet: Res<Quiet>,
     speaker: NonSend<Speaker>,
-    mut before: Local<Option<Volumes>>,
+    mut before: Local<Option<(Volumes, f32)>>,
 ) {
     let Some(desk) = &speaker.desk else { return };
-    if *before == Some(*volumes) {
+    let now = Some((*volumes, quiet.part));
+    if *before == now {
         return;
     }
-    *before = Some(*volumes);
+    *before = now;
     desk.sounds.gain().set_value(volumes.sound_gain());
     if let Some(music) = &speaker.music {
-        music.player.set_volume(volumes.music_gain().into());
+        music.player.set_volume((volumes.music_gain() * quiet.part).into());
     }
 }
