@@ -1,8 +1,11 @@
 //! Draws the leather, the bench and the tools.
 
 mod arrange;
+mod assembly;
 mod bend;
 mod fold;
+mod form;
+mod hardware;
 mod letters;
 mod look;
 mod marks;
@@ -16,11 +19,14 @@ mod targets;
 mod thread;
 mod tools;
 mod waste;
+mod zip;
 
 use bevy::prelude::*;
 
 pub use arrange::{Drawings, PieceDrawing, arrange};
 pub use bend::Bend;
+pub use form::Form;
+pub use hardware::{Fitted, What};
 pub use look::LeatherLook;
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
@@ -37,6 +43,7 @@ impl Plugin for LeatherRenderPlugin {
             material::MaterialsPlugin,
             scene::ScenePlugin,
             pieces::PiecesPlugin,
+            hardware::HardwarePlugin,
             tools::ToolsPlugin,
             ready::ReadyPlugin,
         ));

@@ -6,15 +6,16 @@ use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, polygon_contains};
 use leather_data::{Action, Fitting, Fold, Job};
 
-use crate::arrange::{PieceDrawing, extent, is_done};
+use crate::arrange::{PieceDrawing, is_done};
 use crate::bend::Bend;
+use crate::hardware::{Fitted, hangs_in_fold};
 use crate::ring::{RADIUS_MM, WIRE_MM};
 
-fn mm(place: Isometry3d) -> Isometry3d {
+pub fn mm(place: Isometry3d) -> Isometry3d {
     Isometry3d::new(Vec3::from(place.translation) / MM_TO_WORLD, place.rotation)
 }
 
-fn world(place: Isometry3d) -> Isometry3d {
+pub fn world(place: Isometry3d) -> Isometry3d {
     Isometry3d::new(Vec3::from(place.translation) * MM_TO_WORLD, place.rotation)
 }
 
@@ -30,84 +31,161 @@ fn hole_place(job: &Job, group: &[PieceDrawing], name: &str) -> Option<Vec3> {
     Some(drawing.place * to_world(point(hole.at), 0.0) / MM_TO_WORLD)
 }
 
-/// Bends all pieces of the group around a fold that is complete. Gives the ring in the fold.
+/// The folds of this group that are complete, with the space of each fold on the bench.
+fn done_folds<'a>(
+    work: &ItemWork,
+    job: &Job<'a>,
+    group: &[PieceDrawing],
+) -> Vec<(&'a Fold, Isometry3d, f32)> {
+    let folds = job.folds().filter_map(|fold| {
+        let folded = group.iter().find(|d| d.id == fold.piece)?;
+        let fold_step = |a: &Action| matches!(a, Action::Fold { fold: id } if *id == fold.id);
+        let step = job.steps().find(|s| fold_step(&s.action))?;
+        let thickness_mm = folded.view.thickness_mm;
+        let to_fold = fold_space(fold, thickness_mm) * mm(folded.place).inverse();
+        is_done(work, step).then_some((fold, to_fold, thickness_mm))
+    });
+    folds.collect()
+}
+
+/// The side of the fold that must stay flat for the work that comes later, -1.0 or 1.0.
+/// `None`: later work is on the two sides, so the piece must stay flat.
+fn side_to_keep(
+    work: &ItemWork,
+    job: &Job,
+    group: &[PieceDrawing],
+    fold: &Fold,
+    across: &impl Fn(Vec3) -> f32,
+) -> Option<f32> {
+    let fold_step = |a: &Action| matches!(a, Action::Fold { fold: id } if *id == fold.id);
+    let steps = job.steps().skip_while(|s| !fold_step(&s.action));
+    let mut sides = Vec::new();
+    for step in steps.filter(|s| work.step().is_some() && !is_done(work, s)) {
+        let Action::SetHardware { fittings } = &step.action else {
+            // The work on other pieces does not need this side.
+            let current = work.step().is_some_and(|s| s.id == step.id);
+            let here = |id: &str| group.iter().any(|d| d.id == id);
+            if current && work.active_piece().is_some_and(|id| !here(id)) {
+                continue;
+            }
+            return None;
+        };
+        let named = fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id));
+        let holes = named.filter_map(|f| hole_place(job, group, f.holes.first()?));
+        sides.extend(holes.map(across));
+    }
+    let one_side = sides.iter().all(|s| *s < 0.0) || sides.iter().all(|s| *s > 0.0);
+    one_side.then(|| sides.first().map_or(0.0, |s| s.signum()))
+}
+
+/// Bends all pieces of the group around each fold that is complete. Gives the hardware in the
+/// folds and on the pieces.
 ///
 /// The work after the fold must be on one flat side. Then this side stays at its place, and the
 /// targets stay correct. If not, there is no bend until the item is complete.
-pub fn bend_group(work: &ItemWork, job: &Job, group: &mut [PieceDrawing]) -> Vec<Isometry3d> {
-    for fold in job.folds() {
-        let fold_step = |a: &Action| matches!(a, Action::Fold { fold: id } if *id == fold.id);
-        let mut steps = job.steps().skip_while(|s| !fold_step(&s.action));
-        let done = steps.next().is_some_and(|s| is_done(work, s));
-        let Some(folded) = group.iter().find(|d| d.id == fold.piece).filter(|_| done) else {
-            continue;
-        };
-        let to_fold = fold_space(fold, folded.view.thickness_mm) * mm(folded.place).inverse();
+/// `keep`: this place stays flat, whatever comes later.
+pub fn fold_group(
+    work: &ItemWork,
+    job: &Job,
+    group: &mut [PieceDrawing],
+    keep: Option<Point>,
+) -> Vec<Fitted> {
+    let folds = done_folds(work, job, group);
+    let many = folds.len() > 1;
+    let mut bends = Vec::new();
+    for (fold, to_fold, thickness_mm) in folds {
         let across = |p: Vec3| (to_fold * p).x;
-
-        let mut sides = Vec::new();
-        let mut possible = true;
-        for step in steps.filter(|s| work.step().is_some() && !is_done(work, s)) {
-            let Action::SetHardware { fittings } = &step.action else {
-                possible = false;
-                break;
-            };
-            let named = fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id));
-            let holes = named.filter_map(|f| hole_place(job, group, f.holes.first()?));
-            sides.extend(holes.map(across));
-        }
-        possible &= sides.iter().all(|s| *s < 0.0) || sides.iter().all(|s| *s > 0.0);
-        if !possible {
-            continue;
-        }
-        // The letters stay on top.
-        let letters = job.steps().find_map(|s| match &s.action {
-            Action::Stamp { piece, at, .. } if is_done(work, s) => {
-                let drawing = group.iter().find(|d| d.id == *piece)?;
-                Some(across(drawing.place * to_world(point(*at), 0.0) / MM_TO_WORLD))
+        let side = match keep {
+            Some(p) => across(Vec3::new(p.x, 0.0, -p.y)),
+            None => {
+                let Some(side) = side_to_keep(work, job, group, fold, &across) else { continue };
+                // The letters stay on top.
+                let letters = || {
+                    job.steps().find_map(|s| match &s.action {
+                        Action::Stamp { piece, at, .. } if is_done(work, s) => {
+                            let drawing = group.iter().find(|d| d.id == *piece)?;
+                            let at = drawing.place * to_world(point(*at), 0.0) / MM_TO_WORLD;
+                            Some(across(at))
+                        }
+                        _ => None,
+                    })
+                };
+                // With folds at the two ends, the middle stays.
+                let middle = across(Vec3::ZERO);
+                match side {
+                    0.0 if many && middle.abs() > 1.0 => middle,
+                    0.0 => letters().unwrap_or(-1.0),
+                    side => side,
+                }
             }
-            _ => None,
-        });
-        let keep = sides.first().copied().or(letters).unwrap_or(-1.0).signum();
-        // A rivet through the two sides closes the loop.
+        };
+        bends.push((fold, to_fold, thickness_mm, side));
+    }
+    // The fold that is farthest from the flat side comes first.
+    bends.sort_by(|a, b| b.3.abs().total_cmp(&a.3.abs()));
+    let mut fitted = Vec::new();
+    for (i, (fold, to_fold, thickness_mm, side)) in bends.iter().enumerate() {
+        let (keep, thickness_mm) = (if *side < 0.0 { -1.0 } else { 1.0 }, *thickness_mm);
+        let across = |p: Vec3| (*to_fold * p).x;
+        // A rivet through the two sides closes the loop. Hardware in the fold does also.
         let closed = job.fittings().any(|f| {
             let holes = f.holes.iter().filter_map(|h| hole_place(job, group, h)).map(across);
             let holes: Vec<f32> = holes.collect();
             holes.iter().any(|s| *s < 0.0) && holes.iter().any(|s| *s > 0.0)
         });
-        let thickness_mm = folded.view.thickness_mm;
+        let hanging: Vec<&Fitting> = job.fittings().filter(|f| hangs_in(f, fold)).collect();
         let bend_from = |to_fold| {
             let angle = fold.angle_deg.abs().to_radians();
+            let closed = closed || !hanging.is_empty();
             Bend::new(to_fold, angle, fold.radius_mm, thickness_mm, keep, closed)
         };
-        let on_bench = bend_from(to_fold);
+        let on_bench = bend_from(*to_fold);
         for drawing in group.iter_mut() {
-            let bend = bend_from(to_fold * mm(drawing.place));
-            let sides = drawing.view.outline.iter();
+            let bend = bend_from(*to_fold * mm(drawing.place));
             let moves = |p: &Point| bend.across(Vec2::new(p.x, p.y)) * keep < 0.0;
-            if sides.clone().any(moves) {
-                drawing.extra.bend = Some(bend);
+            if drawing.view.outline.iter().any(moves) {
+                drawing.extra.form.bend(bend);
             }
             drawing.view.dabs.retain(|d| d.0 != leather_data::StepKind::Fold);
         }
-        let in_fold = |f: &&Fitting| {
-            f.on.as_ref() == Some(&fold.piece)
-                && f.hardware == "split_ring_25"
-                && f.at.is_some_and(|at| {
-                    fold_space(fold, 0.0)
-                        .transform_point(to_world(point(at), 0.0) / MM_TO_WORLD)
-                        .x
-                        .abs()
-                        < 1.0
-                })
-        };
-        return job
-            .fittings()
-            .filter(in_fold)
-            .map(|_| world(on_bench.from_fold(ring_place(fold, thickness_mm, keep))))
-            .collect();
+        for fitting in hanging {
+            let mut place = if fitting.hardware == "split_ring_25" {
+                ring_place(fold, thickness_mm, keep)
+            } else {
+                hang_place(fold, thickness_mm, keep)
+            };
+            place = on_bench.from_fold(place);
+            // The next folds also move this part.
+            for (fold, to_fold, thickness_mm, side) in &bends[i + 1..] {
+                let keep = if *side < 0.0 { -1.0 } else { 1.0 };
+                let angle = fold.angle_deg.abs().to_radians();
+                let next = Bend::new(*to_fold, angle, fold.radius_mm, *thickness_mm, keep, false);
+                let moved = next.place(place.translation.into()).0;
+                place = Isometry3d::new(moved.translation, moved.rotation * place.rotation);
+            }
+            fitted.push(Fitted::hardware(&fitting.hardware, world(place)));
+        }
     }
-    Vec::new()
+    fitted
+}
+
+/// True when the part hangs in the loop of this fold.
+fn hangs_in(fitting: &Fitting, fold: &Fold) -> bool {
+    fitting.on.as_ref() == Some(&fold.piece)
+        && hangs_in_fold(&fitting.hardware)
+        && fold.angle_deg.abs() > 170.0
+        && fitting.at.is_some_and(|at| {
+            let at = to_world(point(at), 0.0) / MM_TO_WORLD;
+            fold_space(fold, 0.0).transform_point(at).x.abs() < 1.0
+        })
+}
+
+/// The bar goes through the loop. The part goes away from the strap, and its front is on the grain
+/// side of the part that stays flat.
+fn hang_place(fold: &Fold, thickness_mm: f32, keep: f32) -> Isometry3d {
+    let bar = Vec3::Y * (thickness_mm / 2.0 + fold.radius_mm);
+    let (x, y) = (Vec3::NEG_Y, Vec3::X * keep);
+    Isometry3d::new(bar, Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y))))
 }
 
 /// From the piece to the space of the fold.
@@ -129,68 +207,87 @@ fn ring_place(fold: &Fold, thickness_mm: f32, keep: f32) -> Isometry3d {
         * Isometry3d::new(Vec3::NEG_Y * RADIUS_MM, stands)
 }
 
-/// The caps of the rivets that are in the leather, on the bench. Each rivet has two caps: +y of a
-/// cap goes out of the leather.
-pub fn rivets(work: &ItemWork, job: &Job, group: &[PieceDrawing]) -> Vec<Isometry3d> {
+/// The hardware on the leather: the caps of the rivets and snaps, and the parts without holes.
+/// A rivet has two caps: +y of a cap goes out of the leather.
+pub fn on_leather(work: &ItemWork, job: &Job, group: &[PieceDrawing]) -> Vec<Fitted> {
     let mut result = Vec::new();
     for step in job.steps() {
         let Action::SetHardware { fittings } = &step.action else { continue };
+        let named: Vec<&Fitting> =
+            fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id)).collect();
+        // One hit sets one part. The parts without holes need no hit when others have holes.
+        let holes = named.iter().filter(|f| !f.holes.is_empty()).count();
+        let all = if holes > 0 { holes } else { named.len() };
         let is_current = work.step().is_some_and(|s| s.id == step.id);
         let count = if is_done(work, step) {
             usize::MAX
         } else if is_current {
-            // One hit sets one rivet.
-            let with_holes = fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id));
-            let all = with_holes.filter(|f| !f.holes.is_empty()).count();
             (work.progress() * all as f32).round() as usize
         } else {
             0
         };
-        let named = fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id));
-        for fitting in named.filter(|f| !f.holes.is_empty()).take(count) {
+        for fitting in named.iter().filter(|f| !f.holes.is_empty()).take(count) {
             caps(job, group, fitting, &mut result);
+        }
+        let first = if holes > 0 && count < usize::MAX { 0 } else { count };
+        for fitting in named.iter().filter(|f| f.holes.is_empty()).take(first) {
+            let in_fold = job.folds().any(|fold| hangs_in(fitting, fold));
+            let (Some(on), Some(at)) = (&fitting.on, fitting.at) else { continue };
+            let Some(drawing) = group.iter().find(|d| d.id == *on).filter(|_| !in_fold) else {
+                continue;
+            };
+            let at = Vec3::new(at[0], drawing.view.thickness_mm, -at[1]);
+            let place = drawing.extra.form.place(at).0;
+            result.push(Fitted::hardware(&fitting.hardware, drawing.place * world(place)));
         }
     }
     result
 }
 
-fn caps(job: &Job, group: &[PieceDrawing], fitting: &Fitting, caps: &mut Vec<Isometry3d>) {
-    let mut places: Vec<Vec3> = Vec::new();
-    for at in fitting.holes.iter().filter_map(|h| hole_place(job, group, h)) {
-        if places.iter().all(|p| p.xz().distance(at.xz()) > 1.0) {
-            places.push(at);
-        }
-    }
-    let fold =
-        group.iter().find(|d| d.extra.bend.is_some() && job.folds().any(|f| f.piece == d.id));
-    for at in &places {
-        let inside = group.iter().filter(|d| {
-            let p = d.place.inverse() * (*at * MM_TO_WORLD) / MM_TO_WORLD;
-            polygon_contains(&d.view.outline, Point { x: p.x, y: -p.z })
-        });
-        let (low, high) = inside
-            .map(extent)
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1)));
-        if low > high {
-            continue;
-        }
-        let over = Quat::from_rotation_x(std::f32::consts::PI);
-        let top = Isometry3d::new(Vec3::new(at.x, high, at.z), Quat::IDENTITY);
-        let bottom = Isometry3d::new(Vec3::new(at.x, low, at.z), over);
-        let (Some(folded), true) = (fold, places.len() > 1) else {
-            caps.extend([world(top), world(bottom)]);
+fn caps(job: &Job, group: &[PieceDrawing], fitting: &Fitting, caps: &mut Vec<Fitted>) {
+    let mut add = |place: Isometry3d| caps.push(Fitted::hardware(&fitting.hardware, place));
+    // One place for each layer that the part goes through.
+    let mut ends: Vec<(Vec3, Vec3)> = Vec::new();
+    for name in &fitting.holes {
+        let Some((id, hole)) = name.split_once('.') else { continue };
+        let Some(hole) = job.piece(id).and_then(|p| p.holes.iter().find(|h| h.id == hole)) else {
             continue;
         };
-        // The rivet goes through the two sides of the fold: a cap on the outer side of each.
-        let Some(bend) = &folded.extra.bend else { continue };
-        let grain_out = job.folds().any(|f| f.piece == folded.id && f.angle_deg < 0.0);
-        let place = mm(folded.place);
-        let up = (place.rotation * Vec3::Y).y > 0.0;
-        let cap = if grain_out == up { top } else { bottom };
-        let local = place.inverse() * cap;
-        let moved = bend.place(Vec3::from(local.translation)).0;
-        caps.push(world(
-            place * Isometry3d::new(moved.translation, moved.rotation * local.rotation),
-        ));
+        let Some(drawing) = group.iter().find(|d| d.id == id) else { continue };
+        let place = |height: f32| {
+            let p = Vec3::new(hole.at[0], height, -hole.at[1]);
+            let place = mm(drawing.place) * drawing.extra.form.place(p).0;
+            (Vec3::from(place.translation), place.rotation * Vec3::Y)
+        };
+        let (top, up) = place(drawing.view.thickness_mm);
+        ends.push((top, up));
+        ends.push((place(0.0).0, -up));
+    }
+    let Some((start, axis)) = ends.first().copied() else { return };
+    // Layers without a hole in the data are also below the caps.
+    let more: Vec<_> = group
+        .iter()
+        .filter(|d| {
+            let p = mm(d.place).inverse() * start;
+            d.extra.form.is_flat() && polygon_contains(&d.view.outline, Point { x: p.x, y: -p.z })
+        })
+        .filter(|d| (d.place.rotation * Vec3::Y).dot(axis).abs() > 0.99)
+        .flat_map(|d| {
+            let p = Vec3::from(mm(d.place).inverse() * start);
+            let end = |mm_high: f32| Vec3::from(mm(d.place) * Vec3::new(p.x, mm_high, p.z));
+            let up = d.place.rotation * Vec3::Y;
+            [(end(d.view.thickness_mm), up), (end(0.0), -up)]
+        })
+        .filter(|(p, _)| (*p - start).reject_from(axis).length() < 1.0)
+        .collect();
+    ends.extend(more);
+    // The two outer surfaces hold the caps.
+    let along = |p: &(Vec3, Vec3)| (p.0 - start).dot(axis);
+    let far = |sign: f32| {
+        ends.iter().max_by(|a, b| (along(a) * sign).total_cmp(&(along(b) * sign))).map(|p| p.0)
+    };
+    for (sign, end) in [(1.0, far(1.0)), (-1.0, far(-1.0))] {
+        let turn = Quat::from_rotation_arc(Vec3::Y, axis * sign);
+        add(world(Isometry3d::new(end.unwrap_or(start), turn)));
     }
 }

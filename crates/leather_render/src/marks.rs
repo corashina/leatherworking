@@ -12,10 +12,11 @@ use craft::{EdgeState, PieceView};
 use leather_core::{Hole, Point, distance_to_path, path_length};
 use leather_data::{Edge, StepKind, shape::bounds};
 
-use crate::bend::Bend;
+use crate::form::Form;
 use crate::letters::strokes;
 use crate::thread::slit_end;
 
+const BUBBLE_MM: f32 = 5.0;
 const CELL_MM: f32 = 2.0;
 /// The thread uses this distance from the centre of a slit.
 const SLIT_END_MM: f32 = 0.45;
@@ -36,13 +37,17 @@ pub struct Extra {
     /// Wet places: centre and radius.
     pub wet: Vec<(Point, f32)>,
     pub skive_width_mm: f32,
+    /// The size of one dab of dye and of glue. 0.0: the size for a small piece.
+    pub dye_mm: f32,
+    pub glue_mm: f32,
     /// Edges of the pieces that are glued to this piece. Work on one edge changes all layers.
     pub joined_edges: Vec<EdgeState>,
     /// Windows, slots and round holes: the table is visible through them.
     pub openings: Vec<Vec<Point>>,
     /// All edges are turned over.
     pub turned: bool,
-    pub bend: Option<Bend>,
+    /// The form of the piece, when it is not flat.
+    pub form: Form,
 }
 
 struct Mark {
@@ -102,7 +107,8 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     let mut lines = |points: &[Point], kind: [f32; 4], reach: f32| {
         marks.extend(points.windows(2).map(|p| Mark::line(p[0], p[1], kind, reach)));
     };
-    for (_, line) in &view.lines {
+    // The zip has its own drawing.
+    for (_, line) in view.lines.iter().filter(|l| l.0 != StepKind::SetZip) {
         lines(line, [LINE, 0.0, 0.0, 0.0], 0.8);
     }
     if let Some((letters, at, angle, depth)) = &view.stamp {
@@ -123,6 +129,14 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     let press = view.dabs.iter().filter(|d| d.0 == StepKind::Fold).map(|d| d.1);
     for pair in press.collect::<Vec<_>>().windows(2).filter(|p| p[0].distance(p[1]) < 8.0) {
         lines(pair, [CREASE, 0.0, 0.0, 0.0], 3.0);
+    }
+    // The leather is loose in a ring around the air.
+    for bubble in &view.bubbles {
+        let ring = |i: i32| {
+            let (sin, cos) = (i as f32 / 10.0 * std::f32::consts::TAU).sin_cos();
+            Point { x: bubble.x + BUBBLE_MM * cos, y: bubble.y + BUBBLE_MM * sin }
+        };
+        lines(&(0..=10).map(ring).collect::<Vec<_>>(), [CREASE, 0.0, 0.0, 0.0], 3.0);
     }
     for edge in &view.edge_finish {
         edge_marks(edge, &mut lines);
@@ -217,10 +231,12 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
             };
         }
     };
+    let or = |mm: f32, small: f32| if mm > 0.0 { mm } else { small };
+    let (dye_mm, glue_mm) = (or(extra.dye_mm, 10.0), or(extra.glue_mm, 5.0));
     for (kind, at, pressure) in &view.dabs {
         match kind {
-            StepKind::Dye => cover(*at, 10.0, 6.0, 0, 0.42 * (0.4 + 0.6 * pressure)),
-            StepKind::Glue => cover(*at, 5.0, 1.5, 1, 1.0),
+            StepKind::Dye => cover(*at, dye_mm, dye_mm * 0.6, 0, 0.42 * (0.4 + 0.6 * pressure)),
+            StepKind::Glue => cover(*at, glue_mm, 1.5, 1, 1.0),
             _ => {}
         }
     }

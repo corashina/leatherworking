@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use leather_core::Point;
 use leather_core::ecs::to_world;
 
-use crate::bend::Bend;
+use crate::form::Form;
 use crate::piece_mesh::Builder;
 
 const STRANDS: usize = 3;
@@ -35,10 +35,10 @@ pub fn stitch_mesh(a: Point, b: Point, tension: f32) -> Mesh {
     stitch(a, b, tension).build()
 }
 
-/// The same on a bent piece.
-pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, bend: &Bend, thickness_mm: f32) -> Mesh {
+/// The same on a piece that is not flat.
+pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, form: &Form, thickness_mm: f32) -> Mesh {
     let mut mesh = stitch(a, b, tension);
-    mesh.bend(bend, thickness_mm, false);
+    mesh.shape(form, thickness_mm, false);
     mesh.build()
 }
 

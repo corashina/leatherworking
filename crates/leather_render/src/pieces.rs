@@ -9,10 +9,10 @@ use craft::ecs::{Bench, CraftInput, HeldTool};
 use leather_core::ecs::BenchSet;
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
+use crate::hardware::draw_hardware;
 use crate::marks::{marks, stitch_ends};
 use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
-use crate::ring::ring_mesh;
 use crate::scene::Table;
 use crate::targets::target_mesh;
 use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place};
@@ -31,7 +31,7 @@ impl Plugin for PiecesPlugin {
                 (
                     clear.run_if(resource_removed::<Bench>),
                     read_bench.run_if(resource_exists::<Bench>),
-                    (draw_pieces, draw_targets, draw_fittings, move_table)
+                    (draw_pieces, draw_targets, draw_hardware, move_table)
                         .run_if(resource_changed::<Drawings>),
                 )
                     .chain()
@@ -44,10 +44,6 @@ impl Plugin for PiecesPlugin {
 #[derive(Resource)]
 struct Shared {
     thread: Handle<ThreadMaterial>,
-    brass: Handle<StandardMaterial>,
-    steel: Handle<StandardMaterial>,
-    rivet: Handle<Mesh>,
-    ring: Handle<Mesh>,
 }
 
 /// What is on the screen now, for each piece.
@@ -66,12 +62,8 @@ struct TargetDrawing {
     strong: bool,
 }
 
-#[derive(Component)]
-struct FittingDrawing;
-
 fn prepare(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut threads: ResMut<Assets<ThreadMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -99,21 +91,6 @@ fn prepare(
             },
             extension: ThreadExt {},
         }),
-        brass: plain.add(StandardMaterial {
-            base_color: Color::srgb(0.80, 0.62, 0.32),
-            metallic: 1.0,
-            perceptual_roughness: 0.32,
-            ..default()
-        }),
-        steel: plain.add(StandardMaterial {
-            base_color: Color::srgb(0.72, 0.72, 0.73),
-            metallic: 1.0,
-            perceptual_roughness: 0.22,
-            ..default()
-        }),
-        ring: meshes.add(ring_mesh()),
-        // A flat dome of 8 mm.
-        rivet: meshes.add(Sphere::new(0.4).mesh().uv(32, 16)),
     });
 }
 
@@ -162,7 +139,7 @@ fn draw_pieces(
                 && o.view.thickness_mm == top
                 && o.extra.openings == new.extra.openings
                 && o.extra.turned == new.extra.turned
-                && o.extra.bend == new.extra.bend
+                && o.extra.form == new.extra.form
         });
         let same_cut = old.is_some_and(|o| o.view.cut_so_far == new.view.cut_so_far && same_shape);
         let same_turn = old.is_some_and(|o| o.place.rotation == new.place.rotation);
@@ -205,7 +182,7 @@ fn draw_pieces(
                 openings: &new.extra.openings,
                 thickness_mm: top,
                 turned: new.extra.turned,
-                bend: new.extra.bend.as_ref(),
+                form: Some(&new.extra.form).filter(|f| !f.is_flat()),
             }));
             commands.entity(piece.entity).insert(Mesh3d(mesh));
         }
@@ -231,9 +208,11 @@ fn draw_pieces(
         }
         for (from, to, tension) in &list[same..] {
             let [a, b] = stitch_ends(&new.view.holes, *from, *to);
-            let mesh = match &new.extra.bend {
-                Some(bend) => bent_stitch_mesh(a, b, *tension, bend, top),
-                None => stitch_mesh(a, b, *tension),
+            let form = &new.extra.form;
+            let mesh = if form.is_flat() {
+                stitch_mesh(a, b, *tension)
+            } else {
+                bent_stitch_mesh(a, b, *tension, form, top)
             };
             let stitch = (
                 Mesh3d(meshes.add(mesh)),
@@ -259,37 +238,6 @@ fn draw_targets(
             mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong));
         }
     }
-}
-
-fn draw_fittings(
-    mut commands: Commands,
-    drawings: Res<Drawings>,
-    shared: Res<Shared>,
-    old: Query<Entity, With<FittingDrawing>>,
-    mut last: Local<[Vec<Isometry3d>; 2]>,
-) {
-    let new = [drawings.rivets.clone(), drawings.rings.clone()];
-    if *last == new {
-        return;
-    }
-    old.iter().for_each(|fitting| commands.entity(fitting).despawn());
-    for cap in &drawings.rivets {
-        commands.spawn((
-            FittingDrawing,
-            Mesh3d(shared.rivet.clone()),
-            MeshMaterial3d(shared.brass.clone()),
-            Transform::from_isometry(*cap).with_scale(Vec3::new(1.0, 0.32, 1.0)),
-        ));
-    }
-    for ring in &drawings.rings {
-        commands.spawn((
-            FittingDrawing,
-            Mesh3d(shared.ring.clone()),
-            MeshMaterial3d(shared.steel.clone()),
-            Transform::from_isometry(*ring),
-        ));
-    }
-    *last = new;
 }
 
 fn move_table(drawings: Res<Drawings>, mut table: Single<&mut Transform, With<Table>>) {
