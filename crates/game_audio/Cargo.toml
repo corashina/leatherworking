@@ -7,7 +7,9 @@ publish.workspace = true
 
 [dependencies]
 bevy.workspace = true
+craft = { workspace = true, features = ["bevy"] }
 leather_core = { workspace = true, features = ["bevy"] }
+leather_data.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
@@ -16,5 +18,5 @@ wasm-bindgen-futures = "0.4"
 web-sys = { workspace = true, features = [
     "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions", "AudioDestinationNode",
     "AudioNode", "AudioParam", "AudioScheduledSourceNode", "BaseAudioContext", "Blob", "BlobPropertyBag",
-    "GainNode", "HtmlAudioElement", "HtmlMediaElement", "OfflineAudioContext", "Url",
+    "GainNode", "HtmlAudioElement", "HtmlMediaElement", "Location", "OfflineAudioContext", "Url",
 ] }

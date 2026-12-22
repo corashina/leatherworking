@@ -2687,8 +2687,10 @@ name = "game_audio"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "craft",
  "js-sys",
  "leather_core",
+ "leather_data",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

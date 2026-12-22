@@ -13,7 +13,7 @@ use web_sys::{
 };
 
 use crate::pick::Pick;
-use crate::{AudioSystems, Level, Loops, PIECES, PlayMusic, PlaySound, Sound, Started, Volumes};
+use crate::{AudioSystems, Level, Loop, PIECES, PlayMusic, PlaySound, Sound, Started, Volumes};
 
 /// The files have this rate. Loops have no gap only when the browser does not change it.
 const RATE_HZ: f32 = 48_000.0;
@@ -171,26 +171,27 @@ fn play_sounds(mut plays: MessageReader<PlaySound>, speaker: NonSend<Speaker>) {
     }
 }
 
-fn play_loops(loops: Res<Loops>, mut pick: ResMut<Pick>, mut speaker: NonSendMut<Speaker>) {
+fn play_loops(current: Res<Loop>, mut pick: ResMut<Pick>, mut speaker: NonSendMut<Speaker>) {
     let Speaker { buffers, desk: Some(desk), loops: voices, .. } = &mut *speaker else { return };
     let now = desk.context.current_time();
-    for (sound, level) in loops.all() {
-        let result = if level.volume <= 0.0 {
-            voices.remove(&sound).map_or(Ok(()), |voice| voice.stop(now))
-        } else if let Some(voice) = voices.get(&sound) {
-            voice.set(level, now)
+    let mut result = Ok(());
+    let sound = current.0.map(|(sound, _)| sound);
+    for (_, voice) in voices.extract_if(|other, _| Some(*other) != sound) {
+        result = result.and(voice.stop(now));
+    }
+    if let Some((sound, level)) = current.0 {
+        if let Some(voice) = voices.get(&sound) {
+            result = result.and(voice.set(level, now));
         } else if let Some(buffer) = buffers.borrow().get(&(sound, pick.file(sound))) {
-            desk.start_loop(buffer, pick.part()).and_then(|voice| {
+            result = result.and(desk.start_loop(buffer, pick.part()).and_then(|voice| {
                 voice.set(level, now)?;
                 voices.insert(sound, voice);
                 Ok(())
-            })
-        } else {
-            Ok(())
-        };
-        if let Err(error) = result {
-            warn_once!("Cannot play {sound:?}: {error:?}");
+            }));
         }
+    }
+    if let Err(error) = result {
+        warn_once!("Cannot play {:?}: {error:?}", current.0);
     }
 }
 
