@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
-use craft::{Change, Gesture, ItemWork, PartScores, Refused};
+use craft::{Change, Gesture, ItemWork, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
@@ -225,7 +225,8 @@ fn show_step(
 fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let Some(step) = work.step() else { return default() };
     let (data, job) = (catalog(), work.job());
-    let tool = step.tools.first().and_then(|id| data.tool(id));
+    let tool = work.tool().and_then(|id| data.tool(id));
+    let part = || work.part()?.text().map(String::from);
     StepView {
         item: job.item.name.clone(),
         leather: job.leather.name.to_lowercase(),
@@ -238,17 +239,43 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
-        note,
+        note: note.or_else(part),
+    }
+}
+
+/// How to do the gesture of this target. `bench` gives the control.
+fn mouse_help(target: &Target) -> &'static str {
+    match target {
+        Target::Layout { .. } => {
+            "Mouse: press on the sheet and drag a pattern. The wheel or R turns it."
+        }
+        Target::Paths(_) => "Mouse: hold the left button at the ring and follow the line.",
+        Target::Hits(_) => {
+            "Mouse: hold the left button at the ring for half a second, then release it. \
+             A longer hold is a harder hit. A and D turn the tool."
+        }
+        Target::Stitches { .. } | Target::Pulls { .. } => {
+            "Mouse: hold the left button at the ring, pull away from the line, then release it."
+        }
+        Target::Edge(_) | Target::Area { .. } => {
+            "Mouse: hold the left button and rub, until all of it is done."
+        }
+        Target::PressArea { .. } => "Mouse: hold the left button and press on all of the area.",
+        Target::Press { .. } => {
+            "Mouse: hold the left button on the line, then move slowly along it."
+        }
     }
 }
 
 fn show_help(bench: Option<Res<Bench>>, mut view: ResMut<HelpView>) {
-    let Some(step) = bench.filter(|b| b.is_changed()).and_then(|b| b.0.step()) else { return };
+    let Some(work) = bench.as_ref().filter(|b| b.is_changed()).map(|b| &b.0) else { return };
+    let Some(step) = work.step() else { return };
     let Some(help) = catalog().help.get(&step.action.kind()) else { return };
     let what = match &step.note {
         Some(note) => format!("{note} {}", help.what),
         None => help.what.clone(),
     };
+    let what = format!("{what} {}", mouse_help(&work.target()));
     let (why, mistake) = (help.why.clone(), help.mistake.clone());
     view.set_if_neq(HelpView { what, why, mistake, movement: None });
 }

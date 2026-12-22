@@ -10,7 +10,7 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorLeft, CursorMoved, WindowEvent, WindowFocused, WindowResized};
 use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
 use craft::robot::{self, Player};
-use craft::{Change, Gesture, HitTarget, ItemWork, Target};
+use craft::{Change, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
 use game_ui::MouseOnUi;
 use game_ui::screen::{Place, Screens};
 use leather_core::ecs::*;
@@ -284,7 +284,7 @@ impl Game {
                 self.release();
                 self.frames(1);
             }
-            Target::Stitches { .. } => {
+            Target::Stitches { .. } | Target::Pulls { .. } => {
                 let next = self.work().next_place().unwrap();
                 self.point(next.at);
                 self.press();
@@ -311,6 +311,32 @@ impl Game {
                     y += 10.0;
                 }
                 self.drag(&path, 40.0);
+            }
+            Target::PressArea { outline, .. } => {
+                // Around the centre, each time farther out.
+                let low = outline.iter().fold(Vec2::MAX, |m, p| m.min(Vec2::new(p.x, p.y)));
+                let high = outline.iter().fold(Vec2::MIN, |m, p| m.max(Vec2::new(p.x, p.y)));
+                let (middle, half) = ((low + high) / 2.0, (high - low) / 2.0);
+                let reach = surface_reach_mm(&outline);
+                let mut path = vec![Point { x: middle.x, y: middle.y }];
+                for i in 1..=(half.max_element() / reach).ceil() as usize + 1 {
+                    let out = Vec2::splat(i as f32 * reach).min(half - half.min(Vec2::splat(4.0)));
+                    for (x, y) in [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+                    {
+                        path.push(Point { x: middle.x + x * out.x, y: middle.y + y * out.y });
+                    }
+                }
+                path.dedup();
+                self.point(path[0]);
+                self.press();
+                self.frames(40);
+                let length = path_length(&path);
+                for i in 1..=(length / 20.0).ceil() as usize {
+                    self.point(point_along(&path, i as f32 * 20.0));
+                    self.frames(1);
+                }
+                self.release();
+                self.frames(1);
             }
             Target::Press { line, .. } => {
                 self.point(line[0]);
@@ -384,6 +410,84 @@ fn the_mouse_makes_a_card_holder() {
 #[test]
 fn the_mouse_makes_a_folding_wallet() {
     play("folding_wallet");
+}
+
+/// The mouse does one step of an item with all its parts.
+fn play_step_of(item: &str, kind: StepKind) {
+    let leather = &leather_data::catalog().item(item).unwrap().leathers[0].leather;
+    let mut g = Game::at(item, leather, kind);
+    let step = g.work().step().unwrap();
+    while g.work().step() == Some(step) {
+        assert_eq!(g.tool(), g.work().tool());
+        g.work_on_step();
+        let count = g.changes().len();
+        g.key(KeyCode::Enter);
+        g.settle();
+        let change = g.changes()[count];
+        assert!(!matches!(change, Change::None | Change::Marked), "{item} {}: {change:?}", step.id);
+    }
+    let score = g.work().step_score(&step.id);
+    assert!(score.unwrap() >= 85, "{item} {}: {score:?}", step.id);
+}
+
+#[test]
+fn the_mouse_adds_a_lining() {
+    play_step_of("flap_purse", StepKind::AddLining);
+}
+
+#[test]
+fn the_mouse_sets_a_zip() {
+    play_step_of("clutch", StepKind::SetZip);
+    play_step_of("zip_wallet", StepKind::SetZip);
+}
+
+#[test]
+fn the_mouse_joins_a_side_panel() {
+    play_step_of("satchel", StepKind::JoinPanel);
+}
+
+#[test]
+fn the_mouse_shapes_wet_leather() {
+    play_step_of("mate_cup_cover", StepKind::WetForm);
+}
+
+#[test]
+fn the_mouse_braids() {
+    play_step_of("rawhide_key_ring", StepKind::Braid);
+}
+
+#[test]
+fn the_mouse_turns_an_item() {
+    play_step_of("gloves", StepKind::TurnOut);
+}
+
+#[test]
+fn the_mouse_shapes_a_boot() {
+    play_step_of("ankle_boots", StepKind::LastShape);
+}
+
+#[test]
+fn the_mouse_joins_two_edges() {
+    for kind in [StepKind::PunchSeam, StepKind::Stitch, StepKind::SetHardware] {
+        play_step_of("belt", kind);
+    }
+}
+
+/// A strand goes across the braid. A pull to the other side does not count.
+#[test]
+fn a_strand_needs_a_pull_across_the_braid() {
+    for (side, correct) in [(1.0, 1.0), (-1.0, 0.0)] {
+        let mut g = Game::at("rawhide_key_ring", "rawhide", StepKind::Braid);
+        let next = g.work().next_place().unwrap();
+        g.point(next.at);
+        g.press();
+        g.frames(1);
+        g.point(shifted(next.at, 0.0, -15.0 * side * next.at.y.signum()));
+        g.release();
+        g.frames(1);
+        let Some(Change::StitchMade(tension)) = g.changes().first() else { panic!() };
+        assert!((tension - correct).abs() < 0.02, "{tension}");
+    }
 }
 
 #[test]
@@ -946,9 +1050,12 @@ fn the_camera_moves_only_at_a_new_step_or_piece() {
 /// Each target is in the window, for all steps of all items.
 #[test]
 fn a_new_view_shows_all_the_work() {
-    for item in ["key_fob", "card_holder", "folding_wallet"] {
+    let first = |item| (item, "veg_tan");
+    let small = ["key_fob", "card_holder", "folding_wallet"].map(first);
+    let large = [("belt", "veg_tan"), ("flap_purse", "veg_tan"), ("ankle_boots", "pull_up")];
+    for (item, leather) in small.into_iter().chain(large) {
         let mut b = Game::empty();
-        b.0.insert_resource(Bench(ItemWork::start(item, "veg_tan", "AB").unwrap()));
+        b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
         while let Some(step) = b.work().step() {
             b.settle();
             let active = b.work().active_piece().unwrap().to_string();
@@ -965,7 +1072,8 @@ fn a_new_view_shows_all_the_work() {
                     h.into_iter().filter(|h| h.piece == active).map(|h| h.at).collect()
                 }
                 Target::Stitches { .. } => vec![b.work().next_place().unwrap().at],
-                Target::Area { outline, .. } => outline,
+                Target::Pulls { places, .. } => places.into_iter().map(|p| p.at).collect(),
+                Target::Area { outline, .. } | Target::PressArea { outline, .. } => outline,
                 Target::Press { line, .. } => line.to_vec(),
             };
             let transform = GlobalTransform::from(b.camera());

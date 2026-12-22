@@ -378,6 +378,33 @@ choices!(Bottom {
 });
 choices!(Dress { Summer = "Summer dress", Short = "Short dress", Long = "Long dress", Sleeves = "Dress with sleeves" });
 choices!(Shoes { Sneakers = "Sneakers", Flats = "Flat shoes", Boots = "Fabric boots", None = "No shoes" });
+choices!(Hair {
+    Bob = "Bob",
+    SideBob = "Side bob",
+    LayeredBob = "Layered bob",
+    FringeBob = "Bob with fringe",
+    CurledBob = "Curled bob",
+    Shoulder = "Shoulder length",
+    Long = "Long",
+    Waves = "Long waves",
+    Ponytail = "Ponytail",
+    Braid = "Braid",
+    Afro = "Afro",
+    SidePart = "Side part",
+    Short = "Short",
+    Quiff = "Quiff",
+    CombedBack = "Combed back",
+    Shaved = "Shaved",
+    Bald = "Bald",
+});
+choices!(FacialHair {
+    None = "None",
+    Stubble = "Stubble",
+    Moustache = "Moustache",
+    Goatee = "Goatee",
+    ShortBeard = "Short beard",
+    FullBeard = "Full beard",
+});
 choices!(
     /// How a character stands.
     Pose {
@@ -460,5 +487,7 @@ pub struct Look {
     pub values: Values,
     pub outfit: Outfit,
     pub colors: Colors,
+    pub hair: Hair,
+    pub facial_hair: FacialHair,
     pub pose: Pose,
 }

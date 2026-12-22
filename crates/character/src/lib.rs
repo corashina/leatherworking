@@ -4,10 +4,12 @@
 //! `CharacterScreenPlugin` adds the screen where the player changes it.
 //! 1 unit is 1 cm. The character stands on height 0 and looks to +z.
 
+mod beard;
 pub mod clothes;
 pub mod data;
 mod draw;
 pub mod figure;
+mod hair;
 pub mod look;
 mod pictures;
 pub mod places;

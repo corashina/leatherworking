@@ -3,7 +3,7 @@ use craft::robot::{Player, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::Point;
 use leather_core::ecs::ToolPose;
-use leather_data::StepKind;
+use leather_data::{StepKind, catalog};
 
 use super::*;
 
@@ -132,6 +132,69 @@ fn each_tool_has_its_own_moving_sound() {
     ] {
         assert_eq!(Game::at(item, leather, kind).play().1, [sound], "{leather} {kind:?}");
     }
+}
+
+/// The later items use other tools for the same steps. `HeldTool` tells which one.
+#[test]
+fn a_different_tool_has_a_different_sound() {
+    use Sound::*;
+    let (fob, wallet) = ("key_fob", "card_holder");
+    for (item, kind, tool, sound) in [
+        (fob, StepKind::Mark, "silver_pen", PenLine),
+        (fob, StepKind::Cut, "round_knife", RoundKnifeCut),
+        (fob, StepKind::Cut, "rotary_cutter", RotaryCut),
+        (fob, StepKind::Cut, "strap_cutter", StrapCut),
+        (fob, StepKind::Cut, "leather_shears", ShearsCut),
+        (wallet, StepKind::MarkStitchLine, "stitch_groover", Groove),
+        (wallet, StepKind::MarkStitchLine, "overstitch_wheel", WheelMarks),
+    ] {
+        let mut game = Game::at(item, "veg_tan", kind);
+        game.hold(Some(tool));
+        assert_eq!(game.play().1, [sound], "{tool}");
+    }
+    for (tool, sound) in [("french_skiver", FrenchSkive), ("splitter", SplitPull)] {
+        let mut game = Game::at(fob, "carpincho", StepKind::Skive);
+        game.hold(Some(tool));
+        assert_eq!(game.play().1, [sound], "{tool}");
+    }
+    for (item, kind, tool, sounds) in [
+        (wallet, StepKind::PunchSeam, "pricking_iron", vec![PrickingHit]),
+        (wallet, StepKind::PunchSeam, "diamond_awl", vec![AwlPush]),
+        (fob, StepKind::PunchRound, "revolving_punch", vec![PunchSqueeze]),
+        (fob, StepKind::PunchRound, "oblong_punch", vec![BigPunchHit]),
+        (fob, StepKind::Stamp, "basketweave_stamp", vec![CarveHit]),
+        (fob, StepKind::SetHardware, "snap_setter", vec![SnapSet, SnapClose]),
+        (fob, StepKind::SetHardware, "bone_folder", vec![ClipOn]),
+    ] {
+        let mut game = Game::at(item, "veg_tan", kind);
+        game.hold(Some(tool));
+        assert_eq!(game.hit(0.0, 0.0, 1.0), sounds, "{tool}");
+    }
+}
+
+#[test]
+fn only_a_tool_in_the_leather_must_come_out() {
+    for (tool, sounds) in
+        [("round_hole_punch", vec![Sound::ChiselPull]), ("revolving_punch", vec![])]
+    {
+        let mut game = Game::fob(StepKind::PunchRound);
+        game.hold(Some(tool));
+        game.hit(0.0, 0.0, 1.0);
+        game.pose(Point::default(), 0.5, 0.0);
+        assert_eq!(game.heard(), sounds, "{tool}");
+    }
+}
+
+#[test]
+fn soft_leather_has_weights_and_shears() {
+    let mut game = Game::at("coin_pouch", "carpincho", StepKind::ChooseLeather);
+    game.play();
+    assert_eq!(game.after(Gesture::NextStep), [Sound::WeightPlace], "the next step is `Mark`");
+    assert_eq!(game.play().1, [Sound::PenLine]);
+    game.after(Gesture::NextStep);
+    let (sounds, loops) = game.play();
+    assert_eq!(loops, [Sound::ShearsCut]);
+    assert!(!sounds.contains(&Sound::KnifeIn));
 }
 
 #[test]
@@ -277,7 +340,7 @@ fn the_end_of_a_step_and_the_next_step_have_a_sound() {
     assert_eq!(end("card_holder", StepKind::Mark), [Sound::RulerPlace], "the next step is `Cut`");
     assert_eq!(end("card_holder", StepKind::SecureThread), [Sound::ThreadSnip]);
     assert_eq!(end("key_fob", StepKind::Fold), [Sound::LeatherPress]);
-    assert_eq!(end("key_fob", StepKind::SetHardware), [Sound::LeatherPlace], "the item is ready");
+    assert_eq!(end("key_fob", StepKind::SetHardware), [Sound::LeatherPlace, Sound::ItemDone]);
 }
 
 #[test]
@@ -315,13 +378,16 @@ fn a_saved_item_opens_in_silence() {
     }
 }
 
-/// The robot plays each first item. All sounds of the game come, and none of the bad ones.
+/// The robot plays some items. All sounds of the stage 1 tools come, and none of the bad ones.
 #[test]
 fn a_perfect_player_hears_only_good_sounds() {
     let mut all = Vec::new();
-    for (item, leather) in
-        [("key_fob", "carpincho"), ("key_fob", "nubuck"), ("card_holder", "veg_tan")]
-    {
+    for (item, leather) in [
+        ("key_fob", "carpincho"),
+        ("key_fob", "nubuck"),
+        ("card_holder", "veg_tan"),
+        ("coin_pouch", "carpincho"),
+    ] {
         let mut game = Game::with(ItemWork::start(item, leather, "AB").unwrap());
         while game.work().step().is_some() {
             let (sounds, loops) = game.play();
@@ -331,19 +397,61 @@ fn a_perfect_player_hears_only_good_sounds() {
         }
     }
     use Sound::*;
-    for bad in [ChiselHitSoft, ChiselHitMedium, ChiselHitTilted, ThreadTooTight] {
-        assert!(!all.contains(&bad), "{bad:?}");
-    }
-    for bad in [StampHitTilted, RivetBent, RivetHit] {
-        assert!(!all.contains(&bad), "{bad:?}");
-    }
+    let bad = [
+        ChiselHitSoft,
+        ChiselHitMedium,
+        ChiselHitTilted,
+        ThreadTooTight,
+        StampHitTilted,
+        RivetBent,
+        RivetHit,
+    ];
+    assert!(!bad.iter().any(|sound| all.contains(sound)), "{all:?}");
     // These need the hand of a real player: the needle, the tools, and a pattern that slides.
     let by_hand = [NeedleIn, ThreadPull, ChiselPlace, ToolUp, ToolDown, LeatherSlide];
-    let missing: Vec<_> = Sound::ALL
-        .iter()
-        .filter(|s| !all.contains(s) && !by_hand.contains(s))
-        .filter(|s| ![ChiselHitSoft, ChiselHitMedium, ChiselHitTilted, ThreadTooTight].contains(s))
-        .filter(|s| ![StampHitTilted, RivetBent, RivetHit].contains(s))
-        .collect();
+    let stage_1 = Sound::ALL.iter().take_while(|sound| **sound != RoundKnifeCut);
+    let missing: Vec<_> =
+        stage_1.filter(|s| !all.contains(s) && !by_hand.contains(s) && !bad.contains(s)).collect();
     assert_eq!(missing, Vec::<&Sound>::new());
+}
+
+/// The robot makes the items with wet leather, a braid, a zip and a boot last.
+#[test]
+fn each_part_of_a_later_step_has_a_sound() {
+    let mut all = Vec::new();
+    for id in ["mate_cup_cover", "rawhide_key_ring", "zip_wallet", "ankle_boots"] {
+        let item = catalog().items.iter().find(|item| item.id == id).unwrap();
+        let leather = &item.leathers[0].leather;
+        let mut game = Game::with(ItemWork::start(id, leather, "AB").unwrap());
+        while let Some(part) = game.work().part() {
+            let step = &game.work().step().unwrap().id;
+            game.app.world_mut().resource_mut::<HeldTool>().0 = part.tool.map(Into::into);
+            let (sounds, loops) = game.play();
+            let works = sounds.iter().any(|s| !matches!(s, Sound::ToolUp | Sound::ToolDown));
+            assert!(works || !loops.is_empty(), "{id} {step} {part:?}");
+            all.extend(sounds);
+            all.extend(loops);
+            all.extend(game.after(Gesture::NextStep));
+        }
+    }
+    use Sound::*;
+    for sound in [SpongeWet, WetPress, StrandTight, LiningSmooth, ZipRun, HammerTap] {
+        assert!(all.contains(&sound), "{sound:?}");
+    }
+}
+
+#[test]
+fn the_fingers_press_wet_leather() {
+    let mut game = Game::at("rawhide_key_ring", "rawhide", StepKind::WetForm);
+    assert_eq!(game.work().tool(), Some("water_sponge"));
+    assert_eq!(game.play().1, [Sound::Dauber]);
+    game.after(Gesture::NextStep);
+    assert_eq!(game.work().tool(), None, "the next part has no tool");
+    let press = gestures(game.work(), &Player::PERFECT);
+    assert_eq!(game.play().1, [Sound::WetPress]);
+    // The leather is ready, but the player still hears the fingers.
+    for gesture in press.into_iter().filter(|g| *g != Gesture::Lift) {
+        game.after(gesture);
+    }
+    assert!(level(&game.app, Sound::WetPress).volume > 0.0);
 }

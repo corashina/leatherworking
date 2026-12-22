@@ -296,7 +296,7 @@ fn very_large_numbers_do_not_stop_the_game() {
 
 #[test]
 fn an_item_that_this_version_cannot_make_is_refused() {
-    assert!(ItemWork::start("jacket", "garment_cowhide", "A").is_err());
+    assert!(ItemWork::start("jacket", "harness", "A").is_err());
     assert!(ItemWork::start("key_fob", "rawhide", "A").is_err());
     assert!(ItemWork::start("key_fob", "veg_tan", "A1").is_err());
     assert!(ItemWork::start("key_fob", "veg_tan", "").is_err());
@@ -370,7 +370,8 @@ fn next_place_is_where_the_work_continues() {
                 Target::Layout { .. } | Target::Edge(_) | Target::Area { .. } => {
                     assert_eq!(next, None);
                 }
-                Target::Press { .. } => assert_eq!(next, None),
+                Target::Press { .. } | Target::PressArea { .. } => assert_eq!(next, None),
+                Target::Pulls { places, .. } => assert_eq!(next.as_ref(), places.first()),
                 Target::Hits(hits) => assert_eq!(next.as_ref(), hits.first()),
                 Target::Paths(paths) => {
                     let next = next.unwrap();

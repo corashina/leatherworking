@@ -8,6 +8,7 @@ use leather_core::ecs::ContractPlugin;
 use super::*;
 
 mod items;
+mod screens;
 
 const FRAME_S: f32 = 1.0 / 64.0;
 
