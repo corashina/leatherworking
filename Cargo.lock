@@ -3154,6 +3154,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "leather_data"
+version = "0.1.0"
+dependencies = [
+ "leather_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "leather_render"
 version = "0.1.0"
 dependencies = [
@@ -4532,6 +4541,20 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "shop"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "js-sys",
+ "leather_core",
+ "leather_data",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
 
 [[package]]
 name = "simd-adler32"

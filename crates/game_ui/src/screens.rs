@@ -3,9 +3,11 @@
 mod bench;
 mod choose;
 mod menu;
+mod question;
 mod result;
 mod settings;
 mod shelf;
+mod shop;
 mod tool_book;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
@@ -26,6 +28,8 @@ pub(crate) use bench::place_help;
 pub enum ScreenRoot {
     Place(Place),
     Panel(Panel),
+    /// The line of `Notice`. It is above all other parts.
+    Notice,
 }
 
 /// Fills the window. Screens of other crates can use it, so they keep the same edges.
@@ -53,6 +57,10 @@ pub(crate) struct Views<'w> {
     pub open_page: Res<'w, crate::nav::OpenPage>,
     pub result: Res<'w, ResultView>,
     pub shelf: Res<'w, Shelf>,
+    pub shop: Res<'w, ShopView>,
+    pub shop_page: Res<'w, crate::nav::ShopPage>,
+    pub question: Res<'w, crate::nav::Question>,
+    pub notice: Res<'w, Notice>,
 }
 
 impl Views<'_> {
@@ -74,6 +82,14 @@ impl Views<'_> {
                 self.result.is_changed() || self.stages.is_changed()
             }
             ScreenRoot::Place(Place::Shelf) => self.shelf.is_changed() || self.stages.is_changed(),
+            ScreenRoot::Place(Place::Shop) => {
+                self.shop.is_changed()
+                    || self.shop_page.is_changed()
+                    || self.shelf.is_changed()
+                    || self.stages.is_changed()
+            }
+            ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
+            ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
             ScreenRoot::Panel(Panel::ToolBook) => {
                 self.book.is_changed() || self.open_page.is_changed()
@@ -90,6 +106,7 @@ impl Views<'_> {
 pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Entity, &ScreenRoot)>) {
     let wanted: Vec<ScreenRoot> = std::iter::once(ScreenRoot::Place(v.screens.place()))
         .chain(v.screens.panels().iter().map(|p| ScreenRoot::Panel(*p)))
+        .chain(v.notice.0.is_some().then_some(ScreenRoot::Notice))
         .collect();
     let mut kept = Vec::new();
     for (entity, root) in &roots {
@@ -120,8 +137,11 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
             ScreenRoot::Place(Place::Result) => result::build(p, &v),
             ScreenRoot::Place(Place::Shelf) => shelf::build(p, &v),
-            // Other crates build these. They find the root with `ScreenRoot`.
-            ScreenRoot::Place(Place::Shop | Place::Character) => {}
+            ScreenRoot::Place(Place::Shop) => shop::build(p, &v),
+            // A different crate builds this. It finds the root with `ScreenRoot`.
+            ScreenRoot::Place(Place::Character) => {}
+            ScreenRoot::Panel(Panel::Question) => question::build(p, &v),
+            ScreenRoot::Notice => question::build_notice(p, &v),
             ScreenRoot::Panel(Panel::Help) => bench::build_help(p, &v),
             ScreenRoot::Panel(Panel::ToolBook) => tool_book::build(p, &v),
             ScreenRoot::Panel(Panel::Menu) => menu::build(p, &v),
@@ -159,7 +179,9 @@ fn panel_top(p: &mut ChildSpawnerCommands, v: &Views, title: &str, panel: Panel)
     })
     .with_children(|p| {
         p.spawn(v.theme.text(TextStyle::Title, title));
-        button(p, &v.theme, ButtonLook::Normal, "Close").insert(Do::Close(panel));
+        p.spawn(Node { flex_shrink: 0.0, ..default() }).with_children(|p| {
+            button(p, &v.theme, ButtonLook::Normal, "Close").insert(Do::Close(panel));
+        });
     });
 }
 

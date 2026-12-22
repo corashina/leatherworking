@@ -1,0 +1,320 @@
+{
+  "id": "key_fob",
+  "name": "Key fob",
+  "tier": 1,
+  "stage": 1,
+  "about": "A short strap that holds a key ring. It is the first item for a new player.",
+  "new_skill": "Cut a clean edge, finish it and set a rivet.",
+  "minutes": 5,
+  "size_mm": [65, 26, 5],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2.4, "inner_mm": 2.4},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2.4, "inner_mm": 2.4},
+    {"leather": "harness", "edge": "burnish", "outer_mm": 3.2, "inner_mm": 3.2},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "kangaroo", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "goatskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "calfskin", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "deerskin", "edge": "fold", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "lambskin_nappa", "edge": "fold", "outer_mm": 0.7, "inner_mm": 0.7, "core": true},
+    {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "suede_split", "edge": "fold", "outer_mm": 0.8, "inner_mm": 0.8, "core": true},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true}
+  ],
+  "unsuitable": [
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair is too long for this small strap."},
+    {"leathers": ["rawhide"], "why": "Dry rawhide is too stiff. It cannot bend around the ring."},
+    {"leathers": ["sole_leather"], "why": "Sole leather is too thick. It cannot bend around the ring."}
+  ],
+  "base": "strap",
+  "pieces": [
+    {
+      "id": "strap",
+      "name": "Strap",
+      "material": {"main": "outer"},
+      "outline": {"rect": [130, 26, 4]},
+      "holes": [
+        {"id": "ring_l", "at": [-14, 0], "mm": 3},
+        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "end_l", "at": [-55, 0], "mm": 3},
+        {"id": "end_r", "at": [55, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0,
+      "when": {"core": false}
+    },
+    {
+      "id": "strap",
+      "name": "Inner strap",
+      "material": {"leather": {"id": "veg_tan", "mm": 1.5}},
+      "outline": {"rect": [130, 26, 4]},
+      "holes": [
+        {"id": "ring_l", "at": [-14, 0], "mm": 3},
+        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "end_l", "at": [-55, 0], "mm": 3},
+        {"id": "end_r", "at": [55, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0,
+      "when": {"core": true}
+    },
+    {
+      "id": "cover",
+      "name": "Cover",
+      "material": {"main": "outer"},
+      "outline": {"rect": [130, 26, 4]},
+      "turned_outline": [
+        [-59.828, -21],
+        [59.828, -21],
+        [73, -7.828],
+        [73, 7.828],
+        [59.828, 21],
+        [-59.828, 21],
+        [-73, 7.828],
+        [-73, -7.828]
+      ],
+      "holes": [
+        {"id": "ring_l", "at": [-14, 0], "mm": 3},
+        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "end_l", "at": [-55, 0], "mm": 3},
+        {"id": "end_r", "at": [55, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 1},
+      "firm_deg": 0,
+      "when": {"core": true}
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [35, 0], "layer": 2},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [],
+  "folds": [{"id": "loop", "piece": "strap", "line": [[0, -13], [0, 13]], "angle_deg": -180, "radius_mm": 3}],
+  "fittings": [
+    {"id": "ring", "hardware": "split_ring_25", "on": "strap", "at": [0, 0]},
+    {
+      "id": "rivet_ring",
+      "hardware": "rivet_8",
+      "holes": ["strap.ring_l", "strap.ring_r"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_end",
+      "hardware": "rivet_8",
+      "holes": ["strap.end_l", "strap.end_r"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivet_ring_thick",
+      "hardware": "rivet_8",
+      "holes": ["strap.ring_l", "cover.ring_l", "strap.ring_r", "cover.ring_r"],
+      "when": {"core": true}
+    },
+    {
+      "id": "rivet_end_thick",
+      "hardware": "rivet_8",
+      "holes": ["strap.end_l", "cover.end_l", "strap.end_r", "cover.end_r"],
+      "when": {"core": true}
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["strap"]},
+      "tools": [],
+      "when": {"core": false}
+    },
+    {
+      "id": "choose_two",
+      "action": {"do": "choose_leather", "pieces": ["strap", "cover"]},
+      "tools": [],
+      "note": "Soft leather needs a firm inner strap. Put that pattern on veg-tan.",
+      "when": {"core": true}
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["strap"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": false}
+    },
+    {
+      "id": "mark_two",
+      "action": {"do": "mark", "pieces": ["strap", "cover"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "when": {"core": true}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["strap"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the long sides with the ruler. Cut the round corners last, in small moves.",
+      "when": {"core": false}
+    },
+    {
+      "id": "cut_two",
+      "action": {"do": "cut", "pieces": ["strap", "cover"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "when": {"core": true}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "strap", "at": [35, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters between the two rivet holes.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["strap"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "skive_cover",
+      "action": {"do": "skive", "edges": [{"piece": "cover"}], "width_mm": 9, "to_mm": 0.4},
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the part that turns over thin. Then the edge stays flat.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "glue_cover",
+      "action": {
+        "do": "glue",
+        "join": ["strap", "cover"],
+        "edges": [{"piece": "cover"}],
+        "width_mm": 13,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "when": {"core": true}
+    },
+    {
+      "id": "turn_cover",
+      "action": {"do": "finish_edge", "edges": [{"piece": "cover"}], "method": "fold", "coats": 1},
+      "tools": ["bone_folder", "glue_brush"],
+      "note": "Turn the long sides first. Then turn the ends and press them flat.",
+      "when": {"edge": ["fold"]}
+    },
+    {
+      "id": "sand_cover",
+      "action": {"do": "sand", "edges": [{"piece": "strap"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "bevel",
+      "action": {"do": "bevel", "edges": [{"piece": "strap"}]},
+      "tools": ["edge_beveler"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "burnish",
+      "action": {"do": "finish_edge", "edges": [{"piece": "strap"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Make the edge a little damp. Then rub until it shines.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint",
+      "action": {"do": "finish_edge", "edges": [{"piece": "strap"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["cover", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false, "core": true}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["strap", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false, "core": false}
+    },
+    {
+      "id": "punch",
+      "action": {
+        "do": "punch_round",
+        "holes": ["strap.ring_l", "strap.ring_r", "strap.end_l", "strap.end_r"]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "when": {"core": false}
+    },
+    {
+      "id": "punch_two",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "strap.ring_l",
+          "strap.ring_r",
+          "strap.end_l",
+          "strap.end_r",
+          "cover.ring_l",
+          "cover.ring_r",
+          "cover.end_l",
+          "cover.end_r"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "when": {"core": true}
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "loop"},
+      "tools": ["bone_folder"],
+      "note": "Put the ring on the strap before you bend it."
+    },
+    {
+      "id": "rivets",
+      "action": {"do": "set_hardware", "fittings": ["ring", "rivet_ring", "rivet_end"]},
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "when": {"core": false}
+    },
+    {
+      "id": "rivets_two",
+      "action": {"do": "set_hardware", "fittings": ["ring", "rivet_ring_thick", "rivet_end_thick"]},
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "when": {"core": true}
+    }
+  ]
+}

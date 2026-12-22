@@ -11,7 +11,7 @@ pub enum Place {
     Bench,
     Result,
     Shelf,
-    /// Stage 2. The `shop` crate gives the content.
+    /// Stage 2.
     Shop,
     /// Stage 3. The `character` crate gives the content.
     Character,
@@ -25,6 +25,8 @@ pub enum Panel {
     ToolBook,
     Menu,
     Settings,
+    /// A question before a step that the player cannot undo.
+    Question,
 }
 
 /// The open screens. Change it only with its functions.

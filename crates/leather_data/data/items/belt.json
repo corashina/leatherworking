@@ -1,0 +1,349 @@
+{
+  "id": "belt",
+  "name": "Belt",
+  "tier": 3,
+  "stage": 2,
+  "about": "A 38 mm belt from one thick strap, with five size holes.",
+  "new_skill": "Cut a long strap, make its end thin and fold it around a buckle.",
+  "minutes": 35,
+  "size_mm": [1095, 50, 12],
+  "fits": "Belt size 90 (36 inch). It is 900 mm from the buckle fold to the centre hole.",
+  "worn_at": "waist",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 3, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 3.6, "inner_mm": 2},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 3.5, "inner_mm": 2},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 3.5, "inner_mm": 2},
+    {"leather": "harness", "edge": "burnish", "outer_mm": 3.6, "inner_mm": 3.2}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["pull_up", "embossed_cowhide", "shell_cordovan", "kangaroo", "goatskin", "calfskin"],
+      "why": "This leather is too thin. A belt of one layer stretches and bends."
+    },
+    {
+      "leathers": ["pebbled_cowhide", "nubuck", "ostrich", "patent"],
+      "why": "This leather is too thin and soft for a belt of one layer."
+    },
+    {
+      "leathers": ["carpincho", "suede_split", "deerskin", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather is soft. The belt becomes longer each time you wear it."
+    },
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair is too thick. The belt does not go through the buckle."
+    },
+    {"leathers": ["rawhide"], "why": "Dry rawhide is too stiff. It cannot bend around the waist."},
+    {"leathers": ["sole_leather"], "why": "Sole leather is too thick. It does not fold around the buckle."}
+  ],
+  "base": "strap",
+  "pieces": [
+    {
+      "id": "strap",
+      "name": "Strap",
+      "material": {"main": "outer"},
+      "outline": [
+        [-566, -19, 8],
+        [541, -19],
+        [556, -19, 566, -10, 566, 0],
+        [566, 10, 556, 19, 541, 19],
+        [-566, 19, 8]
+      ],
+      "cutouts": [{"id": "slot", "outline": {"rect": [25, 6, 3]}, "at": [-484, 0]}],
+      "holes": [
+        {"id": "size_1", "at": [366, 0], "mm": 5},
+        {"id": "size_2", "at": [391, 0], "mm": 5},
+        {"id": "size_3", "at": [416, 0], "mm": 5},
+        {"id": "size_4", "at": [441, 0], "mm": 5},
+        {"id": "size_5", "at": [466, 0], "mm": 5}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "keeper",
+      "name": "Keeper",
+      "material": {"main": "inner"},
+      "outline": {"rect": [99, 14]},
+      "firm_deg": 0
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [-34, 0], "layer": -1, "flipped": true},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "keeper_join",
+      "name": "Ends of the keeper",
+      "kind": "cross",
+      "lines": [
+        {"piece": "keeper", "path": [[-46.5, -5], [-46.5, 5]]},
+        {"piece": "keeper", "path": [[46.5, -5], [46.5, 5]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "row_top",
+      "name": "Row near the buckle, top",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "strap", "path": [[-467, 15], [-452, 15]]},
+        {"piece": "strap", "path": [[-501, 15], [-516, 15]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "row_low",
+      "name": "Row near the buckle, base",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "strap", "path": [[-467, -15], [-452, -15]]},
+        {"piece": "strap", "path": [[-501, -15], [-516, -15]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "row_end",
+      "name": "Row around the turned end",
+      "kind": "saddle",
+      "lines": [
+        {"piece": "strap", "path": [[-432, 15], [-406, 15, 4], [-406, -15, 4], [-432, -15]]},
+        {"piece": "strap", "path": [[-536, 15], [-562, 15, 4], [-562, -15, 4], [-536, -15]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    }
+  ],
+  "folds": [
+    {
+      "id": "buckle_fold",
+      "piece": "strap",
+      "line": [[-484, -19], [-484, 19]],
+      "angle_deg": -180,
+      "radius_mm": 2.5
+    }
+  ],
+  "fittings": [{"id": "buckle", "hardware": "belt_buckle_38", "on": "strap", "at": [-484, 0]}],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["strap", "keeper"]},
+      "tools": [],
+      "note": "Put the strap along the back of the hide. The leather stretches least there."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["strap", "keeper"]},
+      "tools": ["scratch_awl", "steel_ruler", "steel_square"],
+      "note": "Draw one long straight line first. Then mark the fold, the slot and the holes."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["strap", "keeper"]},
+      "tools": [
+        "strap_cutter",
+        "craft_knife",
+        "steel_ruler",
+        "cutting_mat",
+        "strap_end_punch",
+        "oblong_punch",
+        "mallet",
+        "punching_board",
+        "stone_slab"
+      ],
+      "note": "Cut one straight edge with the ruler. Pull the strap cutter along it. Punch the tip and the slot last."
+    },
+    {
+      "id": "punch_sizes",
+      "action": {
+        "do": "punch_round",
+        "holes": ["strap.size_1", "strap.size_2", "strap.size_3", "strap.size_4", "strap.size_5"]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Keep all holes on the centre line. They are 25 mm apart."
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "strap", "at": [-34, 0], "area_mm": [30, 10], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters at the centre of the back. The belt covers itself near the buckle.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {"do": "stamp", "piece": "patch", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "skive_end",
+      "action": {
+        "do": "skive",
+        "edges": [{"piece": "strap", "from": [-566, 19], "to": [-566, -19]}],
+        "width_mm": 100,
+        "to_mm": 1.8
+      },
+      "tools": ["splitter", "skiving_knife", "stone_slab", "thickness_gauge"],
+      "optional": true,
+      "note": "Make the buckle end thin, from the end to 18 mm after the fold line."
+    },
+    {
+      "id": "skive_keeper",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "keeper", "from": [-49.5, -7], "to": [49.5, -7]},
+          {"piece": "keeper", "from": [49.5, 7], "to": [-49.5, 7]}
+        ],
+        "width_mm": 7,
+        "to_mm": 1.6
+      },
+      "tools": ["splitter", "skiving_knife", "stone_slab", "thickness_gauge"],
+      "optional": true,
+      "note": "Make all of the keeper thin. It lies between two layers."
+    },
+    {
+      "id": "sand",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "strap"},
+          {"piece": "keeper", "from": [-49.5, -7], "to": [49.5, -7]},
+          {"piece": "keeper", "from": [49.5, 7], "to": [-49.5, 7]}
+        ]
+      },
+      "tools": ["sanding_stick"]
+    },
+    {
+      "id": "bevel",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "strap"},
+          {"piece": "keeper", "from": [-49.5, -7], "to": [49.5, -7]},
+          {"piece": "keeper", "from": [49.5, 7], "to": [-49.5, 7]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "note": "Bevel the front edge and the back edge. Then the belt feels round."
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["strap", "keeper"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the edges also. Do this before you rub them.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "burnish",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "strap"},
+          {"piece": "keeper", "from": [-49.5, -7], "to": [49.5, -7]},
+          {"piece": "keeper", "from": [49.5, 7], "to": [-49.5, 7]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Work on short parts, one after the other. Finish the edges while the strap is flat."
+    },
+    {
+      "id": "mark_keeper",
+      "action": {"do": "mark_stitch_line", "seams": ["keeper_join"]},
+      "tools": ["wing_divider"]
+    },
+    {
+      "id": "punch_keeper",
+      "action": {"do": "punch_seam", "seams": ["keeper_join"]},
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "stitch_keeper",
+      "action": {"do": "stitch", "seams": ["keeper_join"]},
+      "tools": ["harness_needles"],
+      "note": "Bend the keeper to a ring. Its ends touch, but do not lie on each other."
+    },
+    {
+      "id": "secure_keeper",
+      "action": {"do": "secure_thread", "seams": ["keeper_join"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles"],
+      "note": "Put the thread ends on the inside of the ring."
+    },
+    {
+      "id": "mark_rows",
+      "action": {"do": "mark_stitch_line", "seams": ["row_top", "row_low", "row_end"]},
+      "tools": ["stitch_groover", "wing_divider"],
+      "note": "Mark the strap and the turned end. The rows must meet after the fold."
+    },
+    {
+      "id": "punch_rows",
+      "action": {"do": "punch_seam", "seams": ["row_top", "row_low", "row_end"]},
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"],
+      "note": "Punch the strap from the front. Punch the turned end from the back. Then the holes meet."
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["strap", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "note": "Glue the patch on the inside of the belt.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "set_buckle",
+      "action": {"do": "set_hardware", "fittings": ["buckle"]},
+      "note": "Slide the keeper on the strap first. Then push the pin of the buckle through the slot."
+    },
+    {
+      "id": "glue_end",
+      "action": {
+        "do": "glue",
+        "join": ["strap"],
+        "edges": [{"piece": "strap", "from": [-566, 19], "to": [-566, -19]}],
+        "width_mm": 30,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Do not put glue below the keeper or near the buckle. Wait, then fold."
+    },
+    {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "buckle_fold"},
+      "tools": ["bone_folder"],
+      "note": "Put a needle through one hole in each row. Then the two layers meet."
+    },
+    {
+      "id": "stitch_rows",
+      "action": {"do": "stitch", "seams": ["row_top", "row_low", "row_end"]},
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Start near the buckle. The keeper stays free between the rows."
+    },
+    {
+      "id": "secure_rows",
+      "action": {"do": "secure_thread", "seams": ["row_top", "row_low", "row_end"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"],
+      "note": "Put the thread ends on the back."
+    }
+  ]
+}

@@ -24,10 +24,11 @@ pub(crate) fn keep_focus(
     mut last_keys: Local<HashMap<ScreenRoot, String>>,
 ) {
     let place = ScreenRoot::Place(screens.place());
-    let allowed: Vec<ScreenRoot> = match screens.blocking_panel() {
+    let mut allowed: Vec<ScreenRoot> = match screens.blocking_panel() {
         Some(panel) => vec![ScreenRoot::Panel(panel)],
         None => vec![place, ScreenRoot::Panel(Panel::Help)],
     };
+    allowed.push(ScreenRoot::Notice);
     if let Some(entity) = focus.get() {
         let root = parents.iter_ancestors(entity).find_map(|e| roots.get(e).ok());
         match (keys.get(entity), root) {

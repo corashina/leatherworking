@@ -268,14 +268,14 @@ fn only_one_copy_of_each_screen_exists() {
 }
 
 #[test]
-fn a_shop_screen_can_be_filled_from_outside() {
+fn a_character_screen_can_be_filled_from_outside() {
     let mut app = game();
-    app.world_mut().resource_mut::<Stages>().shop = true;
+    app.world_mut().resource_mut::<Stages>().character = true;
     settle(&mut app);
-    click(&mut app, "Shop");
+    click(&mut app, "Character");
     let mut roots = app.world_mut().query::<(Entity, &ScreenRoot)>();
     let (root, _) =
-        roots.iter(app.world()).find(|(_, r)| **r == ScreenRoot::Place(Place::Shop)).unwrap();
+        roots.iter(app.world()).find(|(_, r)| **r == ScreenRoot::Place(Place::Character)).unwrap();
     let child = app.world_mut().spawn((Node::default(), ChildOf(root))).id();
     settle(&mut app);
     assert!(app.world().get_entity(child).is_ok(), "the screen keeps the new part");
@@ -331,4 +331,124 @@ fn the_help_stays_above_the_bar_with_large_text() {
     let help = areas.iter(app.world()).find(|(_, k)| k.0.starts_with("help")).unwrap().0;
     let menu = control(&mut app, "Menu").unwrap();
     assert!(edge(&mut app, help, 1.0) < edge(&mut app, menu, -1.0));
+}
+
+fn in_the_shop(tab: nav::ShopTab) -> App {
+    let mut app = game();
+    app.insert_resource(Stages { shop: true, ..default() });
+    let offer = |id: &str, price, owned| Offer { id: id.into(), price, owned };
+    let awl = Goods {
+        id: "awl".into(),
+        name: "Awl".into(),
+        columns: vec!["Basic".into(), "Good".into(), "Master".into()],
+        rows: vec![GoodsRow {
+            offers: vec![
+                offer("awl basic", 10, true),
+                offer("awl good", 25, false),
+                offer("awl master", 60, false),
+            ],
+            ..default()
+        }],
+        ..default()
+    };
+    let locked = Goods {
+        id: "saw".into(),
+        name: "Saw".into(),
+        locked: Some("Tier 2 is not open yet.".into()),
+        columns: vec!["Basic".into()],
+        rows: vec![GoodsRow { offers: vec![offer("saw basic", 1, false)], ..default() }],
+        ..default()
+    };
+    app.insert_resource(ShopView { coins: 30, tools: vec![awl, locked], ..default() });
+    let item = |id: &str, offer| ShelfItem { id: id.into(), offer, ..default() };
+    app.insert_resource(Shelf { items: vec![item("1", None), item("2", Some(34))] });
+    app.insert_resource(nav::ShopPage { tab, index: 0 });
+    app.world_mut().resource_mut::<Screens>().go(Place::Shop);
+    settle(&mut app);
+    app
+}
+
+#[test]
+fn the_player_buys_only_what_the_coins_allow() {
+    let mut app = in_the_shop(nav::ShopTab::Tools);
+    for key in ["buy awl basic", "buy awl master", "buy awl good", "goods saw", "buy saw basic"] {
+        click(&mut app, key);
+    }
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::Buy("awl good".into())]);
+}
+
+#[test]
+fn the_player_sells_an_item_from_the_shelf() {
+    let mut app = in_the_shop(nav::ShopTab::Sell);
+    assert!(control(&mut app, "sell 1").is_none());
+    click(&mut app, "Sell");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::SellItem("2".into())]);
+}
+
+#[test]
+fn practice_opens_a_locked_item() {
+    let mut app = in_the_shop(nav::ShopTab::Tools);
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    for key in ["Wallet", "Veg-tan", "Start work", "Practice"] {
+        click(&mut app, key);
+    }
+    let started = UiAction::StartPractice { item: "wallet".into(), leather: "veg".into() };
+    assert_eq!(app.world().resource::<Sent>().0, [started]);
+    assert!(screens(&app).bench_is_active());
+}
+
+#[test]
+fn a_new_game_needs_a_yes() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<Screens>().open(Panel::Settings);
+    settle(&mut app);
+    // The button is at the end of the column.
+    let mut areas = app.world_mut().query::<(&ScrollKey, &mut ScrollPosition)>();
+    areas.iter_mut(app.world_mut()).find(|(k, _)| k.0 == "settings").unwrap().1.y = 1000.0;
+    settle(&mut app);
+    click(&mut app, "New game");
+    click(&mut app, "Cancel");
+    assert_eq!(app.world().resource::<Sent>().0, []);
+    assert_eq!(screens(&app).panels(), [Panel::Settings]);
+    click(&mut app, "New game");
+    click(&mut app, "Start a new game");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::NewGame]);
+}
+
+#[test]
+fn a_notice_stays_until_the_player_closes_it() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<Notice>().0 = Some("The last change is not saved.".into());
+    settle(&mut app);
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    click(&mut app, "Close notice");
+    assert_eq!(app.world().resource::<Notice>().0, None);
+    assert!(control(&mut app, "Close notice").is_none());
+}
+
+#[test]
+fn large_text_keeps_the_buttons_in_their_row() {
+    let mut app = in_the_shop(nav::ShopTab::Tools);
+    *app.world_mut().resource_mut::<StepView>() = StepView {
+        item: "Card holder".into(),
+        leather: "smooth veg-tan".into(),
+        can_go_back: true,
+        ..default()
+    };
+    app.world_mut().resource_mut::<Settings>().text_size = 200;
+    let right = |app: &App, entity: Entity| {
+        let node = app.world().get::<ComputedNode>(entity).unwrap();
+        app.world().get::<UiGlobalTransform>(entity).unwrap().translation.x + node.size().x * 0.5
+    };
+    for place in [Place::Choose, Place::Bench, Place::Result, Place::Shelf, Place::Shop] {
+        app.world_mut().resource_mut::<Screens>().go(place);
+        settle(&mut app);
+        let mut buttons = app.world_mut().query::<(Entity, &FocusKey, &ChildOf)>();
+        for (entity, key, row) in buttons.iter(app.world()) {
+            let (button, row) = (right(&app, entity), right(&app, row.parent()));
+            assert!(button <= row + 1.0, "{place:?}: {} ends at {button}, its row at {row}", key.0);
+        }
+    }
 }
