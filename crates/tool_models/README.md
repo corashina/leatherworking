@@ -73,3 +73,11 @@ cargo run -q -p tool_models --example preview -- table --out /tmp/tools
 ```
 
 A `View` in the model gives each close picture.
+
+## Tool book
+
+`picture(id)` gives a small PNG picture of a tool. Make the pictures again after a change to a tool:
+
+    python3 crates/tool_models/pictures/make.py mallet craft_knife
+
+For a new tool, make the picture first. Then add its id to `src/pictures.rs`.
