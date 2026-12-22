@@ -33,7 +33,7 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 | [Rubber squeeze 8.wav](https://freesound.org/s/330247/) | Adam_N | CC0 1.0 | wax_thread, strand_pull, model_rub, wet_press |
 | [cardboard being cut.wav](https://freesound.org/s/334226/) | jradcoolness | CC0 1.0 | knife_cut, bevel, rotary_cut, strap_cut |
 | [coins - in cloth 07.wav](https://freesound.org/s/336577/) | Anthousai | CC0 1.0 | coins_none |
-| [hammer v3.wav](https://freesound.org/s/337814/) | blukotek | CC0 1.0 | pony_close, tack_in, shelf_place |
+| [hammer v3.wav](https://freesound.org/s/337814/) | blukotek | CC0 1.0 | pony_close, shelf_place |
 | [hammer v2.wav](https://freesound.org/s/337815/) | blukotek | CC0 1.0 | chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, stamp_hit, hole_punch_hit, rivet_hit, rivet_set, pricking_hit, big_punch_hit, carve_hit, snap_set |
 | [Camera shutter analogue film SLR 1/4 02](https://freesound.org/s/338219/) | cabled_mess | CC0 1.0 | photo |
 | [COINS IN A GLASS 24.wav](https://freesound.org/s/341408/) | a Freesound user (see the page) | CC0 1.0 | coins_in |
@@ -47,7 +47,6 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 | [Rubbing.wav](https://freesound.org/s/377536/) | 13FPanska_Machacova_Petra | CC0 1.0 | thread_pull, thread_tight, burnish, dauber, strap_cut, wax_thread, strand_pull, lining_smooth |
 | [A paper bag filled with tea 3](https://freesound.org/s/377636/) | fthgurdy | CC0 1.0 | turn_out |
 | [Rubber Hammer](https://freesound.org/s/378698/) | 13FPanská_Tolar_David | CC0 1.0 | knife_out, chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, chisel_hit_tilted, chisel_place, thread_tight, ruler_place, stamp_hit, stamp_hit_tilted, hole_punch_hit, rivet_hit, rivet_set, rivet_bent, leather_place, tool_down, tool_up, weight_place, pricking_hit, awl_push, punch_squeeze, big_punch_hit, carve_hit, snap_set, snap_close, hammer_tap |
-| [Nail.wav](https://freesound.org/s/379013/) | 13FPanska_Cerny_Jan | CC0 1.0 | tack_in |
 | [Cepillo1.wav](https://freesound.org/s/389247/) | DJames619 | CC0 1.0 | glue_brush |
 | [thump- cloth](https://freesound.org/s/389999/) | morganveilleux | CC0 1.0 | chisel_hit_tilted, ruler_place, leather_press, leather_place, hammer_tap, turn_out, coins_none, sheet_unroll, sheet_away, ui_page, ui_open, ui_close, shelf_place |
 | [water splash- small](https://freesound.org/s/390005/) | morganveilleux | CC0 1.0 | wet_dip |

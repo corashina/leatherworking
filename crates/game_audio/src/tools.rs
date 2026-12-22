@@ -256,6 +256,7 @@ fn loop_sound(step: &Step, tool: &str) -> Option<(Sound, f32)> {
         (Action::Bevel { .. }, _) => (Sound::Bevel, 100.0),
         (Action::AddLining { .. } | Action::SetZip { .. }, _) => (Sound::LiningSmooth, 200.0),
         (Action::WetForm { .. }, "modelling_tool") => (Sound::ModelRub, 150.0),
+        (Action::LastShape { .. }, "bone_folder") => (Sound::WetPress, 200.0),
         (Action::WetForm { .. }, _) => (Sound::WetPress, 200.0),
         (Action::FinishEdge { method, .. }, _) => match method {
             Edge::Burnish => (Sound::Burnish, 250.0),
@@ -399,7 +400,7 @@ fn hit_sound(
             "mallet" => Sound::HammerTap,
             _ => Sound::ClipOn,
         },
-        StepKind::LastShape if full => Sound::TackIn,
+        // The mallet makes the glued edge flat.
         StepKind::LastShape => Sound::HammerTap,
         // A weak press has no click, so the player hears that the clip or the corner is not ready.
         StepKind::JoinPanel | StepKind::TurnOut if !full => Sound::LeatherSlide,
@@ -452,6 +453,7 @@ mod tests {
         }
         assert_eq!(looped(StepKind::AddLining, "bone_folder"), Some(Sound::LiningSmooth));
         assert_eq!(looped(StepKind::WetForm, "bone_folder"), Some(Sound::WetPress));
+        assert_eq!(looped(StepKind::LastShape, "bone_folder"), Some(Sound::WetPress));
         assert_eq!(looped(StepKind::WetForm, "modelling_tool"), Some(Sound::ModelRub));
         let pulls = |kind, tool| pull_sounds(kind, tool).map(|pull| pull.moves);
         assert_eq!(pulls(StepKind::Braid, "braiding_fid"), Some(Sound::StrandPull));

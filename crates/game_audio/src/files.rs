@@ -156,7 +156,6 @@ sounds! {
     PliersGrip: "pliers_grip_1.ogg" "pliers_grip_2.ogg" "pliers_grip_3.ogg" "pliers_grip_4.ogg";
     /// A loop.
     LastStretch: "last_stretch_1.flac";
-    TackIn: "tack_in_1.ogg" "tack_in_2.ogg" "tack_in_3.ogg" "tack_in_4.ogg" "tack_in_5.ogg";
     /// A sale.
     CoinsIn: "coins_in_1.ogg" "coins_in_2.ogg" "coins_in_3.ogg" "coins_in_4.ogg";
     /// A purchase.
