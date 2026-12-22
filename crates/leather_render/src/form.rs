@@ -66,7 +66,7 @@ pub struct Press {
 }
 
 const GRID_MM: f32 = 3.0;
-const CONE_STEP_RAD: f32 = 0.05;
+const CONE_STEP_RAD: f32 = 0.013;
 
 impl Form {
     pub fn is_flat(&self) -> bool {

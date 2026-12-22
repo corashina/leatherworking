@@ -188,10 +188,18 @@ pub fn round_cover(job: &Job, group: &mut [PieceDrawing]) {
         return;
     };
     let v = |p: &Point| Vec2::new(p.x, p.y);
-    let [(a, along_a), (b, along_b)] = [a, b].map(|line| {
-        let (from, to) = (v(&line[0]), v(&line[line.len() - 1]));
-        (from, (to - from).normalize_or(Vec2::Y))
+    // The two short sides, beside the lines of the seam.
+    let outline = &piece.outline.0;
+    let sides = [a, b].map(|line| {
+        let middle = line[0].lerp(line[line.len() - 1], 0.5);
+        let side = |i: usize| [outline[i], outline[(i + 1) % outline.len()]];
+        let away = |[p, q]: &[Point; 2]| p.lerp(*q, 0.5).distance(middle);
+        (0..outline.len()).map(side).min_by(|a, b| away(a).total_cmp(&away(b)))
     });
+    let [Some([a, a_end]), Some([b, b_end])] = sides else { return };
+    let (a, b) = (v(&a), v(&b));
+    let (along_a, along_b) =
+        ((v(&a_end) - a).normalize_or_zero(), (v(&b_end) - b).normalize_or_zero());
     // The two sides point to the centre of the ring.
     let cross = along_a.perp_dot(along_b);
     if cross.abs() < 1e-3 {
@@ -348,6 +356,19 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    fn the_sides_of_the_cup_cover_touch() {
+        let (_, done) = complete("mate_cup_cover");
+        let sleeve = done.item.pieces.iter().find(|p| p.id == "sleeve").unwrap();
+        let place = |x: f32, y: f32| {
+            Vec3::from(sleeve.extra.form.place(Vec3::new(x, 0.0, -y)).0.translation)
+        };
+        for (x, y) in [(97.145, -50.763), (124.639, 30.17)] {
+            let gap = place(x, y).distance(place(-x, y));
+            assert!(gap < 0.3, "the gap is {gap} mm");
+        }
     }
 
     #[test]
