@@ -1,6 +1,6 @@
 # tool_models
 
-3D models of the stage 1 tools and the bench. All shapes and surfaces are made in code. There are no texture files.
+3D models of the stage 1 tools, the one-tooth chisel and the bench. All shapes and surfaces are made in code. There are no texture files.
 
 ## Use
 
@@ -48,6 +48,18 @@ A moving part is a child with `ToolJoint`. Change `value`, and the part moves.
 - `letter_stamps` is the full set. `Model::Stamp('A')` is one stamp. The letter reads to +X.
 - `harness_needles` is the full set with thread. `Model::Needle` is one needle.
 - `rivet_setter` works with `Model::RivetAnvil` below the rivet.
+
+- `one_tooth_chisel`: its tooth is at the origin. It has the same slant as the 4 mm chisel.
+
+## Speed of the bench
+
+The bench fills the picture, so it must be cheap.
+
+- `bake.wesl` draws the wood of the top into three textures, one time, on the graphics card. `surface.wesl` only reads them.
+- Changed a wood pattern? Change `pattern.wesl`. `bake.wesl` uses the same functions.
+- The bench draws no shadow. The legs and the shelf are hidden when the camera sees only the top.
+
+Measure one frame with `cargo run -p leather_render --example frame_time`.
 
 ## Pictures
 
