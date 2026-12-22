@@ -36,31 +36,6 @@ fn fbm(p_in: vec2<f32>, seed: u32) -> f32 {
     return sum / 0.9375;
 }
 
-// Distance to the nearest point and to the second nearest, and one random number for the cell.
-fn cells(p: vec2<f32>, seed: u32) -> vec3<f32> {
-    let c = vec2<i32>(floor(p));
-    let f = fract(p);
-    var near = 8.0;
-    var next = 8.0;
-    var id = 0.0;
-    for (var y = -1; y <= 1; y++) {
-        for (var x = -1; x <= 1; x++) {
-            let o = vec2<i32>(x, y);
-            let h = hash2(c + o, seed);
-            let r = vec2<f32>(o) + h - f;
-            let d = dot(r, r);
-            if d < near {
-                next = near;
-                near = d;
-                id = fract(h.x * 57.0 + h.y * 113.0);
-            } else if d < next {
-                next = d;
-            }
-        }
-    }
-    return vec3<f32>(sqrt(near), sqrt(next), id);
-}
-
 // 1 when a detail of this size is visible, 0 when it is smaller than a pixel.
 fn visible(size_mm: f32, pixel_mm: f32) -> f32 {
     return 1.0 - smoothstep(0.22, 0.65, pixel_mm / size_mm);
