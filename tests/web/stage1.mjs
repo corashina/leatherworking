@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, restart, careless, mouse. Without a case, all cases run.
+// Cases: start, items, restart, careless, mouse, shop. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,13 +21,13 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-async function open(context) {
+async function open(context, more = "") {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const start = Date.now();
-  await page.goto(`${site.url}?test=1`);
+  await page.goto(`${site.url}?test=1${more}`);
   await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 180_000 });
   console.log("ready after", Date.now() - start, "ms");
   const state = () => page.evaluate(() => ({ ...document.body.dataset }));
@@ -132,6 +132,39 @@ const cases = {
     const state = await game.state();
     check("the step stays open", state.step === step, state.step);
     await game.shot("5-after");
+    game.noErrors();
+  },
+  /** Earns coins, buys a tool, sells with the shop, and finds all of it after a restart. */
+  async shop(context) {
+    let game = await open(context, "&shop=1");
+    const coins = async () => Number((await game.state()).coins);
+    check("the player starts with 50 coins", (await coins()) === 50);
+    await game.shot("6-choose");
+    for (const n of [1, 2]) {
+      await game.act("start key_fob veg_tan/scrap");
+      await game.act("play_to end 0.5 1.1");
+      if (n === 1) await game.shot("6-result");
+      const before = await coins();
+      await game.act("sell");
+      check(`key fob ${n} is sold`, (await coins()) > before, `${before} ${await coins()}`);
+    }
+    await game.act("go shop");
+    await game.shot("6-shop");
+    const before = await coins();
+    await game.act("buy tool/craft_knife/good");
+    check("a good knife costs 15 coins", (await coins()) === before - 15);
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to cut");
+    await game.shot("6-good-knife");
+    await game.act("go choose");
+    await game.shot("6-continue");
+    const old = await game.state();
+    await game.page.waitForTimeout(1500);
+    await game.page.close();
+    game = await open(context, "&shop=1");
+    check("the coins stay after a restart", (await coins()) === Number(old.coins));
+    await game.act("practice folding_wallet carpincho");
+    check("practice opens a locked item", (await game.state()).item === "folding_wallet");
     game.noErrors();
   },
 };
