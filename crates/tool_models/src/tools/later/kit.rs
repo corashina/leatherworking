@@ -10,17 +10,6 @@ use crate::outline::{arc, smooth};
 use crate::shape::{Mark, Shape};
 use crate::tools::marking::with_grooves;
 
-/// A tool that has no model yet.
-pub(super) fn to_do() -> ToolModel {
-    let cube = Shape::block(Vec3::ONE, 0.05);
-    ToolModel::default().part("to_do", crate::Surface::ink(), cube).view(
-        "to_do",
-        Vec3::ZERO,
-        Vec3::ONE,
-        2.0,
-    )
-}
-
 /// A turned handle around Y. `form` has (radius, height) points of the soft outline, from the
 /// lower end to the upper end. Each groove is (height, half width, depth), and it is burnt dark.
 /// A person made it, so it is not perfectly round.

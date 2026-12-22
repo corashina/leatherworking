@@ -12,6 +12,10 @@ mod stamps;
 mod stitching;
 mod striking;
 
+pub use later::chisels::{
+    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH,
+    PRICKING_PITCH_CM, PRICKING_TEETH, TWO_TOOTH_PITCH_CM, TWO_TOOTH_TEETH,
+};
 pub use striking::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG};
 
 use crate::model::{Model, ToolKind, ToolModel};

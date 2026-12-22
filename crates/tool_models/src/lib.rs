@@ -35,7 +35,11 @@ pub use leather_core::ecs::MM_TO_WORLD;
 pub use model::{Joint, Model, Motion, Part, ToolKind, ToolModel, View};
 pub use pictures::picture;
 pub use surface::{Surface, ToolMaterial};
-pub use tools::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG, build};
+pub use tools::{
+    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH,
+    PRICKING_PITCH_CM, PRICKING_TEETH, TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG,
+    TWO_TOOTH_PITCH_CM, TWO_TOOTH_TEETH, build,
+};
 
 /// Draws each entity that has a `Model`. Needs `DefaultPlugins`.
 pub struct ToolModelsPlugin;
