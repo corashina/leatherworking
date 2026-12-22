@@ -1,0 +1,325 @@
+//! Fills the resources that the screens show.
+
+use bevy::prelude::*;
+use craft::ecs::{Bench, CraftOutput};
+use craft::{Change, Gesture, ItemWork, PartScores, Refused};
+use game_audio::Volumes;
+use game_ui::Settings;
+use game_ui::view::*;
+use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
+use shop::ecs::ShopCatalog;
+
+use crate::flow::FlowSet;
+use crate::save::Made;
+
+const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
+const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
+
+pub struct ViewsPlugin;
+
+impl Plugin for ViewsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Scores>()
+            .insert_resource(tool_book())
+            .add_systems(Update, (show_catalog, set_volumes))
+            .add_systems(
+                Update,
+                (show_step, show_help, (score, show_result).chain(), show_shelf)
+                    .after(FlowSet::Leave),
+            );
+    }
+}
+
+/// The scores of the item on the bench. They change only when the step changes.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Scores {
+    pub parts: PartScores,
+    pub quality: u8,
+}
+
+fn set_volumes(settings: Res<Settings>, mut volumes: ResMut<Volumes>) {
+    volumes.set_if_neq(Volumes { sound: settings.sound, music: settings.music });
+}
+
+/// The number of steps depends on the leather that the player selected.
+fn show_catalog(choice: Res<Choice>, mut view: ResMut<Catalog>, mut shown: Local<Option<String>>) {
+    let leather = choice.leather.as_deref().unwrap_or(LEATHERS[0]);
+    if shown.as_deref() != Some(leather) {
+        *view = catalog_view(leather);
+        *shown = Some(leather.into());
+    }
+}
+
+fn catalog_view(leather: &str) -> Catalog {
+    let data = catalog();
+    let item = |id| {
+        let item = data.item(id)?;
+        let job = data.job(id, leather).ok();
+        let refusal = |leather: &&str| Some((leather.to_string(), data.job(id, leather).err()?));
+        Some(ItemView {
+            id: item.id.clone(),
+            name: item.name.clone(),
+            minutes: item.minutes,
+            skills: item.new_skill.clone(),
+            steps: job.map_or(0, |job| job.steps().count()),
+            tools: job.map_or(0, |job| job.tools().len()),
+            not_suitable: LEATHERS.iter().filter_map(refusal).collect(),
+            ..default()
+        })
+    };
+    let leathers = LEATHERS.iter().filter_map(|id| data.leather(id));
+    Catalog {
+        items: ITEMS.into_iter().filter_map(item).collect(),
+        leathers: leathers
+            .map(|l| LeatherView {
+                id: l.id.clone(),
+                name: l.name.clone(),
+                facts: format!("Stamp: {}. Edge: {}.", stamp_name(l.stamp), edge_names(&l.edges)),
+                ..default()
+            })
+            .collect(),
+    }
+}
+
+fn stamp_name(stamp: Stamp) -> &'static str {
+    match stamp {
+        Stamp::Yes => "yes",
+        Stamp::Weak => "weak",
+        Stamp::No => "no",
+    }
+}
+
+fn edge_names(edges: &[Edge]) -> String {
+    let name = |edge: &Edge| match edge {
+        Edge::Burnish => "burnish",
+        Edge::Paint => "paint",
+        Edge::Fold => "fold",
+        Edge::Raw => "no finish",
+        Edge::Bind => "bind",
+    };
+    edges.iter().map(name).collect::<Vec<_>>().join(", ")
+}
+
+fn tool_book() -> ToolBook {
+    let data = catalog();
+    let text = |title: &str, text: &str| (title.to_string(), text.to_string());
+    let tools = data.tools.iter().filter(|t| t.stage == 1).map(|t| BookEntry {
+        id: t.id.clone(),
+        name: t.name.clone(),
+        group: group_name(t.group).into(),
+        texts: vec![
+            text("What it is for", &t.purpose),
+            text("At a real bench", &t.real_use),
+            text("A common mistake", &t.mistake),
+        ],
+        picture: None,
+    });
+    let leathers = LEATHERS.iter().filter_map(|id| data.leather(id)).map(leather_page);
+    ToolBook { tools: tools.collect(), leathers: leathers.collect() }
+}
+
+fn leather_page(l: &Leather) -> BookEntry {
+    // The data has no source for the open facts, so the book does not show them.
+    let known = |fact| !l.open_facts.contains(&fact);
+    let mut texts = Vec::new();
+    let mut add = |title: &str, text: String| texts.push((title.to_string(), text));
+    if known(Fact::Look) {
+        add("How it looks", l.look.clone());
+    }
+    add("What it is used for", l.used_for.clone());
+    if known(Fact::Tan) {
+        let tan = match l.tan {
+            Tan::Vegetable => "Vegetable tanned.",
+            Tan::Chrome => "Chrome tanned.",
+            Tan::Combination => "Tanned with plants and chrome.",
+            Tan::None => "Not tanned.",
+        };
+        add("How it is made", tan.into());
+    }
+    if known(Fact::Thickness) {
+        let [low, high] = l.thickness_mm;
+        add("Thickness", format!("{low} to {high} mm."));
+    }
+    if known(Fact::Stamp) {
+        add("Stamp", format!("{}.", stamp_name(l.stamp)));
+    }
+    if known(Fact::Edge) {
+        add("Edges", format!("{}.", edge_names(&l.edges)));
+    }
+    add("Tip", l.tip.clone());
+    BookEntry {
+        id: l.id.clone(),
+        name: l.name.clone(),
+        group: "Leather".into(),
+        texts,
+        picture: None,
+    }
+}
+
+fn group_name(group: ToolGroup) -> &'static str {
+    match group {
+        ToolGroup::Measure => "Measure and mark",
+        ToolGroup::Cut => "Cut",
+        ToolGroup::Surface => "Surface",
+        ToolGroup::Punch => "Punch",
+        ToolGroup::Stitch => "Stitch",
+        ToolGroup::Decorate => "Decorate",
+        ToolGroup::Edge => "Edges",
+        ToolGroup::Assembly => "Join",
+    }
+}
+
+fn show_step(
+    bench: Option<Res<Bench>>,
+    mut outputs: MessageReader<CraftOutput>,
+    mut view: ResMut<StepView>,
+    mut note: Local<Option<String>>,
+) {
+    let mut new_note = false;
+    for CraftOutput(result) in outputs.read() {
+        match result {
+            Err(Refused::TooEarly(line)) => *note = Some((*line).into()),
+            Ok(Change::None) | Err(_) => continue,
+            Ok(_) => *note = None,
+        }
+        new_note = true;
+    }
+    let Some(bench) = bench else {
+        *note = None;
+        return;
+    };
+    if bench.is_changed() || new_note {
+        view.set_if_neq(step_view(&bench.0, note.clone()));
+    }
+}
+
+/// Empty when the item is finished.
+fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
+    let Some(step) = work.step() else { return default() };
+    let (data, job) = (catalog(), work.job());
+    let tool = step.tools.first().and_then(|id| data.tool(id));
+    StepView {
+        item: job.item.name.clone(),
+        leather: job.leather.name.to_lowercase(),
+        number: job.steps().position(|s| s.id == step.id).map_or(0, |i| i + 1),
+        count: job.steps().count(),
+        groups: Vec::new(),
+        name: data.help.get(&step.action.kind()).map_or_else(String::new, |h| h.name.clone()),
+        tool: tool.map_or_else(String::new, |t| t.name.clone()),
+        can_skip: step.optional,
+        can_go_back: work.clone().apply(Gesture::Back).is_ok(),
+        can_go_next: work.can_go_next(),
+        can_finish_row: work.can_finish_row(),
+        note,
+    }
+}
+
+fn show_help(bench: Option<Res<Bench>>, mut view: ResMut<HelpView>) {
+    let Some(step) = bench.filter(|b| b.is_changed()).and_then(|b| b.0.step()) else { return };
+    let Some(help) = catalog().help.get(&step.action.kind()) else { return };
+    let what = match &step.note {
+        Some(note) => format!("{note} {}", help.what),
+        None => help.what.clone(),
+    };
+    let (why, mistake) = (help.why.clone(), help.mistake.clone());
+    view.set_if_neq(HelpView { what, why, mistake, movement: None });
+}
+
+/// All scores of a wallet take 10 ms. They use only complete steps, so a new step is the only
+/// reason to calculate them again.
+fn score(
+    bench: Option<Res<Bench>>,
+    shop: Res<ShopCatalog>,
+    mut scores: ResMut<Scores>,
+    mut last: Local<Option<(String, String, Option<&'static str>)>>,
+) {
+    let key = bench.as_ref().map(|b| {
+        let step = b.0.step().map(|s| s.id.as_str());
+        (b.0.item().to_string(), b.0.leather().to_string(), step)
+    });
+    if *last == key {
+        return;
+    }
+    *last = key;
+    let parts = bench.map(|b| b.0.part_scores()).unwrap_or_default();
+    let quality = shop.0.prices().part_weights.quality(&parts);
+    *scores = Scores { parts, quality };
+}
+
+fn show_result(bench: Option<Res<Bench>>, scores: Res<Scores>, mut view: ResMut<ResultView>) {
+    let Some(bench) = bench.filter(|b| scores.is_changed() && b.0.step().is_none()) else { return };
+    let job = bench.0.job();
+    *view = ResultView {
+        item: job.item.name.clone(),
+        leather: job.leather.name.to_lowercase(),
+        quality: scores.quality,
+        parts: part_views(&scores.parts),
+        ..default()
+    };
+}
+
+fn part_views(scores: &PartScores) -> Vec<PartView> {
+    let part = |name: &str, value: Option<u8>, good: &str, practise: &str| {
+        let (name, good, practise) = (name.into(), good.into(), practise.into());
+        Some(PartView { name, value: value?, good, practise })
+    };
+    [
+        part(
+            "Stitches",
+            scores.stitches,
+            "The stitches have the same tension.",
+            "Pull each stitch with the same force.",
+        ),
+        part(
+            "Cuts",
+            scores.cuts,
+            "The lines and cuts are exact.",
+            "Move the tool slowly and stay on the line.",
+        ),
+        part(
+            "Edges",
+            scores.edges,
+            "The edges are smooth.",
+            "Keep the tool on the edge along the full length.",
+        ),
+        part(
+            "Holes",
+            scores.holes,
+            "The holes are straight and open.",
+            "Put the tool on the mark, then hit it with full force.",
+        ),
+        part(
+            "Assembly",
+            scores.assembly,
+            "The pieces fit well.",
+            "Cover the full glue area and press on the line.",
+        ),
+        part(
+            "Surface",
+            scores.surface,
+            "The surface is even.",
+            "Use even strokes, and put the patterns near each other.",
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The newest item is first.
+fn show_shelf(made: Res<Made>, mut view: ResMut<Shelf>) {
+    if !made.is_changed() {
+        return;
+    }
+    let data = catalog();
+    let item = |m: &crate::save::MadeItem| ShelfItem {
+        id: m.id.to_string(),
+        name: data.item(&m.item).map_or_else(|| m.item.clone(), |i| i.name.clone()),
+        leather: data
+            .leather(&m.leather)
+            .map_or_else(|| m.leather.clone(), |l| l.name.to_lowercase()),
+        quality: m.quality,
+        ..default()
+    };
+    view.items = made.0.iter().rev().map(item).collect();
+}

@@ -221,9 +221,16 @@ version = "0.1.0"
 dependencies = [
  "bench",
  "bevy",
+ "character",
+ "craft",
  "game_audio",
+ "game_ui",
  "leather_core",
+ "leather_data",
  "leather_render",
+ "serde",
+ "serde_json",
+ "shop",
  "wasm-bindgen",
  "web-sys",
 ]

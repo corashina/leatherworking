@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Leather sample</title>
+    <title>Leatherworking</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1714; color: #e8dfd3; }
@@ -11,16 +11,12 @@
       #view { position: fixed; inset: 0; }
       #game { display: block; outline: none; touch-action: none; }
       .message { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; }
-      #hint { position: fixed; left: 16px; bottom: 16px; margin: 0; padding: 10px 14px; border-radius: 6px; background: #1a1714cc; pointer-events: none; max-width: 420px; font-size: 15px; }
-      #hint small { display: block; opacity: 0.7; }
       [hidden], body[data-ready="true"] #loading { display: none; }
     </style>
   </head>
   <body data-ready="false">
     <div id="view"><canvas id="game" tabindex="0"></canvas></div>
     <p id="loading" class="message">Loading</p>
-    <!-- The game screens replace this text later. -->
-    <p id="hint" hidden><span></span><small></small></p>
     <p id="no-webgpu" class="message" hidden>This game needs WebGPU. Use a current version of Chrome or Edge.</p>
     <p id="load-error" class="message" hidden>The game did not load. Reload the page.</p>
     <script type="module">
@@ -46,21 +42,8 @@
       canvas.addEventListener("contextmenu", (event) => event.preventDefault());
       canvas.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
 
-      const hints = {
-        cut: "Cut: hold the left button on the left end of the curved line. Pull along the line to the right end.",
-        punch: "Punch: point at the mark. Hold the left button for about half a second, then release.",
-        stitch: "Stitch: press the left button on the marked hole. Pull away from the line, about 15 mm, then release.",
-        done: "Done. Zoom in to look at your work. Reload the page to start again.",
-      };
-      new MutationObserver(() => {
-        const { ready, step, fps, scoreCut, scoreHole, scoreStitch } = document.body.dataset;
-        if (ready !== "true") return;
-        const [text, note] = element("hint").children;
-        element("hint").hidden = false;
-        text.textContent = hints[step] ?? "";
-        const scores = step === "done" ? `Cut ${scoreCut}, holes ${scoreHole}, stitches ${scoreStitch}. ` : "";
-        note.textContent = `${scores}Right button: turn. Wheel: zoom. A and D: turn the tool. ${Math.round(fps)} frames per second.`;
-      }).observe(document.body, { attributes: true });
+      // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.
+      if (new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
 
       if (await hasWebGpu()) {
         try {

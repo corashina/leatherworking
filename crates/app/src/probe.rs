@@ -4,35 +4,55 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 use bevy::time::Real;
-use leather_core::ecs::{SceneReady, Work};
-use leather_core::{PieceRecord, Step, cut_score, hole_score, stitch_score};
+use craft::ItemWork;
+use craft::ecs::Bench;
+use game_ui::{Place, Screens};
+use leather_core::ecs::SceneReady;
+
+use crate::test_hook::Robot;
+use crate::views::Scores;
 
 pub struct ProbePlugin;
 
 impl Plugin for ProbePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Last, show_state);
+        app.add_systems(Last, (show_frame, show_work));
     }
 }
 
-fn show_state(
+fn show_frame(
     time: Res<Time<Real>>,
-    work: Res<Work>,
     ready: Res<SceneReady>,
+    screens: Res<Screens>,
+    robot: Res<Robot>,
     mut times: Local<FrameTimes>,
 ) {
     times.add(time.delta_secs());
     set_body_attributes(&frame_attributes(ready.0, times.fps()));
-    // The scores need more time, so calculate them only after a change.
-    if work.is_changed() {
-        set_body_attributes(&record_attributes(&work.0));
+    set_body_attributes(&[
+        ("data-place", place_name(screens.place()).to_string()),
+        ("data-busy", robot.is_busy().to_string()),
+    ]);
+}
+
+/// The progress needs more time, so calculate it only after a change.
+fn show_work(bench: Option<Res<Bench>>, scores: Res<Scores>, mut was_open: Local<Option<bool>>) {
+    let open = bench.is_some();
+    let changed = bench.as_ref().is_some_and(|b| b.is_changed());
+    if changed || scores.is_changed() || *was_open != Some(open) {
+        set_body_attributes(&work_attributes(bench.as_ref().map(|b| &b.0), &scores));
     }
+    *was_open = Some(open);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn body() -> Option<web_sys::HtmlElement> {
+    web_sys::window()?.document()?.body()
 }
 
 #[cfg(target_arch = "wasm32")]
 fn set_body_attributes(attributes: &[(&str, String)]) {
-    let body = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body());
-    if let Some(body) = body {
+    if let Some(body) = body() {
         for (name, value) in attributes {
             // This fails only for an incorrect attribute name.
             let _ = body.set_attribute(name, value);
@@ -40,34 +60,61 @@ fn set_body_attributes(attributes: &[(&str, String)]) {
     }
 }
 
-/// A desktop build has no page.
+#[cfg(target_arch = "wasm32")]
+pub fn read_body_attribute(name: &str) -> Option<String> {
+    body()?.get_attribute(name)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn remove_body_attribute(name: &str) {
+    if let Some(body) = body() {
+        let _ = body.remove_attribute(name);
+    }
+}
+
+// A desktop build has no page.
 #[cfg(not(target_arch = "wasm32"))]
 fn set_body_attributes(_attributes: &[(&str, String)]) {}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_body_attribute(_name: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn remove_body_attribute(_name: &str) {}
 
 fn frame_attributes(ready: bool, fps: f32) -> [(&'static str, String); 2] {
     [("data-ready", ready.to_string()), ("data-fps", format!("{fps:.1}"))]
 }
 
-/// `data-cut` is the number of points in the cut.
-fn record_attributes(r: &PieceRecord) -> [(&'static str, String); 7] {
-    [
-        ("data-step", step_name(r.step).to_string()),
-        ("data-cut", r.cut.len().to_string()),
-        ("data-holes", r.holes.len().to_string()),
-        ("data-stitches", r.stitches.len().to_string()),
-        ("data-score-cut", cut_score(r).to_string()),
-        ("data-score-hole", hole_score(r).to_string()),
-        ("data-score-stitch", stitch_score(r).to_string()),
-    ]
+fn place_name(place: Place) -> &'static str {
+    match place {
+        Place::Choose => "choose",
+        Place::Bench => "bench",
+        Place::Result => "result",
+        Place::Shelf => "shelf",
+        Place::Shop => "shop",
+        Place::Character => "character",
+    }
 }
 
-fn step_name(step: Step) -> &'static str {
-    match step {
-        Step::Cut => "cut",
-        Step::Punch => "punch",
-        Step::Stitch => "stitch",
-        Step::Done => "done",
-    }
+/// Without a bench, all values are empty. `data-step` is `done` when the item is finished.
+/// `data-scores` is JSON with the six parts and `quality`. A part without a score is `null`.
+fn work_attributes(work: Option<&ItemWork>, scores: &Scores) -> [(&'static str, String); 5] {
+    let text = |read: fn(&ItemWork) -> String| work.map_or_else(String::new, read);
+    let json = |_: &ItemWork| {
+        let mut json = serde_json::to_value(scores.parts).expect("the scores are numbers");
+        json["quality"] = scores.quality.into();
+        json.to_string()
+    };
+    [
+        ("data-item", text(|w| w.item().into())),
+        ("data-leather", text(|w| w.leather().into())),
+        ("data-step", text(|w| w.step().map_or("done", |s| s.id.as_str()).into())),
+        ("data-progress", text(|w| format!("{:.3}", w.progress()))),
+        ("data-scores", work.map_or_else(String::new, json)),
+    ]
 }
 
 /// The last 60 frame times, in seconds.
@@ -94,7 +141,6 @@ impl FrameTimes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use leather_core::{BenchEvent, PieceRecord, PieceSpec, Step};
 
     #[test]
     fn frame_attributes_have_one_decimal() {
@@ -104,39 +150,22 @@ mod tests {
     }
 
     #[test]
-    fn new_work_gives_all_record_attributes() {
-        let shown = record_attributes(&PieceRecord::new(PieceSpec::sample()));
-        let expected = [
-            ("data-step", "cut"),
-            ("data-cut", "0"),
-            ("data-holes", "0"),
-            ("data-stitches", "0"),
-            ("data-score-cut", "0"),
-            ("data-score-hole", "0"),
-            ("data-score-stitch", "0"),
-        ];
-        assert_eq!(shown, expected.map(|(name, value)| (name, value.to_string())));
-    }
-
-    #[test]
-    fn record_attributes_follow_the_record() {
-        let mut r = PieceRecord::new(PieceSpec::sample());
-        for p in r.spec.cut_line.clone() {
-            r.apply(BenchEvent::CutTo(p)).unwrap();
-        }
-        r.apply(BenchEvent::CutDone).unwrap();
-        let at = r.next_hole().unwrap();
-        r.apply(BenchEvent::Punch { at, angle_rad: 0.0, force: 1.0 }).unwrap();
-        let values = record_attributes(&r).map(|(_, value)| value);
-        assert_eq!(values, ["punch", "81", "1", "0", "100", "100", "0"]);
-    }
-
-    #[test]
-    fn each_step_has_a_name() {
-        assert_eq!(
-            [Step::Cut, Step::Punch, Step::Stitch, Step::Done].map(step_name),
-            ["cut", "punch", "stitch", "done"]
-        );
+    fn work_attributes_follow_the_work() {
+        let shown = |work: Option<&ItemWork>, scores: &Scores| {
+            work_attributes(work, scores).map(|(_, value)| value)
+        };
+        assert_eq!(shown(None, &Scores::default()), [""; 5]);
+        let mut work = ItemWork::start("key_fob", "veg_tan", "AB").unwrap();
+        let values = shown(Some(&work), &Scores::default());
+        assert_eq!(values[..4], ["key_fob", "veg_tan", "choose", "0.000"]);
+        craft::robot::finish(&mut work, &craft::robot::Player::PERFECT);
+        let scores = Scores { parts: work.part_scores(), quality: 98 };
+        let values = shown(Some(&work), &scores);
+        assert_eq!(values[2..4], ["done", "1.000"]);
+        let json: serde_json::Value = serde_json::from_str(&values[4]).unwrap();
+        assert_eq!(json["quality"], 98);
+        assert_eq!(json["stitches"], serde_json::Value::Null, "a key fob has no stitches");
+        assert!(json["cuts"].as_u64().unwrap() > 90);
     }
 
     #[test]
