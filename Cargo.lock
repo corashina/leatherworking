@@ -2688,9 +2688,11 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "craft",
+ "game_ui",
  "js-sys",
  "leather_core",
  "leather_data",
+ "shop",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
