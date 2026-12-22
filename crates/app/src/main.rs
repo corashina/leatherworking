@@ -3,9 +3,12 @@
 mod flow;
 mod probe;
 mod save;
+mod shop_views;
 mod test_hook;
 #[cfg(test)]
 mod tests;
+mod tool_help;
+mod trade;
 mod views;
 
 use bevy::asset::AssetMetaCheck;
@@ -57,6 +60,8 @@ impl Plugin for GamePlugin {
                 flow::FlowPlugin,
                 save::SavePlugin,
                 views::ViewsPlugin,
+                trade::TradePlugin,
+                shop_views::ShopViewsPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))
@@ -65,7 +70,7 @@ impl Plugin for GamePlugin {
     }
 }
 
-/// Stage 1 uses only the save of the shop. The seed is for the flaws in stage 2.
+/// The game uses its save. The other parts of the shop wait for `Stages::shop`.
 fn shop_plugin() -> ShopPlugin {
     let facts = shop::Facts::from_data(leather_data::catalog());
     let catalog = shop::Catalog::new(shop::Prices::built_in(), facts);

@@ -7,10 +7,11 @@
 //! | `shelf` | The list of finished items |
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
+//! | `bench_grade` | The leather grade that the player selected for the item on the bench |
 //! | `damaged/<part>/<n>` | A text that the game could not read |
 //!
-//! The shop has its own parts `work` and `item/<id>`. They need stock and money, so stage 1 does
-//! not use them.
+//! With the shop, the open work is in `work` or `practice`, and a finished item is in `item/<id>`.
+//! Then the list of the shop replaces `shelf`. The game moves the old items to it.
 
 use bevy::prelude::*;
 use character::{Look, PlayerLook};
@@ -19,13 +20,15 @@ use craft::ecs::Bench;
 use game_ui::view::Notice;
 use game_ui::{Place, Screens, Settings};
 use serde::{Deserialize, Serialize};
-use shop::SaveGame;
 use shop::ecs::{Save, SaveOutput, SaveState};
+use shop::{Grade, Mode, SaveGame, work_part};
 
 use crate::flow::FlowSet;
+use crate::trade::Trade;
 
 const OPEN: &str = "bench";
 const SHELF: &str = "shelf";
+const GRADE: &str = "bench_grade";
 const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 
@@ -71,6 +74,15 @@ fn made_name(id: impl std::fmt::Display) -> String {
     format!("{SHELF}/{id}")
 }
 
+/// The part for unfinished work in the version without a shop.
+pub fn old_work_name(work: &ItemWork) -> String {
+    work_name(work.item(), work.leather())
+}
+
+pub fn remove_made(save: &mut SaveGame, id: u32) {
+    save.remove_part(&made_name(id));
+}
+
 fn work_name(item: &str, leather: &str) -> String {
     format!("{OPEN}/{item}/{leather}")
 }
@@ -83,14 +95,23 @@ fn from_json<T: for<'a> Deserialize<'a>>(text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|error| error.to_string())
 }
 
-pub fn store_work(save: &mut SaveGame, work: &ItemWork) {
-    save.set_part(&work_name(work.item(), work.leather()), work.to_text());
+/// `name` is the part for this work. See `Trade::work_name`.
+pub fn store_work(save: &mut SaveGame, name: &str, work: &ItemWork) {
+    save.set_part(name, work.to_text());
 }
 
 /// Saves the work. After a restart, the game opens the bench with it.
-pub fn open_work(save: &mut SaveGame, work: &ItemWork) {
-    store_work(save, work);
-    save.set_part(OPEN, work_name(work.item(), work.leather()));
+pub fn open_work(save: &mut SaveGame, name: &str, work: &ItemWork) {
+    store_work(save, name, work);
+    save.set_part(OPEN, name.into());
+}
+
+pub fn store_grade(save: &mut SaveGame, grade: Option<Grade>) {
+    save.set_part(GRADE, to_json(&grade));
+}
+
+pub fn read_grade(save: &SaveGame) -> Option<Grade> {
+    save.part(GRADE).and_then(|text| from_json(text).ok()).flatten()
 }
 
 /// The work stays in the save, but a restart does not open the bench.
@@ -110,6 +131,12 @@ pub fn read_work(
     notice: &mut Notice,
 ) -> Option<ItemWork> {
     read_part(save, &work_name(item, leather), notice, ItemWork::from_text)
+}
+
+/// The unfinished work of a job in the shop. It is never another item, because a new job removes
+/// the work of the job before it.
+pub fn read_job(save: &mut SaveGame, mode: Mode, notice: &mut Notice) -> Option<ItemWork> {
+    read_part(save, work_part(mode), notice, ItemWork::from_text)
 }
 
 /// The error is a line for the player.
@@ -152,6 +179,7 @@ fn load(
     mut made: ResMut<Made>,
     mut settings: ResMut<Settings>,
     mut look: ResMut<PlayerLook>,
+    mut trade: Trade,
 ) {
     let mut loaded = false;
     for output in outputs.read() {
@@ -174,8 +202,16 @@ fn load(
     look.set_if_neq(PlayerLook(saved.unwrap_or_default()));
     *made = read_part(save, SHELF, &mut notice, from_json).unwrap_or_default();
 
+    if trade.is_open() && !made.0.is_empty() {
+        trade.take_old_items(save, &mut made);
+        save.set_part(SHELF, to_json(&*made));
+    }
+
     let open = save.part(OPEN).map(str::to_string);
-    let work = open.and_then(|name| read_part(save, &name, &mut notice, ItemWork::from_text));
+    let work = open.and_then(|name| {
+        let work = read_part(save, &name, &mut notice, ItemWork::from_text)?;
+        (!trade.is_open() || trade.load(save, &name, &work)).then_some(work)
+    });
     match work {
         Some(work) => {
             commands.insert_resource(Bench(work));

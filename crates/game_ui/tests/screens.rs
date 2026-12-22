@@ -46,6 +46,7 @@ fn game() -> App {
                 },
             ],
             leathers: vec![LeatherView { id: "veg".into(), name: "Veg-tan".into(), ..default() }],
+            ..default()
         });
     app.world_mut().spawn(Camera2d);
     app.finish();
@@ -448,4 +449,17 @@ fn large_text_keeps_the_buttons_in_their_row() {
             assert!(button <= row + 1.0, "{place:?}: {} ends at {button}, its row at {row}", key.0);
         }
     }
+}
+
+#[test]
+fn the_player_can_continue_the_item_on_the_bench() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Catalog>().on_bench = Some(("fob".into(), "veg".into()));
+    settle(&mut app);
+    assert!(control(&mut app, "Continue work").is_none(), "nothing is selected");
+    for key in ["Key fob", "Veg-tan", "Continue work"] {
+        click(&mut app, key);
+    }
+    let started = UiAction::Start { item: "fob".into(), leather: "veg".into() };
+    assert_eq!(app.world().resource::<Sent>().0, [started]);
 }

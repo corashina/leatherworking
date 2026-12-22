@@ -18,6 +18,11 @@ pub enum UiAction {
         item: Id,
         leather: Id,
     },
+    /// Stop the unfinished item on the bench, then start this one. The player said yes.
+    Replace {
+        item: Id,
+        leather: Id,
+    },
     /// Go to the next step. The current step is complete.
     NextStep,
     /// Finish the row with the quality of the last holes or stitches.

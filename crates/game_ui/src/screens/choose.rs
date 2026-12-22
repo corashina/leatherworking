@@ -124,7 +124,9 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
         (Some(item), None) => item.name.clone(),
         _ => "Your choice".into(),
     };
+    let continues = check.is_ok() && check.as_ref().ok() == v.catalog.on_bench.as_ref();
     let line = match (&check, item) {
+        _ if continues => "This item is on the bench. It is not finished.".into(),
         (Ok(_), Some(item)) => format!("{} steps. You use {} tools.", item.steps, item.tools),
         (Err(CannotStart::NoLeather), _) => "Select a leather.".into(),
         (Err(CannotStart::Reason(reason)), _) => reason.clone(),
@@ -154,7 +156,8 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
                     practice.insert(bevy::ui::InteractionDisabled);
                 }
             }
-            let mut start = button(p, theme, ButtonLook::Main, "Start work");
+            let label = if continues { "Continue work" } else { "Start work" };
+            let mut start = button(p, theme, ButtonLook::Main, label);
             start.insert(Do::Start);
             if check.is_err() {
                 start.insert(bevy::ui::InteractionDisabled);
