@@ -1,0 +1,353 @@
+//! Puts the character on the screen.
+
+use std::collections::HashMap;
+
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+use bevy::prelude::*;
+
+use crate::clothes::Fabric;
+use crate::figure::{Figure, Maker, Material as Matter, Part};
+use crate::look::{Look, Rgb};
+use crate::pictures::{self, HeadPaint};
+use crate::places::{Anchor, Place, anchor};
+use crate::pose::{Stance, rotations};
+
+/// The character. Change the `Look` at any time.
+#[derive(Component, Clone, Default)]
+#[require(Transform, Visibility)]
+pub struct Character(pub Look);
+
+/// A place on the character for a worn item. Its entity moves with the body.
+/// The crate adds one for each `Place`, as a child of a bone. Put the item below it as a child.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WornPlace {
+    pub place: Place,
+    /// Half of the width and half of the depth of the body part there, in cm.
+    pub half_width: f32,
+    pub half_depth: f32,
+}
+
+pub struct CharacterPlugin;
+
+impl Plugin for CharacterPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Workshop>().add_systems(Update, (rebuild, animate).chain());
+    }
+}
+
+/// Data and pictures that all characters share.
+#[derive(Resource)]
+struct Workshop {
+    maker: Maker,
+    head_paint: HeadPaint,
+    lashes: Option<Handle<Image>>,
+    fabrics: HashMap<Fabric, FabricHandles>,
+}
+
+#[derive(Clone)]
+struct FabricHandles {
+    color: Handle<Image>,
+    normal: Handle<Image>,
+    size_cm: f32,
+    roughness: f32,
+}
+
+impl Default for Workshop {
+    fn default() -> Self {
+        let maker = Maker::new();
+        let head_paint = HeadPaint::new(maker.head_triangles());
+        Self { maker, head_paint, lashes: None, fabrics: HashMap::new() }
+    }
+}
+
+/// The entities of one character.
+#[derive(Component)]
+struct Body {
+    drawn: Look,
+    bones: Vec<Entity>,
+    heads: Vec<Vec3>,
+    hip_half_width: f32,
+    turns: Vec<Quat>,
+    bind: Handle<SkinnedMeshInverseBindposes>,
+    parts: Vec<Entity>,
+    places: Vec<Entity>,
+    head_picture: Handle<Image>,
+    eye_picture: Handle<Image>,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct Stores<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    images: ResMut<'w, Assets<Image>>,
+    binds: ResMut<'w, Assets<SkinnedMeshInverseBindposes>>,
+}
+
+fn rebuild(
+    mut commands: Commands,
+    mut shop: ResMut<Workshop>,
+    mut stores: Stores,
+    mut characters: Query<(Entity, &Character, Option<&mut Body>), Changed<Character>>,
+) {
+    for (entity, Character(look), body) in &mut characters {
+        let Some(mut body) = body else {
+            let body = first_build(&mut commands, entity, look, &mut shop, &mut stores);
+            commands.entity(entity).insert(body);
+            continue;
+        };
+        if body.drawn == *look {
+            continue;
+        }
+        if body.drawn.colors != look.colors {
+            body.head_picture = stores.images.add(shop.head_paint.image(&look.colors));
+            body.eye_picture = stores.images.add(pictures::eye(look.colors.eyes));
+        }
+        let figure = shop.maker.figure(look);
+        dress(&mut commands, entity, look, &figure, &mut shop, &mut stores, &mut body);
+        body.drawn = look.clone();
+    }
+}
+
+fn first_build(
+    commands: &mut Commands,
+    entity: Entity,
+    look: &Look,
+    shop: &mut Workshop,
+    stores: &mut Stores,
+) -> Body {
+    let figure = shop.maker.figure(look);
+    let mut bones: Vec<Entity> = Vec::new();
+    for bone in &shop.maker.data.bones {
+        let parent = usize::try_from(bone.parent).map_or(entity, |p| bones[p]);
+        let name = Name::new(bone.name.clone());
+        bones.push(
+            commands
+                .spawn((name, Transform::default(), Visibility::default(), ChildOf(parent)))
+                .id(),
+        );
+    }
+    let places = Place::ALL.map(|place| {
+        let bone = bones[anchor(&shop.maker.data, &figure, place).bone];
+        commands
+            .spawn((
+                WornPlace { place, half_width: 0.0, half_depth: 0.0 },
+                Transform::default(),
+                Visibility::default(),
+                ChildOf(bone),
+            ))
+            .id()
+    });
+    let mut body = Body {
+        drawn: look.clone(),
+        turns: vec![Quat::IDENTITY; bones.len()],
+        bones,
+        heads: Vec::new(),
+        hip_half_width: 0.0,
+        bind: stores.binds.add(Vec::<Mat4>::new()),
+        parts: Vec::new(),
+        places: places.to_vec(),
+        head_picture: stores.images.add(shop.head_paint.image(&look.colors)),
+        eye_picture: stores.images.add(pictures::eye(look.colors.eyes)),
+    };
+    dress(commands, entity, look, &figure, shop, stores, &mut body);
+    body
+}
+
+/// Shows a new figure on the entities of the character.
+fn dress(
+    commands: &mut Commands,
+    entity: Entity,
+    look: &Look,
+    figure: &Figure,
+    shop: &mut Workshop,
+    stores: &mut Stores,
+    body: &mut Body,
+) {
+    let bind: Vec<Mat4> = figure.bones.iter().map(|&head| Mat4::from_translation(-head)).collect();
+    let _ = stores.binds.insert(&body.bind, bind.into());
+    body.heads.clone_from(&figure.bones);
+    body.hip_half_width = figure.hip_half_width;
+
+    for (&place, &at) in Place::ALL.iter().zip(&body.places) {
+        let Anchor { bone, at: point, half_width, half_depth } =
+            anchor(&shop.maker.data, figure, place);
+        commands.entity(at).insert((
+            WornPlace { place, half_width, half_depth },
+            Transform::from_translation(point - figure.bones[bone]),
+        ));
+    }
+
+    for (i, part) in figure.parts.iter().enumerate() {
+        let (material, tile) = material(part.material, look, shop, &mut stores.images, body);
+        let mesh = Mesh3d(stores.meshes.add(mesh(part, tile)));
+        let material = MeshMaterial3d(stores.materials.add(material));
+        if let Some(&old) = body.parts.get(i) {
+            commands.entity(old).insert((mesh, material, Visibility::Inherited));
+        } else {
+            let skin =
+                SkinnedMesh { inverse_bindposes: body.bind.clone(), joints: body.bones.clone() };
+            // The bounds of the mesh do not follow the bones.
+            let part =
+                commands.spawn((mesh, material, skin, NoFrustumCulling, ChildOf(entity))).id();
+            body.parts.push(part);
+        }
+    }
+    for &extra in &body.parts[figure.parts.len()..] {
+        commands.entity(extra).insert(Visibility::Hidden);
+    }
+}
+
+fn color(c: Rgb) -> Color {
+    Color::srgb_u8(c[0], c[1], c[2])
+}
+
+/// The material of a part, and the size of its picture in UV units.
+fn material(
+    matter: Matter,
+    look: &Look,
+    shop: &mut Workshop,
+    images: &mut Assets<Image>,
+    body: &Body,
+) -> (StandardMaterial, f32) {
+    let skin = StandardMaterial { perceptual_roughness: 0.52, reflectance: 0.38, ..default() };
+    let made = match matter {
+        Matter::Head => {
+            StandardMaterial { base_color_texture: Some(body.head_picture.clone()), ..skin }
+        }
+        Matter::Skin => StandardMaterial { base_color: color(look.colors.skin), ..skin },
+        Matter::Eye => StandardMaterial {
+            base_color_texture: Some(body.eye_picture.clone()),
+            perceptual_roughness: 0.08,
+            reflectance: 0.5,
+            ..default()
+        },
+        Matter::Lashes => StandardMaterial {
+            base_color_texture: Some(
+                shop.lashes.get_or_insert_with(|| images.add(pictures::lashes())).clone(),
+            ),
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        },
+        Matter::Mouth => StandardMaterial {
+            base_color: Color::srgb(0.30, 0.12, 0.11),
+            reflectance: 0.0,
+            perceptual_roughness: 1.0,
+            ..default()
+        },
+        Matter::Sole => StandardMaterial {
+            base_color: Color::srgb(0.86, 0.83, 0.77),
+            perceptual_roughness: 0.8,
+            ..default()
+        },
+        Matter::Cloth(piece) => {
+            let fabric = shop.fabrics.entry(piece.fabric).or_insert_with(|| {
+                let made = pictures::fabric(piece.fabric);
+                FabricHandles {
+                    color: images.add(made.color),
+                    normal: images.add(made.normal),
+                    size_cm: made.size_cm,
+                    roughness: made.roughness,
+                }
+            });
+            let made = StandardMaterial {
+                base_color: color(piece.color),
+                base_color_texture: Some(fabric.color.clone()),
+                normal_map_texture: Some(fabric.normal.clone()),
+                perceptual_roughness: fabric.roughness,
+                reflectance: 0.2,
+                cull_mode: None,
+                double_sided: true,
+                ..default()
+            };
+            return (made, fabric.size_cm);
+        }
+    };
+    (made, 1.0)
+}
+
+fn mesh(part: &Part, tile: f32) -> Mesh {
+    let uvs: Vec<[f32; 2]> = part.uvs.iter().map(|uv| (*uv / tile).to_array()).collect();
+    let vectors = |list: &[Vec3]| list.iter().map(Vec3::to_array).collect::<Vec<_>>();
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vectors(&part.positions))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vectors(&part.normals))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_INDEX,
+            VertexAttributeValues::Uint16x4(part.joints.iter().map(|(j, _)| *j).collect()),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_WEIGHT,
+            part.joints.iter().map(|(_, w)| *w).collect::<Vec<_>>(),
+        )
+        .with_inserted_indices(Indices::U32(part.triangles.clone()));
+    if matches!(part.material, Matter::Cloth(_)) {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents(part));
+    }
+    mesh
+}
+
+/// The direction of the picture's x on the surface, for the normal map.
+fn tangents(part: &Part) -> Vec<[f32; 4]> {
+    let mut sum = vec![(Vec3::ZERO, Vec3::ZERO); part.positions.len()];
+    for t in part.triangles.as_chunks::<3>().0 {
+        let [p, q, r] = [t[0], t[1], t[2]].map(|i| part.positions[i as usize]);
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| part.uvs[i as usize]);
+        let (e, f, g, h) = (q - p, r - p, b - a, c - a);
+        let area = g.perp_dot(h);
+        if area.abs() < 1e-9 {
+            continue;
+        }
+        let (x, y) = ((e * h.y - f * g.y) / area, (f * g.x - e * h.x) / area);
+        for &i in t {
+            sum[i as usize].0 += x;
+            sum[i as usize].1 += y;
+        }
+    }
+    sum.iter()
+        .zip(&part.normals)
+        .map(|((x, y), n)| {
+            let t = x.reject_from_normalized(*n).normalize_or(n.any_orthonormal_vector());
+            let side = if n.cross(t).dot(*y) < 0.0 { 1.0 } else { -1.0 };
+            [t.x, t.y, t.z, side]
+        })
+        .collect()
+}
+
+/// Moves the bones to the pose, with slow idle movement.
+fn animate(
+    time: Res<Time>,
+    shop: Res<Workshop>,
+    mut characters: Query<(&Character, &mut Body)>,
+    mut transforms: Query<&mut Transform>,
+) {
+    for (Character(look), mut body) in &mut characters {
+        let stance = Stance {
+            data: &shop.maker.data,
+            heads: &body.heads,
+            hip_half_width: body.hip_half_width,
+        };
+        let want = rotations(&stance, look.pose, time.elapsed_secs());
+        // A new pose needs about one second.
+        let share = 1.0 - (-6.0 * time.delta_secs()).exp();
+        for (b, want) in want.into_iter().enumerate() {
+            body.turns[b] = body.turns[b].slerp(want, share);
+            let parent = usize::try_from(shop.maker.data.bones[b].parent)
+                .map_or(Vec3::ZERO, |p| body.heads[p]);
+            if let Ok(mut transform) = transforms.get_mut(body.bones[b]) {
+                *transform = Transform {
+                    translation: body.heads[b] - parent,
+                    rotation: body.turns[b],
+                    ..default()
+                };
+            }
+        }
+    }
+}
