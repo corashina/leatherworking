@@ -50,7 +50,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var round = 0.0;
     var random = 0.5;
     // Two sets of fibres cross, so the band does not look combed.
-    for (var layer = 0.0; layer < min(count, 2.0); layer += 1.0) {
+    for (var layer = 0.0; layer < select(1.0, 2.0, count > 2.5); layer += 1.0) {
         let phase = own + layer * 2.6;
         let wave = 0.70 * sin(t * (19.0 + 8.0 * layer) + phase) + 0.40 * sin(t * (43.0 - 9.0 * layer) + phase * 2.3);
         let x = (in.uv.x * 0.5 + 0.5) * count + wave * step(2.5, count) + layer * 0.5;
@@ -58,7 +58,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let own_random = fract(sin((number + layer * 9.0) * 12.99 + own * 7.7) * 437.5);
         let u = (x - number) * 2.0 - 1.0;
         let end = 0.74 + 0.26 * own_random;
-        let thick = (0.95 - 0.30 * own_random) * (1.0 - smoothstep(end - 0.20, end, t) * step(1.5, count));
+        let thick = (select(0.72, 0.86, count > 2.5) - 0.28 * own_random) * (1.0 - smoothstep(end - 0.20, end, t) * step(1.5, count));
         let seen = clamp((thick - abs(u)) * wide + 0.5, 0.0, 1.0) * step(0.02, thick);
         // From far away, the fibres become one.
         let one = mix(min(1.25 * thick, 1.0), seen, smoothstep(0.3, 0.9, wide));

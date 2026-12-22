@@ -118,13 +118,13 @@ fn pebble(at: Place) -> Surface {
     // The cells are long in one direction, and this changes slowly.
     let q = TURN * (at.p + wave2(at.p * 0.22 / size, s + 60u) * size * 1.1 + wave2(at.p * 0.9 / size, s + 62u) * size * 0.34 + wave2(at.p * 2.6 / size, s + 72u) * size * 0.12);
     let long = vec2<f32>(0.92, 1.09);
-    let big = cells(q * long / size, 0.80, s + 64u);
+    let big = cells(q * long / size, 0.66, s + 64u);
     let small = cells(TURN * q * long * 2.3 / size + 7.0, 0.95, s + 65u);
     // Some creases are deep. Some almost disappear, so that two cells become one.
     let strong = smoothstep(0.12, 0.62, value(q * 0.75 / size, s + 66u));
     let weak = smoothstep(0.45, 0.85, value(q * 0.9 / size + 9.0, s + 67u));
-    let dome = round_cell(big, 0.62);
-    let fold = round_cell(small, 0.55);
+    let dome = round_cell(big, 0.95);
+    let fold = round_cell(small, 0.85);
     let seen = visible(size * 0.45, at.pixel);
     var out: Surface;
     out.height = at.relief * (mix(1.0, dome, 0.35 + 0.65 * strong) + 0.34 * mix(1.0, fold, weak) + 0.22 * (big.z - 0.5)) * seen;
@@ -132,8 +132,8 @@ fn pebble(at: Place) -> Surface {
     let net = cells(q * 5.4 / max(size, 0.8), 0.9, s + 68u);
     let fine = visible(0.16, at.pixel);
     out.height += at.relief * 0.085 * round_cell(net, 0.6) * fine;
-    let line = 1.0 - smoothstep(0.0, 0.62, dome);
-    out.deep = max(line * line * (0.25 + 0.55 * strong), pow(1.0 - smoothstep(0.0, 0.5, fold), 2.0) * weak * 0.30) * seen;
+    let line = 1.0 - smoothstep(0.0, 0.75, dome);
+    out.deep = max(line * (0.12 + 0.28 * strong), pow(1.0 - smoothstep(0.0, 0.5, fold), 2.0) * weak * 0.14) * seen;
     let hole = holes(q, size * 0.55, 0.045, at.pores, 0.0, s + 69u) * visible(0.1, at.pixel);
     out.height -= hole * 0.02;
     out.deep = max(out.deep, hole * 0.7);
@@ -149,7 +149,7 @@ fn fine_grain(at: Place) -> Surface {
     let q = TURN * (at.p + wave2(at.p * 0.35, s + 60u) * 1.1 + wave2(at.p * 1.7, s + 62u) * 0.22);
     let net = cells(q * vec2<f32>(0.82, 1.2) / at.size, 0.95, s + 64u);
     let wide = cells(q * vec2<f32>(0.75, 1.25) / (at.size * 3.3), 0.95, s + 65u);
-    let place = 0.15 + 1.15 * smoothstep(0.25, 0.85, value(at.p * 0.23, s + 66u));
+    let place = 0.30 + 0.95 * fbm(at.p * 0.16, s + 66u);
     let seen = visible(at.size * 0.6, at.pixel);
     let wide_seen = visible(at.size * 1.8, at.pixel);
     var out: Surface;
@@ -178,15 +178,16 @@ fn fine_grain(at: Place) -> Surface {
 fn fibre(p: vec2<f32>, angle: f32, long: f32, wide: f32, seed: u32) -> vec2<f32> {
     let c = cos(angle);
     let s = sin(angle);
-    let bent = p + wave2(p / (long * 0.8), seed) * long * 0.65;
+    let bent = p + wave2(p / (long * 1.1), seed) * long * 0.55;
     let q = vec2<f32>(c * bent.x + s * bent.y, -s * bent.x + c * bent.y) / vec2<f32>(long, wide);
     let row = floor(q.y);
     let h = hash2(vec2<i32>(i32(row), 3), seed + 2u);
-    let along = q.x + h.x * 13.0;
+    let along = q.x * (0.7 + 0.6 * h.y) + h.x * 13.0;
     let k = hash2(vec2<i32>(i32(floor(along)), i32(row)), seed + 3u);
     let round = 1.0 - pow(abs(fract(q.y) * 2.0 - 1.0), 2.0);
     let end = smoothstep(0.0, 0.25, fract(along)) * smoothstep(1.0, 0.6, fract(along));
-    return vec2<f32>(round * end * (0.35 + 0.65 * k.x), k.y);
+    // Many places are empty, so the fibres below are visible.
+    return vec2<f32>(round * end * smoothstep(0.30, 0.95, k.x), k.y);
 }
 
 // Loose fibres that lie over each other. `size` is their length.
@@ -194,11 +195,12 @@ fn nap(at: Place) -> Surface {
     let s = at.seed;
     let wide = 0.030 + 0.022 * at.size;
     var best = vec2<f32>(0.0, 0.5);
-    for (var i = 0u; i < 6u; i += 1u) {
-        let angle = 0.35 + (f32(i) - 2.5) * 0.47 + (hash2(vec2<i32>(i32(i), 1), s).x - 0.5) * 0.3;
+    for (var i = 0u; i < 8u; i += 1u) {
+        // The layers do not lie in the order of their angles.
+        let angle = 0.35 + (f32((i * 3u) % 8u) - 3.5) * 0.36 + (hash2(vec2<i32>(i32(i), 1), s).x - 0.5) * 0.3;
         let offset = hash2(vec2<i32>(i32(i), 2), s) * 20.0;
-        var one = fibre(at.p + offset, angle, at.size * (0.7 + 0.12 * f32(i)), wide, s + 80u + i * 4u);
-        one.x *= 0.72 + 0.056 * f32(i);
+        var one = fibre(at.p + offset, angle, at.size * (0.75 + 0.07 * f32(i)), wide * (0.8 + 0.06 * f32(i)), s + 80u + i * 4u);
+        one.x *= 0.66 + 0.048 * f32(i);
         if one.x > best.x { best = one; }
     }
     let seen = visible(wide * 2.2, at.pixel);
@@ -337,7 +339,7 @@ fn patent(at: Place) -> Surface {
     return out;
 }
 
-// Hard and a little clear. The eye sees fibres and veins below the surface.
+// Hard and a little clear. The eye sees fibres below the surface.
 fn rawhide(at: Place) -> Surface {
     let s = at.seed;
     let q = TURN * (at.p + wave2(at.p * 0.22, s + 60u) * 2.2);
@@ -353,9 +355,7 @@ fn rawhide(at: Place) -> Surface {
     let cloud = fbm(two * 0.16, s + 66u) - 0.5;
     let thread = value(one * vec2<f32>(0.9, 5.0) + wave2(one * 0.4, s + 67u) * 2.0, s + 69u)
         + value(TURN * TURN * one * vec2<f32>(0.8, 4.4), s + 70u) - 1.0;
-    let path = value(two * 0.085 + wave2(two * 0.14, s + 71u) * 0.55, s + 73u);
-    let vein = (1.0 - smoothstep(0.0, 0.030, abs(path - 0.52))) * smoothstep(0.25, 0.55, value(two * 0.05, s + 74u));
-    out.deep = clamp(root * 0.7 + vein * 0.36 + max(-cloud, 0.0) * 0.8, 0.0, 1.0);
+    out.deep = clamp(root * 0.7 + max(-cloud, 0.0) * 0.8, 0.0, 1.0);
     out.tone = 1.0 + cloud * 0.45 + thread * 0.12 * visible(0.25, at.pixel);
     out.rough = -cloud * 0.12;
     return out;

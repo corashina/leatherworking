@@ -204,6 +204,8 @@ fn lock(at: Vec2, size: f32) -> (Vec2, [f32; 3]) {
     (best.1, best.2)
 }
 
+const LAYERS: usize = 10;
+
 #[derive(Default)]
 struct Strands {
     positions: Vec<[f32; 3]>,
@@ -211,12 +213,21 @@ struct Strands {
     places: Vec<[f32; 2]>,
     extra: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
-    indices: Vec<u32>,
+    /// The triangles from the top layer to the lowest one. The top hides the others, so the graphics
+    /// card does not calculate the light on them.
+    layers: [Vec<u32>; LAYERS],
 }
 
 impl Strands {
-    /// Adds one strand. The points are in mm.
-    fn add(&mut self, points: &[Vec3], width_mm: f32, color: Vec4, dark: impl Fn(f32) -> f32) {
+    /// Adds one strand. The points are in mm. `layer` gives the layer of a part of the strand.
+    fn add(
+        &mut self,
+        points: &[Vec3],
+        width_mm: f32,
+        color: Vec4,
+        dark: impl Fn(f32) -> f32,
+        layer: impl Fn(f32) -> f32,
+    ) {
         let first = self.positions.len() as u32;
         let last = points.len() - 1;
         for (i, point) in points.iter().enumerate() {
@@ -233,7 +244,8 @@ impl Strands {
             }
             if i < last {
                 let a = first + 2 * i as u32;
-                self.indices.extend([a, a + 1, a + 3, a, a + 3, a + 2]);
+                let layer = (layer(t) * LAYERS as f32) as usize;
+                self.layers[layer.min(LAYERS - 1)].extend([a, a + 1, a + 3, a, a + 3, a + 2]);
             }
         }
     }
@@ -245,7 +257,7 @@ impl Strands {
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.places)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.extra)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
-            .with_inserted_indices(Indices::U32(self.indices))
+            .with_inserted_indices(Indices::U32(self.layers.concat()))
     }
 }
 
@@ -374,7 +386,9 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
         };
         // The end of the number is different for each strand.
         let fibres = hair.fibres + 0.49 * r[0];
-        strands.add(&points, width_mm * (0.75 + 0.5 * r[1]), color.extend(fibres), shade);
+        strands.add(&points, width_mm * (0.75 + 0.5 * r[1]), color.extend(fibres), shade, |t| {
+            1.0 - if curly { t } else { r[3] }
+        });
     }
     strands.build()
 }
