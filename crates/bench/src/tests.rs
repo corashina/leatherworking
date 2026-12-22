@@ -5,6 +5,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::input::{ButtonState, InputPlugin};
+use bevy::input_focus::InputFocus;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{CursorLeft, CursorMoved, WindowEvent, WindowFocused, WindowResized};
 use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
@@ -501,6 +502,20 @@ fn enter_goes_to_the_next_step_and_f_finishes_the_row() {
     assert_eq!(g.work().step().unwrap().action.kind(), StepKind::SecureThread);
 }
 
+#[test]
+fn enter_on_a_button_of_the_interface_is_for_that_button() {
+    let mut g = Game::cut();
+    let button = g.0.world_mut().spawn_empty().id();
+    let window = g.0.world_mut().spawn(Window::default()).id();
+    g.0.insert_resource(InputFocus::from_entity(button));
+    g.key(KeyCode::Enter);
+    assert!(g.sent().is_empty());
+    g.0.insert_resource(InputFocus::from_entity(window));
+    g.key(KeyCode::Enter);
+    // It is too early, but `app` gets it and tells the player why.
+    assert_eq!(g.sent(), [Gesture::NextStep]);
+}
+
 // Place
 
 #[test]
@@ -548,10 +563,15 @@ fn a_fast_cut_stays_on_the_line() {
     let mut g = Game::cut();
     let line = g.line();
     let piece = g.work().active_piece().unwrap().to_string();
-    // The first side is straight, so a movement of 30 mm in one frame is on the line.
-    g.drag(&[line[0], point_along(&line, 30.0)], 30.0);
+    g.point(line[0]);
+    g.press();
+    // Slow in the round corner, then 50 mm in one frame on the straight side.
+    for mm in (0..=12).chain([62]) {
+        g.point(point_along(&line, mm as f32));
+        g.frames(1);
+    }
     let cut = &g.work().piece_view(&piece).cut_so_far[0];
-    assert!(path_length(cut) > 29.0);
+    assert!(path_length(cut) > 61.0, "{cut:?}");
     assert!(cut.iter().all(|p| distance_to_path(*p, &line) < 0.1));
 }
 
