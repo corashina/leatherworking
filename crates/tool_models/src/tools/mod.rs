@@ -5,12 +5,17 @@ mod boards;
 mod cutting;
 mod edge;
 mod glue;
+mod later;
 mod marking;
 mod pony;
 mod stamps;
 mod stitching;
 mod striking;
 
+pub use later::chisels::{
+    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH,
+    PRICKING_PITCH_CM, PRICKING_TEETH, TWO_TOOTH_PITCH_CM, TWO_TOOTH_TEETH,
+};
 pub use striking::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG};
 
 use crate::model::{Model, ToolKind, ToolModel};
@@ -50,5 +55,45 @@ pub fn build(model: Model) -> ToolModel {
         ToolKind::WoodBurnisher => edge::wood_burnisher(),
         ToolKind::EdgePaintTool => edge::edge_paint_tool(),
         ToolKind::BoneFolder => edge::bone_folder(),
+        ToolKind::SteelSquare => later::measure::steel_square(),
+        ToolKind::ThicknessGauge => later::measure::thickness_gauge(),
+        ToolKind::OverstitchWheel => later::measure::overstitch_wheel(),
+        ToolKind::StitchGroover => later::measure::stitch_groover(),
+        ToolKind::PatternWeights => later::measure::pattern_weights(),
+        ToolKind::SilverPen => later::measure::silver_pen(),
+        ToolKind::RoundKnife => later::cut::round_knife(),
+        ToolKind::RotaryCutter => later::cut::rotary_cutter(),
+        ToolKind::StrapCutter => later::cut::strap_cutter(),
+        ToolKind::LeatherShears => later::cut::leather_shears(),
+        ToolKind::FrenchSkiver => later::cut_small::french_skiver(),
+        ToolKind::Splitter => later::cut_small::splitter(),
+        ToolKind::VGouge => later::cut_small::v_gouge(),
+        ToolKind::StrapEndPunch => later::punch::strap_end_punch(),
+        ToolKind::OblongPunch => later::punch::oblong_punch(),
+        ToolKind::RevolvingPunch => later::punch::revolving_punch(),
+        ToolKind::StitchingChisel3mm => later::chisels::stitching_chisel_3mm(),
+        ToolKind::StitchingChisel5mm => later::chisels::stitching_chisel_5mm(),
+        ToolKind::TwoToothChisel => later::chisels::two_tooth_chisel(),
+        ToolKind::PrickingIron => later::chisels::pricking_iron(),
+        ToolKind::DiamondAwl => later::chisels::diamond_awl(),
+        ToolKind::SwivelKnife => later::decorate::swivel_knife(),
+        ToolKind::BevelStamp => later::decorate::bevel_stamp(),
+        ToolKind::BasketweaveStamp => later::decorate::basketweave_stamp(),
+        ToolKind::BackgroundStamp => later::decorate::background_stamp(),
+        ToolKind::Veiner => later::decorate::veiner(),
+        ToolKind::ModellingTool => later::decorate::modelling_tool(),
+        ToolKind::HotFoilTool => later::decorate::hot_foil_tool(),
+        ToolKind::StitchingHorse => later::stitch::stitching_horse(),
+        ToolKind::CurvedNeedle => later::stitch::curved_needle(),
+        ToolKind::GloversNeedle => later::stitch::glovers_needle(),
+        ToolKind::LacingNeedle => later::stitch::lacing_needle(),
+        ToolKind::ThreadWax => later::stitch::thread_wax(),
+        ToolKind::StitchHammer => later::stitch::stitch_hammer(),
+        ToolKind::EdgeCreaser => later::assembly::edge_creaser(),
+        ToolKind::HeatedEdgeIron => later::assembly::heated_edge_iron(),
+        ToolKind::SnapSetter => later::assembly::snap_setter(),
+        ToolKind::BraidingFid => later::assembly::braiding_fid(),
+        ToolKind::BootLast => later::assembly::boot_last(),
+        ToolKind::LastingPliers => later::assembly::lasting_pliers(),
     }
 }
