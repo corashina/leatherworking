@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, signed_area};
 
-use crate::bend::Bend;
+use crate::form::{Form, Row};
 
 /// The round of the top edge.
 const ROUND_MM: f32 = 0.1;
@@ -31,7 +31,7 @@ pub(crate) struct Builder {
     normals: Vec<[f32; 3]>,
     places: Vec<[f32; 2]>,
     extra: Vec<[f32; 2]>,
-    /// The turn of each point as a quaternion. Only for a bent piece.
+    /// The turn of each point as a quaternion. Only for a piece that is not flat.
     turns: Vec<[f32; 4]>,
     indices: Vec<u32>,
 }
@@ -57,12 +57,12 @@ impl Builder {
         self.indices.extend([a, b, c, a, c, d]);
     }
 
-    /// Moves all points around a bend. The points are `up_mm` below their place on the piece.
+    /// Gives all points the form of the piece. The points are `up_mm` below their place on the piece.
     /// `shade`: gives the turn and the bend to the leather shader.
-    pub(crate) fn bend(&mut self, bend: &Bend, up_mm: f32, shade: bool) {
+    pub(crate) fn shape(&mut self, form: &Form, up_mm: f32, shade: bool) {
         for i in 0..self.positions.len() {
             let at = Vec3::from_array(self.positions[i]) / MM_TO_WORLD + Vec3::Y * up_mm;
-            let (place, curve) = bend.place(at);
+            let (place, curve) = form.place(at);
             let at = Vec3::from(place.translation) - Vec3::Y * up_mm;
             self.positions[i] = (at * MM_TO_WORLD).to_array();
             let normal = place.rotation * Vec3::from_array(self.normals[i]);
@@ -101,7 +101,7 @@ pub struct Shape<'a> {
     pub thickness_mm: f32,
     /// The edge is turned over: it is round, and its side is the grain.
     pub turned: bool,
-    pub bend: Option<&'a Bend>,
+    pub form: Option<&'a Form>,
 }
 
 /// The piece with top, sides and bottom.
@@ -121,9 +121,9 @@ pub fn piece_mesh(shape: &Shape) -> Mesh {
         }
         loops.push(points);
     }
-    if let Some(bend) = shape.bend {
+    if let Some(form) = shape.form {
         for points in &mut loops {
-            *points = divide_loop(points, bend);
+            *points = divide_loop(points, form);
         }
     }
     let thickness_mm = shape.thickness_mm;
@@ -153,7 +153,7 @@ pub fn piece_mesh(shape: &Shape) -> Mesh {
             // The openings of a turned piece stay sharp at the bottom.
             points.iter_mut().zip(&loops).skip(1).for_each(|(p, l)| p.clone_from(l));
         }
-        let (points, faces) = fill(&points, shape.bend);
+        let (points, faces) = fill(&points, shape.form);
         let first = mesh.len();
         for p in &points {
             let at = to_world(Point { x: p.x, y: p.y }, height);
@@ -164,8 +164,8 @@ pub fn piece_mesh(shape: &Shape) -> Mesh {
             if zone == TOP { mesh.triangle(a, b, c) } else { mesh.triangle(a, c, b) }
         }
     }
-    if let Some(bend) = shape.bend {
-        mesh.bend(bend, 0.0, true);
+    if let Some(form) = shape.form {
+        mesh.shape(form, 0.0, true);
     }
     mesh.build()
 }
@@ -231,25 +231,33 @@ fn add_side(mesh: &mut Builder, points: &[Vec2], thickness_mm: f32, round: f32, 
     }
 }
 
-/// Adds points where a bend starts, ends or turns.
-fn divide_loop(points: &[Vec2], bend: &Bend) -> Vec<Vec2> {
+/// Adds points where the form needs them.
+fn divide_loop(points: &[Vec2], form: &Form) -> Vec<Vec2> {
+    let rows = form.rows();
     let mut result = Vec::new();
     for i in 0..points.len() {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
         result.push(a);
-        let (from, to) = (bend.across(a), bend.across(b));
-        let between = |s: &f32| (*s - from.min(to)) > 1e-3 && (from.max(to) - *s) > 1e-3;
-        let mut cuts: Vec<f32> = bend.cuts().into_iter().filter(between).collect();
-        if from > to {
-            cuts.reverse();
+        let length = a.distance(b);
+        let part = |row: &Row| {
+            let (from, to) = (row.normal.dot(a) - row.at, row.normal.dot(b) - row.at);
+            (from * to < 0.0).then(|| from / (from - to))
+        };
+        let mut parts: Vec<f32> = rows.iter().filter_map(part).collect();
+        parts.sort_by(f32::total_cmp);
+        let mut last = 0.0;
+        for part in parts {
+            if (part - last) * length > 1e-3 && (1.0 - part) * length > 1e-3 {
+                result.push(a.lerp(b, part));
+                last = part;
+            }
         }
-        result.extend(cuts.into_iter().map(|s| a.lerp(b, (s - from) / (to - from))));
     }
     result
 }
 
-/// Fills the first loop, without the other loops. A bend divides the triangles into strips.
-fn fill(loops: &[Vec<Vec2>], bend: Option<&Bend>) -> (Vec<Vec2>, Vec<[usize; 3]>) {
+/// Fills the first loop, without the other loops. The form divides the triangles into strips.
+fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>) {
     let mut points = loops.concat();
     let mut first = 0;
     let rings: Vec<Vec<usize>> = loops
@@ -260,9 +268,8 @@ fn fill(loops: &[Vec<Vec2>], bend: Option<&Bend>) -> (Vec<Vec2>, Vec<[usize; 3]>
         })
         .collect();
     let mut faces = triangles(&points, &join(&points, rings));
-    for s in bend.map(Bend::cuts).unwrap_or_default() {
-        let bend = bend.expect("only a bend has cuts");
-        let away: Vec<f32> = points.iter().map(|p| bend.across(*p) - s).collect();
+    for row in form.map(Form::rows).unwrap_or_default() {
+        let away: Vec<f32> = points.iter().map(|p| row.normal.dot(*p) - row.at).collect();
         // The round of the edge moves the points a little away from the line.
         let side = |i: usize| if away[i].abs() < ROUND_MM * 1.5 { 0.0 } else { away[i].signum() };
         let mut new_points: HashMap<(usize, usize), usize> = HashMap::default();
@@ -411,6 +418,7 @@ pub(crate) fn add_band(mesh: &mut Builder, cut: &[Point], half_mm: f32, height_m
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bend::Bend;
     use leather_core::{BenchEvent, PieceRecord, PieceSpec};
 
     fn positions(mesh: &Mesh) -> Vec<Vec3> {
@@ -497,19 +505,20 @@ mod tests {
             circle(0.0, 12.0, 6.0),
         ];
         // The two sides of a closed loop touch, so their lines are not different.
-        let bend = Bend::sample(false);
-        for bend in [None, Some(&bend)] {
+        let mut form = Form::default();
+        form.bend(Bend::sample(false));
+        for form in [None, Some(&form)] {
             for turned in [false, true] {
                 let shape = Shape {
                     outline: &outline,
                     openings: &openings,
                     thickness_mm: 2.0,
                     turned,
-                    bend,
+                    form,
                 };
                 let mesh = piece_mesh(&shape);
                 // On a bent turned edge, the gaps are too small to see.
-                if !turned || bend.is_none() {
+                if !turned || form.is_none() {
                     assert_closed(&mesh);
                 }
                 assert!(positions(&mesh).iter().all(|p| p.is_finite()));

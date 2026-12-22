@@ -9,13 +9,14 @@ use craft::ecs::{Bench, CraftInput, HeldTool};
 use leather_core::ecs::BenchSet;
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
+use crate::form::Form;
+use crate::hardware::draw_hardware;
 use crate::marks::{marks, stitch_ends};
 use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
-use crate::ring::ring_mesh;
 use crate::scene::Table;
 use crate::targets::target_mesh;
-use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place};
+use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
 
 pub struct PiecesPlugin;
 
@@ -31,7 +32,7 @@ impl Plugin for PiecesPlugin {
                 (
                     clear.run_if(resource_removed::<Bench>),
                     read_bench.run_if(resource_exists::<Bench>),
-                    (draw_pieces, draw_targets, draw_fittings, move_table)
+                    (draw_pieces, draw_targets, draw_hardware, move_table)
                         .run_if(resource_changed::<Drawings>),
                 )
                     .chain()
@@ -44,28 +45,6 @@ impl Plugin for PiecesPlugin {
 #[derive(Resource)]
 pub(crate) struct Shared {
     pub thread: Handle<ThreadMaterial>,
-    brass: Handle<StandardMaterial>,
-    steel: Handle<StandardMaterial>,
-    rivet: Handle<Mesh>,
-    ring: Handle<Mesh>,
-}
-
-impl Shared {
-    pub fn rivet(&self, cap: Isometry3d) -> impl Bundle + use<> {
-        (
-            Mesh3d(self.rivet.clone()),
-            MeshMaterial3d(self.brass.clone()),
-            Transform::from_isometry(cap).with_scale(Vec3::new(1.0, 0.32, 1.0)),
-        )
-    }
-
-    pub fn ring(&self, place: Isometry3d) -> impl Bundle + use<> {
-        (
-            Mesh3d(self.ring.clone()),
-            MeshMaterial3d(self.steel.clone()),
-            Transform::from_isometry(place),
-        )
-    }
 }
 
 /// What is on the screen now, for each piece.
@@ -76,6 +55,8 @@ struct DrawnPiece {
     entity: Entity,
     band: Entity,
     stitches: Vec<Entity>,
+    /// All stitches are one mesh with less detail.
+    is_simple: bool,
     drawing: PieceDrawing,
 }
 
@@ -84,12 +65,8 @@ struct TargetDrawing {
     strong: bool,
 }
 
-#[derive(Component)]
-struct FittingDrawing;
-
 fn prepare(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut threads: ResMut<Assets<ThreadMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -108,24 +85,7 @@ fn prepare(
             })),
         ));
     }
-    commands.insert_resource(Shared {
-        thread: threads.add(thread_material()),
-        brass: plain.add(StandardMaterial {
-            base_color: Color::srgb(0.80, 0.62, 0.32),
-            metallic: 1.0,
-            perceptual_roughness: 0.32,
-            ..default()
-        }),
-        steel: plain.add(StandardMaterial {
-            base_color: Color::srgb(0.72, 0.72, 0.73),
-            metallic: 1.0,
-            perceptual_roughness: 0.22,
-            ..default()
-        }),
-        ring: meshes.add(ring_mesh()),
-        // A flat dome of 8 mm.
-        rivet: meshes.add(Sphere::new(0.4).mesh().uv(32, 16)),
-    });
+    commands.insert_resource(Shared { thread: threads.add(thread_material()) });
 }
 
 fn clear(mut drawings: ResMut<Drawings>) {
@@ -169,6 +129,25 @@ pub fn leather_material(
     LeatherMaterial { base: StandardMaterial::default(), extension: LeatherExt { params, holes } }
 }
 
+/// All stitches of a piece in one mesh. Height 0 is the top of the flat leather.
+pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
+    let view = &piece.view;
+    let ends = view
+        .stitches
+        .iter()
+        .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
+    let form = Some(&piece.extra.form).filter(|f| !f.is_flat());
+    stitches_mesh(ends, form, view.thickness_mm)
+}
+
+/// The leather and the stitches of a piece without its 3D form. For the stitches, height 0 is the
+/// top of the leather.
+pub fn flat_meshes(piece: &PieceDrawing) -> [Mesh; 2] {
+    let mut flat = piece.clone();
+    flat.extra.form = Form::default();
+    [shape(&flat), all_stitches(&flat)]
+}
+
 /// The mesh of a piece without its stitches.
 pub(crate) fn shape(piece: &PieceDrawing) -> Mesh {
     piece_mesh(&Shape {
@@ -176,7 +155,7 @@ pub(crate) fn shape(piece: &PieceDrawing) -> Mesh {
         openings: &piece.extra.openings,
         thickness_mm: piece.view.thickness_mm,
         turned: piece.extra.turned,
-        bend: piece.extra.bend.as_ref(),
+        form: Some(&piece.extra.form).filter(|f| !f.is_flat()),
     })
 }
 
@@ -198,9 +177,11 @@ fn draw_pieces(
         }
         stays
     });
-    for new in &drawings.pieces {
+    for (i, new) in drawings.pieces.iter().enumerate() {
+        // The player works on the first piece, so only this one needs all details.
+        let is_simple = i > 0;
         let old = drawn.0.get(&new.id).map(|d| &d.drawing);
-        if old == Some(new) {
+        if old == Some(new) && drawn.0.get(&new.id).is_some_and(|d| d.is_simple == is_simple) {
             continue;
         }
         let top = new.view.thickness_mm;
@@ -209,7 +190,7 @@ fn draw_pieces(
                 && o.view.thickness_mm == top
                 && o.extra.openings == new.extra.openings
                 && o.extra.turned == new.extra.turned
-                && o.extra.bend == new.extra.bend
+                && o.extra.form == new.extra.form
         });
         let same_cut = old.is_some_and(|o| o.view.cut_so_far == new.view.cut_so_far && same_shape);
         let same_turn = old.is_some_and(|o| o.place.rotation == new.place.rotation);
@@ -233,7 +214,13 @@ fn draw_pieces(
             let entity = commands.spawn(piece).id();
             let band = (NotShadowCaster, Visibility::Hidden, Mesh3d::default(), material);
             let band = commands.spawn((band, ChildOf(entity))).id();
-            let piece = DrawnPiece { entity, band, stitches: Vec::new(), drawing: new.clone() };
+            let piece = DrawnPiece {
+                entity,
+                band,
+                stitches: Vec::new(),
+                is_simple: false,
+                drawing: new.clone(),
+            };
             drawn.0.insert(new.id.clone(), piece);
         }
         let Some(piece) = drawn.0.get_mut(&new.id) else { continue };
@@ -252,7 +239,9 @@ fn draw_pieces(
         // Keep the stitches that did not change.
         let list = &new.view.stitches;
         let same = piece.drawing.view.stitches.iter().zip(list).take_while(|(a, b)| a == b);
-        let same = if piece.drawing.view.holes == new.view.holes && same_shape {
+        let same_kind =
+            piece.is_simple == is_simple && !(is_simple && *list != piece.drawing.view.stitches);
+        let same = if piece.drawing.view.holes == new.view.holes && same_shape && same_kind {
             same.count().min(piece.stitches.len())
         } else {
             0
@@ -260,11 +249,27 @@ fn draw_pieces(
         for old in piece.stitches.drain(same..) {
             commands.entity(old).despawn();
         }
+        piece.is_simple = is_simple;
+        if is_simple {
+            if piece.stitches.is_empty() && !list.is_empty() {
+                let stitches = (
+                    Mesh3d(meshes.add(all_stitches(new))),
+                    MeshMaterial3d(shared.thread.clone()),
+                    stitch_place(top),
+                    ChildOf(piece.entity),
+                );
+                piece.stitches.push(commands.spawn(stitches).id());
+            }
+            piece.drawing = new.clone();
+            continue;
+        }
         for (from, to, tension) in &list[same..] {
             let [a, b] = stitch_ends(&new.view.holes, *from, *to);
-            let mesh = match &new.extra.bend {
-                Some(bend) => bent_stitch_mesh(a, b, *tension, bend, top),
-                None => stitch_mesh(a, b, *tension),
+            let form = &new.extra.form;
+            let mesh = if form.is_flat() {
+                stitch_mesh(a, b, *tension)
+            } else {
+                bent_stitch_mesh(a, b, *tension, form, top)
             };
             let stitch = (
                 Mesh3d(meshes.add(mesh)),
@@ -290,27 +295,6 @@ fn draw_targets(
             mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong));
         }
     }
-}
-
-fn draw_fittings(
-    mut commands: Commands,
-    drawings: Res<Drawings>,
-    shared: Res<Shared>,
-    old: Query<Entity, With<FittingDrawing>>,
-    mut last: Local<[Vec<Isometry3d>; 2]>,
-) {
-    let new = [drawings.rivets.clone(), drawings.rings.clone()];
-    if *last == new {
-        return;
-    }
-    old.iter().for_each(|fitting| commands.entity(fitting).despawn());
-    for cap in &drawings.rivets {
-        commands.spawn((FittingDrawing, shared.rivet(*cap)));
-    }
-    for ring in &drawings.rings {
-        commands.spawn((FittingDrawing, shared.ring(*ring)));
-    }
-    *last = new;
 }
 
 fn move_table(drawings: Res<Drawings>, mut table: Single<&mut Transform, With<Table>>) {

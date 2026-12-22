@@ -90,6 +90,8 @@ impl ItemWork {
                     logs.sort_by_key(|l| l.path);
                     let lines = logs.iter().map(|l| l.points.0.clone());
                     match &step.action {
+                        // Some items have more than one cut step. Each piece is in one of them.
+                        Action::Cut { pieces } if !pieces.contains(&piece.id) => {}
                         Action::Cut { .. } => {
                             view.cut_so_far = lines.collect();
                             let strokes = job.cut_strokes(piece).len();
