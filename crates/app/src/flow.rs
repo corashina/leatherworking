@@ -7,13 +7,13 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::{Change, Gesture, ItemWork, Refused};
 use game_ui::view::Notice;
-use game_ui::{Place, Screens, UiAction};
+use game_ui::{Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use shop::ecs::{Save, SaveInput, ShopCatalog};
 
 use crate::save::{self, Made};
 
-/// There is no setting for the letters yet.
+/// The letters when the player removed the initials in the settings.
 const INITIALS: &str = "AB";
 
 /// The systems that change the place in the game. They run before and after `BenchSet::Record`.
@@ -51,13 +51,18 @@ struct Game<'w, 's> {
     save: ResMut<'w, Save>,
     screens: ResMut<'w, Screens>,
     notice: ResMut<'w, Notice>,
+    settings: Res<'w, Settings>,
 }
 
 impl Game<'_, '_> {
+    fn initials(&self) -> &str {
+        if self.settings.initials.is_empty() { INITIALS } else { &self.settings.initials }
+    }
+
     /// Continues the saved work on this item, or starts a new item.
     fn start(&mut self, item: &str, leather: &str) {
         let saved = save::read_work(&mut self.save.0, item, leather, &mut self.notice);
-        match saved.map_or_else(|| ItemWork::start(item, leather, INITIALS), Ok) {
+        match saved.map_or_else(|| ItemWork::start(item, leather, self.initials()), Ok) {
             Ok(work) => {
                 save::open_work(&mut self.save.0, &work);
                 self.commands.insert_resource(Bench(work));
