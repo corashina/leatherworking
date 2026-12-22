@@ -1,0 +1,339 @@
+use craft::robot::{Player, finish, play_step};
+use craft::*;
+use leather_core::{Point, polygon_contains};
+use leather_data::{Action, StepKind, catalog};
+
+const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
+const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
+
+fn jobs() -> impl Iterator<Item = (&'static str, &'static str)> {
+    ITEMS.iter().flat_map(|i| LEATHERS.iter().map(|l| (*i, *l)))
+}
+
+fn start(item: &str, leather: &str) -> ItemWork {
+    ItemWork::start(item, leather, "AB").unwrap()
+}
+
+/// Works with no error until a step of this kind is open.
+fn until(work: &mut ItemWork, kind: StepKind) {
+    while work.step().expect("the step exists").action.kind() != kind {
+        play_step(work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+}
+
+fn used(s: PartScores) -> Vec<u8> {
+    [s.stitches, s.cuts, s.edges, s.holes, s.assembly, s.surface].into_iter().flatten().collect()
+}
+
+#[test]
+fn a_perfect_player_finishes_each_item() {
+    for (item, leather) in jobs() {
+        let mut work = start(item, leather);
+        assert_eq!(finish(&mut work, &Player::PERFECT), Change::ItemDone);
+        assert_eq!((work.step(), work.progress()), (None, 1.0));
+        let scores = work.part_scores();
+        assert!(used(scores).iter().all(|s| *s >= 95), "{item} {leather}: {scores:?}");
+        assert_eq!(scores.stitches.is_none(), item == "key_fob");
+        let size = work.to_text().len();
+        println!("{item} {leather}: {size} bytes");
+        assert!(size < 100_000, "{item} {leather}: {size} bytes");
+    }
+}
+
+#[test]
+fn a_careless_player_scores_less() {
+    for (item, leather) in jobs() {
+        let mut work = start(item, leather);
+        finish(&mut work, &Player { error_mm: 1.5, tension: 1.3 });
+        let scores = work.part_scores();
+        assert!((30..=70).contains(&scores.cuts.unwrap()), "{item} {leather}: {scores:?}");
+        assert!(scores.edges.unwrap() < 80 && scores.holes.unwrap() < 50, "{scores:?}");
+    }
+}
+
+#[test]
+fn skip_also_skips_the_steps_that_need_it() {
+    let mut work = start("card_holder", "carpincho");
+    until(&mut work, StepKind::Stamp);
+    work.apply(Gesture::Skip).unwrap();
+    assert_eq!(work.step().unwrap().id, "fold_tops");
+    assert_eq!(work.step_score("glue_patch"), None);
+    // The player changes his mind.
+    work.apply(Gesture::Back).unwrap();
+    assert_eq!(work.step().unwrap().id, "stamp_patch");
+    assert_eq!(finish(&mut work, &Player::PERFECT), Change::ItemDone);
+    assert!(work.step_score("glue_patch").is_some());
+}
+
+#[test]
+fn a_required_step_cannot_be_skipped() {
+    let mut work = start("key_fob", "veg_tan");
+    assert_eq!(work.apply(Gesture::Skip), Err(Refused::NotOptional));
+    assert_eq!(work.step().unwrap().id, "choose");
+}
+
+#[test]
+fn a_step_must_be_complete_before_the_next() {
+    let mut work = start("key_fob", "veg_tan");
+    until(&mut work, StepKind::Cut);
+    assert!(matches!(work.apply(Gesture::NextStep), Err(Refused::TooEarly(t)) if !t.is_empty()));
+    assert_eq!(work.apply(Gesture::Pull { tension: 1.0 }), Err(Refused::WrongGesture));
+}
+
+#[test]
+fn back_removes_later_records_of_the_piece() {
+    let mut work = start("card_holder", "veg_tan");
+    until(&mut work, StepKind::Cut);
+    let before_cut = work.clone();
+    play_step(&mut work, &Player::PERFECT);
+    work.apply(Gesture::NextStep).unwrap();
+    assert!(work.piece_view("back").cut_free);
+    // The step is empty: the last piece of the step before is open again.
+    work.apply(Gesture::Back).unwrap();
+    assert_eq!((work.step().unwrap().id.as_str(), work.active_piece()), ("cut", Some("back")));
+    assert!(work.piece_view("back").cut_so_far.is_empty() && !work.piece_view("back").cut_free);
+    assert!(work.piece_view("pocket_low").cut_free);
+    for _ in 0..3 {
+        work.apply(Gesture::Back).unwrap();
+    }
+    assert_eq!(work, before_cut);
+}
+
+#[test]
+fn back_stops_at_glue() {
+    let mut work = start("card_holder", "veg_tan");
+    assert_eq!(work.apply(Gesture::Back), Err(Refused::CannotGoBack));
+    until(&mut work, StepKind::MarkStitchLine);
+    let before = work.clone();
+    assert_eq!(work.apply(Gesture::Back), Err(Refused::CannotGoBack));
+    assert_eq!(work, before);
+}
+
+#[test]
+fn finish_row_uses_the_players_quality() {
+    let mut work = start("card_holder", "veg_tan");
+    until(&mut work, StepKind::Stitch);
+    for _ in 0..5 {
+        assert!(!work.can_finish_row());
+        work.apply(Gesture::Pull { tension: 1.1 }).unwrap();
+    }
+    assert!(work.can_finish_row());
+    work.apply(Gesture::FinishRow).unwrap();
+    assert_eq!(work.progress(), 1.0);
+    work.apply(Gesture::NextStep).unwrap();
+    assert!((75..=85).contains(&work.step_score("stitch_rim").unwrap()));
+}
+
+#[test]
+fn finish_row_works_for_holes_and_stops_at_the_end_of_the_seam() {
+    let mut work = start("folding_wallet", "veg_tan");
+    until(&mut work, StepKind::PunchSeam);
+    for _ in 0..5 {
+        let hit = work.next_hit().unwrap();
+        let at = Point { x: hit.at.x + 0.4, y: hit.at.y };
+        work.apply(Gesture::Hit { at, angle_rad: hit.angle_rad, force: 0.9 }).unwrap();
+    }
+    assert!(matches!(work.apply(Gesture::FinishRow), Ok(Change::HoleMade(_))));
+    assert!((work.progress() - 0.5).abs() < 0.01);
+    assert_eq!(work.active_piece(), Some("slot_r"));
+    assert!(!work.can_finish_row());
+    play_step(&mut work, &Player { error_mm: 0.4, tension: 1.0 });
+    work.apply(Gesture::NextStep).unwrap();
+    assert!((75..=85).contains(&work.step_score("punch_slot_bases").unwrap()));
+}
+
+#[test]
+fn finish_row_needs_five_good_stitches() {
+    let mut work = start("card_holder", "veg_tan");
+    until(&mut work, StepKind::Stitch);
+    for tension in [1.0, 1.0, 1.0, 1.4, 1.0, 1.0, 1.0, 1.0] {
+        work.apply(Gesture::Pull { tension }).unwrap();
+        assert!(!work.can_finish_row());
+    }
+    assert!(matches!(work.apply(Gesture::FinishRow), Err(Refused::TooEarly(_))));
+    work.apply(Gesture::Pull { tension: 1.0 }).unwrap();
+    assert!(work.can_finish_row());
+}
+
+#[test]
+fn text_round_trip_in_the_middle_of_each_step() {
+    let player = Player { error_mm: 0.6, tension: 1.1 };
+    for (item, leather) in jobs() {
+        let mut work = start(item, leather);
+        while work.step().is_some() {
+            let gestures = robot::gestures(&work, &player);
+            for g in &gestures[..gestures.len() / 2] {
+                work.apply(g.clone()).unwrap();
+            }
+            work.apply(Gesture::Lift).ok();
+            let mut copy = ItemWork::from_text(&work.to_text()).unwrap();
+            assert_eq!(copy, work);
+            for w in [&mut work, &mut copy] {
+                play_step(w, &player);
+                w.apply(Gesture::NextStep).unwrap();
+            }
+            assert_eq!(copy, work);
+            assert_eq!(copy.part_scores(), work.part_scores());
+        }
+    }
+}
+
+#[test]
+fn damaged_text_gives_an_error() {
+    let mut work = start("key_fob", "veg_tan");
+    until(&mut work, StepKind::Fold);
+    let text = work.to_text();
+    for end in (0..text.len()).step_by(97).chain([text.len() - 1]) {
+        assert!(ItemWork::from_text(&text[..end]).is_err(), "cut at {end}");
+    }
+    for (from, to) in [
+        ("\"version\":1", "\"version\":99"),
+        ("key_fob", "gold_fob"),
+        ("veg_tan", "rawhide"),
+        ("\"AB\"", "\"ABCDEFG\""),
+        ("\"id\":\"cut\"", "\"id\":\"other\""),
+        ("\"path\":0", "\"path\":7000"),
+        ("\"target\":0", "\"target\":7000"),
+        ("\"points\":[", "\"points\":[9000000000,9000000000,"),
+        ("\"points\":[", "\"points\":[1,"),
+    ] {
+        assert!(text.contains(from), "{from}");
+        assert!(ItemWork::from_text(&text.replace(from, to)).is_err(), "{to}");
+    }
+}
+
+/// Any change of one character gives an error or a work that continues. It never stops the game.
+#[test]
+fn a_changed_character_never_stops_the_game() {
+    let mut work = start("card_holder", "carpincho");
+    until(&mut work, StepKind::SecureThread);
+    let text = work.to_text();
+    let mut good = 0;
+    for (i, new) in (0..text.len()).step_by(211).zip("0915,[]{}\"-x".chars().cycle()) {
+        let mut changed = text.clone();
+        changed.replace_range(i..=i, &new.to_string());
+        if let Ok(mut work) = ItemWork::from_text(&changed) {
+            good += 1;
+            for piece in work.job().pieces() {
+                work.piece_view(&piece.id);
+            }
+            let _ = (work.target(), work.next_hit(), work.part_scores(), work.advice());
+            let _ = (work.apply(Gesture::Back), work.apply(Gesture::NextStep));
+        }
+    }
+    assert!(good > 0);
+}
+
+#[test]
+fn carpincho_gets_no_bevel_and_no_direct_stamp() {
+    for item in ITEMS {
+        let mut work = start(item, "carpincho");
+        while let Some(step) = work.step() {
+            assert_ne!(step.action.kind(), StepKind::Bevel);
+            if let Action::Stamp { piece, .. } = &step.action {
+                assert_eq!(piece, "patch");
+            }
+            play_step(&mut work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
+        }
+        assert_eq!(work.piece_view("patch").stamp.unwrap().0, "AB");
+        assert!(
+            catalog()
+                .job(item, "carpincho")
+                .unwrap()
+                .pieces()
+                .all(|p| { p.id == "patch" || work.piece_view(&p.id).stamp.is_none() })
+        );
+    }
+}
+
+#[test]
+fn bad_numbers_are_refused() {
+    let good = Point::default();
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let p = Point { x: bad, y: 0.0 };
+        let piece = || "strap".to_string();
+        for g in [
+            Gesture::Place { piece: piece(), at: p, turn_deg: 0.0 },
+            Gesture::Place { piece: piece(), at: good, turn_deg: bad },
+            Gesture::Follow { at: p },
+            Gesture::Hit { at: p, angle_rad: 0.0, force: 1.0 },
+            Gesture::Hit { at: good, angle_rad: bad, force: 1.0 },
+            Gesture::Hit { at: good, angle_rad: 0.0, force: bad },
+            Gesture::Pull { tension: bad },
+            Gesture::Cover { at: p, pressure: 1.0 },
+            Gesture::Cover { at: good, pressure: bad },
+            Gesture::Press { at: p, pressure: 1.0 },
+            Gesture::Press { at: good, pressure: bad },
+        ] {
+            let mut work = start("key_fob", "veg_tan");
+            assert_eq!(work.apply(g), Err(Refused::NotFinite));
+        }
+    }
+}
+
+#[test]
+fn very_large_numbers_do_not_stop_the_game() {
+    let far = Point { x: f32::MAX, y: f32::MIN };
+    let mut work = start("card_holder", "veg_tan");
+    while work.step().is_some() {
+        for g in [
+            Gesture::Place { piece: "body".into(), at: far, turn_deg: f32::MAX },
+            Gesture::Follow { at: far },
+            Gesture::Hit { at: far, angle_rad: f32::MAX, force: f32::MAX },
+            Gesture::Cover { at: far, pressure: f32::MAX },
+            Gesture::Press { at: far, pressure: f32::MAX },
+        ] {
+            let _ = work.apply(g);
+        }
+        let _ = work.apply(Gesture::Lift);
+        assert_eq!(ItemWork::from_text(&work.to_text()).unwrap(), work);
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+}
+
+#[test]
+fn an_item_that_this_version_cannot_make_is_refused() {
+    assert!(ItemWork::start("jacket", "garment_cowhide", "A").is_err());
+    assert!(ItemWork::start("key_fob", "rawhide", "A").is_err());
+    assert!(ItemWork::start("key_fob", "veg_tan", "A1").is_err());
+    assert!(ItemWork::start("key_fob", "veg_tan", "").is_err());
+}
+
+#[test]
+fn the_cut_starts_at_its_start_and_a_lifted_knife_does_not_jump() {
+    let mut work = start("key_fob", "veg_tan");
+    until(&mut work, StepKind::Cut);
+    let Target::Paths(paths) = work.target() else { panic!("{:?}", work.target()) };
+    let at = |mm: f32| leather_core::point_along(&paths[0].path, mm);
+    work.apply(Gesture::Follow { at: at(60.0) }).unwrap();
+    assert_eq!(work.progress(), 0.0);
+    work.apply(Gesture::Follow { at: at(0.0) }).unwrap();
+    work.apply(Gesture::Follow { at: at(20.0) }).unwrap();
+    work.apply(Gesture::Lift).unwrap();
+    let before = work.progress();
+    assert!(before > 0.05);
+    work.apply(Gesture::Follow { at: at(60.0) }).unwrap();
+    assert_eq!(work.progress(), before);
+}
+
+#[test]
+fn the_view_shows_the_real_work() {
+    let mut work = start("folding_wallet", "carpincho");
+    finish(&mut work, &Player { error_mm: 0.5, tension: 1.0 });
+    let job = catalog().job("folding_wallet", "carpincho").unwrap();
+    let view = work.piece_view("outer");
+    let rim: usize = ["rim_a", "rim_b"].iter().map(|s| job.hole_count(job.seam(s).unwrap())).sum();
+    assert_eq!(view.holes.len(), rim);
+    assert_eq!(view.stitches.len(), rim - 2 + 2 * 2);
+    assert!(view.cut_free && view.skived[0].1 == 0.4);
+    assert!(view.edge_finish.iter().all(|e| e.finished > 0.9 && e.beveled == 0.0));
+    // The rim goes through the lining also.
+    let lining = work.piece_view("lining");
+    assert!(lining.holes.len() > rim);
+    assert!(lining.holes.iter().all(|h| polygon_contains(&lining.outline, h.at)));
+    let (best, practice) = work.advice();
+    assert!(best.is_some() && practice.is_some() && best != practice);
+}

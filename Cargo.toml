@@ -14,6 +14,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 leather_core = { path = "crates/leather_core" }
 leather_data = { path = "crates/leather_data" }
+craft = { path = "crates/craft" }
 leather_render = { path = "crates/leather_render" }
 bench = { path = "crates/bench" }
 character = { path = "crates/character" }

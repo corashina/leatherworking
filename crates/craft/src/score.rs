@@ -1,0 +1,146 @@
+//! Scores, 0..=100. The rules of stage 0 stay: a mean line error of 3 mm, a mean hole error of 2 mm
+//! or a mean tension difference of 0.5 gives 0.
+
+use std::f32::consts::{FRAC_PI_4, PI};
+
+use leather_core::{
+    FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, MAX_CUT_ERROR_MM, Point, TENSION_ERROR_FOR_0,
+    distance_to_path,
+};
+use leather_data::shape::bounds;
+use leather_data::{Job, StepKind};
+use serde::{Deserialize, Serialize};
+
+use crate::log::{HitMark, PathLog, PlaceLog, StepLog};
+use crate::plan::{HitTool, Plan};
+use crate::target::{HitTarget, PathTarget};
+
+/// The score of each part, 0..=100. `None` when the item does not use the part.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartScores {
+    /// Stitches and thread ends.
+    pub stitches: Option<u8>,
+    /// Marks, cuts and skiving.
+    pub cuts: Option<u8>,
+    pub edges: Option<u8>,
+    pub holes: Option<u8>,
+    /// Glue, folds and hardware.
+    pub assembly: Option<u8>,
+    /// Dye, stamp and flaws.
+    pub surface: Option<u8>,
+}
+
+impl PartScores {
+    /// The mean of the step scores for each part.
+    pub(crate) fn from_steps(steps: &[(StepKind, u8)]) -> Self {
+        use StepKind::*;
+        let part = |kinds: &[StepKind]| {
+            mean(steps.iter().filter(|s| kinds.contains(&s.0)).map(|s| f32::from(s.1))).map(to_u8)
+        };
+        Self {
+            stitches: part(&[Stitch, SecureThread]),
+            cuts: part(&[Mark, Cut, Skive, MarkStitchLine]),
+            edges: part(&[Bevel, Sand, FinishEdge]),
+            holes: part(&[PunchSeam, PunchRound]),
+            assembly: part(&[Glue, Fold, SetHardware]),
+            surface: part(&[ChooseLeather, Stamp, Dye]),
+        }
+    }
+}
+
+pub fn mean(values: impl Iterator<Item = f32>) -> Option<f32> {
+    let (sum, count) = values.fold((0.0, 0), |(sum, count), v| (sum + v, count + 1));
+    (count > 0).then(|| sum / count as f32)
+}
+
+fn to_u8(score: f32) -> u8 {
+    score.clamp(0.0, 100.0).round() as u8
+}
+
+/// The score of a complete step.
+pub fn step_score(job: &Job<'static>, plan: &Plan, log: &StepLog) -> u8 {
+    let score = match plan {
+        Plan::Place(_) => Some(layout(job, &log.places)),
+        Plan::Follow(paths) => mean(log.paths.iter().flat_map(|l| line_errors(&paths[l.path], l)))
+            .map(|error| 100.0 * (1.0 - error / MAX_CUT_ERROR_MM)),
+        Plan::Hit { hits, tool, .. } => {
+            mean(log.hits.0.iter().zip(hits).map(|(hit, target)| hit_score(*tool, target, hit)))
+        }
+        Plan::Pull(_) => mean(log.pulls.iter().map(|t| pull_score(*t))),
+        Plan::Cover { targets, .. } => mean(log.covers.iter().map(|l| targets[l.target].score(l))),
+    };
+    to_u8(score.unwrap_or(0.0))
+}
+
+/// The distance from the line, at equal steps along the full record.
+fn line_errors<'a>(target: &'a PathTarget, log: &'a PathLog) -> impl Iterator<Item = f32> + 'a {
+    const SAMPLE_MM: f32 = 0.5;
+    let between = log.points.0.windows(2).flat_map(|pair| {
+        let count = (pair[0].distance(pair[1]) / SAMPLE_MM).ceil().max(1.0) as usize;
+        (0..count).map(move |i| pair[0].lerp(pair[1], i as f32 / count as f32))
+    });
+    between.chain(log.points.0.last().copied()).map(|p| distance_to_path(p, &target.path))
+}
+
+pub fn hit_score(tool: HitTool, target: &HitTarget, hit: &HitMark) -> f32 {
+    let place = 1.0 - hit.at.distance(target.at) / HOLE_ERROR_FOR_0_MM;
+    let turn = match tool {
+        HitTool::Round | HitTool::Setter => 0.0,
+        // A slit is the same after a half turn.
+        HitTool::Slit => turn_between(hit.angle_rad, target.angle_rad, PI),
+        HitTool::Letter => turn_between(hit.angle_rad, target.angle_rad, 2.0 * PI),
+    };
+    let angle = 1.0 - (turn / FRAC_PI_4).min(1.0) / 2.0;
+    let force = 0.5 + open(hit.force) / 2.0;
+    100.0 * place.max(0.0) * angle * force
+}
+
+/// The smallest turn between two angles that repeat after `period`.
+fn turn_between(a: f32, b: f32, period: f32) -> f32 {
+    let turn = (a - b).rem_euclid(period);
+    turn.min(period - turn)
+}
+
+/// How open a hole is after a hit with this force, 0..=1.
+pub fn open(force: f32) -> f32 {
+    (force / FULL_PUNCH_FORCE).clamp(0.0, 1.0)
+}
+
+pub fn pull_score(tension: f32) -> f32 {
+    100.0 * (1.0 - (tension - 1.0).abs() / TENSION_ERROR_FOR_0).max(0.0)
+}
+
+/// Compares the used area with a good arrangement. Patterns on each other cost 25 for each pair.
+/// Pieces of another leather are not on this hide.
+fn layout(job: &Job<'static>, places: &[PlaceLog]) -> f32 {
+    let sheet = job.sheet();
+    let on_hide = places.iter().filter(|p| sheet.pieces.iter().any(|s| s.piece == p.piece));
+    let boxes: Vec<(Point, Point)> = on_hide
+        .filter_map(|place| {
+            let outline = job.cut_outline(job.piece(&place.piece)?);
+            let (sin, cos) = place.turn_deg.to_radians().sin_cos();
+            let turned = outline.iter().map(|p| Point {
+                x: place.at.x + p.x * cos - p.y * sin,
+                y: place.at.y + p.x * sin + p.y * cos,
+            });
+            Some(bounds(&turned.collect::<Vec<_>>()))
+        })
+        .collect();
+    let corners: Vec<Point> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
+    if corners.is_empty() {
+        return 100.0;
+    }
+    let (low, high) = bounds(&corners);
+    let used = (high.x - low.x) * (high.y - low.y);
+    let crossed = |a: &(Point, Point), b: &(Point, Point)| {
+        const TOUCH_MM: f32 = 0.1;
+        a.0.x < b.1.x - TOUCH_MM
+            && b.0.x < a.1.x - TOUCH_MM
+            && a.0.y < b.1.y - TOUCH_MM
+            && b.0.y < a.1.y - TOUCH_MM
+    };
+    let pairs = (0..boxes.len()).flat_map(|i| (0..i).map(move |j| (i, j)));
+    let overlaps = pairs.filter(|(i, j)| crossed(&boxes[*i], &boxes[*j])).count();
+    (100.0 * sheet.width_mm * sheet.height_mm / used.max(1.0)).min(100.0) - 25.0 * overlaps as f32
+}
