@@ -7,6 +7,8 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::{ShaderRef, load_shader_library};
 
+use crate::look::LeatherLook;
+
 pub type LeatherMaterial = ExtendedMaterial<StandardMaterial, LeatherExt>;
 pub type WoodMaterial = ExtendedMaterial<StandardMaterial, WoodExt>;
 pub type ThreadMaterial = ExtendedMaterial<StandardMaterial, ThreadExt>;
@@ -38,17 +40,22 @@ pub struct LeatherParams {
     pub roughness: f32,
     pub seed: u32,
     pub thickness_mm: f32,
+    /// The world directions of piece +x and piece +y.
+    pub x_axis: Vec4,
+    pub y_axis: Vec4,
 }
 
 impl LeatherParams {
-    pub fn undyed(thickness_mm: f32) -> Self {
+    pub fn new(look: &LeatherLook, thickness_mm: f32, turn: Quat) -> Self {
         Self {
-            color: Color::srgb_u8(205, 171, 135).to_linear(),
-            grain_mm: 0.6,
-            pores: 0.85,
-            roughness: 0.56,
+            color: look.color.to_linear(),
+            grain_mm: look.grain_mm,
+            pores: look.pores,
+            roughness: look.roughness,
             seed: 7,
             thickness_mm,
+            x_axis: (turn * Vec3::X).extend(0.0),
+            y_axis: (turn * Vec3::NEG_Z).extend(0.0),
         }
     }
 }
@@ -57,7 +64,7 @@ impl LeatherParams {
 pub struct LeatherExt {
     #[uniform(100)]
     pub params: LeatherParams,
-    /// The holes and the stitches. `scene::marks` gives the layout.
+    /// All marks of the work. `marks.rs` gives the layout.
     #[storage(101, read_only)]
     pub holes: Handle<ShaderBuffer>,
 }
