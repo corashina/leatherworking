@@ -123,6 +123,7 @@ mod tests {
         let mut work = ItemWork::start("key_fob", "veg_tan", "KM").unwrap();
         while work.step().unwrap().tools.first().is_none_or(|t| t != "letter_stamps") {
             play_step(&mut work, &Player::PERFECT);
+            work.apply(craft::Gesture::NextStep).unwrap();
         }
         let letter = |work: &ItemWork| model_of("letter_stamps", Some(work));
         assert_eq!(letter(&work), Some(Model::Stamp('K')));
