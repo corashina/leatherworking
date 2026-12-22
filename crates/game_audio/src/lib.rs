@@ -1,0 +1,111 @@
+//! Tool sounds and quiet guitar music.
+//!
+//! This crate only listens. It reads `BenchInput`, `Work` and `ToolPose` after `app` made the record.
+//! To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
+//! Another crate can play a tool sound with a `PlaySound` message.
+//!
+//! The browser plays the files itself, not `bevy_audio`. `bevy_audio` fills its sound buffer between
+//! two frames, so a slow frame would make a gap in the sound. A desktop build has no sound.
+
+mod files;
+mod music;
+mod pick;
+mod tools;
+#[cfg(target_arch = "wasm32")]
+mod web;
+
+use bevy::input::ButtonState;
+use bevy::prelude::*;
+use bevy::window::WindowEvent;
+use leather_core::ecs::BenchSet;
+
+pub use files::Sound;
+pub use music::{PIECES, Piece, PlayMusic};
+pub use tools::{Level, Loops};
+
+/// Needs `leather_core::ecs::ContractPlugin`.
+pub struct GameAudioPlugin;
+
+impl Plugin for GameAudioPlugin {
+    fn build(&self, app: &mut App) {
+        // The game has `WindowEvent`, but a test with `MinimalPlugins` does not.
+        app.add_message::<WindowEvent>()
+            .add_message::<PlaySound>()
+            .add_message::<PlayMusic>()
+            .init_resource::<Volumes>()
+            .init_resource::<Loops>()
+            .init_resource::<Started>()
+            .init_resource::<pick::Pick>()
+            .add_systems(
+                Update,
+                (start, tools::tool_sounds, music::next_piece)
+                    .chain()
+                    .in_set(AudioSystems)
+                    .after(BenchSet::Record),
+            );
+        #[cfg(target_arch = "wasm32")]
+        app.add_plugins(web::WebAudioPlugin);
+    }
+}
+
+/// The systems that choose the sounds. The browser part runs after them.
+#[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct AudioSystems;
+
+/// The two volume controls. Each value is from 0.0 to 1.0.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Volumes {
+    pub sound: f32,
+    pub music: f32,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Self { sound: 0.8, music: 0.5 }
+    }
+}
+
+impl Volumes {
+    /// The loudness for the tool sounds. The square makes the control feel even to the ear.
+    pub fn sound_gain(self) -> f32 {
+        clean(self.sound).powi(2)
+    }
+
+    pub fn music_gain(self) -> f32 {
+        clean(self.music).powi(2)
+    }
+}
+
+/// 0.0 to 1.0. A value that is not a number is silent.
+fn clean(volume: f32) -> f32 {
+    if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 0.0 }
+}
+
+/// Plays a short sound one time.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct PlaySound {
+    pub sound: Sound,
+    /// Which of `sound.files()` to play.
+    pub file: usize,
+    /// 1.0 is normal. This changes the pitch too.
+    pub speed: f32,
+    pub delay_s: f32,
+}
+
+/// True after the first click or key. A browser permits no sound before that.
+#[derive(Resource, Default)]
+pub struct Started(pub bool);
+
+fn start(mut events: MessageReader<WindowEvent>, mut started: ResMut<Started>) {
+    let pressed = events.read().any(|event| match event {
+        WindowEvent::MouseButtonInput(input) => input.state == ButtonState::Pressed,
+        WindowEvent::KeyboardInput(input) => input.state == ButtonState::Pressed,
+        _ => false,
+    });
+    if pressed && !started.0 {
+        started.0 = true;
+    }
+}
+
+#[cfg(test)]
+mod tests;

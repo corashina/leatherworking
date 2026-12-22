@@ -17,6 +17,7 @@ leather_data = { path = "crates/leather_data" }
 craft = { path = "crates/craft" }
 leather_render = { path = "crates/leather_render" }
 bench = { path = "crates/bench" }
+game_audio = { path = "crates/game_audio" }
 character = { path = "crates/character" }
 shop = { path = "crates/shop" }
 game_ui = { path = "crates/game_ui" }

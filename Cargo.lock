@@ -2672,6 +2672,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_audio"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "js-sys",
+ "leather_core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "game_ui"
 version = "0.1.0"
 dependencies = [
