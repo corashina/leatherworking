@@ -10,3 +10,4 @@ bevy.workspace = true
 leather_core = { workspace = true, features = ["bevy"] }
 leather_data.workspace = true
 craft = { workspace = true, features = ["bevy"] }
+tool_models.workspace = true

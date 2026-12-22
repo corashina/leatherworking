@@ -27,10 +27,8 @@ fn game() -> App {
         })),
         ..default()
     };
-    let plugins = DefaultPlugins
-        .set(no_graphics)
-        .disable::<WinitPlugin>()
-        .disable::<bevy::log::LogPlugin>();
+    let plugins =
+        DefaultPlugins.set(no_graphics).disable::<WinitPlugin>().disable::<bevy::log::LogPlugin>();
     app.add_plugins(plugins)
         .add_plugins(GameUiPlugin)
         .init_resource::<Sent>()

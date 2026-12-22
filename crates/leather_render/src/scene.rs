@@ -13,8 +13,7 @@ use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
 use leather_core::ecs::BenchCamera;
-
-use crate::material::WoodMaterial;
+use tool_models::Model;
 
 pub struct ScenePlugin;
 
@@ -91,16 +90,8 @@ fn spawn_light(mut commands: Commands) {
     ));
 }
 
-fn spawn_table(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut woods: ResMut<Assets<WoodMaterial>>,
-) {
-    commands.spawn((
-        Table,
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(140.0, 90.0))),
-        MeshMaterial3d(woods.add(WoodMaterial::default())),
-    ));
+fn spawn_table(mut commands: Commands) {
+    commands.spawn((Table, Model::Bench));
 }
 
 /// A small picture of a room for the reflections: a window, a warm lamp, walls and a floor.

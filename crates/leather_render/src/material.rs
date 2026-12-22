@@ -10,7 +10,6 @@ use bevy::shader::{ShaderRef, load_shader_library};
 use crate::look::LeatherLook;
 
 pub type LeatherMaterial = ExtendedMaterial<StandardMaterial, LeatherExt>;
-pub type WoodMaterial = ExtendedMaterial<StandardMaterial, WoodExt>;
 pub type ThreadMaterial = ExtendedMaterial<StandardMaterial, ThreadExt>;
 
 pub struct MaterialsPlugin;
@@ -20,11 +19,9 @@ impl Plugin for MaterialsPlugin {
         load_shader_library!(app, "shaders/noise.wesl");
         load_shader_library!(app, "shaders/edge.wesl");
         embedded_asset!(app, "shaders/leather.wesl");
-        embedded_asset!(app, "shaders/wood.wesl");
         embedded_asset!(app, "shaders/thread.wesl");
         app.add_plugins((
             MaterialPlugin::<LeatherMaterial>::default(),
-            MaterialPlugin::<WoodMaterial>::default(),
             MaterialPlugin::<ThreadMaterial>::default(),
         ));
     }
@@ -72,15 +69,6 @@ pub struct LeatherExt {
 impl MaterialExtension for LeatherExt {
     fn fragment_shader() -> ShaderRef {
         "embedded://leather_render/shaders/leather.wesl".into()
-    }
-}
-
-#[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
-pub struct WoodExt {}
-
-impl MaterialExtension for WoodExt {
-    fn fragment_shader() -> ShaderRef {
-        "embedded://leather_render/shaders/wood.wesl".into()
     }
 }
 

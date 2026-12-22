@@ -18,7 +18,7 @@ use bevy::prelude::*;
 pub use arrange::{Drawings, PieceDrawing, arrange};
 pub use look::LeatherLook;
 pub use marks::Extra;
-pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial, WoodMaterial};
+pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use piece_mesh::{cut_band_mesh, piece_mesh};
 pub use thread::stitch_mesh;
 

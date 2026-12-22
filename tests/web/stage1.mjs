@@ -1,0 +1,133 @@
+// Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
+// Cases: start, items, restart, careless, mouse. Without a case, all cases run.
+// `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+import { serve } from "../../scripts/serve.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const [target = "dist", ...wanted] = process.argv.slice(2);
+const site = /^(https?|file):/.test(target) ? { url: target, close() {} } : await serve(target);
+const out = process.env.SHOTS ?? "test-output";
+mkdirSync(out, { recursive: true });
+const args = process.env.GPU ? [] : [
+  "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
+  "--use-vulkan=swiftshader", "--use-angle=swiftshader",
+];
+const [width, height] = (process.env.SIZE ?? "640x360").split("x").map(Number);
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  console.log(ok ? "PASS" : "FAIL", name, detail);
+  if (!ok) failed++;
+};
+
+async function open(context) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const start = Date.now();
+  await page.goto(`${site.url}?test=1`);
+  await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 180_000 });
+  console.log("ready after", Date.now() - start, "ms");
+  const state = () => page.evaluate(() => ({ ...document.body.dataset }));
+  const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 120_000, polling: 100 });
+  /** Does one test command and waits for its end. */
+  const act = async (command) => {
+    await page.evaluate((c) => { document.body.dataset.do = c; }, command);
+    await until(() => !("do" in document.body.dataset) && document.body.dataset.busy !== "true");
+    await frames(2);
+  };
+  const frames = (n) => page.evaluate((n) => new Promise((done) => {
+    const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+    next();
+  }), n);
+  const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
+  const noErrors = () => check("no errors", !errors.length, errors.join(" | ").slice(0, 600));
+  return { page, state, until, act, frames, shot, noErrors };
+}
+
+const cases = {
+  async start(context) {
+    const game = await open(context);
+    let state = await game.state();
+    check("the game starts on the first screen", state.place === "choose" || state.place === "shelf", state.place);
+    await game.shot("1-choose");
+    await game.act("start key_fob veg_tan");
+    state = await game.state();
+    check("the bench opens", state.place === "bench" && state.item === "key_fob", JSON.stringify(state));
+    await game.shot("1-bench");
+    game.noErrors();
+  },
+  async items(context) {
+    const game = await open(context);
+    for (const [item, leather] of [["key_fob", "veg_tan"], ["card_holder", "pull_up"], ["folding_wallet", "carpincho"]]) {
+      await game.act(`start ${item} ${leather}`);
+      await game.act("play_to end");
+      const state = await game.state();
+      check(`${item} is finished`, state.step === "done" || state.place === "result", JSON.stringify(state));
+      await game.shot(`2-${item}`);
+    }
+    await game.act("go shelf");
+    await game.shot("2-shelf");
+    game.noErrors();
+  },
+  async restart(context) {
+    let game = await open(context);
+    await game.act("start card_holder veg_tan");
+    await game.act("play_to punch_rim");
+    const before = await game.state();
+    await game.page.waitForTimeout(1500);
+    await game.page.close();
+    game = await open(context);
+    await game.act("start card_holder veg_tan");
+    const after = await game.state();
+    check("the work continues", after.step === before.step && after.progress === before.progress, `${before.step} ${after.step}`);
+    await game.shot("3-restart");
+    game.noErrors();
+  },
+  async careless(context) {
+    const game = await open(context);
+    const quality = [];
+    for (const [leather, player] of [["veg_tan", "0 1"], ["pull_up", "1.2 0.7"]]) {
+      await game.act(`start card_holder ${leather}`);
+      await game.act(`play_to end ${player}`);
+      quality.push(JSON.parse((await game.state()).scores || "{}").quality);
+      await game.shot(`4-${leather}`);
+    }
+    check("a careless item has less quality", quality[0] > quality[1] + 20, quality.join(" "));
+    game.noErrors();
+  },
+  /** Finds the ring of the first cut with the real mouse, and cuts some of the line. */
+  async mouse(context) {
+    const game = await open(context);
+    await game.act("start key_fob veg_tan");
+    await game.act("play");
+    await game.act("next");
+    const { step } = await game.state();
+    await game.shot("5-before");
+    const { page } = game;
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.down();
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.move(width / 2 + i * 12, height / 2);
+      await game.frames(1);
+    }
+    await page.mouse.up();
+    await game.frames(3);
+    const state = await game.state();
+    check("the step stays open", state.step === step, state.step);
+    await game.shot("5-after");
+    game.noErrors();
+  },
+};
+
+for (const name of wanted.length ? wanted : Object.keys(cases)) {
+  console.log(`-- ${name}`);
+  const browser = await chromium.launch({ args });
+  const context = await browser.newContext({ viewport: { width, height } });
+  await cases[name](context).catch((e) => check(name, false, e.message.slice(0, 400)));
+  await browser.close();
+}
+site.close();
+process.exit(failed ? 1 : 0);
