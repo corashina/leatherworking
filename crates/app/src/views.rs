@@ -7,11 +7,12 @@ use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
 use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
-use shop::ecs::ShopCatalog;
+use shop::ecs::{Save, ShopCatalog};
+use workshop::{ShelfModels, WantedItems};
 
 use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
-use crate::save::Made;
+use crate::save::{Made, read_made};
 
 const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
 const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
@@ -27,7 +28,7 @@ impl Plugin for ViewsPlugin {
             .add_systems(Update, (show_catalog, set_volumes))
             .add_systems(
                 Update,
-                (show_step, show_help, (score, show_result).chain(), show_shelf)
+                (show_step, show_help, (score, show_result).chain(), show_shelf, fill_shelf)
                     .after(FlowSet::Leave),
             );
     }
@@ -358,6 +359,22 @@ fn part_views(scores: &PartScores) -> Vec<PartView> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// Reads the items that the 3D shelf wants, one in each frame.
+fn fill_shelf(
+    wanted: Res<WantedItems>,
+    made: Res<Made>,
+    save: Res<Save>,
+    mut items: ResMut<ShelfModels>,
+) {
+    // After a new game, another item can have the same number.
+    if made.is_changed() {
+        items.0.clear();
+    }
+    let Some(id) = wanted.0.iter().find(|id| !items.0.contains_key(*id)) else { return };
+    let drawings = read_made(&save.0, id).map(|work| leather_render::arrange(&work));
+    items.0.insert(id.clone(), drawings.unwrap_or_default());
 }
 
 /// The newest item is first.

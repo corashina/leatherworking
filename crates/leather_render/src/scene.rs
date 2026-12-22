@@ -26,6 +26,14 @@ impl Plugin for ScenePlugin {
     }
 }
 
+/// The light from the window. The photo mode changes it.
+#[derive(Component)]
+pub struct WindowLight;
+
+/// The warm lamp. The photo mode changes it.
+#[derive(Component)]
+pub struct LampLight;
+
 /// The top of the bench. It goes down below a stack of pieces.
 #[derive(Component)]
 pub struct Table;
@@ -68,6 +76,7 @@ fn keep_reflections(
 fn spawn_light(mut commands: Commands) {
     // A low window on the left. Low light shows the grain.
     commands.spawn((
+        WindowLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.965, 0.91),
             illuminance: 4_600.0,
@@ -88,6 +97,7 @@ fn spawn_light(mut commands: Commands) {
     ));
     // A warm lamp on the right. 1 unit is 1 cm here, so the number of lumens is large.
     commands.spawn((
+        LampLight,
         SpotLight {
             color: Color::srgb(1.0, 0.74, 0.47),
             intensity: 5_500_000.0,

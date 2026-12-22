@@ -158,8 +158,14 @@ pub fn join_groups(
     job: &Job,
     groups: &mut Vec<Vec<&Piece>>,
     drawn: &mut Vec<PieceDrawing>,
+    with_straps: bool,
 ) -> Vec<Fitted> {
-    let links = links(work, job);
+    let mut links = links(work, job);
+    if !with_straps {
+        let is_strap = |link: &&Link| shoulder_straps(&links, link).is_some();
+        let straps: Vec<String> = links.iter().filter(is_strap).map(|l| l.part.clone()).collect();
+        links.retain(|link| !straps.contains(&link.part));
+    }
     let mut stacks: Vec<Vec<String>> = vec![drawn.iter().map(|d| d.id.clone()).collect()];
     let mut fitted = Vec::new();
     loop {
@@ -188,7 +194,10 @@ pub fn join_groups(
         let mut hardware = match (link.kind, to_body) {
             (Kind::Panel, false) => stand_panel(job, link, old, &near, &mut added),
             (Kind::Panel, true) => put_on_panel(link, old, &mut added),
-            (Kind::Patch, _) => put_patch(work, job, link, old, &near, &mut added),
+            (Kind::Patch, _) => {
+                let straps = shoulder_straps(&links, link);
+                put_patch(work, job, link, old, &near, &mut added, straps)
+            }
         };
         fitted.append(&mut hardware);
         drawn.append(&mut added);
@@ -205,12 +214,14 @@ pub fn place_to_keep(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Opti
 }
 
 /// A complete bag stands on the bench, with its front to the player.
-pub fn stand_up(job: &Job, drawn: &mut [PieceDrawing], fitted: &mut [Fitted]) {
+/// `turn_rad`: the front looks to the right by this angle.
+pub fn stand_up(job: &Job, drawn: &mut [PieceDrawing], fitted: &mut [Fitted], turn_rad: f32) {
     let is_bag = job.steps().any(|s| matches!(s.action, Action::JoinPanel { .. }));
     let Some(first) = drawn.first().filter(|_| is_bag) else { return };
     // The top of the pattern goes up. The grain of the back looks away from the player.
     let (x, y) = if first.id == "back" { (Vec3::NEG_X, Vec3::NEG_Z) } else { (Vec3::X, Vec3::Z) };
-    let turn = Isometry3d::from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y))));
+    let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
+    let turn = Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up);
     for drawing in drawn.iter_mut() {
         drawing.place = turn * drawing.place;
     }
@@ -460,6 +471,7 @@ fn put_patch(
     body: &PieceDrawing,
     near: &[&PieceDrawing],
     added: &mut [PieceDrawing],
+    straps: Option<[&Link; 2]>,
 ) -> Vec<Fitted> {
     let lines: Vec<_> = link.lines.iter().map(equal_places).collect();
     let fits: Vec<Fit> = lines.iter().map(|[body, part]| Fit::new(body, part)).collect();
@@ -480,19 +492,143 @@ fn put_patch(
     let to = place(first);
     let fitted = fold_group(work, job, added, Some(point(first.from)));
     let to_world = world(to);
-    if let Some(far) = far {
+    let wrap = if let Some(far) = far {
         let ends = if far.from.x > first.from.x { [first, far] } else { [far, first] };
-        let wrap = loop_between(ends.map(|fit| (fit.from, place(fit))));
+        Some(loop_between(ends.map(|fit| (fit.from, place(fit)))))
+    } else {
+        straps.map(|[upper, lower]| {
+            let fits = [upper, lower].map(|link| {
+                let [body, part] = equal_places(&link.lines[0]);
+                Fit::new(&body, &part)
+            });
+            let long = free_length(job, upper, &fits[0]);
+            shoulder_loop(fits.map(|fit| (fit.from, place(&fit))), long, link.part == upper.part)
+        })
+    };
+    if let Some(wrap) = wrap {
         for drawing in added.iter_mut() {
             let own = mm(drawing.place);
             drawing.extra.form.wrap(own, wrap.clone());
         }
-        return fitted;
+        let moved = |f: Fitted| {
+            let own = mm(f.place);
+            let place = wrap.place(own.translation.into()).0;
+            let place = Isometry3d::new(place.translation, place.rotation * own.rotation);
+            Fitted { place: world(place), ..f }
+        };
+        return fitted.into_iter().map(moved).collect();
     }
     for drawing in added.iter_mut() {
         drawing.place = to_world * drawing.place;
     }
     fitted.into_iter().map(|f| Fitted { place: to_world * f.place, ..f }).collect()
+}
+
+/// The upper and the lower strap of a backpack, on one side. A buckle joins them to one loop.
+fn shoulder_straps<'a>(links: &'a [Link], link: &Link) -> Option<[&'a Link; 2]> {
+    let side = link.part.strip_prefix("upper_").or(link.part.strip_prefix("lower_"))?;
+    let find = |name: &str| {
+        let id = format!("{name}_{side}");
+        links.iter().find(|l| l.kind == Kind::Patch && l.part == id && l.body == link.body)
+    };
+    Some([find("upper")?, find("lower")?])
+}
+
+/// The length of a strap from its seam to its free end, or to the fold for its buckle.
+fn free_length(job: &Job, link: &Link, fit: &Fit) -> f32 {
+    let Some(piece) = job.piece(&link.part) else { return 0.0 };
+    let folds = job.folds().filter(|f| f.piece == piece.id).map(|f| f.line[0][0]);
+    let (_, high) = bounds(&piece.outline.0);
+    folds.fold(high.x, f32::min) - fit.from.x
+}
+
+/// The loop of a shoulder strap. It starts at the top of the back, goes away from it, and comes
+/// back to the base. The lower strap has the same loop, from its other end.
+fn shoulder_loop(ends: [(Vec2, Isometry3d); 2], long: f32, is_upper: bool) -> Wrap {
+    const STEPS: usize = 48;
+    /// The lower strap goes this far into the buckle of the upper strap at least.
+    const JOINED_MM: f32 = 45.0;
+    /// How far the strap goes in the direction of its seam.
+    const STRAIGHT_MM: f32 = 90.0;
+    let start = |i: usize| {
+        let (at, place) = &ends[i];
+        (Vec3::from(*place * Vec3::new(at.x, 0.0, -at.y)), Quat::from(place.rotation))
+    };
+    let ((a, turn_a), (b, turn_b)) = (start(0), start(1));
+    let grain = (turn_a * Vec3::Y + turn_b * Vec3::Y).normalize_or(Vec3::Y);
+    let length = (long + JOINED_MM).max(a.distance(b) * 1.15);
+    let points = |size: f32| -> Vec<Vec3> {
+        let point = |i: usize| {
+            let s = i as f32 / STEPS as f32;
+            let (s2, s3) = (s * s, s * s * s);
+            a * (2.0 * s3 - 3.0 * s2 + 1.0)
+                + turn_a * Vec3::X * STRAIGHT_MM * (s3 - 2.0 * s2 + s)
+                + b * (3.0 * s2 - 2.0 * s3)
+                - turn_b * Vec3::X * STRAIGHT_MM * (s3 - s2)
+                + grain * size * (PI * s).sin().max(0.0).powf(1.4)
+        };
+        (0..=STEPS).map(point).collect()
+    };
+    let points = points(size_for(length, |size| points(size)));
+    let total = path_mm(&points);
+    let mut along = 0.0;
+    let mut stands = Vec::new();
+    for i in 0..=STEPS {
+        if i > 0 {
+            along += points[i].distance(points[i - 1]);
+        }
+        let ahead = points[(i + 1).min(STEPS)] - points[i.saturating_sub(1)];
+        let ahead = ahead.normalize_or(Vec3::X);
+        // The grain looks away from the bag.
+        let free = (PI * i as f32 / STEPS as f32).sin().max(0.0);
+        let out = grain.lerp((points[i] - (a + b) / 2.0).normalize_or(grain), free);
+        let up = out.reject_from(ahead).normalize_or(grain);
+        let (x, x_mm, up_mm) = if is_upper {
+            (ahead, ends[0].0.x + along, 0.0)
+        } else {
+            // The lower strap is on the inside of the loop.
+            (-ahead, ends[1].0.x + total - along, -2.5 * free)
+        };
+        let turn = Quat::from_mat3(&Mat3::from_cols(x, up, x.cross(up)));
+        stands.push(Stand { x: x_mm, at: points[i] + up * up_mm, turn });
+    }
+    stands.sort_by(|a, b| a.x.total_cmp(&b.x));
+    // The wrap needs the line y = 0 of the strip.
+    let y = ends[usize::from(!is_upper)].0.y;
+    for stand in &mut stands {
+        stand.at += stand.turn * Vec3::Z * y;
+    }
+    Wrap(stands)
+}
+
+fn path_mm(points: &[Vec3]) -> f32 {
+    points.windows(2).map(|p| p[0].distance(p[1])).sum()
+}
+
+/// The size of a loop that gives its path this length. A larger loop is longer.
+fn size_for(length: f32, path: impl Fn(f32) -> Vec<Vec3>) -> f32 {
+    let (mut low, mut high) = (0.0, 4.0 * length);
+    for _ in 0..30 {
+        let middle = (low + high) / 2.0;
+        if path_mm(&path(middle)) < length { low = middle } else { high = middle }
+    }
+    low
+}
+
+/// The places where the long straps start, on the bench. +x goes along the strap, away from the
+/// bag, and +y is its grain.
+pub fn strap_ends(work: &ItemWork, job: &Job, drawn: &[PieceDrawing]) -> Vec<Isometry3d> {
+    let links = links(work, job);
+    let end = |link: &Link| {
+        let body = drawn.iter().find(|d| d.id == link.body)?;
+        let [on_body, on_part] = equal_places(&link.lines[0]);
+        let fit = Fit::new(&on_body, &on_part);
+        let still = Vec3::new(fit.to.x, body.view.thickness_mm, -fit.to.y);
+        let turn = Quat::from_rotation_y(fit.turn_rad);
+        Some(world(on_bench(body, still) * Isometry3d::from_rotation(turn)))
+    };
+    let is_strap = |link: &&Link| shoulder_straps(&links, link).is_some();
+    links.iter().filter(is_strap).filter_map(end).collect()
 }
 
 /// The loop of a handle: its two ends are fixed, its length does not change. The ends come in the
@@ -525,14 +661,8 @@ fn loop_between(ends: [(Vec2, Isometry3d); 2]) -> Wrap {
     let points = |size: f32| -> Vec<Vec3> {
         (0..=STEPS).map(|i| point(size, i as f32 / STEPS as f32)).collect()
     };
-    let long = |size: f32| points(size).windows(2).map(|p| p[0].distance(p[1])).sum::<f32>();
-    let (mut low, mut high) = (0.0, 4.0 * length);
-    for _ in 0..30 {
-        let middle = (low + high) / 2.0;
-        if long(middle) < length { low = middle } else { high = middle }
-    }
-    let points = points(low);
-    let total = long(low);
+    let points = points(size_for(length, &points));
+    let total = path_mm(&points);
     let middle = (a + b) / 2.0;
     let mut stands = vec![Stand { x: ends[0].0.x, at: start(0, 0.0).0, turn: turn_a }];
     let mut along = 0.0;

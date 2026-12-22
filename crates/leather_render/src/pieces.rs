@@ -9,13 +9,14 @@ use craft::ecs::{Bench, CraftInput, HeldTool};
 use leather_core::ecs::BenchSet;
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
+use crate::form::Form;
 use crate::hardware::draw_hardware;
 use crate::marks::{marks, stitch_ends};
 use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 use crate::scene::Table;
 use crate::targets::target_mesh;
-use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place};
+use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
 
 pub struct PiecesPlugin;
 
@@ -42,8 +43,8 @@ impl Plugin for PiecesPlugin {
 
 /// The materials and meshes that do not change.
 #[derive(Resource)]
-struct Shared {
-    thread: Handle<ThreadMaterial>,
+pub(crate) struct Shared {
+    pub thread: Handle<ThreadMaterial>,
 }
 
 /// What is on the screen now, for each piece.
@@ -54,6 +55,8 @@ struct DrawnPiece {
     entity: Entity,
     band: Entity,
     stitches: Vec<Entity>,
+    /// All stitches are one mesh with less detail.
+    is_simple: bool,
     drawing: PieceDrawing,
 }
 
@@ -82,16 +85,7 @@ fn prepare(
             })),
         ));
     }
-    commands.insert_resource(Shared {
-        thread: threads.add(ThreadMaterial {
-            base: StandardMaterial {
-                base_color: Color::srgb(0.86, 0.80, 0.68),
-                reflectance: 0.45,
-                ..default()
-            },
-            extension: ThreadExt {},
-        }),
-    });
+    commands.insert_resource(Shared { thread: threads.add(thread_material()) });
 }
 
 fn clear(mut drawings: ResMut<Drawings>) {
@@ -108,6 +102,61 @@ fn read_bench(
     if bench.is_changed() || lifted {
         drawings.set_if_neq(arrange(&bench.0));
     }
+}
+
+/// The material of all threads.
+pub fn thread_material() -> ThreadMaterial {
+    ThreadMaterial {
+        base: StandardMaterial {
+            base_color: Color::srgb(0.86, 0.80, 0.68),
+            reflectance: 0.45,
+            ..default()
+        },
+        extension: ThreadExt {},
+    }
+}
+
+/// The leather of a piece with all its marks. `turn` is the turn of the full item in the world.
+/// It gives the direction of the marks in the light. Marks need the UV values of `piece_mesh`.
+pub fn leather_material(
+    piece: &PieceDrawing,
+    turn: Quat,
+    buffers: &mut Assets<ShaderBuffer>,
+) -> LeatherMaterial {
+    let holes = buffers.add(ShaderBuffer::from(marks(&piece.view, &piece.extra)));
+    let turn = turn * piece.place.rotation;
+    let params = LeatherParams::new(&piece.look, piece.view.thickness_mm, turn);
+    LeatherMaterial { base: StandardMaterial::default(), extension: LeatherExt { params, holes } }
+}
+
+/// All stitches of a piece in one mesh. Height 0 is the top of the flat leather.
+pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
+    let view = &piece.view;
+    let ends = view
+        .stitches
+        .iter()
+        .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
+    let form = Some(&piece.extra.form).filter(|f| !f.is_flat());
+    stitches_mesh(ends, form, view.thickness_mm)
+}
+
+/// The leather and the stitches of a piece without its 3D form. For the stitches, height 0 is the
+/// top of the leather.
+pub fn flat_meshes(piece: &PieceDrawing) -> [Mesh; 2] {
+    let mut flat = piece.clone();
+    flat.extra.form = Form::default();
+    [shape(&flat), all_stitches(&flat)]
+}
+
+/// The mesh of a piece without its stitches.
+pub(crate) fn shape(piece: &PieceDrawing) -> Mesh {
+    piece_mesh(&Shape {
+        outline: &piece.view.outline,
+        openings: &piece.extra.openings,
+        thickness_mm: piece.view.thickness_mm,
+        turned: piece.extra.turned,
+        form: Some(&piece.extra.form).filter(|f| !f.is_flat()),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -128,9 +177,11 @@ fn draw_pieces(
         }
         stays
     });
-    for new in &drawings.pieces {
+    for (i, new) in drawings.pieces.iter().enumerate() {
+        // The player works on the first piece, so only this one needs all details.
+        let is_simple = i > 0;
         let old = drawn.0.get(&new.id).map(|d| &d.drawing);
-        if old == Some(new) {
+        if old == Some(new) && drawn.0.get(&new.id).is_some_and(|d| d.is_simple == is_simple) {
             continue;
         }
         let top = new.view.thickness_mm;
@@ -147,16 +198,7 @@ fn draw_pieces(
         let same_marks = old.is_some_and(|o| {
             o.extra == new.extra && o.look == new.look && o.view == new.view && same_turn
         });
-        let mut material = || {
-            let data = marks(&new.view, &new.extra);
-            LeatherMaterial {
-                base: StandardMaterial::default(),
-                extension: LeatherExt {
-                    params: LeatherParams::new(&new.look, top, new.place.rotation),
-                    holes: buffers.add(ShaderBuffer::from(data)),
-                },
-            }
-        };
+        let mut material = || leather_material(new, Quat::IDENTITY, &mut buffers);
         let place = Transform::from_isometry(new.place);
         if let Some(old) = drawn.0.get(&new.id) {
             commands.entity(old.entity).insert(place);
@@ -172,19 +214,18 @@ fn draw_pieces(
             let entity = commands.spawn(piece).id();
             let band = (NotShadowCaster, Visibility::Hidden, Mesh3d::default(), material);
             let band = commands.spawn((band, ChildOf(entity))).id();
-            let piece = DrawnPiece { entity, band, stitches: Vec::new(), drawing: new.clone() };
+            let piece = DrawnPiece {
+                entity,
+                band,
+                stitches: Vec::new(),
+                is_simple: false,
+                drawing: new.clone(),
+            };
             drawn.0.insert(new.id.clone(), piece);
         }
         let Some(piece) = drawn.0.get_mut(&new.id) else { continue };
         if !same_shape {
-            let mesh = meshes.add(piece_mesh(&Shape {
-                outline: &new.view.outline,
-                openings: &new.extra.openings,
-                thickness_mm: top,
-                turned: new.extra.turned,
-                form: Some(&new.extra.form).filter(|f| !f.is_flat()),
-            }));
-            commands.entity(piece.entity).insert(Mesh3d(mesh));
+            commands.entity(piece.entity).insert(Mesh3d(meshes.add(shape(new))));
         }
         if !same_cut {
             let cuts = &new.view.cut_so_far;
@@ -198,13 +239,29 @@ fn draw_pieces(
         // Keep the stitches that did not change.
         let list = &new.view.stitches;
         let same = piece.drawing.view.stitches.iter().zip(list).take_while(|(a, b)| a == b);
-        let same = if piece.drawing.view.holes == new.view.holes && same_shape {
+        let same_kind =
+            piece.is_simple == is_simple && !(is_simple && *list != piece.drawing.view.stitches);
+        let same = if piece.drawing.view.holes == new.view.holes && same_shape && same_kind {
             same.count().min(piece.stitches.len())
         } else {
             0
         };
         for old in piece.stitches.drain(same..) {
             commands.entity(old).despawn();
+        }
+        piece.is_simple = is_simple;
+        if is_simple {
+            if piece.stitches.is_empty() && !list.is_empty() {
+                let stitches = (
+                    Mesh3d(meshes.add(all_stitches(new))),
+                    MeshMaterial3d(shared.thread.clone()),
+                    stitch_place(top),
+                    ChildOf(piece.entity),
+                );
+                piece.stitches.push(commands.spawn(stitches).id());
+            }
+            piece.drawing = new.clone();
+            continue;
         }
         for (from, to, tension) in &list[same..] {
             let [a, b] = stitch_ends(&new.view.holes, *from, *to);

@@ -4,9 +4,10 @@ use bevy::prelude::*;
 use craft::ItemWork;
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, polygon_contains};
-use leather_data::{Action, Fitting, Fold, Job};
+use leather_data::{Action, Fitting, Fold, Job, shape::bounds};
 
 use crate::arrange::{PieceDrawing, is_done};
+use crate::assembly::line_piece;
 use crate::bend::Bend;
 use crate::hardware::{Fitted, hangs_in_fold};
 use crate::ring::{RADIUS_MM, WIRE_MM};
@@ -134,8 +135,10 @@ pub fn fold_group(
             holes.iter().any(|s| *s < 0.0) && holes.iter().any(|s| *s > 0.0)
         });
         let hanging: Vec<&Fitting> = job.fittings().filter(|f| hangs_in(f, fold)).collect();
+        // The end of a flap lies on the pocket at the front.
+        let lean = if i == 0 && bends.len() > 1 { flap_lean(job, fold) } else { 0.0 };
         let bend_from = |to_fold| {
-            let angle = fold.angle_deg.abs().to_radians();
+            let angle = fold.angle_deg.abs().to_radians() - lean;
             let closed = closed || !hanging.is_empty();
             Bend::new(to_fold, angle, fold.radius_mm, thickness_mm, keep, closed)
         };
@@ -167,6 +170,36 @@ pub fn fold_group(
         }
     }
     fitted
+}
+
+/// How much a flap leans away from the front of a bag, because a pocket is below it.
+fn flap_lean(job: &Job, fold: &Fold) -> f32 {
+    let joins = || {
+        job.steps().filter_map(|s| match &s.action {
+            Action::JoinPanel { panel, to } => Some((panel, to)),
+            _ => None,
+        })
+    };
+    // The side panel joins the piece with the flap to the front. The other panel on the front is
+    // the side of a pocket.
+    let side = joins().find(|(_, to)| **to == fold.piece).map(|j| j.0);
+    let front = joins().find(|(panel, to)| Some(*panel) == side && **to != fold.piece).map(|j| j.1);
+    let pocket = joins().find(|(panel, to)| Some(*panel) != side && Some(*to) == front);
+    let (Some((pocket, front)), true) = (pocket, (fold.angle_deg.abs() - 90.0).abs() < 1.0) else {
+        return 0.0;
+    };
+    let Some(front) = job.piece(front) else { return 0.0 };
+    let folds = job.folds().filter(|f| f.piece == *pocket).map(|f| f.line[0][1].abs());
+    let deep = 2.0 * folds.fold(0.0, f32::max) + 3.0 * job.thickness_mm(front);
+    let lines = job.seams().filter(|s| s.lines.iter().any(|l| line_piece(l) == pocket));
+    let on_front = lines
+        .flat_map(|s| &s.lines)
+        .filter(|l| line_piece(l) == front.id)
+        .filter_map(|l| job.line(l))
+        .flatten();
+    let top = on_front.map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+    let (_, high) = bounds(&front.outline.0);
+    (deep / (high.y - top).max(1.0)).atan()
 }
 
 /// True when the part hangs in the loop of this fold.

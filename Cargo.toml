@@ -22,6 +22,7 @@ tool_models = { path = "crates/tool_models" }
 character = { path = "crates/character" }
 shop = { path = "crates/shop" }
 game_ui = { path = "crates/game_ui" }
+workshop = { path = "crates/workshop" }
 # All crates use this same list. A different list for one crate makes Cargo build Bevy again.
 # WebGL2 is not here: the game needs WebGPU.
 bevy = { version = "=0.20.1", default-features = false, features = [

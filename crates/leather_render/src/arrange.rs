@@ -9,9 +9,11 @@ use leather_data::{
     Action, Edge, Job, Material, Piece, Place, Step, StepKind, catalog, shape::bounds,
 };
 
-use crate::assembly::{clips, join_groups, line_piece, place_to_keep, same_size, stand_up};
-use crate::fold::{fold_group, on_leather};
-use crate::hardware::{Fitted, What};
+use crate::assembly::{
+    clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
+};
+use crate::fold::{fold_group, mm, on_leather};
+use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
 use crate::targets::{TargetMark, target_marks};
@@ -24,6 +26,8 @@ pub(crate) const BLANK_MM: f32 = 8.0;
 const GAP_MM: f32 = 14.0;
 /// The height of a rivet cap.
 const CAP_MM: f32 = 1.3;
+/// A finished bag looks a little to the warm lamp.
+const LAMP_RAD: f32 = 0.45;
 /// A column of pieces is not longer than this, if possible.
 const COLUMN_MM: f32 = 230.0;
 
@@ -51,6 +55,43 @@ pub struct Drawings {
 }
 
 impl Drawings {
+    /// The lowest and the highest corner of all pieces and fittings, in cm. `None` without pieces.
+    pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
+        let parts = self.fitted.iter().flat_map(|part| match &part.what {
+            What::Zip(zip) => zip.tapes.iter().flatten().map(|(at, _)| *at * MM_TO_WORLD).collect(),
+            What::Clip => Vec::new(),
+            What::Hardware(id) => {
+                let [x, z, y] = catalog().hardware(id).map_or([0.0; 3], |h| h.size_mm);
+                let size = Vec3::new(x, y, z) * MM_TO_WORLD;
+                // A part in a fold starts at its bar. The other parts have their centre at 0,0,0.
+                let (low, high) = if id == "split_ring_25" || !hangs_in_fold(id) {
+                    (Vec3::new(-0.5, 0.0, -0.5), Vec3::new(0.5, 1.0, 0.5))
+                } else {
+                    (Vec3::new(0.0, -0.5, -0.5), Vec3::new(1.0, 0.5, 0.5))
+                };
+                [low, high].map(|p| Vec3::from(part.place * (p * size))).into()
+            }
+        });
+        points.chain(parts).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
+    /// Moves all pieces and parts. The places are in cm.
+    pub fn move_by(&mut self, to: Isometry3d) {
+        self.pieces.iter_mut().for_each(|piece| piece.place = to * piece.place);
+        for part in &mut self.fitted {
+            if let What::Zip(zip) = &mut part.what {
+                let place = mm(to);
+                for (at, out) in zip.tapes.iter_mut().flatten() {
+                    *at = place * *at;
+                    *out = to.rotation * *out;
+                }
+            } else {
+                part.place = to * part.place;
+            }
+        }
+    }
+
     /// The height of the leather at a place on the active piece.
     pub fn top_mm(&self, at: Point) -> f32 {
         let tops = self.pieces.iter().filter_map(|piece| {
@@ -98,29 +139,98 @@ pub(crate) fn lowest(group: &[PieceDrawing]) -> f32 {
     group.iter().flat_map(surface).map(|p| p.y).fold(f32::INFINITY, f32::min)
 }
 
+/// Pieces that hold together, and the hardware on them.
+type Together = (Vec<PieceDrawing>, Vec<Fitted>);
+
+/// The pieces that are joined to the active piece, and all other groups.
+struct Build<'a> {
+    active: &'a Piece,
+    /// The flat stack with the active piece, before the folds.
+    stack: Vec<PieceDrawing>,
+    joined: Together,
+    others: Vec<Vec<&'a Piece>>,
+}
+
+impl<'a> Build<'a> {
+    /// `with_straps`: also the shoulder straps of a backpack.
+    fn new(work: &ItemWork, job: &Job<'a>, with_straps: bool) -> Option<Self> {
+        let active = work.active_piece().and_then(|id| job.piece(id));
+        let active = active.or(job.pieces().next())?;
+        let mut others = groups(work, job);
+        let first = others.iter().position(|g| g.iter().any(|p| p.id == active.id)).unwrap_or(0);
+        let centre = others.remove(first);
+        let mut drawn = stack(work, job, &centre, active);
+        drawn.sort_by_key(|d| d.id != active.id);
+        let stack = drawn.clone();
+        let keep = place_to_keep(work, job, &drawn);
+        let mut fitted = fold_group(work, job, &mut drawn, keep);
+        fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
+        fitted.extend(on_leather(work, job, &drawn));
+        Some(Self { active, stack, joined: (drawn, fitted), others })
+    }
+
+    /// A group that is not joined to the active piece.
+    fn other(work: &ItemWork, job: &Job, group: &[&Piece]) -> Together {
+        // The piece nearest to the base piece has its grain side up.
+        let anchor = group.iter().min_by_key(|p| p.place.map_or(0, |p| p.layer.unsigned_abs()));
+        let mut drawn = stack(work, job, group, anchor.unwrap_or(&group[0]));
+        let mut fitted = fold_group(work, job, &mut drawn, None);
+        fitted.extend(on_leather(work, job, &drawn));
+        fitted.extend(zips(job, &drawn));
+        (drawn, fitted)
+    }
+}
+
+/// A complete item without the bench. All places are in the space of the item: its lowest place is
+/// at 0. A bag stands, and its front looks to +z.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Finished {
+    /// The closed item. A bag has its handles, but not its long straps.
+    pub item: Drawings,
+    /// The parts that are not joined to the item: the long straps. Each one lies flat.
+    pub loose: Vec<Drawings>,
+    /// Where the long straps start: the rings at the sides of a bag, or the four seams on the back
+    /// of a backpack. +x goes along the strap, away from the bag, and +y is its front.
+    pub strap_ends: Vec<Isometry3d>,
+}
+
+/// The finished item. Use it when the work is complete.
+pub fn finished(work: &ItemWork) -> Finished {
+    let job = work.job();
+    let Some(Build { joined: (mut drawn, mut fitted), others, .. }) = Build::new(work, &job, false)
+    else {
+        return Finished::default();
+    };
+    stand_up(&job, &mut drawn, &mut fitted, 0.0);
+    let mut strap_ends = strap_ends(work, &job, &drawn);
+    if strap_ends.is_empty() && !others.is_empty() {
+        let is_ring = |f: &&Fitted| matches!(&f.what, What::Hardware(id) if id.contains("d_ring"));
+        strap_ends = fitted.iter().filter(is_ring).map(|f| f.place).collect();
+    }
+    fitted.extend(zips(&job, &drawn));
+    let mut item = Drawings { pieces: drawn, fitted, ..default() };
+    if let Some((low, _)) = item.bounds() {
+        let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
+        item.move_by(up);
+        strap_ends.iter_mut().for_each(|end| *end = up * *end);
+    }
+    let loose = others.iter().map(|group| {
+        let (pieces, fitted) = Build::other(work, &job, group);
+        Drawings { pieces, fitted, ..default() }
+    });
+    Finished { item, loose: loose.collect(), strap_ends }
+}
+
 /// Calculates the picture of the item. The active piece is the first piece.
 pub fn arrange(work: &ItemWork) -> Drawings {
     let job = work.job();
     if let (Some(_), Target::Layout { .. }) = (work.step(), work.target()) {
         return sheet(work, &job);
     }
-    let pieces: Vec<&Piece> = job.pieces().collect();
-    let Some(active) = work.active_piece().and_then(|id| job.piece(id)).or(pieces.first().copied())
-    else {
-        return Drawings::default();
-    };
-    let mut groups = groups(work, &job);
-    let first = groups.iter().position(|g| g.iter().any(|p| p.id == active.id)).unwrap_or(0);
-    let centre = groups.remove(first);
-    let mut drawn = stack(work, &job, &centre, active);
-    drawn.sort_by_key(|d| d.id != active.id);
-    let on_centre = Drawings { pieces: drawn.clone(), ..default() };
-    let keep = place_to_keep(work, &job, &drawn);
-    let mut fitted = fold_group(work, &job, &mut drawn, keep);
-    fitted.extend(join_groups(work, &job, &mut groups, &mut drawn));
-    fitted.extend(on_leather(work, &job, &drawn));
+    let Some(build) = Build::new(work, &job, true) else { return Drawings::default() };
+    let Build { active, stack, joined: (mut drawn, mut fitted), others } = build;
     if work.step().is_none() {
-        stand_up(&job, &mut drawn, &mut fitted);
+        stand_up(&job, &mut drawn, &mut fitted, LAMP_RAD);
     }
     fitted.extend(zips(&job, &drawn));
     fitted.extend(clips(work, &job, &drawn));
@@ -134,19 +244,14 @@ pub fn arrange(work: &ItemWork) -> Drawings {
         part.place.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
     });
     let table_mm = caps.fold(lowest(&drawn).min(0.0), f32::min);
-    let mut result = Drawings { table_mm, fitted, ..default() };
-    result.targets = target_marks(work, active, &on_centre);
+    let on_centre = Drawings { pieces: stack, ..default() };
+    let targets = target_marks(work, active, &on_centre);
     add_waste(work, &job, &mut drawn);
 
     let (low, high) = box_of(&drawn);
-    result.pieces = drawn;
-    let sides = groups.iter().map(|group| {
-        // The piece nearest to the base piece has its grain side up.
-        let anchor = group.iter().min_by_key(|p| p.place.map_or(0, |p| p.layer.unsigned_abs()));
-        let mut drawn = stack(work, &job, group, anchor.unwrap_or(&group[0]));
-        let mut fitted = fold_group(work, &job, &mut drawn, None);
-        fitted.extend(on_leather(work, &job, &drawn));
-        fitted.extend(zips(&job, &drawn));
+    let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
+    let sides = others.iter().map(|group| {
+        let (mut drawn, fitted) = Build::other(work, &job, group);
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)
     });
@@ -155,12 +260,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
 }
 
 /// Puts each group in a column at the right or at the left.
-fn put_aside(
-    result: &mut Drawings,
-    groups: Vec<(Vec<PieceDrawing>, Vec<Fitted>)>,
-    mut left: f32,
-    mut right: f32,
-) {
+fn put_aside(result: &mut Drawings, groups: Vec<Together>, mut left: f32, mut right: f32) {
     let mut columns: Vec<(f32, Vec<_>)> = Vec::new();
     for group in groups {
         let (low, high) = box_of(&group.0);

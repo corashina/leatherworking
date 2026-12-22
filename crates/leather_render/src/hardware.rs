@@ -77,6 +77,28 @@ pub struct Stock {
     materials: HashMap<Metal, Handle<StandardMaterial>>,
 }
 
+impl Stock {
+    /// The meshes and materials of a part.
+    pub fn models(
+        &mut self,
+        part: &Fitted,
+        meshes: &mut Assets<Mesh>,
+    ) -> Vec<(Mesh3d, MeshMaterial3d<StandardMaterial>)> {
+        let mut add = |list: Vec<(Mesh, Metal)>| -> Vec<(Handle<Mesh>, Metal)> {
+            list.into_iter().map(|(mesh, metal)| (meshes.add(mesh), metal)).collect()
+        };
+        let models = match &part.what {
+            What::Zip(zip) => add(zip_meshes(zip)),
+            What::Clip => self.meshes.entry("clip".into()).or_insert_with(|| add(clip())).clone(),
+            What::Hardware(id) => {
+                self.meshes.entry(id.clone()).or_insert_with(|| add(model(id))).clone()
+            }
+        };
+        let material = |metal: Metal| MeshMaterial3d(self.materials[&metal].clone());
+        models.into_iter().map(|(mesh, metal)| (Mesh3d(mesh), material(metal))).collect()
+    }
+}
+
 #[derive(Component)]
 pub struct FittedPart;
 
@@ -84,7 +106,7 @@ pub struct HardwarePlugin;
 
 impl Plugin for HardwarePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Stock>().add_systems(Startup, prepare);
+        app.init_resource::<Stock>().add_systems(PreStartup, prepare);
     }
 }
 
@@ -105,23 +127,8 @@ pub fn draw_hardware(
     }
     old.iter().for_each(|part| commands.entity(part).despawn());
     for part in &drawings.fitted {
-        let mut add = |list: Vec<(Mesh, Metal)>| -> Vec<(Handle<Mesh>, Metal)> {
-            list.into_iter().map(|(mesh, metal)| (meshes.add(mesh), metal)).collect()
-        };
-        let models = match &part.what {
-            What::Zip(zip) => add(zip_meshes(zip)),
-            What::Clip => stock.meshes.entry("clip".into()).or_insert_with(|| add(clip())).clone(),
-            What::Hardware(id) => {
-                stock.meshes.entry(id.clone()).or_insert_with(|| add(model(id))).clone()
-            }
-        };
-        for (mesh, metal) in models {
-            commands.spawn((
-                FittedPart,
-                Mesh3d(mesh),
-                MeshMaterial3d(stock.materials[&metal].clone()),
-                Transform::from_isometry(part.place),
-            ));
+        for model in stock.models(part, &mut meshes) {
+            commands.spawn((FittedPart, model, Transform::from_isometry(part.place)));
         }
     }
     last.clone_from(&drawings.fitted);
@@ -329,11 +336,9 @@ fn d_ring(wide: f32, long: f32, thick: f32) -> Mesh {
     let mut mesh = Builder::default();
     let half = wide / 2.0 - thick;
     let mut path = vec![Vec3::new(0.0, 0.0, half)];
-    path.extend(
-        (0..=18)
-            .map(|i| i as f32 / 18.0 * PI)
-            .map(|a| Vec3::new((long - thick * 2.0) * a.sin().max(0.0).powf(0.8), 0.0, half * a.cos())),
-    );
+    path.extend((0..=18).map(|i| i as f32 / 18.0 * PI).map(|a| {
+        Vec3::new((long - thick * 2.0) * a.sin().max(0.0).powf(0.8), 0.0, half * a.cos())
+    }));
     path.push(Vec3::new(0.0, 0.0, -half));
     path.extend([-0.5, 0.0, 0.5].map(|z| Vec3::new(0.0, 0.0, half * z)));
     path.dedup_by(|a, b| a.distance(*b) < 0.01);

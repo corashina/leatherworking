@@ -10,7 +10,7 @@
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
-//! | `go <choose, shelf or character>` | Leaves the bench |
+//! | `go <choose, shelf, photo or character>` | Leaves the bench. `photo` needs a finished item |
 
 use bevy::prelude::*;
 use craft::Gesture;
@@ -115,6 +115,7 @@ fn parse(text: &str) -> Option<Command> {
         ["finish_row"] => Command::Do(UiAction::FinishRow),
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
+        ["go", "photo"] => Command::Go(Place::Photo),
         ["go", "character"] => Command::Go(Place::Character),
         _ => return None,
     })

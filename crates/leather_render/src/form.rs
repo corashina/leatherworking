@@ -163,7 +163,7 @@ impl Turn {
 }
 
 impl Wrap {
-    fn place(&self, p: Vec3) -> (Isometry3d, f32) {
+    pub fn place(&self, p: Vec3) -> (Isometry3d, f32) {
         let Some(last) = self.0.len().checked_sub(1) else {
             return (Isometry3d::from_translation(p), 0.0);
         };

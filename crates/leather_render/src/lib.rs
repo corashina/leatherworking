@@ -15,6 +15,7 @@ mod pieces;
 mod ready;
 mod ring;
 mod scene;
+mod still;
 mod targets;
 mod thread;
 mod tools;
@@ -23,7 +24,7 @@ mod zip;
 
 use bevy::prelude::*;
 
-pub use arrange::{Drawings, PieceDrawing, arrange};
+pub use arrange::{Drawings, Finished, PieceDrawing, arrange, finished};
 pub use bend::Bend;
 pub use form::Form;
 pub use hardware::{Fitted, What};
@@ -31,6 +32,9 @@ pub use look::LeatherLook;
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
+pub use pieces::{flat_meshes, leather_material, thread_material};
+pub use scene::{LampLight, WindowLight};
+pub use still::StillItem;
 pub use thread::stitch_mesh;
 
 /// Draws `craft::ecs::Bench`. Without it, only the table is there.
@@ -44,6 +48,7 @@ impl Plugin for LeatherRenderPlugin {
             scene::ScenePlugin,
             pieces::PiecesPlugin,
             hardware::HardwarePlugin,
+            still::StillPlugin,
             tools::ToolsPlugin,
             ready::ReadyPlugin,
         ));

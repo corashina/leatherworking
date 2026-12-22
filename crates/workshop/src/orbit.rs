@@ -1,0 +1,207 @@
+//! At the result and in the photo mode, the player can turn the view around the finished item.
+//! `bench` moves the camera only while there is a step to do, so the two never work together.
+
+use std::f32::consts::{FRAC_PI_4, PI, TAU};
+
+use bevy::camera::SubCameraView;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
+use bevy::prelude::*;
+use game_ui::{MouseOnUi, Place, Screens, Settings};
+use leather_core::ecs::BenchCamera;
+use leather_render::Drawings;
+
+/// The lowest view is almost flat, so the player sees the room behind the item.
+const PITCH: (f32, f32) = (0.06, 1.55);
+const TURN_PER_PIXEL: f32 = 0.005;
+const ZOOM_PER_LINE: f32 = 0.12;
+/// The nearest and the farthest view, for an item with a radius of 1.
+const ZOOM: (f32, f32) = (0.32, 2.4);
+const NEAREST_CM: f32 = 3.5;
+const RATE: f32 = 9.0;
+/// A press that moves less than this is a click.
+const CLICK_PX: f32 = 4.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct View {
+    pub yaw: f32,
+    pub pitch: f32,
+    /// 1.0 shows the full item.
+    pub zoom: f32,
+}
+
+const FIRST: View = View { yaw: 0.4, pitch: 0.42, zoom: 1.0 };
+
+#[derive(Resource)]
+pub(crate) struct Orbit {
+    wanted: View,
+    /// The yaw, pitch and distance of the camera, and the place that it looks at.
+    now: Option<(Vec3, Vec3)>,
+    pub centre: Vec3,
+    pub radius: f32,
+    /// How far the pointer moved since the press. `None` when no button is down.
+    dragged: Option<f32>,
+    /// The player clicked here, in the window.
+    pub clicked: Option<Vec2>,
+}
+
+impl Default for Orbit {
+    fn default() -> Self {
+        Self {
+            wanted: FIRST,
+            now: None,
+            centre: Vec3::ZERO,
+            radius: 5.0,
+            dragged: None,
+            clicked: None,
+        }
+    }
+}
+
+impl View {
+    fn turn(&mut self, pixels: Vec2) {
+        if pixels.is_finite() {
+            self.yaw = wrap(self.yaw - pixels.x * TURN_PER_PIXEL);
+            self.pitch = (self.pitch + pixels.y * TURN_PER_PIXEL).clamp(PITCH.0, PITCH.1);
+        }
+    }
+
+    fn zoom(&mut self, lines: f32) {
+        if lines.is_finite() {
+            self.zoom = (self.zoom * (-lines * ZOOM_PER_LINE).exp()).clamp(ZOOM.0, ZOOM.1);
+        }
+    }
+}
+
+fn wrap(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
+#[expect(clippy::too_many_arguments, reason = "the mouse and the camera need many values")]
+pub(crate) fn turn(
+    time: Res<Time>,
+    screens: Res<Screens>,
+    settings: Option<Res<Settings>>,
+    on_ui: Res<MouseOnUi>,
+    drawings: Res<Drawings>,
+    ui_scale: Res<UiScale>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    windows: Query<&Window>,
+    mut orbit: ResMut<Orbit>,
+    camera: Single<(&mut Camera, &Projection, &mut Transform), With<BenchCamera>>,
+) {
+    let (mut camera, projection, mut transform) = camera.into_inner();
+    if !matches!(screens.place(), Place::Result | Place::Photo) {
+        if orbit.now.is_some() {
+            *orbit = Orbit::default();
+            camera.sub_camera_view = None;
+        }
+        return;
+    }
+    let orbit = &mut *orbit;
+    if (drawings.is_changed() || orbit.now.is_none())
+        && let Some((low, high)) = drawings.bounds()
+    {
+        orbit.centre = (low + high) / 2.0;
+        orbit.radius = ((high - low).length() / 2.0).max(1.0);
+    }
+    let either = [MouseButton::Left, MouseButton::Right];
+    orbit.clicked = None;
+    if screens.blocking_panel().is_some() {
+        orbit.dragged = None;
+    } else {
+        if buttons.any_just_pressed(either) && !on_ui.0 {
+            orbit.dragged = Some(0.0);
+        }
+        if let Some(dragged) = &mut orbit.dragged {
+            *dragged += motion.delta.length();
+            if *dragged > CLICK_PX {
+                orbit.wanted.turn(motion.delta);
+            }
+            if !buttons.any_pressed(either) {
+                if *dragged <= CLICK_PX && buttons.just_released(MouseButton::Left) {
+                    orbit.clicked = windows.iter().find_map(Window::cursor_position);
+                }
+                orbit.dragged = None;
+            }
+        }
+        if !on_ui.0 {
+            orbit.wanted.zoom(match scroll.unit {
+                MouseScrollUnit::Line => scroll.delta.y,
+                MouseScrollUnit::Pixel => scroll.delta.y / 100.0,
+            });
+        }
+    }
+
+    let Some(size) = camera.physical_target_size().filter(|s| s.min_element() > 0) else { return };
+    // The sheet covers the right side. The item is in the middle of the free part.
+    let sheet = sheet_px(size, ui_scale.0 * camera.target_scaling_factor().unwrap_or(1.0));
+    let offset = Vec2::new(sheet / 2.0, 0.0);
+    if camera.sub_camera_view.as_ref().is_none_or(|v| v.full_size != size || v.offset != offset) {
+        camera.sub_camera_view = Some(SubCameraView { full_size: size, offset, size });
+    }
+    let fov = if let Projection::Perspective(p) = projection { p.fov } else { FRAC_PI_4 };
+    let free = (size.x as f32 - sheet).min(size.y as f32) / size.y as f32;
+    let distance = orbit.radius * 1.12 / ((fov / 2.0).tan() * free) * orbit.wanted.zoom;
+    let wanted = Vec3::new(orbit.wanted.yaw, orbit.wanted.pitch, distance.max(NEAREST_CM));
+
+    let (mut now, mut at) = orbit.now.unwrap_or_else(|| start(&transform, orbit.centre));
+    let still = settings.is_some_and(|s| s.less_motion);
+    let share = if still { 1.0 } else { 1.0 - (-RATE * time.delta_secs()).exp() };
+    // The short way around.
+    now.x = wanted.x + wrap(now.x - wanted.x);
+    now = now.lerp(wanted, share);
+    at = at.lerp(orbit.centre, share);
+    orbit.now = Some((now, at));
+    let turn = Quat::from_euler(EulerRot::YXZ, now.x, -now.y, 0.0);
+    let from = at + turn * Vec3::Z * now.z;
+    transform.set_if_neq(Transform::from_translation(from).with_rotation(turn));
+}
+
+/// The view that the camera has now, so the picture does not jump.
+fn start(camera: &Transform, centre: Vec3) -> (Vec3, Vec3) {
+    let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);
+    let distance = camera.translation.distance(centre).clamp(NEAREST_CM, 60.0);
+    (Vec3::new(yaw, -pitch, distance), camera.translation + *camera.forward() * distance)
+}
+
+/// The width of the white sheet in the picture. It covers half of a small window at most.
+pub(crate) fn sheet_px(size: UVec2, scale: f32) -> f32 {
+    (game_ui::screens::SIDE * scale).min(size.x as f32 / 2.0).round()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_stays_above_the_bench() {
+        let mut view = FIRST;
+        view.turn(Vec2::new(0.0, -9000.0));
+        assert_eq!(view.pitch, PITCH.0);
+        view.turn(Vec2::new(12_345.0, 9000.0));
+        assert_eq!(view.pitch, PITCH.1);
+        assert!(view.yaw.abs() <= PI);
+        view.turn(Vec2::new(f32::NAN, 0.0));
+        assert!(view.yaw.is_finite());
+    }
+
+    #[test]
+    fn the_zoom_has_limits() {
+        let mut view = FIRST;
+        view.zoom(1000.0);
+        assert_eq!(view.zoom, ZOOM.0);
+        view.zoom(-1000.0);
+        assert_eq!(view.zoom, ZOOM.1);
+    }
+
+    #[test]
+    fn the_first_picture_does_not_jump() {
+        let camera = Transform::from_xyz(3.0, 12.0, 8.0).looking_at(Vec3::X, Vec3::Y);
+        let (now, at) = start(&camera, Vec3::X);
+        let turn = Quat::from_euler(EulerRot::YXZ, now.x, -now.y, 0.0);
+        assert!((at + turn * Vec3::Z * now.z).distance(camera.translation) < 1e-3);
+        assert!(turn.angle_between(camera.rotation) < 1e-3);
+    }
+}

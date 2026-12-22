@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, restart, careless, mouse. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -86,6 +86,40 @@ const cases = {
     }
     await game.act("go shelf");
     await game.shot("2-shelf");
+    game.noErrors();
+  },
+  /** Turns the view, saves a photo and opens the shelf with the item. */
+  async photo(context) {
+    const game = await open(context);
+    const { page } = game;
+    await game.act("start key_fob veg_tan");
+    await game.act("play_to end");
+    await game.act("go photo");
+    check("the photo mode opens", (await game.state()).place === "photo");
+    await game.shot("6-photo");
+    await page.mouse.move(width * 0.3, height * 0.5);
+    await page.mouse.down();
+    await game.frames(1);
+    await page.mouse.move(width * 0.3 - 160, height * 0.5 - 40);
+    await game.frames(2);
+    await page.mouse.up();
+    await game.act("scene on");
+    // The main button is at the lower left corner of the sheet.
+    const scale = Math.min(width / 1280, height / 720);
+    const file = page.waitForEvent("download", { timeout: 240_000 });
+    await page.mouse.click(width - (452 - 90) * scale, height - 50 * scale);
+    const download = await file;
+    check("the photo is a file", /^key-fob-quality-\d+\.png$/.test(download.suggestedFilename()), download.suggestedFilename());
+    await download.saveAs(`${out}/6-saved.png`);
+    await game.act("scene off");
+    await page.keyboard.press("Escape");
+    await game.frames(2);
+    check("Escape goes back", (await game.state()).place === "result");
+    await game.shot("6-result");
+    await game.act("go shelf");
+    await game.act("scene on");
+    await game.frames(4);
+    await game.shot("6-shelf");
     game.noErrors();
   },
   async restart(context) {

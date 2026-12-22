@@ -30,6 +30,8 @@ const TAP_DELAY_S: f32 = 0.22;
 #[derive(Default)]
 pub struct Before {
     step: Option<&'static Step>,
+    /// The tool of the current part of the step. `None`: the fingers.
+    part_tool: Option<&'static str>,
     effort: f32,
     at: Point,
     speed: Speed,
@@ -71,8 +73,9 @@ pub fn item_sounds(
     // The actions of this frame belong to the step before them.
     let step = before.step.or_else(|| work.step());
     let kind = step.map(|step| step.action.kind());
-    // A step can have some tools, one after the other. `HeldTool` knows which one works now.
-    let tool = held.0.clone().or_else(|| step?.tools.first().cloned());
+    // A step can have some parts, each with its tool. The hand is empty when the pointer is away.
+    let part_tool = if before.step.is_some() { before.part_tool } else { work.tool() };
+    let tool = held.0.clone().or_else(|| part_tool.map(Into::into));
     let tool = tool.as_deref().unwrap_or_default();
     let holds = pose.effort > 0.0;
     let seconds = time.delta_secs();
@@ -149,6 +152,9 @@ pub fn item_sounds(
             }
             _ => {}
         }
+        if let Change::PartDone(_) = change {
+            before.stroke = None;
+        }
         if matches!(change, Change::StepDone(_) | Change::ItemDone) {
             end_step(step, &mut play);
         }
@@ -195,6 +201,7 @@ pub fn item_sounds(
             before.pattern = None;
         }
         before.step = next;
+        before.part_tool = work.tool();
     }
     // The hand can be empty for a short time, for example when the pointer leaves the window.
     if held.0.is_some() && held.0 != before.tool {
@@ -275,7 +282,11 @@ fn rubs(work: &ItemWork, gesture: &Gesture) -> bool {
     const REACH_MM: f32 = 5.0;
     let (Gesture::Cover { at, .. } | Gesture::Press { at, .. }) = gesture else { return false };
     match work.target() {
-        Target::Area { outline, .. } => polygon_contains(&outline, *at),
+        // A strand is thinner than the sponge or the finger, so a place near its edge is good too.
+        Target::Area { outline, .. } | Target::PressArea { outline, .. } => {
+            let edge: Vec<_> = outline.iter().chain(outline.first()).copied().collect();
+            polygon_contains(&outline, *at) || distance_to_path(*at, &edge) <= REACH_MM
+        }
         Target::Edge(paths) => paths
             .iter()
             .filter(|path| Some(path.piece.as_str()) == work.active_piece())
@@ -453,6 +464,7 @@ mod tests {
         }
         assert_eq!(looped(StepKind::AddLining, "bone_folder"), Some(Sound::LiningSmooth));
         assert_eq!(looped(StepKind::WetForm, "bone_folder"), Some(Sound::WetPress));
+        assert_eq!(looped(StepKind::WetForm, ""), Some(Sound::WetPress), "the fingers");
         assert_eq!(looped(StepKind::LastShape, "bone_folder"), Some(Sound::WetPress));
         assert_eq!(looped(StepKind::WetForm, "modelling_tool"), Some(Sound::ModelRub));
         let pulls = |kind, tool| pull_sounds(kind, tool).map(|pull| pull.moves);
