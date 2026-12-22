@@ -53,7 +53,7 @@ fn top(p: &mut ChildSpawnerCommands, v: &Views) {
     })
     .with_children(|p| {
         p.spawn(v.theme.text(TextStyle::Title, "Choose an item"));
-        place_buttons(p, v, Place::Choose);
+        place_buttons(p, &v.theme, &v.stages, Place::Choose);
     });
 }
 

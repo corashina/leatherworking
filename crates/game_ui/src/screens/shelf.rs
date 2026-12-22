@@ -21,7 +21,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         })
         .with_children(|p| {
             p.spawn(theme.text(TextStyle::Title, "Your shelf"));
-            place_buttons(p, v, Place::Shelf);
+            place_buttons(p, &v.theme, &v.stages, Place::Shelf);
         });
         if v.shelf.items.is_empty() {
             p.spawn(Node {

@@ -46,6 +46,11 @@ pub fn row(gap: f32) -> Node {
     Node { align_items: AlignItems::Center, column_gap: px(gap), row_gap: px(gap), ..default() }
 }
 
+/// A row that continues on the next line when the text is large.
+pub fn wrapped_row(gap: f32) -> Node {
+    Node { flex_wrap: FlexWrap::Wrap, ..row(gap) }
+}
+
 /// A button with one line of text. Add an observer for `Activate` to the result.
 pub fn button<'a>(
     parent: &'a mut ChildSpawnerCommands,
@@ -72,6 +77,52 @@ pub fn button<'a>(
         ButtonText,
         Pickable::IGNORE,
     ));
+    entity
+}
+
+/// One button for each value of a list. The current one is filled, so colour is not the only sign.
+/// `key` makes the focus key different from equal labels in other lists.
+pub fn list_choice<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    key: &str,
+    label: &str,
+    current: bool,
+) -> EntityCommands<'a> {
+    let look = if current { ButtonLook::Main } else { ButtonLook::Normal };
+    let mut entity = button(parent, theme, look, label);
+    entity.insert(FocusKey(format!("{key} {label}")));
+    if current {
+        entity.insert(Selected);
+    }
+    entity
+}
+
+/// A square of one colour. The current one has a thicker line. `label` is the name of the colour,
+/// for a screen reader. Show the name of the current colour near the squares.
+pub fn color_choice<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    key: &str,
+    label: &str,
+    color: Color,
+    current: bool,
+) -> EntityCommands<'a> {
+    let node = Node {
+        width: px(theme.button_height),
+        height: px(theme.button_height),
+        flex_shrink: 0.0,
+        padding: UiRect::all(px(5)),
+        ..default()
+    };
+    let mut entity = card(parent, theme, label, current, node, |p| {
+        p.spawn((
+            Node { width: percent(100), height: percent(100), ..default() },
+            BackgroundColor(color),
+            Pickable::IGNORE,
+        ));
+    });
+    entity.insert(FocusKey(format!("{key} {label}")));
     entity
 }
 

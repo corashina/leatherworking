@@ -6,7 +6,7 @@ use super::*;
 use crate::action::UiAction;
 use crate::nav::SetTo;
 use crate::settings::TEXT_SIZES;
-use crate::widgets::{FocusKey, Selected, column, row, slider};
+use crate::widgets::{column, list_choice, row, slider, wrapped_row};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
@@ -53,7 +53,6 @@ fn setting(
     });
 }
 
-/// One button for each value. The current one is filled, which is clear without colour.
 fn choices(
     p: &mut ChildSpawnerCommands,
     v: &Views,
@@ -62,14 +61,9 @@ fn choices(
     values: &[(String, bool, SetTo)],
 ) {
     setting(p, v, name, about, |p| {
-        p.spawn(Node { flex_wrap: FlexWrap::Wrap, ..row(8.0) }).with_children(|p| {
+        p.spawn(wrapped_row(8.0)).with_children(|p| {
             for (label, current, new) in values {
-                let look = if *current { ButtonLook::Main } else { ButtonLook::Normal };
-                let mut entity = button(p, &v.theme, look, label);
-                entity.insert((Do::Set(*new), FocusKey(format!("{name} {label}"))));
-                if *current {
-                    entity.insert(Selected);
-                }
+                list_choice(p, &v.theme, name, label, *current).insert(Do::Set(*new));
             }
         });
     });

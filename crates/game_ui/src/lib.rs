@@ -13,6 +13,8 @@
 //! 2. Find the new entity with `ScreenRoot::Place(Place::Shop)` and add children to it.
 //! 3. Use `Theme` for each colour and text, and `widgets` for each control.
 //!    Add `Do` to a button, or observe `Activate`.
+//!    `screens::place_buttons` goes to the other screens. `scroll::scroll_column` scrolls.
+//! 4. `examples/preview.rs` has an example: `show_controls`.
 //!
 //! This crate does not read the records of `leather_core`.
 

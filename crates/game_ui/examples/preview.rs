@@ -14,7 +14,9 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use game_ui::nav::OpenPage;
+use game_ui::scroll::scroll_column;
 use game_ui::view::*;
+use game_ui::widgets::*;
 use game_ui::*;
 
 /// The frames between the change of screen and the picture. Fonts and pictures load in this time.
@@ -71,12 +73,66 @@ fn main() {
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
         .add_systems(Startup, fill)
+        .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
                 info!("{action:?}");
             }
         })
         .run();
+}
+
+/// Shows how a different crate fills a screen, for example the character screen.
+fn show_controls(
+    mut commands: Commands,
+    theme: Res<Theme>,
+    roots: Query<(Entity, &ScreenRoot), Added<ScreenRoot>>,
+) {
+    let Some((root, _)) = roots.iter().find(|(_, r)| **r == ScreenRoot::Place(Place::Character))
+    else {
+        return;
+    };
+    let side = Node {
+        position_type: PositionType::Absolute,
+        right: px(0),
+        width: px(420),
+        height: percent(100),
+        padding: UiRect::all(px(32)),
+        ..column(theme.gap)
+    };
+    commands.entity(root).with_children(|p| {
+        p.spawn((side, BackgroundColor(theme.palette.sheet))).with_children(|p| {
+            p.spawn(theme.text(TextStyle::Title, "Character"));
+            scroll_column(p, &theme, "character", theme.gap, |p| {
+                p.spawn(theme.text(TextStyle::Name, "Height"));
+                slider(p, &theme, "Height", 0.6, (0.0, 1.0), 0.01);
+                p.spawn(theme.text(TextStyle::Name, "Hair colour: brown"));
+                p.spawn(wrapped_row(8.0)).with_children(|p| {
+                    let colors = [
+                        ("Black", 0x1c1a1a),
+                        ("Brown", 0x5a3a28),
+                        ("Copper", 0xa5542b),
+                        ("Blond", 0xd8b878),
+                        ("Grey", 0xb9b9b6),
+                    ];
+                    for (name, hex) in colors {
+                        let color = Srgba::from_u8_array_no_alpha([
+                            (hex >> 16) as u8,
+                            (hex >> 8) as u8,
+                            hex as u8,
+                        ]);
+                        color_choice(p, &theme, "hair", name, color.into(), name == "Brown");
+                    }
+                });
+                p.spawn(theme.text(TextStyle::Name, "Hair"));
+                p.spawn(wrapped_row(8.0)).with_children(|p| {
+                    for name in ["Short", "Long", "Curls", "Ponytail", "Braid", "None"] {
+                        list_choice(p, &theme, "hair", name, name == "Curls");
+                    }
+                });
+            });
+        });
+    });
 }
 
 fn make_target(
@@ -106,7 +162,7 @@ fn make_target(
 
 type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView);
 
-const SCREENS: [(&str, Setup); 11] = [
+const SCREENS: [(&str, Setup); 12] = [
     ("choose", |_, _, _, _| {}),
     ("bench", |s, _, _, _| s.go(Place::Bench)),
     ("help", |s, _, _, _| s.open(Panel::Help)),
@@ -120,6 +176,7 @@ const SCREENS: [(&str, Setup); 11] = [
     ("result", |s, _, _, _| s.go(Place::Result)),
     ("result_price", |_, _, r, _| r.price = Some(34)),
     ("shelf", |s, _, _, _| s.go(Place::Shelf)),
+    ("controls", |s, _, _, _| s.go(Place::Character)),
     ("long_item", |s, _, _, step| {
         s.go(Place::Bench);
         (step.item, step.number, step.count) = ("Bag".into(), 47, 96);

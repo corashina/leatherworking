@@ -18,7 +18,7 @@ use crate::scroll::scroll_column;
 use crate::settings::Settings;
 use crate::theme::{TextStyle, Theme};
 use crate::view::*;
-use crate::widgets::{ButtonLook, button};
+use crate::widgets::{ButtonLook, button, wrapped_row};
 pub(crate) use bench::place_help;
 
 /// The top of one built screen or panel.
@@ -163,22 +163,21 @@ fn panel_top(p: &mut ChildSpawnerCommands, v: &Views, title: &str, panel: Panel)
     });
 }
 
-/// The buttons that go to the other full screens.
-fn place_buttons(p: &mut ChildSpawnerCommands, v: &Views, here: Place) {
+/// The buttons that go to the other full screens. Each full screen shows them at the top.
+pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
     let places = [
         ("Make", Place::Choose, true),
         ("Shelf", Place::Shelf, true),
-        ("Shop", Place::Shop, v.stages.shop),
-        ("Character", Place::Character, v.stages.character),
+        ("Shop", Place::Shop, stages.shop),
+        ("Character", Place::Character, stages.character),
     ];
-    p.spawn(Node { flex_wrap: FlexWrap::Wrap, ..crate::widgets::row(v.theme.gap * 0.5) })
-        .with_children(|p| {
-            for (name, place, exists) in places {
-                if exists && place != here {
-                    button(p, &v.theme, ButtonLook::Normal, name).insert(Do::Go(place));
-                }
+    p.spawn(wrapped_row(theme.gap * 0.5)).with_children(|p| {
+        for (name, place, exists) in places {
+            if exists && place != here {
+                button(p, theme, ButtonLook::Normal, name).insert(Do::Go(place));
             }
-            button(p, &v.theme, ButtonLook::Normal, "Tool book").insert(Do::Open(Panel::ToolBook));
-            button(p, &v.theme, ButtonLook::Normal, "Settings").insert(Do::Open(Panel::Settings));
-        });
+        }
+        button(p, theme, ButtonLook::Normal, "Tool book").insert(Do::Open(Panel::ToolBook));
+        button(p, theme, ButtonLook::Normal, "Settings").insert(Do::Open(Panel::Settings));
+    });
 }
