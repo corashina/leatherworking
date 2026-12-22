@@ -14,7 +14,7 @@ const args = process.env.GPU ? [] : [
   "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
   "--use-vulkan=swiftshader", "--use-angle=swiftshader",
 ];
-const size = { width: 480, height: 270 };
+const size = { width: 320, height: 180 };
 let failed = 0;
 const check = (name, ok, detail = "") => {
   console.log(ok ? "PASS" : "FAIL", name, detail);
@@ -75,8 +75,35 @@ const cases = {
     await game.shot("2-cut");
     const good = Number(state.scoreCut);
     check("exact cut scores 80 or more", good >= 80, String(good));
+    const { page, frames } = game;
+    for (let i = 0; i < 18; i++) {
+      const x = -34 + 4 * i * (68 / 68.2);
+      await page.mouse.move(...pixel(x, lineY(x) + 4));
+      await frames(1);
+      await page.mouse.down();
+      await page.waitForTimeout(650);
+      await page.mouse.up();
+      await frames(1);
+    }
+    state = await game.state();
+    check("18 holes", state.holes === "18" && state.step === "stitch", JSON.stringify(state));
+    await game.shot("3-holes");
+    for (let i = 1; i < 18; i++) {
+      const x = -34 + 4 * i * (68 / 68.2);
+      await page.mouse.move(...pixel(x, lineY(x) + 4));
+      await frames(1);
+      await page.mouse.down();
+      await frames(1);
+      await page.mouse.move(...pixel(x, lineY(x) + 19));
+      await frames(1);
+      await page.mouse.up();
+      await frames(1);
+    }
+    state = await game.state();
+    check("17 stitches", state.stitches === "17" && state.step === "done", JSON.stringify(state));
+    await game.shot("4-done");
     check("no errors", !game.errors.length, game.errors.join(" | ").slice(0, 600));
-    await game.page.close();
+    await page.close();
   },
   async careless(browser) {
     const game = await open(browser);
@@ -84,7 +111,7 @@ const cases = {
     const state = await game.state();
     check("careless cut ends", state.step === "punch", JSON.stringify(state));
     check("careless cut scores 65 or less", Number(state.scoreCut) <= 65, state.scoreCut);
-    await game.shot("3-careless");
+    await game.shot("5-careless");
     await game.page.close();
   },
   async faults(browser) {
@@ -99,7 +126,7 @@ const cases = {
     await game.page.mouse.up();
     await game.page.setViewportSize({ width: 360, height: 300 });
     await game.frames(4);
-    await game.shot("4-resized");
+    await game.shot("6-resized");
     await game.page.setViewportSize(size);
     await game.frames(4);
     state = await game.state();
