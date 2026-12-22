@@ -4,7 +4,7 @@ use bevy::ui_widgets::{SliderValue, ValueChange};
 
 use super::*;
 use crate::action::UiAction;
-use crate::nav::SetTo;
+use crate::nav::{Question, SetTo};
 use crate::settings::TEXT_SIZES;
 use crate::widgets::{column, list_choice, row, slider, wrapped_row};
 
@@ -30,7 +30,19 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 p.spawn(row(8.0)).with_children(|p| {
                     let normal = ButtonLook::Normal;
                     button(p, theme, normal, "Export").insert(Do::Send(UiAction::ExportSave));
-                    button(p, theme, normal, "Import").insert(Do::Send(UiAction::ImportSave));
+                    button(p, theme, normal, "Import").insert(Do::Ask(Question {
+                        title: "Replace your game?".into(),
+                        text: "The file replaces your current game. Export it first to keep it."
+                            .into(),
+                        yes: "Select a file".into(),
+                        action: UiAction::ImportSave,
+                    }));
+                    button(p, theme, normal, "New game").insert(Do::Ask(Question {
+                        title: "Start a new game?".into(),
+                        text: "You lose your current game. Export it first to keep it.".into(),
+                        yes: "Start a new game".into(),
+                        action: UiAction::NewGame,
+                    }));
                 });
             });
         });

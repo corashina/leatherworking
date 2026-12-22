@@ -63,7 +63,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let place = format!("{place}. {}, {}", step.item, step.leather);
             p.spawn(theme.soft_text(TextStyle::Small, place));
         });
-        p.spawn(row(10.0)).with_children(|p| {
+        p.spawn(Node { flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
             let normal = ButtonLook::Normal;
             if step.can_go_back {
                 button(p, theme, normal, "Go back").insert(Do::Send(UiAction::StepBack));

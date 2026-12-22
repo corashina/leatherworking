@@ -13,7 +13,7 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use game_ui::nav::OpenPage;
+use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
 use game_ui::scroll::scroll_column;
 use game_ui::view::*;
 use game_ui::widgets::*;
@@ -72,7 +72,7 @@ fn main() {
     }
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
-        .add_systems(Startup, fill)
+        .add_systems(Startup, (fill, fill_shop))
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -80,6 +80,92 @@ fn main() {
             }
         })
         .run();
+}
+
+fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: ResMut<Question>) {
+    let has_pictures = std::env::var("PICTURES").is_ok();
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let tool = |group: &str, name: &str, price: u32, owned: usize| Goods {
+        id: name.into(),
+        name: name.into(),
+        group: group.into(),
+        text: "Makes a row of holes for the thread. A better chisel keeps the holes in line."
+            .into(),
+        picture: picture("move"),
+        locked: (owned == 9).then(|| "Tier 3 is not open yet.".into()),
+        stock: None,
+        columns: words(&["Basic", "Good", "Master"]),
+        rows: vec![GoodsRow {
+            name: String::new(),
+            offers: [price, price * 5 / 2, price * 6]
+                .into_iter()
+                .enumerate()
+                .map(|(i, price)| Offer {
+                    id: format!("{name} {i}"),
+                    price,
+                    owned: owned != 9 && i < owned,
+                })
+                .collect(),
+        }],
+    };
+    let leather = |name: &str, image: &str, price: u32| Goods {
+        id: name.into(),
+        name: name.into(),
+        group: "Open".into(),
+        text: "Select and prime leather have fewer scars. Items from them have a higher price."
+            .into(),
+        picture: picture(image),
+        locked: None,
+        stock: Some("You have 2 sheets.".into()),
+        columns: words(&["Standard", "Select", "Prime"]),
+        rows: [
+            ("300 x 200 mm", 6),
+            ("360 x 250 mm", 9),
+            ("600 x 400 mm", 24),
+            ("1250 x 100 mm", 13),
+        ]
+        .map(|(size, area)| GoodsRow {
+            name: size.into(),
+            offers: [10, 14, 20]
+                .map(|grade| Offer {
+                    id: format!("{name} {size} {grade}"),
+                    price: price * area * grade / 100,
+                    owned: false,
+                })
+                .into(),
+        })
+        .into(),
+    };
+    *shop = ShopView {
+        coins: 1286,
+        next: Some(NextTier {
+            text: "Make 2 items with quality 60 or more.".into(),
+            done: 1,
+            needed: 2,
+        }),
+        tools: vec![
+            tool("Punch and join", "Stitching chisel", 18, 1),
+            tool("Punch and join", "Mallet", 12, 2),
+            tool("Punch and join", "Stitching pony", 40, 0),
+            tool("Cut", "Craft knife", 8, 1),
+            tool("Cut", "Skiving knife", 30, 9),
+            tool("Edges", "Edge beveller", 14, 0),
+            tool("Edges", "Wood slicker", 6, 1),
+        ],
+        leathers: vec![
+            leather("Smooth veg-tan", "s1", 14),
+            leather("Waxy pull-up", "s2", 18),
+            leather("Carpincho", "s3", 26),
+        ],
+        scrap: Some("Smooth veg-tan, 150 x 100 mm.".into()),
+    };
+    *question = Question {
+        title: "Start a new game?".into(),
+        text: "You lose your current game. Export it first to keep it.".into(),
+        yes: "Start a new game".into(),
+        action: UiAction::NewGame,
+    };
 }
 
 /// Shows how a different crate fills a screen, for example the character screen.
@@ -160,24 +246,29 @@ fn make_target(
     settings.text_size = capture.text_size;
 }
 
-type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView);
+type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mut ShopPage);
 
-const SCREENS: [(&str, Setup); 12] = [
-    ("choose", |_, _, _, _| {}),
-    ("bench", |s, _, _, _| s.go(Place::Bench)),
-    ("help", |s, _, _, _| s.open(Panel::Help)),
-    ("menu", |s, _, _, _| s.open(Panel::Menu)),
-    ("settings", |s, _, _, _| s.open(Panel::Settings)),
-    ("tool_book", |s, _, _, _| {
+const SCREENS: [(&str, Setup); 17] = [
+    ("choose", |_, _, _, _, _| {}),
+    ("bench", |s, _, _, _, _| s.go(Place::Bench)),
+    ("help", |s, _, _, _, _| s.open(Panel::Help)),
+    ("notice", |_, _, _, _, _| {}),
+    ("menu", |s, _, _, _, _| s.open(Panel::Menu)),
+    ("settings", |s, _, _, _, _| s.open(Panel::Settings)),
+    ("tool_book", |s, _, _, _, _| {
         s.go(Place::Bench);
         s.open(Panel::ToolBook);
     }),
-    ("leather_book", |_, page, _, _| page.leathers = true),
-    ("result", |s, _, _, _| s.go(Place::Result)),
-    ("result_price", |_, _, r, _| r.price = Some(34)),
-    ("shelf", |s, _, _, _| s.go(Place::Shelf)),
-    ("controls", |s, _, _, _| s.go(Place::Character)),
-    ("long_item", |s, _, _, step| {
+    ("leather_book", |_, page, _, _, _| page.leathers = true),
+    ("result", |s, _, _, _, _| s.go(Place::Result)),
+    ("result_price", |_, _, r, _, _| r.price = Some(34)),
+    ("shelf", |s, _, _, _, _| s.go(Place::Shelf)),
+    ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
+    ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
+    ("shop_sell", |_, _, _, _, page| page.tab = ShopTab::Sell),
+    ("question", |s, _, _, _, _| s.open(Panel::Question)),
+    ("controls", |s, _, _, _, _| s.go(Place::Character)),
+    ("long_item", |s, _, _, step, _| {
         s.go(Place::Bench);
         (step.item, step.number, step.count) = ("Bag".into(), 47, 96);
         step.groups = [("Cut", 22), ("Glue", 12), ("Punch", 18), ("Stitch", 26), ("Edges", 18)]
@@ -186,6 +277,7 @@ const SCREENS: [(&str, Setup); 12] = [
     }),
 ];
 
+#[expect(clippy::too_many_arguments, reason = "each screen needs different data")]
 fn capture(
     mut commands: Commands,
     mut capture: ResMut<Capture>,
@@ -193,6 +285,8 @@ fn capture(
     mut page: ResMut<OpenPage>,
     mut result: ResMut<ResultView>,
     mut step: ResMut<StepView>,
+    mut shop: ResMut<ShopPage>,
+    mut notice: ResMut<Notice>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -204,7 +298,9 @@ fn capture(
         return;
     };
     if part == 0 {
-        setup(&mut screens, &mut page, &mut result, &mut step);
+        setup(&mut screens, &mut page, &mut result, &mut step, &mut shop);
+        let text = "The last change is not saved. The browser has no more space.";
+        notice.0 = (*name == "notice").then(|| text.into());
     }
     if part == WAIT - 2 {
         commands
@@ -327,6 +423,7 @@ fn fill(
         practise: practise.into(),
     };
     *result = ResultView {
+        practice: false,
         item: "Card holder".into(),
         leather: "Smooth veg-tan".into(),
         quality: 82,
@@ -351,6 +448,7 @@ fn fill(
             quality: 60 + 11 * i as u8,
             picture: picture(image),
             sold: i == 0,
+            offer: (i > 0).then(|| 20 + 14 * i as u32),
         })
         .collect();
 }

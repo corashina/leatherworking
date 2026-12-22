@@ -73,7 +73,8 @@ pub fn button<'a>(
     ));
     entity.with_child((
         theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.ink, label),
-        TextLayout { linebreak: LineBreak::NoWrap, ..default() },
+        // In a column, a long name continues on the next line.
+        TextLayout { justify: Justify::Center, ..default() },
         ButtonText,
         Pickable::IGNORE,
     ));
