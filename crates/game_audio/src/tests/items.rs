@@ -3,7 +3,7 @@ use craft::robot::{Player, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::Point;
 use leather_core::ecs::ToolPose;
-use leather_data::StepKind;
+use leather_data::{StepKind, catalog};
 
 use super::*;
 
@@ -413,4 +413,45 @@ fn a_perfect_player_hears_only_good_sounds() {
     let missing: Vec<_> =
         stage_1.filter(|s| !all.contains(s) && !by_hand.contains(s) && !bad.contains(s)).collect();
     assert_eq!(missing, Vec::<&Sound>::new());
+}
+
+/// The robot makes the items with wet leather, a braid, a zip and a boot last.
+#[test]
+fn each_part_of_a_later_step_has_a_sound() {
+    let mut all = Vec::new();
+    for id in ["mate_cup_cover", "rawhide_key_ring", "zip_wallet", "ankle_boots"] {
+        let item = catalog().items.iter().find(|item| item.id == id).unwrap();
+        let leather = &item.leathers[0].leather;
+        let mut game = Game::with(ItemWork::start(id, leather, "AB").unwrap());
+        while let Some(part) = game.work().part() {
+            let step = &game.work().step().unwrap().id;
+            game.app.world_mut().resource_mut::<HeldTool>().0 = part.tool.map(Into::into);
+            let (sounds, loops) = game.play();
+            let works = sounds.iter().any(|s| !matches!(s, Sound::ToolUp | Sound::ToolDown));
+            assert!(works || !loops.is_empty(), "{id} {step} {part:?}");
+            all.extend(sounds);
+            all.extend(loops);
+            all.extend(game.after(Gesture::NextStep));
+        }
+    }
+    use Sound::*;
+    for sound in [SpongeWet, WetPress, StrandTight, LiningSmooth, ZipRun, HammerTap] {
+        assert!(all.contains(&sound), "{sound:?}");
+    }
+}
+
+#[test]
+fn the_fingers_press_wet_leather() {
+    let mut game = Game::at("rawhide_key_ring", "rawhide", StepKind::WetForm);
+    assert_eq!(game.work().tool(), Some("water_sponge"));
+    assert_eq!(game.play().1, [Sound::Dauber]);
+    game.after(Gesture::NextStep);
+    assert_eq!(game.work().tool(), None, "the next part has no tool");
+    let press = gestures(game.work(), &Player::PERFECT);
+    assert_eq!(game.play().1, [Sound::WetPress]);
+    // The leather is ready, but the player still hears the fingers.
+    for gesture in press.into_iter().filter(|g| *g != Gesture::Lift) {
+        game.after(gesture);
+    }
+    assert!(level(&game.app, Sound::WetPress).volume > 0.0);
 }
