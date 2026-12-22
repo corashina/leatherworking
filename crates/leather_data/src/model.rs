@@ -66,7 +66,7 @@ pub struct Source {
 pub enum Reaction {
     /// Water makes it darker.
     DarkensWet,
-    /// It becomes lighter where it bends.
+    /// It becomes lighter where it bends. The light colour fades back. Heat from a rub helps.
     PullUp,
     /// It has a soft nap. A finger leaves a mark.
     Nap,

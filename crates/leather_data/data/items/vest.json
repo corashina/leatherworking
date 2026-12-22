@@ -15,7 +15,7 @@
     {"leather": "suede_split", "edge": "fold", "outer_mm": 1, "inner_mm": 0.8},
     {"leather": "deerskin", "edge": "fold", "outer_mm": 1.1, "inner_mm": 0.9},
     {"leather": "goatskin", "edge": "fold", "outer_mm": 0.9, "inner_mm": 0.9},
-    {"leather": "carpincho", "edge": "fold", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2},
     {"leather": "nubuck", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2}
   ],
   "unsuitable": [

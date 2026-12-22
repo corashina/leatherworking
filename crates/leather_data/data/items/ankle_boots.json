@@ -23,7 +23,7 @@
     {"leather": "ostrich", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
     {"leather": "kangaroo", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
     {"leather": "goatskin", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
-    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1}
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2}
   ],
   "unsuitable": [
     {

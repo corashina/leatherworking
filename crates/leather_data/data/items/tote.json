@@ -21,7 +21,7 @@
     {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
     {"leather": "goatskin", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1},
     {"leather": "ostrich", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1},
-    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1},
+    {"leather": "carpincho", "edge": "fold", "outer_mm": 1.2, "inner_mm": 1.2},
     {"leather": "garment_cowhide", "edge": "fold", "outer_mm": 1.4, "inner_mm": 1},
     {"leather": "suede_split", "edge": "raw", "outer_mm": 1.8, "inner_mm": 1.2},
     {"leather": "deerskin", "edge": "raw", "outer_mm": 1.6, "inner_mm": 1.2}

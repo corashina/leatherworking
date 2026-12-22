@@ -13,8 +13,14 @@
     "look": "The surface is smooth and pale. It becomes darker with light, oil and use.",
     "used_for": "Key fobs, wallets, belts and stamped work.",
     "tip": "Keep your hands clean. Each water drop leaves a mark.",
-    "sources": [],
-    "open_facts": ["tan", "thickness", "stamp", "edge", "look"]
+    "sources": [
+      {"fact": "tan", "url": "https://www.buckleguy.com/wickett-craig-carving-leather-side-natural-tooling"},
+      {"fact": "thickness", "url": "https://www.buckleguy.com/wickett-craig-carving-leather-side-natural-tooling"},
+      {"fact": "stamp", "url": "https://tandyleather.com/blogs/tandy-blog/how-to-stamp-leather-a-beginner-s-guide"},
+      {"fact": "edge", "url": "https://www.sailrite.com/how-to-finish-leather-edges"},
+      {"fact": "look", "url": "https://www.buckleguy.com/wickett-craig-carving-leather-side-natural-tooling"}
+    ],
+    "open_facts": []
   },
   {
     "id": "pull_up",
@@ -27,11 +33,16 @@
     "edges": ["burnish", "paint"],
     "firmness": 0.55,
     "reactions": ["pull_up"],
-    "look": "The surface is waxy. It becomes lighter where the leather bends.",
+    "look": "It has much oil and wax. The colour becomes lighter at a bend, then slowly comes back.",
     "used_for": "Wallets, covers and bags with an old look.",
-    "tip": "Rub a light scratch with a warm finger. The wax closes it.",
-    "sources": [],
-    "open_facts": ["tan", "thickness", "stamp", "edge", "look"]
+    "tip": "Rub a light scratch hard with your thumb. The heat moves the wax, and the mark fades.",
+    "sources": [
+      {"fact": "tan", "url": "https://www.horween.com/blog/2010/03/23/chromexcel%C2%AE-2"},
+      {"fact": "thickness", "url": "https://www.ivan.tw/products/horween-chromexcel-sides-2-0mm-2-4mm-5-6oz"},
+      {"fact": "edge", "url": "https://leatherworker.net/forum/topic/57568-edge-finishing-horween-chromexcel"},
+      {"fact": "look", "url": "https://www.horween.com/blog/2010/03/23/chromexcel%C2%AE-2"}
+    ],
+    "open_facts": ["stamp"]
   },
   {
     "id": "carpincho",
@@ -39,16 +50,20 @@
     "tier": 1,
     "stage": 1,
     "tan": "chrome",
-    "thickness_mm": [0.8, 1.2],
+    "thickness_mm": [1.2, 2.0],
     "stamp": "no",
     "edges": ["fold", "paint"],
     "firmness": 0.15,
     "reactions": ["nap"],
-    "look": "The surface is soft and has groups of small pores.",
-    "used_for": "Gloves, small wallets and soft bags.",
-    "tip": "It stretches. Do not pull it when you glue it.",
-    "sources": [],
-    "open_facts": ["tan", "thickness", "stamp", "edge", "look"]
+    "look": "Capybara leather. The pores sit in groups of five or six. This type is sanded, so it has a soft nap.",
+    "used_for": "Gloves, wallets, bags, belts and shoes.",
+    "tip": "Scratch marks from the life of the animal are normal. Put them where people do not look.",
+    "sources": [
+      {"fact": "tan", "url": "https://theleatherguy.org/products/genuine-carpincho-leather-3-4-oz-chrome-tan-pre-cuts"},
+      {"fact": "thickness", "url": "https://theleatherguy.org/products/genuine-carpincho-leather-3-4-oz-chrome-tan-pre-cuts"},
+      {"fact": "look", "url": "https://leather-dictionary.com/index.php/Carpincho_leather"}
+    ],
+    "open_facts": ["stamp", "edge"]
   },
   {
     "id": "pebbled_cowhide",

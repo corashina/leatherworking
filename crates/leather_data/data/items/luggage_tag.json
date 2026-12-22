@@ -11,7 +11,7 @@
   "leathers": [
     {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
     {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
-    {"leather": "carpincho", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},
     {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1, "core": true},
     {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
     {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2, "core": true},

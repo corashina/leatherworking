@@ -246,6 +246,26 @@
       "note": "Hit the stitches flat on the inside. The knife must not catch on them."
     },
     {
+      "id": "fold",
+      "action": {"do": "fold", "fold": "spine"},
+      "tools": ["bone_folder", "water_sponge"],
+      "note": "Make the fold line damp. Bend the body until the two edges meet."
+    },
+    {
+      "id": "wet_form",
+      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 24},
+      "tools": ["water_sponge", "modelling_tool", "bone_folder"],
+      "note": "Lay the welt between the edges, without glue. Put thin plastic film around the knife. Push it in and press the leather around the handle.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "wet_form_raw",
+      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 48},
+      "tools": ["water_sponge", "bone_folder"],
+      "note": "Lay the welt between the edges, without glue. Put thin plastic film around the knife. Rawhide becomes smaller, so move the knife each hour.",
+      "when": {"leather": ["rawhide"]}
+    },
+    {
       "id": "glue_welt",
       "action": {
         "do": "glue",
@@ -256,12 +276,6 @@
       },
       "tools": ["glue_brush"],
       "note": "Glue the welt to one half. Its outer edge is level with the body."
-    },
-    {
-      "id": "fold",
-      "action": {"do": "fold", "fold": "spine"},
-      "tools": ["bone_folder", "water_sponge"],
-      "note": "Make the fold line damp. Bend the body until the two edges meet."
     },
     {
       "id": "glue_side",
@@ -306,20 +320,6 @@
       "id": "secure_side",
       "action": {"do": "secure_thread", "seams": ["side"], "back_stitches": 2},
       "tools": ["thread_scissors", "stitch_hammer", "harness_needles", "stitching_pony"]
-    },
-    {
-      "id": "wet_form",
-      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 24},
-      "tools": ["water_sponge", "modelling_tool", "bone_folder"],
-      "note": "Put thin plastic film around the knife. Push it in and press the leather around the handle.",
-      "when": {"leather": ["veg_tan"]}
-    },
-    {
-      "id": "wet_form_raw",
-      "action": {"do": "wet_form", "pieces": ["body"], "over": "Knife in plastic film", "dry_hours": 48},
-      "tools": ["water_sponge", "bone_folder"],
-      "note": "Put thin plastic film around the knife. Rawhide becomes smaller, so move the knife each hour.",
-      "when": {"leather": ["rawhide"]}
     },
     {
       "id": "bevel_side",

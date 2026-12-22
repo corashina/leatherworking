@@ -262,17 +262,17 @@
   {
     "id": "overstitch_wheel",
     "name": "Overstitch wheel",
-    "group": "measure",
+    "group": "stitch",
     "tier": 3,
     "stage": 2,
-    "purpose": "It marks the distance between stitches.",
+    "purpose": "It marks the distance between stitches and presses finished stitches.",
     "real_use": "Roll it along the stitch line with firm pressure.",
     "mistake": "If the wheel jumps, one stitch is short."
   },
   {
     "id": "stitch_groover",
     "name": "Stitch groover",
-    "group": "measure",
+    "group": "stitch",
     "tier": 3,
     "stage": 2,
     "purpose": "It cuts a shallow line, so the thread lies lower.",
@@ -345,7 +345,7 @@
     "group": "cut",
     "tier": 4,
     "stage": 3,
-    "purpose": "It makes a narrow part of the leather thin.",
+    "purpose": "It makes a narrow part of the leather thin. Its other name is French edger.",
     "real_use": "Push it with a low angle on the flesh side.",
     "mistake": "A high angle makes it go too deep."
   },
@@ -436,7 +436,7 @@
     "tier": 4,
     "stage": 3,
     "purpose": "It marks the place of each hole. It does not go through.",
-    "real_use": "Hit it lightly. Then open each hole with the diamond awl.",
+    "real_use": "Hit it lightly. Then open each hole with the diamond awl. Some shops use this name for a chisel also.",
     "mistake": "If you hit it hard, it gets stuck."
   },
   {
@@ -576,7 +576,7 @@
     "tier": 3,
     "stage": 2,
     "purpose": "It presses a decorative line near the edge.",
-    "real_use": "Heat it a little. Pull it along the edge.",
+    "real_use": "Use it cold on damp veg-tan. Heat it for chrome-tanned leather.",
     "mistake": "A tool that is too hot makes a dark line."
   },
   {
@@ -585,7 +585,7 @@
     "group": "edge",
     "tier": 5,
     "stage": 3,
-    "purpose": "It melts and smooths edge paint.",
+    "purpose": "It smooths edge paint with heat and presses lines near an edge.",
     "real_use": "Use it between layers of paint.",
     "mistake": "Too much heat makes bubbles in the paint."
   },
