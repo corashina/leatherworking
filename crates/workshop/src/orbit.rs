@@ -100,11 +100,11 @@ pub(crate) fn turn(
         return;
     }
     let orbit = &mut *orbit;
-    if drawings.is_changed() || orbit.now.is_none() {
-        if let Some((low, high)) = drawings.bounds() {
-            orbit.centre = (low + high) / 2.0;
-            orbit.radius = ((high - low).length() / 2.0).max(1.0);
-        }
+    if (drawings.is_changed() || orbit.now.is_none())
+        && let Some((low, high)) = drawings.bounds()
+    {
+        orbit.centre = (low + high) / 2.0;
+        orbit.radius = ((high - low).length() / 2.0).max(1.0);
     }
     let either = [MouseButton::Left, MouseButton::Right];
     orbit.clicked = None;

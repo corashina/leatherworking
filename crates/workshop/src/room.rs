@@ -101,7 +101,7 @@ fn picture() -> Image {
     let bytes = file.data.as_deref().unwrap_or_default();
     let light: Vec<f32> = (0..=255).map(|value| to_light(value as f32 / 255.0)).collect();
     let mut values = vec![[0.0f32; 3]; PICTURE[0] * PICTURE[1]];
-    for (value, pixel) in values.iter_mut().zip(bytes.chunks_exact(4)) {
+    for (value, pixel) in values.iter_mut().zip(bytes.as_chunks::<4>().0) {
         *value = [light[pixel[0] as usize], light[pixel[1] as usize], light[pixel[2] as usize]];
     }
     for wall in WALLS {
