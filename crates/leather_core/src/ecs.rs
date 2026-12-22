@@ -1,20 +1,20 @@
-//! The contract between the crates `app`, `bench` and `leather_render`.
+//! The part of the contract that needs no item: the tool, the camera and the order of work.
+//! `craft::ecs` has the other part: the messages, and the item on the bench.
 //!
 //! In each frame, in `Update`:
-//! 1. `BenchSet::Input`: `bench` reads the mouse, moves the camera, writes `ToolPose` and sends `BenchInput`.
-//! 2. `BenchSet::Record`: `app` puts each `BenchInput` into `Work`.
-//! 3. `BenchSet::Draw`: `leather_render` draws `Work` and `ToolPose`.
+//! 1. `BenchSet::Input`: `bench` reads the mouse, moves the camera, and writes `ToolPose`.
+//! 2. `BenchSet::Record`: `app` puts the actions of the player into the item.
+//! 3. `BenchSet::Draw`: `leather_render` draws the item and `ToolPose`.
 //!
-//! Tests can use `ContractPlugin` with `MinimalPlugins`. Set `Work` directly to test a later step.
+//! Tests can use `ContractPlugin` with `MinimalPlugins`.
 //!
 //! World space: 1 unit = 1 cm. The leather lies flat in the x-z plane, with its centre at 0,0.
 //! Piece +x is world +x. Piece +y is world -z. The bench top is at height 0.
-//! The top of the leather is at `spec.thickness_mm`, which is 2.0 mm for the sample.
+//! The top of the leather is at the thickness of the piece.
 
 use bevy::prelude::*;
 
 use crate::geom::Point;
-use crate::record::{BenchEvent, PieceRecord, PieceSpec};
 
 /// World units (cm) in one mm.
 pub const MM_TO_WORLD: f32 = 0.1;
@@ -35,22 +35,13 @@ pub fn world_rotation(angle_rad: f32) -> Quat {
     Quat::from_rotation_y(angle_rad)
 }
 
-/// An action of the player. `bench` sends it, `app` puts it into `Work`.
-#[derive(Message, Clone, Debug)]
-pub struct BenchInput(pub BenchEvent);
-
-/// The record of the piece on the bench. Only `app` changes it.
-/// `is_changed()` is true only after the record really changed, so a mesh can be rebuilt then.
-#[derive(Resource)]
-pub struct Work(pub PieceRecord);
-
 /// Marks the one 3D camera. `app` spawns it in `Startup`, `bench` moves it.
 /// `leather_render` adds effects to it in `PostStartup` or later.
 #[derive(Component)]
 pub struct BenchCamera;
 
 /// The tool in the player's hand. `bench` writes it, `leather_render` draws it.
-/// `Work.0.step` gives the tool: `Cut` is the knife, `Punch` is the chisel, `Stitch` is the needle.
+/// `craft::ecs::HeldTool` tells which tool it is.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ToolPose {
     pub visible: bool,
@@ -79,15 +70,13 @@ pub enum BenchSet {
     Draw,
 }
 
-/// Adds the shared resources, the message and the order of the sets. It starts with the sample piece.
+/// Adds the shared resources and the order of the sets.
 pub struct ContractPlugin;
 
 impl Plugin for ContractPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Work(PieceRecord::new(PieceSpec::sample())))
-            .init_resource::<ToolPose>()
+        app.init_resource::<ToolPose>()
             .init_resource::<SceneReady>()
-            .add_message::<BenchInput>()
             .configure_sets(Update, (BenchSet::Input, BenchSet::Record, BenchSet::Draw).chain());
     }
 }
@@ -95,7 +84,6 @@ impl Plugin for ContractPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BenchEvent, Step};
     use std::f32::consts::FRAC_PI_2;
 
     #[test]
@@ -131,15 +119,10 @@ mod tests {
             )
             .add_systems(
                 Update,
-                (|mut o: ResMut<Order>, mut w: MessageWriter<BenchInput>| {
-                    o.0.push("input");
-                    w.write(BenchInput(BenchEvent::CutDone));
-                })
-                .in_set(BenchSet::Input),
+                (|mut o: ResMut<Order>| o.0.push("input")).in_set(BenchSet::Input),
             );
         app.update();
         assert_eq!(app.world().resource::<Order>().0, ["input", "record", "draw"]);
-        assert_eq!(app.world().resource::<Work>().0.step, Step::Cut);
         assert!(!app.world().resource::<ToolPose>().visible);
         assert!(!app.world().resource::<SceneReady>().0);
     }
