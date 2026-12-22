@@ -26,6 +26,13 @@ impl Plan {
             _ => 0.0,
         }
     }
+
+    /// The same for equal parts of the line of target `i`. Only for `Cover`.
+    pub(crate) fn parts_done(&self, log: &StepLog, i: usize) -> Vec<f32> {
+        let Self::Cover { targets, coats } = self else { return Vec::new() };
+        let logs = log.covers.iter().filter(|l| l.target == i);
+        targets[i].parts(logs).into_iter().map(|n| (n / *coats as f32).min(1.0)).collect()
+    }
 }
 
 pub fn progress(plan: &Plan, log: &StepLog) -> f32 {

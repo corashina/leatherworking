@@ -134,7 +134,8 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     marks
 }
 
-/// The parts of the edge with the same state. A partial state covers the first part of the path.
+/// The parts of the edge with the same state. The bevel starts at the start of the path. Other work
+/// is where the player did it.
 fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32)) {
     let parts = [edge.sanded, edge.beveled, if edge.finished > 0.0 { 1.0 } else { 0.0 }];
     if parts == [0.0; 3] {
@@ -151,16 +152,19 @@ fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32))
     for pair in edge.path.windows(2) {
         let length = pair[0].distance(pair[1]);
         // Short parts, so that the end of the work is at the correct place.
-        let count = (length / 4.0).ceil().max(1.0) as usize;
+        let count = (length / 2.0).ceil().max(1.0) as usize;
         for i in 0..count {
             let part = |i: usize| i as f32 / count as f32;
             let middle = (along + length * (part(i) + 0.5 / count as f32)) / total.max(0.01);
             let done = |state: f32| if middle < state { 1.0 } else { 0.0 };
             let points = [pair[0].lerp(pair[1], part(i)), pair[0].lerp(pair[1], part(i + 1))];
-            // With more coats, each coat covers the full edge again.
-            let finish =
-                if edge.method == Edge::Paint { edge.finished } else { done(edge.finished) };
-            let kind = [EDGE + method, done(edge.sanded), done(edge.beveled), finish];
+            let at = |parts: &[f32], state: f32| match parts.len() {
+                0 => done(state),
+                n => parts[((middle * (n - 1) as f32).round() as usize).min(n - 1)],
+            };
+            let sanded = at(&edge.sanded_parts, edge.sanded);
+            let finish = at(&edge.finished_parts, edge.finished);
+            let kind = [EDGE + method, sanded, done(edge.beveled), finish];
             if kind[1..] != [0.0; 3] {
                 lines(&points, kind, 3.5);
             }
@@ -296,12 +300,14 @@ mod tests {
             beveled: 0.0,
             finished: 0.0,
             method: Edge::Raw,
+            sanded_parts: Vec::new(),
+            finished_parts: Vec::new(),
         };
         let count = |y: f32| {
             work_marks(&view(0), &Extra { joined_edges: vec![edge(y)], ..default() }).len()
         };
         assert_eq!(count(5.0), 0);
-        assert_eq!(count(-20.5), 25);
+        assert_eq!(count(-20.5), 50);
     }
 
     #[test]
