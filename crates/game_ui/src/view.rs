@@ -1,0 +1,403 @@
+//! The data that the screens show. `app` fills these resources.
+//! `game_ui` does not know the records or the rules.
+//!
+//! An `Id` is the name of a thing in the data files, for example `card_holder`.
+//! A picture is optional. Without one, the screen shows an empty frame with the name.
+
+use bevy::prelude::*;
+
+pub type Id = String;
+
+/// The items and leathers that the player can select.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Catalog {
+    pub items: Vec<ItemView>,
+    pub leathers: Vec<LeatherView>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ItemView {
+    pub id: Id,
+    pub name: String,
+    pub minutes: u16,
+    /// Short, for example `Glue, punch, stitch`.
+    pub skills: String,
+    pub steps: usize,
+    pub tools: usize,
+    pub picture: Option<Handle<Image>>,
+    /// Why the player cannot make this item yet. `None` when it is available.
+    pub locked: Option<String>,
+    /// The leathers that are not suitable, each with its reason in one line.
+    pub not_suitable: Vec<(Id, String)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LeatherView {
+    pub id: Id,
+    pub name: String,
+    /// Short, for example `Stamp: yes. Edge: burnish.`
+    pub facts: String,
+    pub picture: Option<Handle<Image>>,
+    /// Why the player cannot use this leather yet. `None` when it is available.
+    pub locked: Option<String>,
+}
+
+/// What the player selected on the first screen. `game_ui` changes it.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Choice {
+    pub item: Option<Id>,
+    pub leather: Option<Id>,
+}
+
+/// The step on the bench.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct StepView {
+    pub item: String,
+    pub leather: String,
+    /// Starts at 1.
+    pub number: usize,
+    pub count: usize,
+    /// The groups of steps in the correct order. Large items have up to 100 steps.
+    /// If it is empty, the screen shows each step.
+    pub groups: Vec<StepGroup>,
+    /// For example `Punch the holes`.
+    pub name: String,
+    pub tool: String,
+    pub can_skip: bool,
+    pub can_go_back: bool,
+    /// One line, for example why a tool does not work now.
+    pub note: Option<String>,
+}
+
+/// Steps that follow each other and have one name, for example `Glue`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StepGroup {
+    pub name: String,
+    /// The number of steps in this group.
+    pub count: usize,
+}
+
+impl StepView {
+    /// The group of this step and the number of the step in that group. The number starts at 1.
+    pub fn group(&self) -> Option<(&StepGroup, usize)> {
+        let mut before = 0;
+        self.groups.iter().find_map(|group| {
+            let number = self.number.checked_sub(before).filter(|n| (1..=group.count).contains(n));
+            before += group.count;
+            number.map(|number| (group, number))
+        })
+    }
+
+    /// The steps before each long mark on the ruler, from 0 to all steps.
+    pub fn marks(&self) -> Vec<usize> {
+        if self.groups.is_empty() {
+            return (0..=self.count).collect();
+        }
+        let ends = self.groups.iter().scan(0, |sum, group| {
+            *sum += group.count;
+            Some(*sum)
+        });
+        std::iter::once(0).chain(ends).collect()
+    }
+}
+
+/// The help for the step on the bench.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct HelpView {
+    pub what: String,
+    pub why: String,
+    /// What the player can see after a usual mistake.
+    pub mistake: String,
+    /// The movement example. `app` can draw a moving picture into this image.
+    pub movement: Option<Handle<Image>>,
+}
+
+/// The tools and leathers in the tool book.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ToolBook {
+    pub tools: Vec<BookEntry>,
+    pub leathers: Vec<BookEntry>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BookEntry {
+    pub id: Id,
+    pub name: String,
+    /// The heading in the list, for example `Punch and join`.
+    pub group: String,
+    /// A title and a text for each part of the page, for example `What it is for`.
+    pub texts: Vec<(String, String)>,
+    pub picture: Option<Handle<Image>>,
+}
+
+/// The finished item.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ResultView {
+    pub item: String,
+    pub leather: String,
+    /// 0..=100
+    pub quality: u8,
+    /// Only the parts that this item uses.
+    pub parts: Vec<PartView>,
+    /// The sale price in coins. `None` when there is no shop, or in practice mode.
+    pub price: Option<u32>,
+    /// The player cannot keep or sell a practice item.
+    pub practice: bool,
+    /// `None` when the 3D item itself is behind the screen.
+    pub picture: Option<Handle<Image>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PartView {
+    pub name: String,
+    /// 0..=100
+    pub value: u8,
+    /// What to say when this part is the best one.
+    pub good: String,
+    /// What to say when the player must practise this part.
+    pub practise: String,
+}
+
+impl ResultView {
+    /// The best part, and the one thing to practise.
+    /// With equal values, the first part wins. One part is never both.
+    /// There is nothing to practise when all parts have the value 100.
+    pub fn feedback(&self) -> (Option<&PartView>, Option<&PartView>) {
+        let practise = self.parts.iter().min_by_key(|p| p.value).filter(|p| p.value < 100);
+        let good = self
+            .parts
+            .iter()
+            .filter(|p| practise.is_none_or(|worst| !std::ptr::eq(*p, worst)))
+            .rev()
+            .max_by_key(|p| p.value);
+        (good, practise)
+    }
+}
+
+/// The finished items.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Shelf {
+    pub items: Vec<ShelfItem>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ShelfItem {
+    pub id: Id,
+    pub name: String,
+    pub leather: String,
+    pub quality: u8,
+    pub picture: Option<Handle<Image>>,
+    /// The item is sold. Its photo stays.
+    pub sold: bool,
+    /// What the shop pays now. `None` when the player cannot sell the item.
+    pub offer: Option<u32>,
+}
+
+/// What the shop sells. For the items that the player can sell, see `ShelfItem::offer`.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct ShopView {
+    pub coins: u32,
+    /// `None` when all items are open.
+    pub next: Option<NextTier>,
+    pub tools: Vec<Goods>,
+    pub leathers: Vec<Goods>,
+    /// The free scrap that the player has now, in one line. `None` hides this part.
+    pub scrap: Option<String>,
+}
+
+/// What the player must do to open more items.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NextTier {
+    /// For example `Make 2 items with quality 60 or more.`
+    pub text: String,
+    pub done: usize,
+    pub needed: usize,
+}
+
+/// One tool or leather in the shop, with a table of prices.
+#[derive(Clone, Debug, Default)]
+pub struct Goods {
+    pub id: Id,
+    pub name: String,
+    /// The heading in the list.
+    pub group: String,
+    /// What it is for.
+    pub text: String,
+    pub picture: Option<Handle<Image>>,
+    /// Why the player cannot buy it yet.
+    pub locked: Option<String>,
+    /// What the player has, for example `You have 2 sheets.`
+    pub stock: Option<String>,
+    /// The names of the columns, for example `Basic`, `Good`, `Master`.
+    pub columns: Vec<String>,
+    pub rows: Vec<GoodsRow>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GoodsRow {
+    /// For example `300 x 200 mm`. Empty when there is only one row.
+    pub name: String,
+    /// One for each column.
+    pub offers: Vec<Offer>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Offer {
+    /// `app` selects this name. `UiAction::Buy` gives it back.
+    pub id: Id,
+    pub price: u32,
+    /// The player has this level or a better one.
+    pub owned: bool,
+}
+
+/// One line for the player, for example when the save fails. `app` sets it.
+/// It stays until the player closes it or `app` removes it.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notice(pub Option<String>);
+
+/// The screens that this stage of the game has.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stages {
+    pub shop: bool,
+    pub character: bool,
+}
+
+impl Catalog {
+    pub fn item(&self, id: &str) -> Option<&ItemView> {
+        self.items.iter().find(|i| i.id == id)
+    }
+
+    pub fn leather(&self, id: &str) -> Option<&LeatherView> {
+        self.leathers.iter().find(|l| l.id == id)
+    }
+}
+
+/// Why the player cannot start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CannotStart {
+    NoItem,
+    NoLeather,
+    /// The reason from the data.
+    Reason(String),
+}
+
+impl Choice {
+    /// Checks the choice against the catalog.
+    pub fn check(&self, catalog: &Catalog) -> Result<(Id, Id), CannotStart> {
+        self.check_for(catalog, false)
+    }
+
+    /// The same check for practice, where nothing is locked.
+    pub fn check_practice(&self, catalog: &Catalog) -> Result<(Id, Id), CannotStart> {
+        self.check_for(catalog, true)
+    }
+
+    fn check_for(&self, catalog: &Catalog, practice: bool) -> Result<(Id, Id), CannotStart> {
+        let item =
+            self.item.as_deref().and_then(|id| catalog.item(id)).ok_or(CannotStart::NoItem)?;
+        if let Some(reason) = item.locked.as_ref().filter(|_| !practice) {
+            return Err(CannotStart::Reason(reason.clone()));
+        }
+        let leather = self
+            .leather
+            .as_deref()
+            .and_then(|id| catalog.leather(id))
+            .ok_or(CannotStart::NoLeather)?;
+        if let Some(reason) = leather.locked.as_ref().filter(|_| !practice) {
+            return Err(CannotStart::Reason(reason.clone()));
+        }
+        if let Some((_, reason)) = item.not_suitable.iter().find(|(id, _)| *id == leather.id) {
+            return Err(CannotStart::Reason(reason.clone()));
+        }
+        Ok((item.id.clone(), leather.id.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parts(values: &[u8]) -> ResultView {
+        let parts = values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| PartView { name: format!("p{i}"), value: *v, ..default() })
+            .collect();
+        ResultView { parts, ..default() }
+    }
+
+    fn names(r: &ResultView) -> (Option<&str>, Option<&str>) {
+        let (good, practise) = r.feedback();
+        (good.map(|p| p.name.as_str()), practise.map(|p| p.name.as_str()))
+    }
+
+    #[test]
+    fn feedback_takes_the_best_and_the_worst_part() {
+        assert_eq!(names(&parts(&[86, 88, 71, 84])), (Some("p1"), Some("p2")));
+    }
+
+    #[test]
+    fn one_part_is_not_good_and_bad_at_once() {
+        assert_eq!(names(&parts(&[60])), (None, Some("p0")));
+        assert_eq!(names(&parts(&[70, 70, 70])), (Some("p1"), Some("p0")));
+        assert_eq!(names(&parts(&[])), (None, None));
+    }
+
+    #[test]
+    fn a_perfect_item_has_nothing_to_practise() {
+        assert_eq!(names(&parts(&[100, 100])), (Some("p0"), None));
+    }
+
+    fn catalog() -> Catalog {
+        let item = |id: &str| ItemView { id: id.into(), ..default() };
+        let leather = |id: &str| LeatherView { id: id.into(), ..default() };
+        Catalog {
+            items: vec![
+                ItemView {
+                    not_suitable: vec![("soft".into(), "It is too soft for a belt.".into())],
+                    ..item("belt")
+                },
+                ItemView { locked: Some("Make two card holders first.".into()), ..item("wallet") },
+            ],
+            leathers: vec![leather("veg"), leather("soft")],
+        }
+    }
+
+    fn check(item: &str, leather: &str) -> Result<(Id, Id), CannotStart> {
+        Choice { item: Some(item.into()), leather: Some(leather.into()) }.check(&catalog())
+    }
+
+    #[test]
+    fn a_good_choice_can_start() {
+        assert_eq!(check("belt", "veg"), Ok(("belt".into(), "veg".into())));
+    }
+
+    #[test]
+    fn a_bad_choice_says_why() {
+        assert_eq!(Choice::default().check(&catalog()), Err(CannotStart::NoItem));
+        assert_eq!(check("belt", "gone"), Err(CannotStart::NoLeather));
+        let reason = |r: &str| Err(CannotStart::Reason(r.into()));
+        assert_eq!(check("belt", "soft"), reason("It is too soft for a belt."));
+        assert_eq!(check("wallet", "veg"), reason("Make two card holders first."));
+    }
+
+    #[test]
+    fn a_step_knows_its_group() {
+        let group = |name: &str, count| StepGroup { name: name.into(), count };
+        let mut step = StepView {
+            number: 4,
+            count: 6,
+            groups: vec![group("Cut", 3), group("Glue", 2), group("Stitch", 1)],
+            ..default()
+        };
+        let found = |step: &StepView| step.group().map(|(g, n)| (g.name.clone(), n));
+        assert_eq!(found(&step), Some(("Glue".into(), 1)));
+        assert_eq!(step.marks(), [0, 3, 5, 6]);
+        step.number = 3;
+        assert_eq!(found(&step), Some(("Cut".into(), 3)));
+        step.number = 7;
+        assert_eq!(found(&step), None);
+        step.groups.clear();
+        assert_eq!(step.marks().len(), 7);
+    }
+}
