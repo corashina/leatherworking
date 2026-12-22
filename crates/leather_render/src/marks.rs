@@ -35,6 +35,8 @@ const EDGE: f32 = 10.0;
 pub struct Extra {
     /// Wet places: centre and radius.
     pub wet: Vec<(Point, f32)>,
+    /// Scars and bites of the animal: centre and radius.
+    pub flaws: Vec<(Point, f32)>,
     pub skive_width_mm: f32,
     /// Edges of the pieces that are glued to this piece. Work on one edge changes all layers.
     pub joined_edges: Vec<EdgeState>,
@@ -223,6 +225,10 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
             StepKind::Glue => cover(*at, 5.0, 1.5, 1, 1.0),
             _ => {}
         }
+    }
+    // A healed skin is darker than the leather around it.
+    for (at, radius) in &extra.flaws {
+        cover(*at, radius.max(CELL_MM), radius.max(CELL_MM), 0, 0.8);
     }
     for (at, radius) in &extra.wet {
         cover(*at, *radius, 3.5, 2, 1.0);

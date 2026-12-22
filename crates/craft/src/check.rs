@@ -10,6 +10,9 @@ use crate::work::ItemWork;
 impl ItemWork {
     /// Finds records that do not agree with the item data.
     pub(crate) fn check(&self) -> Result<(), &'static str> {
+        if self.hide().is_some_and(|hide| !hide.is_correct()) {
+            return Err("the sheet is wrong");
+        }
         let steps: Vec<_> = self.job().steps().collect();
         if self.log.is_empty() || self.log.len() > steps.len() {
             return Err("the number of steps is wrong");

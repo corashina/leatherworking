@@ -12,6 +12,7 @@ mod check;
 mod cover;
 mod follow;
 mod gesture;
+mod hide;
 mod log;
 mod plan;
 mod progress;
@@ -22,6 +23,7 @@ mod view;
 mod work;
 
 pub use gesture::*;
+pub use hide::*;
 pub use score::PartScores;
 pub use target::*;
 pub use view::*;

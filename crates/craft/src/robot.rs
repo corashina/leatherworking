@@ -25,7 +25,7 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
     let mut out = Vec::new();
     match work.target() {
         Target::Layout { pieces } => {
-            let sheet = work.job().sheet();
+            let sheet = work.sheet();
             for (i, piece) in pieces.into_iter().enumerate() {
                 let placed = sheet.pieces.iter().find(|p| p.piece == piece);
                 // A piece of another leather is not on the sheet.

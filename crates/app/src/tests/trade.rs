@@ -180,6 +180,71 @@ fn a_bought_sheet_is_used_at_the_end_of_the_first_step() {
 }
 
 #[test]
+fn the_player_lays_the_patterns_on_the_bought_sheet() {
+    let mut app = shop_game();
+    buy(&mut app, sheet_offer("pull_up", "panel", Grade::Standard));
+    let start = UiAction::Start { item: "key_fob".into(), leather: "pull_up/standard".into() };
+    act(&mut app, start.clone());
+    let hide = work(&app).hide().unwrap().clone();
+    assert_eq!((hide.width_mm, hide.height_mm, hide.used.len()), (300.0, 200.0, 0));
+    assert_eq!(hide.flaws.len(), save(&app).shop().sheets()[0].flaws.len());
+    let good = hide.good[0].clone();
+    let put = |app: &mut App, x: f32, y: f32| {
+        let at = leather_core::Point { x: good.at.x + x, y: good.at.y + y };
+        let turn_deg = if good.turned { 90.0 } else { 0.0 };
+        send(app, Gesture::Place { piece: good.piece.clone(), at, turn_deg });
+    };
+    command(&mut app, Command::Play { until: None, player: CAREFUL });
+    put(&mut app, -200.0, 0.0);
+    act(&mut app, UiAction::NextStep);
+    assert_eq!((step(&app), notice(&app)), ("choose", "A pattern is not fully on the leather."));
+    assert!(save(&app).shop().sheets()[0].used.is_empty());
+    // The player does not have to be exact.
+    put(&mut app, -2.5, -2.5);
+    act(&mut app, UiAction::NextStep);
+    assert_eq!(step(&app), "mark");
+    play(&mut app, "end", CAREFUL);
+    act(&mut app, UiAction::MakeAgain);
+    let second = work(&app).hide().unwrap();
+    assert_eq!((second.id, second.used.len()), (hide.id, hide.good.len()));
+    // Practice has simple sheets.
+    act(&mut app, UiAction::StartPractice { item: "key_fob".into(), leather: "pull_up".into() });
+    assert!(work(&app).hide().is_none());
+}
+
+#[test]
+fn each_item_fits_on_the_sheet_that_the_shop_tells() {
+    let catalog = shop::Catalog::new(
+        shop::Prices::built_in(),
+        shop::Facts::from_data(leather_data::catalog()),
+    )
+    .unwrap();
+    for item in crate::views::ITEMS {
+        for leather in crate::views::LEATHERS {
+            for size in &catalog.prices().leathers[leather].sheets {
+                if catalog.sheets_needed(item, leather, size) != Some(1) {
+                    continue;
+                }
+                let mut sheet = shop::Shop::new(&catalog, 3).scrap().clone();
+                (sheet.leather, sheet.size_mm) = (leather.into(), catalog.prices().sheets[size]);
+                let mut work = ItemWork::start(item, leather, "AB").unwrap();
+                let first = work.step().unwrap();
+                let hide = crate::own_sheet::hide(&work, &[&sheet]);
+                let hide = hide.unwrap_or_else(|| panic!("{item} {leather} {size}"));
+                work.set_hide(hide.clone()).unwrap();
+                craft::robot::play_step(&mut work, &Player::PERFECT);
+                let outlines = crate::own_sheet::outlines(&work, &hide, &sheet).unwrap();
+                assert_eq!(outlines.len(), hide.good.len());
+                work.apply(Gesture::NextStep).unwrap();
+                let score = work.step_score(&first.id).unwrap();
+                let flaws: usize = outlines.iter().map(|o| sheet.flaws_on(o).count()).sum();
+                assert_eq!(usize::from(score), 100 - 15 * flaws, "{item} {leather} {size}");
+            }
+        }
+    }
+}
+
+#[test]
 fn work_continues_and_a_different_item_needs_a_yes() {
     let mut app = shop_game();
     buy(&mut app, sheet_offer("pull_up", "panel", Grade::Standard));

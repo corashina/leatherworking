@@ -1,9 +1,10 @@
 use leather_core::{MAX_TENSION, Point, path_length, point_along};
-use leather_data::{Action, Job, Step, StepKind, catalog};
+use leather_data::{Action, Job, Sheet, Step, StepKind, catalog};
 use serde::{Deserialize, Serialize};
 
 use crate::follow::START_REACH_MM;
 use crate::gesture::{Change, Gesture, Refused};
+use crate::hide::Hide;
 use crate::log::*;
 use crate::plan::{HitTool, Plan, Shape};
 use crate::progress::{first_open_piece, is_ready, last_piece, progress, remove_last_piece};
@@ -26,6 +27,9 @@ pub struct ItemWork {
     pub(crate) item: String,
     pub(crate) leather: String,
     pub(crate) initials: String,
+    /// The sheet of the player. `None`: a new sheet that is just large enough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) hide: Option<Hide>,
     /// One record for each step until the current step.
     pub(crate) log: Vec<StepLog>,
     /// The piece below the tool, until the player lifts it. It is not in the text: after a load,
@@ -49,7 +53,7 @@ impl ItemWork {
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
         let (item, leather) = (item.into(), leather.into());
-        Ok(Self { version: VERSION, item, leather, initials, log, held: None })
+        Ok(Self { version: VERSION, item, leather, initials, hide: None, log, held: None })
     }
 
     pub fn item(&self) -> &str {
@@ -62,6 +66,24 @@ impl ItemWork {
 
     pub fn initials(&self) -> &str {
         &self.initials
+    }
+
+    /// The player starts on this sheet. It works only while the first step is empty.
+    pub fn set_hide(&mut self, hide: Hide) -> Result<(), Refused> {
+        if self.log.len() > 1 || !self.current().is_empty() || !hide.is_correct() {
+            return Err(Refused::WrongGesture);
+        }
+        self.hide = Some(hide);
+        Ok(())
+    }
+
+    pub fn hide(&self) -> Option<&Hide> {
+        self.hide.as_ref()
+    }
+
+    /// The sheet of the layout step, with a good place for each pattern of the main leather.
+    pub fn sheet(&self) -> Sheet {
+        self.hide.as_ref().map_or_else(|| self.job().sheet(), Hide::sheet)
     }
 
     pub fn job(&self) -> Job<'static> {
@@ -275,7 +297,7 @@ impl ItemWork {
         if !is_ready(plan, self.current()) {
             return Err(Refused::TooEarly(self.too_early()));
         }
-        let score = step_score(&self.job(), plan, self.current());
+        let score = step_score(&self.job(), self.hide(), plan, self.current());
         self.current_mut().state = State::Done;
         let more = self.open_next();
         Ok(if more { Change::StepDone(score) } else { Change::ItemDone })
@@ -389,7 +411,7 @@ impl ItemWork {
         let job = self.job();
         self.worked()
             .filter(|(_, _, log)| log.state == State::Done)
-            .map(|(step, plan, log)| (step, step_score(&job, &plan, log)))
+            .map(|(step, plan, log)| (step, step_score(&job, self.hide(), &plan, log)))
             .collect()
     }
 
@@ -397,7 +419,7 @@ impl ItemWork {
     pub fn step_score(&self, step_id: &str) -> Option<u8> {
         let (step, plan, log) = self.worked().find(|(step, _, _)| step.id == step_id)?;
         debug_assert_eq!(step.id, log.id);
-        (log.state == State::Done).then(|| step_score(&self.job(), &plan, log))
+        (log.state == State::Done).then(|| step_score(&self.job(), self.hide(), &plan, log))
     }
 
     /// `None` for a part that the item does not use, or that has no complete step yet.

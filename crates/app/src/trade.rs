@@ -12,10 +12,11 @@ use leather_core::Point;
 use leather_data::catalog as data;
 use shop::ecs::{ShopCatalog, ShopOutput};
 use shop::{
-    Catalog, Grade, Layout, Mode, SaveGame, Sheet, Shop, ShopAction, ShopError, ShopEvent, SizeMm,
-    ToolLevel, find_layout, pack, work_part,
+    Catalog, Grade, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
+    ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
 };
 
+use crate::own_sheet;
 use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
 
@@ -175,8 +176,33 @@ impl Trade<'_> {
         let _ = self.act(save, ShopAction::GiveUp { mode: Mode::Shop });
     }
 
+    /// Puts the sheet of the player on the bench. Gives `false` when the patterns of `work` are
+    /// already on a sheet of another grade. Then the work must start again.
+    pub fn lay_sheet(&mut self, save: &mut SaveGame, work: &mut ItemWork) -> bool {
+        let job = save.shop().job(Mode::Shop).filter(|job| job.grade.is_none());
+        let (Some(_), Mode::Shop, Some(grade)) = (job, self.mode(), self.on_bench.grade) else {
+            return true;
+        };
+        let leather = work.leather().to_string();
+        let sheets = |save: &SaveGame| -> Vec<Sheet> {
+            let sheets = stock(save.shop(), &leather).filter(|sheet| sheet.grade == grade);
+            sheets.cloned().collect()
+        };
+        let mut own = sheets(save);
+        if work.hide().is_some_and(|hide| own.iter().any(|sheet| sheet.id == hide.id)) {
+            return true;
+        }
+        let mut hide = own_sheet::hide(work, &own.iter().collect::<Vec<_>>());
+        if hide.is_none() && grade == Grade::Scrap {
+            new_free_sheet(save, &self.catalog.0, Mode::Shop);
+            own = sheets(save);
+            hide = own_sheet::hide(work, &own.iter().collect::<Vec<_>>());
+        }
+        hide.is_none_or(|hide| work.set_hide(hide).is_ok())
+    }
+
     /// Takes the leather from the stock at the end of the layout step. The error is for the player.
-    pub fn use_leather(&mut self, save: &mut SaveGame) -> Result<(), String> {
+    pub fn use_leather(&mut self, save: &mut SaveGame, work: &ItemWork) -> Result<(), String> {
         let mode = self.mode();
         let Some(job) = save.shop().job(mode).filter(|job| job.grade.is_none()) else {
             return Ok(());
@@ -191,6 +217,17 @@ impl Trade<'_> {
                 self.cut_from(save, sheet, outlines)?;
             }
             return Ok(());
+        }
+        let own = work.hide().and_then(|hide| {
+            let sheet = stock(save.shop(), &leather).find(|sheet| sheet.id == hide.id)?;
+            Some((sheet.id, own_sheet::outlines(work, hide, sheet)))
+        });
+        if let Some((sheet, outlines)) = own {
+            let outlines = outlines.map_err(|error| match error {
+                PlaceError::NoSpace => "The patterns are too near to each other or to a used part.",
+                _ => "A pattern is not fully on the leather.",
+            })?;
+            return self.cut_from(save, sheet, outlines);
         }
         let grade = self.on_bench.grade.ok_or(NO_LEATHER)?;
         let mut layout = find_in_stock(save.shop(), &pieces, &leather, grade);

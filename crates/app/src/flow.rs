@@ -94,7 +94,14 @@ impl Game<'_, '_> {
         }
         let (leather, _) = trade::read_leather_id(leather);
         let saved = save::read_job(save, mode, &mut self.notice);
-        match saved.map_or_else(|| ItemWork::start(item, leather, INITIALS), Ok) {
+        let mut on_sheet =
+            |mut work: ItemWork| self.trade.lay_sheet(save, &mut work).then_some(work);
+        let work = match saved.and_then(&mut on_sheet) {
+            Some(work) => Ok(work),
+            None => ItemWork::start(item, leather, INITIALS)
+                .map(|work| on_sheet(work.clone()).unwrap_or(work)),
+        };
+        match work {
             Ok(work) => {
                 save::store_grade(save, self.trade.on_bench.grade);
                 save::open_work(save, &self.trade.work_name(&work), &work);
@@ -207,10 +214,10 @@ impl Game<'_, '_> {
             && *gesture == Gesture::NextStep
             && work.can_go_next()
             && work.step().is_some_and(layout)
-            && let Err(reason) = self.trade.use_leather(&mut self.save.0)
+            && let Err(reason) = self.trade.use_leather(&mut self.save.0, work)
         {
             self.notice.0 = Some(reason);
-            return Err(Refused::TooEarly("You have no leather for this item."));
+            return Err(Refused::TooEarly("Put the patterns on free leather."));
         }
         work.apply(tool_help::assist(work, gesture.clone(), help))
     }
