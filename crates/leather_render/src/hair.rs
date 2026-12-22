@@ -125,12 +125,17 @@ impl Coat {
             && a.extra.openings == b.extra.openings
             && a.extra.wet == b.extra.wet
             && a.extra.form == b.extra.form
+            && (a.extra.form.is_flat() || a.place.rotation == b.place.rotation)
     }
 }
 
-/// A piece on the bench has hair only when its grain side is up. A piece that stands has hair too.
+/// The grain side does not look down to the bench. If it looks down, nobody sees the hair.
+fn grain_up(turn: Quat) -> bool {
+    (turn * Vec3::Y).y > -0.5
+}
+
 fn coats(drawings: &Drawings) -> Vec<Coat> {
-    let up = |p: &PieceDrawing| (p.place.rotation * Vec3::Y).y > -0.5;
+    let up = |p: &PieceDrawing| !p.extra.form.is_flat() || grain_up(p.place.rotation);
     let pieces = drawings.pieces.iter();
     let hairy = pieces.filter(|p| p.look.hair.is_some() && up(p));
     let coat = |piece: &PieceDrawing| {
@@ -378,6 +383,12 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
         let place = Point { x: root.x, y: root.y };
         if !free(place) {
             continue;
+        }
+        if !form.is_flat() {
+            let turn = form.place(Vec3::new(place.x, top, -place.y)).0.rotation;
+            if !grain_up(piece.place.rotation * Quat::from(turn)) {
+                continue;
+            }
         }
         let wet = wetness(&piece.extra.wet, place);
         let mut points = if curly {

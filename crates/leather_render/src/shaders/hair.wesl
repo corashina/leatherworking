@@ -71,7 +71,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
     }
     if cover < 0.06 { discard; }
-    pbr.N = normalize(side * round + front * sqrt(1.0 - round * round));
+    // A little shorter than 1. If not, some strands that face the camera get a colour that is not
+    // a number, and make black dots.
+    pbr.N = 0.9999 * normalize(side * round + front * sqrt(1.0 - round * round));
     let matte = step(2.5, count);
     let open = in.uv_b.y;
     // Light goes through the strands, so the shadow between them keeps some colour.
