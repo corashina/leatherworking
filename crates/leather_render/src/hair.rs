@@ -1,0 +1,431 @@
+//! Hair and wool: each strand is a thin band that always faces the camera.
+//!
+//! `POSITION` is the centre of the strand, `NORMAL` is its direction. `UV_0` is the side, -1 or 1,
+//! and the place from the root to the end. `UV_1` is half of the width in world units, and the
+//! occlusion. `COLOR` is the colour of the strand, then
+//! the number of fibres in it.
+
+use std::f32::consts::TAU;
+
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::light::NotShadowCaster;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
+use leather_core::ecs::{BenchSet, MM_TO_WORLD};
+use leather_core::{Point, polygon_contains};
+
+use crate::arrange::{Drawings, PieceDrawing};
+use crate::look::Hair;
+
+/// All pieces together. Large pieces get fewer and wider strands, so the cost has a limit.
+const MOST_POINTS: usize = 600_000;
+
+pub type HairMaterial = ExtendedMaterial<StandardMaterial, HairExt>;
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
+pub struct HairExt {}
+
+impl MaterialExtension for HairExt {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://leather_render/shaders/hair.wesl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "embedded://leather_render/shaders/hair.wesl".into()
+    }
+
+    // The other passes do not know the width of the strands.
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+pub struct HairPlugin;
+
+impl Plugin for HairPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "shaders/hair.wesl");
+        app.add_plugins(MaterialPlugin::<HairMaterial>::default())
+            .init_resource::<DrawnHair>()
+            .add_systems(
+                Update,
+                draw_hair.run_if(resource_changed::<Drawings>).after(BenchSet::Draw),
+            );
+    }
+}
+
+/// The hair on the screen now, for each piece.
+#[derive(Resource, Default)]
+struct DrawnHair {
+    material: Option<Handle<HairMaterial>>,
+    pieces: HashMap<String, (Entity, Coat)>,
+}
+
+/// All that changes the strands of one piece.
+#[derive(Clone, PartialEq)]
+struct Coat {
+    piece: PieceDrawing,
+    /// The outlines of the pieces above, in the space of this piece.
+    covers: Vec<Vec<Point>>,
+}
+
+impl Coat {
+    fn same_strands(&self, other: &Self) -> bool {
+        let (a, b) = (&self.piece, &other.piece);
+        self.covers == other.covers
+            && a.look == b.look
+            && a.view.outline == b.view.outline
+            && a.view.thickness_mm == b.view.thickness_mm
+            && a.view.round_holes == b.view.round_holes
+            && a.extra.openings == b.extra.openings
+            && a.extra.wet == b.extra.wet
+            && a.extra.bend == b.extra.bend
+    }
+}
+
+/// Hair is on a piece only when its grain side is up.
+fn coats(drawings: &Drawings) -> Vec<Coat> {
+    let up = |p: &PieceDrawing| (p.place.rotation * Vec3::Y).y > 0.5;
+    let pieces = drawings.pieces.iter();
+    let hairy = pieces.filter(|p| p.look.hair.is_some() && up(p));
+    let coat = |piece: &PieceDrawing| {
+        let height = piece.place.translation.y;
+        let above = drawings.pieces.iter().filter(|p| p.place.translation.y > height + 1e-4);
+        let to_piece = |p: &PieceDrawing| {
+            let change = piece.place.inverse() * p.place;
+            let points = p.view.outline.iter().map(|at| {
+                let at = change * (Vec3::new(at.x, 0.0, -at.y) * MM_TO_WORLD) / MM_TO_WORLD;
+                Point { x: at.x, y: -at.z }
+            });
+            points.collect()
+        };
+        Coat { piece: piece.clone(), covers: above.map(to_piece).collect() }
+    };
+    hairy.map(coat).collect()
+}
+
+fn draw_hair(
+    mut commands: Commands,
+    drawings: Res<Drawings>,
+    mut drawn: ResMut<DrawnHair>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<HairMaterial>>,
+) {
+    let new = coats(&drawings);
+    drawn.pieces.retain(|id, (entity, _)| {
+        let stays = new.iter().any(|c| c.piece.id == *id);
+        if !stays {
+            commands.entity(*entity).despawn();
+        }
+        stays
+    });
+    if new.is_empty() {
+        return;
+    }
+    let material = drawn.material.get_or_insert_with(|| {
+        materials.add(HairMaterial {
+            base: StandardMaterial {
+                cull_mode: None,
+                alpha_mode: AlphaMode::AlphaToCoverage,
+                ..default()
+            },
+            extension: HairExt {},
+        })
+    });
+    let material = material.clone();
+    let most = MOST_POINTS / new.len();
+    for coat in new {
+        let place = Transform::from_isometry(coat.piece.place);
+        let old = drawn.pieces.get(&coat.piece.id);
+        if let Some((entity, old)) = old
+            && old.same_strands(&coat)
+        {
+            commands.entity(*entity).insert(place);
+            continue;
+        }
+        let mesh = Mesh3d(meshes.add(hair_mesh(&coat.piece, &coat.covers, most)));
+        let entity = match old {
+            Some((entity, _)) => {
+                commands.entity(*entity).insert((mesh, place));
+                *entity
+            }
+            None => {
+                let hair = (mesh, MeshMaterial3d(material.clone()), place, NotShadowCaster);
+                commands.spawn(hair).id()
+            }
+        };
+        drawn.pieces.insert(coat.piece.id.clone(), (entity, coat));
+    }
+}
+
+/// Random numbers, 0 to 1. The same place always gives the same number.
+fn random(x: i32, y: i32, seed: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9e37_79b1)
+        ^ (y as u32).wrapping_mul(0x85eb_ca77)
+        ^ seed.wrapping_mul(0xc2b2_ae3d);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h & 0xff_ffff) as f32 / 16_777_216.0
+}
+
+/// Smooth noise, 0 to 1.
+fn noise(p: Vec2, seed: u32) -> f32 {
+    let c = p.floor();
+    let f = p - c;
+    let u = f * f * (3.0 - 2.0 * f);
+    let (x, y) = (c.x as i32, c.y as i32);
+    let row = |y: i32| random(x, y, seed).lerp(random(x + 1, y, seed), u.x);
+    row(y).lerp(row(y + 1), u.y)
+}
+
+/// The centre of the nearest lock and its random numbers.
+fn lock(at: Vec2, size: f32) -> (Vec2, [f32; 3]) {
+    let c = (at / size).floor();
+    let mut best = (f32::MAX, Vec2::ZERO, [0.0; 3]);
+    for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
+        let (x, y) = (c.x as i32 + i, c.y as i32 + j);
+        let numbers = [2, 3, 4].map(|seed| random(x, y, seed));
+        let inside = Vec2::new(random(x, y, 5), random(x, y, 6)) * 0.8 + 0.1;
+        let centre = (Vec2::new(x as f32, y as f32) + inside) * size;
+        let away = centre.distance_squared(at);
+        if away < best.0 {
+            best = (away, centre, numbers);
+        }
+    }
+    (best.1, best.2)
+}
+
+#[derive(Default)]
+struct Strands {
+    positions: Vec<[f32; 3]>,
+    directions: Vec<[f32; 3]>,
+    places: Vec<[f32; 2]>,
+    extra: Vec<[f32; 2]>,
+    colors: Vec<[f32; 4]>,
+    indices: Vec<u32>,
+}
+
+impl Strands {
+    /// Adds one strand. The points are in mm.
+    fn add(&mut self, points: &[Vec3], width_mm: f32, color: Vec4, dark: impl Fn(f32) -> f32) {
+        let first = self.positions.len() as u32;
+        let last = points.len() - 1;
+        for (i, point) in points.iter().enumerate() {
+            let direction = points[(i + 1).min(last)] - points[i.saturating_sub(1)];
+            let t = i as f32 / last as f32;
+            // The strand becomes thin at its end.
+            let half = width_mm / 2.0 * (1.0 - 0.75 * t.powi(3)) * MM_TO_WORLD;
+            for side in [-1.0, 1.0] {
+                self.positions.push((*point * MM_TO_WORLD).to_array());
+                self.directions.push(direction.normalize_or(Vec3::X).to_array());
+                self.places.push([side, t]);
+                self.extra.push([half, dark(t)]);
+                self.colors.push(color.to_array());
+            }
+            if i < last {
+                let a = first + 2 * i as u32;
+                self.indices.extend([a, a + 1, a + 3, a, a + 3, a + 2]);
+            }
+        }
+    }
+
+    fn build(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.directions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.places)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.extra)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+            .with_inserted_indices(Indices::U32(self.indices))
+    }
+}
+
+fn wetness(wet: &[(Point, f32)], at: Point) -> f32 {
+    let inside = |(centre, r): &(Point, f32)| ((r - centre.distance(at)) / 3.0).clamp(0.0, 1.0);
+    wet.iter().map(inside).fold(0.0, f32::max)
+}
+
+/// A strand that lies on the hide.
+fn straight(hair: &Hair, root: Vec2, r: [f32; 4], wet: f32, count: usize) -> Vec<Vec3> {
+    let (centre, l) = lock(root, hair.lock_mm);
+    let slow = noise(root * 0.035, 11) - 0.5;
+    let angle = slow * 1.5 + (l[0] - 0.5) * 0.30 + (r[0] - 0.5) * 0.34 * (1.0 - 0.6 * wet);
+    let sideways = (r[1] - 0.5) * 0.10 + (l[1] - 0.5) * 0.12;
+    let length = hair.length_mm * (0.65 + 0.5 * r[2]);
+    // The strands lie in layers. `rise` is the height of this one.
+    let stand = (1.0 - hair.lie) * hair.length_mm;
+    let rise = (0.25 + 1.5 * r[3] + stand * l[2]) * (1.0 - 0.55 * wet);
+    let mut at = root;
+    let mut points = Vec::with_capacity(count);
+    for i in 0..count {
+        let t = i as f32 / (count - 1) as f32;
+        let up = rise * (1.0 - (-7.0 * t).exp()) * (1.0 - 0.35 * t * t);
+        points.push(Vec3::new(at.x, up, -at.y));
+        let turn = angle + sideways * 6.0 * t;
+        at += Vec2::from_angle(turn) * length / (count - 1) as f32;
+        // Wet strands stick together.
+        let side = Vec2::from_angle(turn).perp();
+        at -= side * side.dot(at - centre) * 0.16 * wet;
+    }
+    points
+}
+
+/// A strand that stands up, with the curl of its lock.
+fn curled(hair: &Hair, root: Vec2, r: [f32; 4], wet: f32, count: usize) -> Vec<Vec3> {
+    let (centre, l) = lock(root, hair.lock_mm);
+    let length = hair.length_mm * (0.86 + 0.16 * r[2]) * (1.0 - 0.35 * wet);
+    let lean = Vec2::from_angle(l[0] * TAU) * (hair.lie + 0.22 * l[1]) * length;
+    let turns = 1.2 + 0.7 * l[2];
+    let phase = l[1] * TAU + (r[0] - 0.5) * 1.5;
+    let hand = if l[0] > 0.5 { 1.0 } else { -1.0 };
+    let radius = hair.curl_mm * (0.55 + 0.7 * r[1]);
+    let together = 0.42 + 0.4 * wet;
+    let point = |i: usize| {
+        let t = i as f32 / (count - 1) as f32;
+        let circle = Vec2::from_angle(phase + hand * t * turns * TAU) * radius * t.sqrt();
+        let small = Vec2::new(
+            noise(Vec2::new(t * 5.0, r[3] * 900.0), 21) - 0.5,
+            noise(Vec2::new(t * 5.0, r[3] * 900.0), 22) - 0.5,
+        );
+        let at = root + (centre - root) * together * t + lean * t * t + circle + small * t * 0.9;
+        // The top of a lock is round.
+        let away = centre.distance(root) / hair.lock_mm;
+        let up = length * t * (1.0 - 0.42 * away * away) + circle.x * 0.35;
+        Vec3::new(at.x, up.max(0.0), -at.y)
+    };
+    (0..count).map(point).collect()
+}
+
+/// The strands of one piece. No strand starts below one of the `covers`.
+fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) -> Mesh {
+    let mut strands = Strands::default();
+    let Some(hair) = &piece.look.hair else { return strands.build() };
+    let outline = &piece.view.outline;
+    let (low, high) = leather_data::shape::bounds(outline);
+    if low.x >= high.x {
+        return strands.build();
+    }
+    let curly = hair.curl_mm > 0.0;
+    let count = if curly { 11 } else { 6 };
+    let area = (high.x - low.x) * (high.y - low.y);
+    let most = most_points as f32 / (2 * count) as f32 / area;
+    let per_mm2 = hair.per_mm2.min(most);
+    // Fewer strands are wider, so that they still cover the skin.
+    let width_mm = hair.width_mm * (hair.per_mm2 / per_mm2).sqrt();
+    let step = per_mm2.sqrt().recip();
+    let size = ((high.x - low.x) / step, (high.y - low.y) / step);
+    let top = piece.view.thickness_mm;
+    let (color, spots) = (hair.color.to_linear().to_vec3(), hair.spots.to_linear().to_vec3());
+    let holes = &piece.view.round_holes;
+    let free = |at: Point| {
+        polygon_contains(outline, at)
+            && !piece.extra.openings.iter().chain(covers).any(|o| polygon_contains(o, at))
+            && !holes.iter().any(|(centre, mm)| centre.distance(at) < mm / 2.0)
+    };
+    for (x, y) in (0..size.1 as i32).flat_map(|y| (0..size.0 as i32).map(move |x| (x, y))) {
+        let r = [31, 32, 33, 34].map(|seed| random(x, y, seed));
+        let inside = Vec2::new(random(x, y, 35), random(x, y, 36));
+        let root = Vec2::new(low.x, low.y) + (Vec2::new(x as f32, y as f32) + inside) * step;
+        let place = Point { x: root.x, y: root.y };
+        if !free(place) {
+            continue;
+        }
+        let wet = wetness(&piece.extra.wet, place);
+        let mut points = if curly {
+            curled(hair, root, r, wet, count)
+        } else {
+            straight(hair, root, r, wet, count)
+        };
+        for point in &mut points {
+            point.y += top;
+            if let Some(bend) = &piece.extra.bend {
+                *point = Vec3::from(bend.place(*point).0.translation);
+            }
+        }
+        // A spot has an edge that is not sharp, because the strands of the two colours mix.
+        let field = noise(root * 0.045, 41) * 0.7 + noise(root * 0.13, 42) * 0.3;
+        let limit = 0.5 + (hair.spotted - 0.5) * 0.7;
+        let spot = if curly {
+            hair.spotted * noise(root * 0.2, 43) * 2.0
+        } else if field + (r[2] - 0.5) * 0.09 < limit {
+            1.0
+        } else {
+            0.0
+        };
+        let own =
+            if curly { 0.88 } else { 0.72 } + if curly { 0.2 } else { 0.5 } * random(x, y, 44);
+        let color = color.lerp(spots, spot.min(1.0)) * own * (1.0 - 0.55 * wet);
+        let shade = |t: f32| {
+            if curly {
+                0.22 + 0.78 * t
+            } else {
+                // A strand in a low layer is in the shadow of the others.
+                (0.35 + 0.65 * r[3]) * (0.35 + 0.65 * (t * 4.0).min(1.0))
+            }
+        };
+        // The end of the number is different for each strand.
+        let fibres = hair.fibres + 0.49 * r[0];
+        strands.add(&points, width_mm * (0.75 + 0.5 * r[1]), color.extend(fibres), shade);
+    }
+    strands.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::look::LeatherLook;
+    use craft::PieceView;
+    use leather_data::catalog;
+
+    fn piece(id: &str, w: f32) -> PieceDrawing {
+        let p = |x, y| Point { x, y };
+        PieceDrawing {
+            id: id.into(),
+            view: PieceView {
+                outline: vec![p(0.0, 0.0), p(w, 0.0), p(w, w), p(0.0, w)],
+                thickness_mm: 1.5,
+                ..default()
+            },
+            extra: Default::default(),
+            look: LeatherLook::for_leather(catalog().leather(id).unwrap()),
+            place: Isometry3d::IDENTITY,
+        }
+    }
+
+    #[test]
+    fn a_large_piece_does_not_cost_more_than_the_limit() {
+        for id in ["hair_on_cowhide", "shearling"] {
+            let small = hair_mesh(&piece(id, 20.0), &[], MOST_POINTS).count_vertices();
+            let large = hair_mesh(&piece(id, 600.0), &[], MOST_POINTS).count_vertices();
+            assert!(small > 10_000, "{small}");
+            assert!((MOST_POINTS / 2..=MOST_POINTS).contains(&large), "{large}");
+        }
+    }
+
+    #[test]
+    fn a_piece_above_has_no_hair_through_it() {
+        let low = piece("shearling", 20.0);
+        let mut high = PieceDrawing { id: "high".into(), ..low.clone() };
+        high.place.translation.y += 0.2;
+        let coats = coats(&Drawings { pieces: vec![low, high], ..default() });
+        let count =
+            |i: usize| hair_mesh(&coats[i].piece, &coats[i].covers, MOST_POINTS).count_vertices();
+        assert_eq!(count(0), 0);
+        assert!(count(1) > 0);
+    }
+
+    #[test]
+    fn leather_without_hair_has_no_coat() {
+        let pieces = vec![piece("patent", 20.0)];
+        assert!(coats(&Drawings { pieces, ..default() }).is_empty());
+    }
+}

@@ -7,7 +7,7 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::{ShaderRef, load_shader_library};
 
-use crate::look::LeatherLook;
+use crate::look::{LeatherLook, Surface};
 
 pub type LeatherMaterial = ExtendedMaterial<StandardMaterial, LeatherExt>;
 pub type ThreadMaterial = ExtendedMaterial<StandardMaterial, ThreadExt>;
@@ -18,6 +18,7 @@ impl Plugin for MaterialsPlugin {
     fn build(&self, app: &mut App) {
         load_shader_library!(app, "shaders/noise.wesl");
         load_shader_library!(app, "shaders/edge.wesl");
+        load_shader_library!(app, "shaders/surfaces.wesl");
         embedded_asset!(app, "shaders/leather.wesl");
         embedded_asset!(app, "shaders/thread.wesl");
         app.add_plugins((
@@ -42,6 +43,25 @@ pub struct LeatherParams {
     /// The world directions of piece +x and piece +y.
     pub x_axis: Vec4,
     pub y_axis: Vec4,
+    /// The number of `Surface`.
+    pub surface: u32,
+    pub relief: f32,
+    pub crease: f32,
+    pub uneven: f32,
+    pub wet: f32,
+    pub dye: f32,
+    pub smoothest: f32,
+    pub loose: f32,
+    pub deep: LinearRgba,
+    pub core: LinearRgba,
+}
+
+/// Each of the later leathers has its marks at other places.
+fn seed(look: &LeatherLook) -> u32 {
+    match look.surface {
+        Surface::Natural => 7,
+        _ => 7 + ((look.grain_mm * 3100.0 + look.roughness * 9700.0) as u32 % 1000) * 200,
+    }
 }
 
 impl LeatherParams {
@@ -51,12 +71,22 @@ impl LeatherParams {
             grain_mm: look.grain_mm,
             pores: look.pores,
             roughness: look.roughness,
-            seed: 7,
+            seed: seed(look),
             thickness_mm,
             wax: look.wax,
             nap: look.nap,
             x_axis: (turn * Vec3::X).extend(0.0),
             y_axis: (turn * Vec3::NEG_Z).extend(0.0),
+            surface: look.surface as u32,
+            relief: look.relief_mm,
+            crease: look.crease_mm,
+            uneven: look.uneven,
+            wet: look.wet,
+            dye: look.dye,
+            smoothest: look.smoothest,
+            loose: look.loose,
+            deep: look.deep.to_linear(),
+            core: look.core.to_linear(),
         }
     }
 }

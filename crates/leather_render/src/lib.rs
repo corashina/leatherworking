@@ -3,6 +3,8 @@
 mod arrange;
 mod bend;
 mod fold;
+mod hair;
+mod leathers;
 mod letters;
 mod look;
 mod marks;
@@ -21,7 +23,7 @@ use bevy::prelude::*;
 
 pub use arrange::{Drawings, PieceDrawing, arrange};
 pub use bend::Bend;
-pub use look::LeatherLook;
+pub use look::{Hair, LeatherLook, Surface};
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
@@ -37,6 +39,7 @@ impl Plugin for LeatherRenderPlugin {
             material::MaterialsPlugin,
             scene::ScenePlugin,
             pieces::PiecesPlugin,
+            hair::HairPlugin,
             tools::ToolsPlugin,
             ready::ReadyPlugin,
         ));

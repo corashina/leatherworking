@@ -6,6 +6,7 @@ import bevy_pbr::render::{
 };
 import leather_render::shaders::noise::{hash2, value, fbm, visible};
 import leather_render::shaders::edge::cut_side;
+import leather_render::shaders::surfaces::{Place, surface, drops, NAP, HAIR, SHELL, PATENT, RAWHIDE};
 
 struct LeatherParams {
     color: vec4<f32>,
@@ -21,13 +22,36 @@ struct LeatherParams {
     // The world directions of piece +x and piece +y.
     x_axis: vec4<f32>,
     y_axis: vec4<f32>,
+    // 0 is the grain in this file. Other numbers are in `surfaces.wesl`.
+    surface: u32,
+    relief: f32,
+    // The size of the wrinkles at a bend.
+    crease: f32,
+    // How uneven the colour is. 1 is undyed leather.
+    uneven: f32,
+    // How much water and dye change the colour. 1 is undyed leather.
+    wet: f32,
+    dye: f32,
+    // The lowest roughness.
+    smoothest: f32,
+    // Loose fibres on the cut edge. 0 is dense.
+    loose: f32,
+    // The colour in creases and pores.
+    deep: vec4<f32>,
+    // The colour of the cut edge and of the back.
+    core: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> params: LeatherParams;
 // `marks.rs` gives the layout: a grid, then a list of near marks for each cell.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage, read> marks: array<vec4<f32>>;
 
-struct Grain { height: f32, wrinkle: f32, pore: f32, scar: f32 }
+struct Grain { height: f32, wrinkle: f32, pore: f32, scar: f32, tone: f32, rough: f32 }
+
+// The bend at this place, the direction across it, and the view direction on the piece.
+var<private> bent: f32 = 0.0;
+var<private> across: vec2<f32> = vec2<f32>(1.0, 0.0);
+var<private> view: vec2<f32> = vec2<f32>(0.0);
 
 // Hair pores of one size, 0 to 1. `q` has the rows along x. `size` is the distance between pores in mm.
 // Each pore stays in its cell, so one cell is enough.
@@ -80,6 +104,11 @@ fn mark_line(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, wave: f32) -> vec2<f32> {
 
 // Height in mm. `pixel` removes details that are too small to see.
 fn grain(p: vec2<f32>, pixel: f32) -> Grain {
+    if params.surface != 0u {
+        let s = surface(Place(p, pixel, params.surface, params.grain_mm, params.relief, params.pores,
+            params.seed, bent, params.crease, across, view));
+        return Grain(s.height, 0.0, s.deep, 0.0, s.tone, s.rough);
+    }
     let s = params.seed;
     let g = params.grain_mm;
     let slow = vec2<f32>(value(p * 0.11, s + 1u), value(p * 0.11 + 40.0, s + 2u)) - 0.5;
@@ -91,6 +120,7 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     let strength = 0.6 + 0.8 * value(p * 0.23, s + 7u);
 
     var out: Grain;
+    out.tone = 1.0;
     out.height = (fbm(p * 0.35, s + 8u) - 0.5) * 0.07;
     // Soft pebbles between the pores.
     let pebble = value(q * vec2<f32>(0.9, 1.15) / g, s + 9u)
@@ -256,7 +286,7 @@ fn amounts(p: vec2<f32>) -> Amounts {
 // The colour of the wear layer after dye and water.
 fn stained(color: vec3<f32>, on: Amounts) -> vec3<f32> {
     let dyed = color * vec3<f32>(0.34, 0.20, 0.135);
-    return mix(color, dyed, on.dye) * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.49, 0.43), on.wet);
+    return mix(color, dyed, on.dye * params.dye) * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.49, 0.43), on.wet * params.wet);
 }
 
 fn turned(v: vec3<f32>, turn: vec4<f32>) -> vec3<f32> {
@@ -270,6 +300,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let zone = in.uv_b.y;
     let pixel = max(length(dpdx(p)), length(dpdy(p)));
     let side_pixel = max(length(dpdx(in.world_position.xyz)), length(dpdy(in.world_position.xyz))) * 10.0;
+    // The later leathers keep more detail at a low view.
+    let least = min(length(dpdx(p)), length(dpdy(p)));
+    let detail = select(pixel, min(pixel, least * 2.0), params.surface != 0u);
     let n = normalize(in.world_normal);
 
     // Soft colour changes over 10 to 40 mm, and a weaker change over 2 to 5 mm.
@@ -277,8 +310,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let slow2 = fbm(p * 0.09 + 31.0, params.seed + 21u) - 0.5;
     let mottle = fbm(p * 0.42, params.seed + 22u) - 0.5;
     var base = params.color.rgb;
-    base *= 1.0 + slow * 0.36 + mottle * 0.10;
-    base *= mix(vec3<f32>(0.99, 1.0, 1.03), vec3<f32>(1.03, 0.97, 0.88), clamp(slow2 * 1.7 + 0.5, 0.0, 1.0));
+    base *= 1.0 + (slow * 0.36 + mottle * 0.10) * params.uneven;
+    base *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.99, 1.0, 1.03), vec3<f32>(1.03, 0.97, 0.88), clamp(slow2 * 1.7 + 0.5, 0.0, 1.0)), params.uneven);
+    // The colour of the cut edge before the light and dark of its fibres.
+    var core = base * vec3<f32>(1.66, 1.51, 1.33);
+    if params.surface != 0u { core = params.core.rgb * (1.0 + slow * 0.2 + mottle * 0.1); }
 
     // The directions of the piece at this place. On a bent piece, each vertex has its own turn.
     var x_axis = params.x_axis.xyz;
@@ -293,18 +329,25 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         up = to_world * turned(vec3<f32>(0.0, 1.0, 0.0), turn);
         vertical = up;
     }
+    @if(VERTEX_COLORS) {
+        // The leather turns around the line of the bend.
+        let line = vec2<f32>(in.color.x, -in.color.z);
+        if dot(line, line) > 1e-6 { across = normalize(vec2<f32>(-line.y, line.x)); }
+        bent = select(0.0, in.uv_b.x, zone < 0.5);
+    }
+    view = vec2<f32>(dot(pbr.V, x_axis), dot(pbr.V, y_axis)) / max(dot(pbr.V, up), 0.35);
     let on = amounts(p);
     let m0 = work_marks(p);
 
     if zone > 0.5 && zone < 1.5 && dot(n, up) < 0.5 {
         let along = select(p.y, p.x, abs(n.z) > abs(n.x));
-        let look = cut_side(along, in.uv_b.x, params.thickness_mm, base, side_pixel);
+        let look = cut_side(along, in.uv_b.x, params.thickness_mm, base, core, params.loose, side_pixel);
         let t = normalize(cross(vertical, n) + vec3<f32>(1e-5, 0.0, 0.0));
         pbr.N = normalize(n + (t * look.bump.x + up * look.bump.y) * 0.8);
         pbr.material.perceptual_roughness = look.roughness;
         pbr.material.reflectance = vec3<f32>(0.3);
         // The work on the edge, from the first to the last.
-        var color = mix(look.color, look.color * vec3<f32>(0.55, 0.40, 0.31), on.dye * 0.45);
+        var color = mix(look.color, look.color * vec3<f32>(0.55, 0.40, 0.31), on.dye * 0.45 * params.dye);
         let mean = base * vec3<f32>(1.32, 1.18, 1.02);
         let smooth_side = max(m0.edge.y * 0.65, m0.edge.w);
         color = mix(color, mix(mean, stained(mean, on), 0.45), m0.edge.y * 0.55);
@@ -321,15 +364,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // The flesh side: loose short fibres.
         let q = p + (vec2<f32>(value(p * 0.9, 41u), value(p * 0.9 + 7.0, 42u)) - 0.5) * 0.8;
         let nap = fbm(q * vec2<f32>(3.2, 4.6), 43u);
-        let color = base * vec3<f32>(1.22, 1.14, 1.04) * (0.80 + 0.4 * nap);
+        var color = base * vec3<f32>(1.22, 1.14, 1.04) * (0.80 + 0.4 * nap);
+        if params.surface != 0u { color = core * vec3<f32>(0.82, 0.80, 0.77) * (0.80 + 0.4 * nap); }
         pbr.material.base_color = vec4<f32>(mix(color, vec3<f32>(0.022, 0.012, 0.007), m0.inside), 1.0);
         pbr.material.perceptual_roughness = 0.95;
         pbr.material.reflectance = vec3<f32>(0.25);
     } else {
-        let e = max(0.012, pixel * 0.5);
-        let g0 = grain(p, pixel);
-        let gx = grain(p + vec2<f32>(e, 0.0), pixel);
-        let gy = grain(p + vec2<f32>(0.0, e), pixel);
+        let e = max(0.012, detail * 0.5);
+        let g0 = grain(p, detail);
+        let gx = grain(p + vec2<f32>(e, 0.0), detail);
+        let gy = grain(p + vec2<f32>(0.0, e), detail);
         let mx = work_marks(p + vec2<f32>(e, 0.0));
         let my = work_marks(p + vec2<f32>(0.0, e));
         var slope = vec2<f32>(gx.height - g0.height, gy.height - g0.height) / e * (1.0 - 0.6 * m0.press);
@@ -347,15 +391,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let worn = value(p * 0.31, params.seed + 23u);
         var color = base * (1.0 - g0.wrinkle * 0.05) * (1.0 + g0.scar * 0.09);
         color *= 1.0 + (value(p * 3.1, params.seed + 24u) - 0.5) * 0.06 * visible(0.3, pixel);
-        color *= mix(vec3<f32>(1.0), vec3<f32>(0.72, 0.62, 0.53), g0.pore * 0.55);
+        if params.surface == 0u {
+            color *= mix(vec3<f32>(1.0), vec3<f32>(0.72, 0.62, 0.53), g0.pore * 0.55);
+        } else {
+            color = mix(color, params.deep.rgb, g0.pore) * g0.tone;
+            if params.surface == NAP {
+                // Short fibres catch the light at a low view.
+                let low = 1.0 - clamp(dot(n, pbr.V), 0.0, 1.0);
+                color *= 1.0 + 1.1 * low * low * low;
+            }
+        }
         // Pressed leather is darker and smoother.
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.76, 0.68, 0.60), max(m0.press * 0.75, dark));
         color = mix(color, vec3<f32>(0.80, 0.69, 0.58) * color, m0.line);
         // Wax and oil move away from a bend, so the leather becomes light there.
         let handled = smoothstep(0.50, 0.78, fbm(p * 0.075 + 17.0, params.seed + 26u)) * 0.30;
         let uneven = 0.75 + 0.5 * (fbm(p * 0.6, params.seed + 27u) - 0.5);
-        let bent = select(0.0, in.uv_b.x, zone < 0.5);
-        let light = params.wax * clamp(max(max(bent, m0.fold), handled + m0.line * 0.5) * uneven, 0.0, 1.0);
+        let bend = select(0.0, in.uv_b.x, zone < 0.5);
+        let light = params.wax * clamp(max(max(bend, m0.fold), handled + m0.line * 0.5) * uneven, 0.0, 1.0);
         color = mix(color, color * vec3<f32>(3.6, 3.0, 2.4), light);
         if params.nap > 0.0 {
             // The short fibres lie in different directions, as after a hand moved over them.
@@ -377,21 +430,31 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
         // Lost detail becomes roughness, so the surface does not sparkle.
         let lost = 1.0 - visible(params.grain_mm * 0.3, pixel);
-        let rough = params.roughness + (worn - 0.5) * 0.12 + g0.pore * 0.12 - g0.scar * 0.08 - m0.press * 0.07;
-        pbr.material.perceptual_roughness = clamp(sqrt(rough * rough + lost * 0.05), 0.42, 0.95);
+        let rough = params.roughness + (worn - 0.5) * 0.12 + g0.pore * 0.12 - g0.scar * 0.08 - m0.press * 0.07 + g0.rough;
+        pbr.material.perceptual_roughness = clamp(sqrt(rough * rough + lost * 0.05 * min(params.uneven, 1.0)), params.smoothest, 0.95);
         var shine = pbr.material.perceptual_roughness;
-        shine = mix(shine, 0.34 + 0.16 * worn + 0.12 * light, params.wax);
+        shine = mix(shine, 0.34 + 0.16 * worn + 0.12 * light, select(params.wax, 0.0, params.surface != 0u));
         shine = max(shine, params.nap * 0.95);
         shine = mix(shine, 0.92, skived * 0.8);
         shine = mix(shine, finish.a, rim * m0.edge.w);
-        shine = mix(shine, 0.40, on.wet * 0.7);
+        shine = mix(shine, min(shine, 0.40), on.wet * 0.7 * params.wet);
         shine = mix(shine, 0.17, smoothstep(0.15, 0.7, on.glue));
         pbr.material.perceptual_roughness = shine;
         // Glue fills the grain. Then its surface has soft waves.
         let waves = vec2<f32>(value(p * 0.8, 51u), value(p * 0.8 + 11.0, 52u)) - 0.5;
         slope = mix(slope, slope * 0.25 + waves * 0.12, on.glue);
+        var shows = 0.42;
+        if params.surface == NAP || params.surface == HAIR { shows = 0.20; }
+        if params.surface == PATENT || params.surface == SHELL { shows = 0.55; }
+        if params.wet < 0.35 && on.wet > 0.0 && params.surface != HAIR {
+            let drop = drops(p, on.wet, params.seed);
+            slope = mix(slope, drop.xy, drop.z);
+            shine = mix(shine, 0.06, drop.z);
+            color *= 1.0 - drop.z * (0.12 + 0.30 * drop.w);
+        }
+        pbr.material.perceptual_roughness = shine;
         pbr.material.base_color = vec4<f32>(color, 1.0);
-        pbr.material.reflectance = vec3<f32>(mix(0.42, 0.55, on.glue) * (1.0 - inside) * (1.0 - 0.55 * params.nap));
+        pbr.material.reflectance = vec3<f32>(mix(shows, 0.55, on.glue) * (1.0 - inside) * (1.0 - 0.55 * params.nap));
         pbr.N = normalize(n - (x_axis * slope.x + y_axis * slope.y) * 1.25);
         let open = (1.0 - g0.wrinkle * 0.08) * (1.0 - g0.pore * 0.5) * (1.0 - inside * 0.9);
         pbr.diffuse_occlusion = vec3<f32>(open);
