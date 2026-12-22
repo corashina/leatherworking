@@ -193,7 +193,6 @@ mod storage {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use bevy::prelude::*;
     use wasm_bindgen_futures::spawn_local;
 
     use super::*;
