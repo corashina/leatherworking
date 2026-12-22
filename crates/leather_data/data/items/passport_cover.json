@@ -152,7 +152,7 @@
       "when": {"core": true}
     }
   ],
-  "folds": [{"id": "spine", "piece": "body", "line": [[0, -69], [0, 69]], "angle_deg": 180, "radius_mm": 3}],
+  "folds": [{"id": "spine", "piece": "body", "line": [[0, -69], [0, 69]], "angle_deg": -180, "radius_mm": 3}],
   "pockets": [{"name": "Passport pockets", "inside_mm": [96.5, 131], "holds": "passport"}],
   "steps": [
     {

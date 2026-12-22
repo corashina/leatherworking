@@ -2,8 +2,10 @@
 
 use game_ui::view::{Offer, ShopView};
 use game_ui::{Panel, nav::Question};
+use leather_core::ecs::SceneReady;
 use shop::ecs::ShopOutput;
 use shop::{Grade, Mode, ShopError, ShopEvent, ToolLevel};
+use workshop::{ItemPhoto, NewSmallPhoto, ShelfModels};
 
 use super::*;
 use crate::trade::{sheet_offer, tool_offer};
@@ -139,13 +141,15 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     let mut app = shop_game();
     assert_eq!(reason(&mut app, "key_fob", "veg_tan/scrap"), "");
     let tier = reason(&mut app, "card_holder", "veg_tan/scrap");
-    assert!(tier.contains("key fob twice") && tier.contains("0 of 2"), "{tier}");
+    assert!(tier.contains("key fob or bookmark twice") && tier.contains("0 of 2"), "{tier}");
     assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Tier 3"));
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
     for _ in 0..2 {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
     }
-    assert_eq!(notice(&app), "New: you can make a card holder. First buy its tools in the shop.");
+    let line = "New: you can make a card holder, coin pouch, glasses case or passport cover. \
+                First buy its tools in the shop.";
+    assert_eq!(notice(&app), line);
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
     app.update();
     assert_eq!(notice(&app), "", "the line is only for the result");
@@ -382,7 +386,7 @@ fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
     // The edge paint tool waits for a leather with a painted edge.
-    assert_eq!((view.tools.len(), view.leathers.len()), (23, 3));
+    assert_eq!((view.tools.len(), view.leathers.len()), (30, 3));
     assert!(view.tools.iter().all(|tool| tool.id != "edge_paint_tool"));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
@@ -391,4 +395,49 @@ fn the_shop_sells_what_this_version_can_use() {
     assert!(all.clone().all(|goods| offers(goods).len() >= 3), "each one has three prices");
     assert!(view.leathers.iter().all(|leather| leather.rows.len() > 1));
     assert!(view.scrap.as_ref().unwrap().contains("150 x 100 mm"));
+}
+
+#[test]
+fn a_sold_item_stays_on_the_shelf_with_its_photo() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<SceneReady>().0 = true;
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    settle(&mut app);
+    let wanted = *app.world().resource::<ItemPhoto>();
+    let item = wanted.item.expect("the item has a number");
+    assert!(wanted.is_missing);
+    // The player sells the item before the photo is ready.
+    sell(&mut app);
+    assert!(app.world().resource::<Shelf>().items.is_empty());
+    let png = include_bytes!("../../pictures/key_fob.png").to_vec();
+    app.world_mut().write_message(NewSmallPhoto { item, png });
+    settle(&mut app);
+    let is_kept = |app: &App| {
+        let items = &app.world().resource::<Shelf>().items;
+        matches!(&items[..], [item] if item.sold && item.picture.is_some() && item.offer.is_none())
+    };
+    assert!(is_kept(&app));
+    assert!(is_kept(&restart_shop(app)), "the photo is in the save");
+}
+
+#[test]
+fn practice_makes_no_photo() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<SceneReady>().0 = true;
+    act(&mut app, UiAction::StartPractice { item: "key_fob".into(), leather: "veg_tan".into() });
+    play(&mut app, "end", CAREFUL);
+    settle(&mut app);
+    assert_eq!(place(&app), Place::Result);
+    assert_eq!(*app.world().resource::<ItemPhoto>(), ItemPhoto::default());
+}
+
+#[test]
+fn the_3d_shelf_shows_an_item_of_the_shop() {
+    let mut app = shop_game();
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    go(&mut app, Place::Shelf);
+    settle(&mut app);
+    let id = app.world().resource::<Shelf>().items[0].id.clone();
+    let models = &app.world().resource::<ShelfModels>().0;
+    assert!(models.get(&id).is_some_and(|model| !model.pieces.is_empty()));
 }

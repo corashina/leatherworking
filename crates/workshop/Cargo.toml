@@ -9,6 +9,7 @@ publish.workspace = true
 bevy.workspace = true
 game_ui.workspace = true
 half = "2"
+image = { version = "0.25", default-features = false, features = ["png"] }
 leather_core = { workspace = true, features = ["bevy"] }
 leather_render.workspace = true
 tool_models.workspace = true

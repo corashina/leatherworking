@@ -14,7 +14,7 @@ use crate::assembly::{
 };
 use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
 use crate::dress::{dress, side_rings};
-use crate::fold::{fold_group, mm, on_leather};
+use crate::fold::{fold_group, is_flap, mm, on_leather};
 use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
@@ -249,7 +249,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
         let mut joined = (drawn, fitted);
         dress(&job, &mut joined, &mut others, &rings);
         (drawn, fitted) = joined;
-        if form.is_some() {
+        if form.is_some_and(|form| form != Stands::OnBack) {
             let turn = Isometry3d::from_rotation(Quat::from_rotation_y(LAMP_RAD));
             drawn.iter_mut().for_each(|d| d.place = turn * d.place);
             fitted.iter_mut().for_each(|f| f.place = turn * f.place);
@@ -452,6 +452,8 @@ fn stand_form(work: &ItemWork, job: &Job, on_shelf: bool) -> Option<Stands> {
         Some(Stands::OnBase)
     } else if has(StepKind::JoinPanel) || (on_shelf && job.piece("belt_loop").is_some()) {
         Some(Stands::Up)
+    } else if job.folds().any(is_flap) {
+        Some(Stands::OnBack)
     } else {
         None
     }
@@ -755,6 +757,27 @@ mod tests {
         assert!((drawings.table_mm + 1.2).abs() < 1e-3);
         assert!((drawings.top_mm(Point { x: 0.0, y: -30.0 }) - 3.2).abs() < 1e-3);
         assert!((drawings.top_mm(Point { x: 0.0, y: 35.0 }) - 1.2).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_closed_flap_lies_on_the_front_with_its_cap_on_top() {
+        for (item, leather) in [("coin_pouch", "veg_tan"), ("clutch", "carpincho")] {
+            let mut work = ItemWork::start(item, leather, "AB").unwrap();
+            craft::robot::finish(&mut work, &Player::PERFECT);
+            let done = arrange(&work);
+            let top = |id: &str| {
+                let piece = done.pieces.iter().find(|p| p.id == id).unwrap();
+                surface(piece).iter().map(|p| p.y).fold(f32::MIN, f32::max)
+            };
+            let gap = top("body") - 1.2 - top("front");
+            assert!((0.0..2.0).contains(&gap), "{item}: {gap}");
+            let caps = done.fitted.iter().filter(|f| (f.place.rotation * Vec3::Y).y > 0.9);
+            let highest =
+                caps.map(|f| f.place.translation.y / MM_TO_WORLD).fold(f32::MIN, f32::max);
+            if item == "coin_pouch" {
+                assert!((highest - top("body")).abs() < 0.1, "{highest}");
+            }
+        }
     }
 
     #[test]

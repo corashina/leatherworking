@@ -159,6 +159,12 @@ pub(crate) fn turn(
     transform.set_if_neq(Transform::from_translation(from).with_rotation(turn));
 }
 
+/// The view of a new item, with the item in the middle.
+pub(crate) fn first_view(centre: Vec3, distance: f32) -> Transform {
+    let turn = Quat::from_euler(EulerRot::YXZ, FIRST.yaw, -FIRST.pitch, 0.0);
+    Transform::from_translation(centre + turn * Vec3::Z * distance).with_rotation(turn)
+}
+
 /// The view that the camera has now, so the picture does not jump.
 fn start(camera: &Transform, centre: Vec3) -> (Vec3, Vec3) {
     let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);

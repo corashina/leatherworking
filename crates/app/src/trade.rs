@@ -65,6 +65,12 @@ impl Default for OnBench {
     }
 }
 
+/// A finished item of the shop that is not sold.
+pub fn read_shop_item(save: &SaveGame, id: &str) -> Result<ItemWork, String> {
+    let records = id.parse().ok().and_then(|id| save.part(&shop::item_part(id)));
+    ItemWork::from_text(records.ok_or("This item is not in the save.")?)
+}
+
 /// Why an item cannot start.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CannotStart {
@@ -290,8 +296,7 @@ impl Trade<'_> {
         if made.sold_for.is_some() {
             return Err(ShopError::AlreadySold.to_string());
         }
-        let records = save.part(&shop::item_part(made.id));
-        let work = ItemWork::from_text(records.ok_or("This item is not in the save.")?)?;
+        let work = read_shop_item(save, id)?;
         *self.on_bench = OnBench { mode: Mode::Shop, grade: Some(made.grade), made: Some(made.id) };
         Ok(work)
     }
@@ -364,7 +369,9 @@ pub fn item_name(id: &str) -> String {
 pub fn items_of_tier(catalog: &Catalog, tier: u8) -> String {
     let items = ITEMS.iter();
     let items = items.filter(|id| catalog.facts().items.get(**id).is_some_and(|i| i.tier == tier));
-    items.map(|id| item_name(id).to_lowercase()).collect::<Vec<_>>().join(" or ")
+    let mut names: Vec<_> = items.map(|id| item_name(id).to_lowercase()).collect();
+    let last = names.pop().unwrap_or_default();
+    if names.is_empty() { last } else { format!("{} or {last}", names.join(", ")) }
 }
 
 /// Tells the player about a new tier. `None` when this version has no items of it.

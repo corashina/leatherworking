@@ -195,6 +195,20 @@ fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32))
     }
 }
 
+/// Makes each value the mean of the near values in one direction. `next` is 1 for a row, or the
+/// number of columns.
+fn spread(values: &mut [f32], columns: usize, next: usize) {
+    const FAR: usize = 2;
+    let old = values.to_vec();
+    for (i, value) in values.iter_mut().enumerate() {
+        let (at, count) =
+            if next == 1 { (i % columns, columns) } else { (i / columns, old.len() / columns) };
+        let (first, last) = (at.saturating_sub(FAR), (at + FAR).min(count - 1));
+        let sum: f32 = (first..=last).map(|n| old[i + n * next - at * next]).sum();
+        *value = sum / (last - first + 1) as f32;
+    }
+}
+
 /// The grid, its lists and the marks.
 pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     let (low, high) = bounds(&view.outline);
@@ -222,37 +236,40 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
         let place = Vec2::new((cell % columns) as f32 + 0.5, (cell / columns) as f32 + 0.5);
         low + place * CELL_MM
     };
-    let mut cover = |at: Point, radius: f32, soft: f32, kind: usize, most: f32| {
-        for cell in cells_of(v(at) - radius, v(at) + radius) {
-            let inside = ((radius - centre(cell).distance(v(at))) / soft).clamp(0.0, 1.0);
-            // Soft dabs side by side give one color.
-            let inside = inside * inside * (3.0 - 2.0 * inside);
-            let amount = &mut amounts[cell][kind];
-            *amount = match kind {
-                // More dye makes it darker.
-                0 => 1.0 - (1.0 - *amount) * (1.0 - most * inside),
-                _ => amount.max(most * inside),
-            };
-        }
-    };
+    let cover =
+        |amounts: &mut [[f32; 4]], at: Point, radius: f32, soft: f32, kind: usize, most: f32| {
+            for cell in cells_of(v(at) - radius, v(at) + radius) {
+                let inside = ((radius - centre(cell).distance(v(at))) / soft).clamp(0.0, 1.0);
+                let amount = &mut amounts[cell][kind];
+                *amount = match kind {
+                    // More dye makes it darker.
+                    0 => 1.0 - (1.0 - *amount) * (1.0 - most * inside),
+                    _ => amount.max(most * inside),
+                };
+            }
+        };
     let or = |mm: f32, small: f32| if mm > 0.0 { mm } else { small };
     let (dye_mm, glue_mm) = (or(extra.dye_mm, 10.0), or(extra.glue_mm, 5.0));
     for (kind, at, pressure) in &view.dabs {
         match kind {
             StepKind::Dye => {
-                let (wide, most) = (dye_mm * 1.25, 0.56 * (0.4 + 0.6 * pressure));
-                cover(*at, wide, wide, 0, most);
+                cover(&mut amounts, *at, dye_mm, dye_mm * 0.6, 0, 0.42 * (0.4 + 0.6 * pressure))
             }
-            StepKind::Glue => cover(*at, glue_mm, 1.5, 1, 1.0),
+            StepKind::Glue => cover(&mut amounts, *at, glue_mm, 1.5, 1, 1.0),
             _ => {}
         }
     }
+    // Dye goes a small distance into the leather around it. Thus strokes do not make a grid.
+    let mut dye: Vec<f32> = amounts.iter().map(|amount| amount[0]).collect();
+    spread(&mut dye, columns, 1);
+    spread(&mut dye, columns, columns);
+    amounts.iter_mut().zip(dye).for_each(|(amount, dye)| amount[0] = dye);
     // A healed skin is darker than the leather around it.
     for (at, radius) in &extra.flaws {
-        cover(*at, radius.max(CELL_MM), radius.max(CELL_MM), 0, 0.8);
+        cover(&mut amounts, *at, radius.max(CELL_MM), radius.max(CELL_MM), 0, 0.8);
     }
     for (at, radius) in &extra.wet {
-        cover(*at, *radius, 3.5, 2, 1.0);
+        cover(&mut amounts, *at, *radius, 3.5, 2, 1.0);
     }
     let width = extra.skive_width_mm.max(1.0);
     for (line, _) in &view.skived {
@@ -298,6 +315,21 @@ mod tests {
         let c = ((p - Vec2::new(data[1][0], data[1][1])) / data[0][2]).floor();
         let cell = data[2 + 2 * (c.y * data[0][0] + c.x) as usize];
         (0..cell[1] as usize).map(|i| data[cell[0] as usize + 2 * i]).collect()
+    }
+
+    #[test]
+    fn dye_becomes_even_and_an_even_area_does_not_change() {
+        let mut dye: Vec<f32> = (0..70).map(|i| if i % 5 == 2 { 1.0 } else { 0.0 }).collect();
+        spread(&mut dye, 10, 1);
+        assert!(
+            dye.iter()
+                .enumerate()
+                .all(|(i, d)| !(2..8).contains(&(i % 10)) || (d - 0.2).abs() < 1e-5)
+        );
+        let mut even = vec![0.4; 70];
+        spread(&mut even, 10, 1);
+        spread(&mut even, 10, 10);
+        assert!(even.iter().all(|d| (d - 0.4).abs() < 1e-5));
     }
 
     #[test]

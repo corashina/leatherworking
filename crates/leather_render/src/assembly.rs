@@ -220,6 +220,8 @@ pub enum Stands {
     Up,
     /// The active piece is the base.
     OnBase,
+    /// A flat item with a flap lies on its back.
+    OnBack,
 }
 
 /// A complete bag stands on the bench, with its front to the player.
@@ -240,7 +242,11 @@ pub fn stand_up(
         (Vec3::X, Vec3::Z)
     };
     let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
-    let turn = Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up);
+    let turn = if form == Stands::OnBack {
+        Isometry3d::from_rotation(Quat::from_rotation_z(PI))
+    } else {
+        Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up)
+    };
     for drawing in drawn.iter_mut() {
         drawing.place = turn * drawing.place;
     }

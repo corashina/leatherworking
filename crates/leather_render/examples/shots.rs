@@ -60,6 +60,21 @@ fn main() {
             shots.push((item.0, Some(item)));
         }
     }
+    // `card:satchel:veg_tan` is a finished item. `card:satchel:veg_tan:cut:0.5` is during a step.
+    let cards: Vec<Shot> = args
+        .get(2)
+        .into_iter()
+        .flat_map(|list| list.split(','))
+        .filter_map(|text| {
+            let mut words = text.strip_prefix("card:")?.split(':').map(|w| &*w.to_owned().leak());
+            let (item, leather) = (words.next()?, words.next()?);
+            let step = words.next().unwrap_or("end");
+            let part = words.next().map_or(0.0, |part| part.parse().expect("a number"));
+            let name = if step == "end" { item } else { &*format!("{item}_{step}").leak() };
+            Some((name, item, leather, step, part, [0.0; 3]))
+        })
+        .collect();
+    shots.extend(cards.iter().map(|card| (card.0, Some(card))));
     for (state, item) in shots {
         let world = app.world_mut();
         *world.resource_mut::<ToolPose>() = ToolPose::default();
@@ -122,16 +137,10 @@ fn main() {
 
 /// A view of the full item, for the pictures on the first screen. The middle square has the item.
 fn card_view(drawings: &Drawings) -> (&'static str, Vec3, Vec3) {
-    let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
-    for piece in &drawings.pieces {
-        for p in &piece.view.outline {
-            let at = piece.place.transform_point(leather_core::ecs::to_world(*p, 0.0)).into();
-            (low, high) = (low.min(at), high.max(at));
-        }
-    }
+    let (low, high) = drawings.bounds().expect("an item");
     let middle = low.midpoint(high);
-    let size = (high - low).max_element();
-    ("card", middle + Vec3::new(-0.35, 1.1, 0.75) * size, middle)
+    let size = (high - low).length();
+    ("card", middle + Vec3::new(-0.35, 1.0, 0.85) * size * 1.02, middle)
 }
 
 /// Name, item, leather, step, the part of the step that is done (less than 0: from the middle of the

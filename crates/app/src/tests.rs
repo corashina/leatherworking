@@ -373,7 +373,7 @@ fn the_screens_get_the_data_of_stage_1() {
     let stages = app.world().resource::<Stages>();
     assert!(stages.character && !stages.shop);
     let catalog = app.world().resource::<Catalog>();
-    assert_eq!((catalog.items.len(), catalog.leathers.len()), (3, 3));
+    assert_eq!((catalog.items.len(), catalog.leathers.len()), (9, 3));
     let veg_tan = catalog.item("key_fob").unwrap().steps;
     let choice = Choice { item: Some("key_fob".into()), leather: Some("carpincho".into()) };
     assert!(choice.check(catalog).is_ok());
