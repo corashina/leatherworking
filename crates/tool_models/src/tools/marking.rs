@@ -50,7 +50,7 @@ fn row<const N: usize>(table: &[(f32, [f32; N])], at: f32) -> [f32; N] {
 }
 
 /// Cuts small V grooves in a turned profile of (radius, height): each is (height, half width, depth).
-fn with_grooves(profile: &[Vec2], grooves: &[(f32, f32, f32)]) -> Vec<Vec2> {
+pub(super) fn with_grooves(profile: &[Vec2], grooves: &[(f32, f32, f32)]) -> Vec<Vec2> {
     let radius = |y: f32| {
         let i = profile.iter().position(|p| p.y > y).unwrap_or(profile.len() - 1).max(1);
         let (a, b) = (profile[i - 1], profile[i]);

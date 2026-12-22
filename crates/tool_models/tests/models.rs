@@ -45,7 +45,8 @@ fn ids_are_the_ids_of_the_tool_data() {
         .expect("the tool data must load")
         .tools
         .into_iter()
-        .filter(|t| t.stage == 1)
+        // The branch of the bench adds this one.
+        .filter(|t| t.id != "one_tooth_chisel")
         .map(|t| t.id)
         .collect();
     let models: HashSet<String> = ToolKind::ALL.iter().map(|k| k.id().to_string()).collect();
