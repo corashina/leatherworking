@@ -17,7 +17,17 @@ use crate::shop_views::is_open;
 use crate::trade::Trade;
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
+pub const ITEMS: [&str; 9] = [
+    "key_fob",
+    "bookmark",
+    "card_holder",
+    "coin_pouch",
+    "glasses_case",
+    "passport_cover",
+    "folding_wallet",
+    "clutch",
+    "zip_wallet",
+];
 pub const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
 
 pub struct ViewsPlugin;

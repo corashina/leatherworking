@@ -187,7 +187,7 @@
       "id": "flap",
       "piece": "body",
       "line": [[-130, 25], [130, 25]],
-      "angle_deg": 180,
+      "angle_deg": -180,
       "radius_mm": 5,
       "ease_mm": 4
     }

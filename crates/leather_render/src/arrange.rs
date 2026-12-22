@@ -708,6 +708,27 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_flap_lies_on_the_front_with_its_cap_on_top() {
+        for (item, leather) in [("coin_pouch", "veg_tan"), ("clutch", "carpincho")] {
+            let mut work = ItemWork::start(item, leather, "AB").unwrap();
+            craft::robot::finish(&mut work, &Player::PERFECT);
+            let done = arrange(&work);
+            let top = |id: &str| {
+                let piece = done.pieces.iter().find(|p| p.id == id).unwrap();
+                surface(piece).iter().map(|p| p.y).fold(f32::MIN, f32::max)
+            };
+            let gap = top("body") - 1.2 - top("front");
+            assert!((0.0..2.0).contains(&gap), "{item}: {gap}");
+            let caps = done.fitted.iter().filter(|f| (f.place.rotation * Vec3::Y).y > 0.9);
+            let highest =
+                caps.map(|f| f.place.translation.y / MM_TO_WORLD).fold(f32::MIN, f32::max);
+            if item == "coin_pouch" {
+                assert!((highest - top("body")).abs() < 0.1, "{highest}");
+            }
+        }
+    }
+
+    #[test]
     fn a_folded_key_fob_has_its_ring_and_two_caps_for_each_rivet() {
         let is_ring = |f: &Fitted| f.is("split_ring_25");
         let rivets = |drawings: &Drawings| -> Vec<Isometry3d> {

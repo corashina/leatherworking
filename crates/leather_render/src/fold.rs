@@ -1,5 +1,7 @@
 //! Finds the bend, the ring and the rivets of a folded item.
 
+use std::f32::consts::PI;
+
 use bevy::prelude::*;
 use craft::ItemWork;
 use leather_core::ecs::{MM_TO_WORLD, to_world};
@@ -11,6 +13,14 @@ use crate::assembly::line_piece;
 use crate::bend::Bend;
 use crate::hardware::{Fitted, hangs_in_fold};
 use crate::ring::{RADIUS_MM, WIRE_MM};
+
+/// The space between a closed flap and the front, on each side of the middle.
+const FLAP_GAP_MM: f32 = 0.3;
+
+/// The flap of a flat item. The other folds of 180 degrees close on the piece itself.
+pub fn is_flap(fold: &Fold) -> bool {
+    fold.id == "flap" && fold.angle_deg.abs() > 170.0
+}
 
 pub fn mm(place: Isometry3d) -> Isometry3d {
     Isometry3d::new(Vec3::from(place.translation) / MM_TO_WORLD, place.rotation)
@@ -114,7 +124,8 @@ pub fn fold_group(
                 // With folds at the two ends, the middle stays.
                 let middle = across(Vec3::ZERO);
                 match side {
-                    0.0 if many && middle.abs() > 1.0 => middle,
+                    // A flap turns onto the front.
+                    0.0 if (many || is_flap(fold)) && middle.abs() > 1.0 => middle,
                     0.0 => letters().unwrap_or(-1.0),
                     side => side,
                 }
@@ -137,10 +148,20 @@ pub fn fold_group(
         let hanging: Vec<&Fitting> = job.fittings().filter(|f| hangs_in(f, fold)).collect();
         // The end of a flap lies on the pocket at the front.
         let lean = if i == 0 && bends.len() > 1 { flap_lean(job, fold) } else { 0.0 };
+        let radius_mm = if is_flap(fold) {
+            // The flap lies on all pieces of the front.
+            let tops = group.iter().flat_map(|d| {
+                let place = *to_fold * mm(d.place);
+                [0.0, d.view.thickness_mm].map(|y| place.transform_point(Vec3::Y * y).y)
+            });
+            (tops.fold(0.0, f32::max) - thickness_mm / 2.0) / 2.0 + FLAP_GAP_MM
+        } else {
+            fold.radius_mm
+        };
         let bend_from = |to_fold| {
             let angle = fold.angle_deg.abs().to_radians() - lean;
-            let closed = closed || !hanging.is_empty();
-            Bend::new(to_fold, angle, fold.radius_mm, thickness_mm, keep, closed)
+            let closed = !is_flap(fold) && (closed || !hanging.is_empty());
+            Bend::new(to_fold, angle, radius_mm, thickness_mm, keep, closed)
         };
         let on_bench = bend_from(*to_fold);
         for drawing in group.iter_mut() {
@@ -320,7 +341,13 @@ fn caps(job: &Job, group: &[PieceDrawing], fitting: &Fitting, caps: &mut Vec<Fit
         ends.iter().max_by(|a, b| (along(a) * sign).total_cmp(&(along(b) * sign))).map(|p| p.0)
     };
     for (sign, end) in [(1.0, far(1.0)), (-1.0, far(-1.0))] {
-        let turn = Quat::from_rotation_arc(Vec3::Y, axis * sign);
+        // `from_rotation_arc` is not exact when the cap looks almost straight down.
+        let up = axis.normalize_or(Vec3::Y) * sign;
+        let turn = if up.y < -0.999 {
+            Quat::from_rotation_x(PI)
+        } else {
+            Quat::from_rotation_arc(Vec3::Y, up)
+        };
         add(world(Isometry3d::new(end.unwrap_or(start), turn)));
     }
 }

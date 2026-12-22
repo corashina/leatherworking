@@ -101,7 +101,7 @@
       "thread_mm": 0.6
     }
   ],
-  "folds": [{"id": "flap", "piece": "body", "line": [[-45, 16], [45, 16]], "angle_deg": 180, "radius_mm": 3}],
+  "folds": [{"id": "flap", "piece": "body", "line": [[-45, 16], [45, 16]], "angle_deg": -180, "radius_mm": 3}],
   "fittings": [
     {"id": "snap", "hardware": "snap_12", "holes": ["body.snap", "front.snap"], "when": {"core": false}},
     {

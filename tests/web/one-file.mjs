@@ -1,4 +1,4 @@
-// Checks the one-file build: the robot makes the first three items. Usage: node tests/web/one-file.mjs [file] [folder for pictures]
+// Checks the one-file build: the robot makes all items of the first screen. Usage: node tests/web/one-file.mjs [file] [folder for pictures]
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -38,7 +38,12 @@ await page.goto(`${pathToFileURL(file).href}?test=1`);
 await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 170_000 });
 await act("scene off");
 await picture("one-file-choose");
-for (const [item, leather] of [["key_fob", "pull_up"], ["card_holder", "carpincho"], ["folding_wallet", "veg_tan"]]) {
+const items = [
+  ["key_fob", "pull_up"], ["bookmark", "veg_tan"], ["card_holder", "carpincho"], ["coin_pouch", "pull_up"],
+  ["glasses_case", "veg_tan"], ["passport_cover", "carpincho"], ["folding_wallet", "veg_tan"],
+  ["clutch", "carpincho"], ["zip_wallet", "pull_up"],
+];
+for (const [item, leather] of items) {
   await act(`start ${item} ${leather}`);
   await act("play_to end");
   const { step, place, scores } = await state();

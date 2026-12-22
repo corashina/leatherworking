@@ -109,7 +109,7 @@
     }
   ],
   "folds": [
-    {"id": "side_fold", "piece": "body", "line": [[0, -85], [0, 85]], "angle_deg": 180, "radius_mm": 3}
+    {"id": "side_fold", "piece": "body", "line": [[0, -85], [0, 85]], "angle_deg": -180, "radius_mm": 3}
   ],
   "pockets": [{"name": "Glasses, end first", "inside_mm": [158, 82], "holds": "glasses"}],
   "steps": [

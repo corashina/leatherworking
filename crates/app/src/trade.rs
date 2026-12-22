@@ -364,7 +364,9 @@ pub fn item_name(id: &str) -> String {
 pub fn items_of_tier(catalog: &Catalog, tier: u8) -> String {
     let items = ITEMS.iter();
     let items = items.filter(|id| catalog.facts().items.get(**id).is_some_and(|i| i.tier == tier));
-    items.map(|id| item_name(id).to_lowercase()).collect::<Vec<_>>().join(" or ")
+    let mut names: Vec<_> = items.map(|id| item_name(id).to_lowercase()).collect();
+    let last = names.pop().unwrap_or_default();
+    if names.is_empty() { last } else { format!("{} or {last}", names.join(", ")) }
 }
 
 /// Tells the player about a new tier. `None` when this version has no items of it.
