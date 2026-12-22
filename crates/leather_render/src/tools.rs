@@ -27,8 +27,8 @@ fn spawn_tools(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let steel = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.66, 0.65, 0.63),
-        metallic: 1.0,
+        base_color: Color::srgb(0.80, 0.79, 0.77),
+        metallic: 0.75,
         perceptual_roughness: 0.30,
         ..default()
     });
@@ -60,10 +60,10 @@ fn spawn_tools(
             handle,
             20,
             vec![
-                (31.0, -19.0, 5.6, 3.9),
-                (48.0, -29.0, 7.0, 5.4),
-                (90.0, -54.0, 7.4, 5.8),
-                (122.0, -73.0, 6.2, 5.0),
+                (31.0, -19.0, 4.4, 3.2),
+                (48.0, -29.0, 5.2, 4.2),
+                (90.0, -54.0, 5.4, 4.4),
+                (122.0, -73.0, 4.8, 3.9),
                 (128.0, -76.5, 3.0, 2.4),
             ],
         ),

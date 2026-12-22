@@ -31,7 +31,7 @@ pub struct ScenePlugin;
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(Color::srgb(0.035, 0.028, 0.022)))
+        app.insert_resource(ClearColor(Color::srgb(0.17, 0.135, 0.105)))
             .insert_resource(DirectionalLightShadowMap { size: 4096 })
             .add_systems(Startup, (spawn_light, spawn_scene))
             .add_systems(PostStartup, prepare_camera)

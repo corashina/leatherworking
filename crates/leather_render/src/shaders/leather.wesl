@@ -45,8 +45,8 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
 
     var out: Grain;
     out.height = (fbm(p * 0.35, s + 8u) - 0.5) * 0.10;
-    out.height -= crease_big * 0.026 * strength * show_big;
-    out.height -= crease_small * 0.014 * strength * show_small;
+    out.height -= crease_big * 0.019 * strength * show_big;
+    out.height -= crease_small * 0.012 * strength * show_small;
     out.height += (value(p * 7.0, s + 9u) - 0.5) * 0.006 * show_fine;
     out.height += (value(p * 17.0, s + 10u) - 0.5) * 0.0022 * visible(0.045, pixel);
 
