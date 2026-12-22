@@ -45,7 +45,7 @@ try {
   // 12 MB is more than `localStorage` permits.
   await page.evaluate(async () => {
     game.earn();
-    game.set_part("work", "half a cut");
+    game.set_part("settings", "half speed");
     game.set_part("photo/1", "x".repeat(12_000_000));
     await game.write();
     game.earn();
@@ -62,7 +62,7 @@ try {
   page = await open(context);
   assert.equal(await coins(page), earned, "the coins stay after a restart");
   const parts = await page.evaluate(() =>
-    ["work", "photo/1", "temporary"].map((name) => game.part(name)?.length),
+    ["settings", "photo/1", "temporary"].map((name) => game.part(name)?.length),
   );
   assert.deepEqual(parts, [10, 12_000_000, undefined], "the parts stay after a restart");
 

@@ -31,8 +31,11 @@ pub struct Revision(f64);
 /// Reads the full storage. Give the entries to `SaveGame::from_storage`.
 pub async fn load() -> Result<(Revision, BTreeMap<String, String>), String> {
     let result = Array::from(&load_all().await.map_err(text)?);
-    let list = |i| Array::from(&result.get(i)).iter().map(|v| v.as_string().unwrap_or_default());
-    let entries = list(1).zip(list(2)).collect();
+    let list = |i| -> Vec<String> {
+        let list = Array::from(&result.get(i));
+        list.iter().map(|v| v.as_string().unwrap_or_default()).collect()
+    };
+    let entries = list(1).into_iter().zip(list(2)).collect();
     Ok((Revision(result.get(0).as_f64().unwrap_or(0.0)), entries))
 }
 
