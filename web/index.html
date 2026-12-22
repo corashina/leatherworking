@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Leather sample</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1714; color: #e8dfd3; }
+      body { font: 18px/1.5 system-ui, sans-serif; }
+      #view { position: fixed; inset: 0; }
+      #game { display: block; outline: none; touch-action: none; }
+      .message { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; }
+      [hidden], body[data-ready="true"] #loading { display: none; }
+    </style>
+  </head>
+  <body data-ready="false">
+    <div id="view"><canvas id="game" tabindex="0"></canvas></div>
+    <p id="loading" class="message">Loading</p>
+    <p id="no-webgpu" class="message" hidden>This game needs WebGPU. Use a current version of Chrome or Edge.</p>
+    <p id="load-error" class="message" hidden>The game did not load. Reload the page.</p>
+    <script type="module">
+      // A one-file build sets `leatherFiles` before this script. `wasm` can be an address or bytes.
+      const files = globalThis.leatherFiles ?? { script: "./leather.js", wasm: "./leather_bg.wasm" };
+      const element = (id) => document.getElementById(id);
+
+      function showOnly(id) {
+        element("loading").hidden = true;
+        element("view").hidden = true;
+        element(id).hidden = false;
+      }
+
+      async function hasWebGpu() {
+        try {
+          return Boolean(await navigator.gpu?.requestAdapter());
+        } catch {
+          return false;
+        }
+      }
+
+      const canvas = element("game");
+      canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+      canvas.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
+
+      if (await hasWebGpu()) {
+        try {
+          const { default: start } = await import(files.script);
+          await start({ module_or_path: files.wasm });
+          canvas.focus();
+        } catch (error) {
+          console.error(error);
+          showOnly("load-error");
+        }
+      } else {
+        showOnly("no-webgpu");
+      }
+    </script>
+  </body>
+</html>

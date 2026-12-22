@@ -8,3 +8,6 @@ pub mod score;
 pub use geom::*;
 pub use record::*;
 pub use score::*;
+
+#[cfg(feature = "bevy")]
+pub mod ecs;

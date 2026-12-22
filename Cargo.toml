@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/leather_core"]
+members = ["crates/*"]
+default-members = ["crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +12,29 @@ publish = false
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+leather_core = { path = "crates/leather_core" }
+leather_render = { path = "crates/leather_render" }
+bench = { path = "crates/bench" }
+# All crates use this same list. A different list for one crate makes Cargo build Bevy again.
+# WebGL2 is not here: the game needs WebGPU.
+bevy = { version = "=0.20.1", default-features = false, features = [
+    # Platform
+    "std", "async_executor", "bevy_log", "bevy_asset", "bevy_window", "bevy_winit",
+    "keyboard", "mouse", "web", "webgpu",
+    # 3D scene
+    "bevy_camera", "bevy_color", "bevy_image", "bevy_mesh", "bevy_mikktspace", "bevy_shader", "bevy_material",
+    "bevy_light", "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_anti_alias", "bevy_post_process",
+    "bevy_gizmos", "bevy_gizmos_render",
+    # Tables in the program: tone mapping, SMAA, area lights, blue noise for environment maps
+    "tonemapping_luts", "smaa_luts", "area_light_luts", "bluenoise_texture",
+    # Image formats
+    "ktx2", "zstd_rust", "hdr", "png",
+    # Text
+    "bevy_text", "bevy_ui", "bevy_ui_render", "default_font",
+] }
+# This must be the same version as the wasm-bindgen program. See scripts/build-web.sh.
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "Window"] }
 
 [profile.dev]
 opt-level = 1
@@ -19,3 +43,16 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "debuginfo"
+panic = "abort"
+
+# The normal web build. It builds much faster than `release`.
+[profile.web]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
