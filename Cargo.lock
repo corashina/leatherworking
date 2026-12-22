@@ -221,6 +221,7 @@ version = "0.1.0"
 dependencies = [
  "bench",
  "bevy",
+ "game_audio",
  "leather_core",
  "leather_render",
  "wasm-bindgen",
@@ -2649,6 +2650,18 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "game_audio"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "js-sys",
+ "leather_core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

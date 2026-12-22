@@ -15,6 +15,7 @@ serde_json = "1"
 leather_core = { path = "crates/leather_core" }
 leather_render = { path = "crates/leather_render" }
 bench = { path = "crates/bench" }
+game_audio = { path = "crates/game_audio" }
 # All crates use this same list. A different list for one crate makes Cargo build Bevy again.
 # WebGL2 is not here: the game needs WebGPU.
 bevy = { version = "=0.20.1", default-features = false, features = [
