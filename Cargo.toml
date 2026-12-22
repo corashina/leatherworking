@@ -39,8 +39,6 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_text", "bevy_ui", "bevy_ui_render", "default_font",
     # Screens: buttons, sliders, keyboard focus
     "bevy_ui_widgets", "bevy_input_focus", "bevy_picking", "ui_picking",
-    # Sound
-    "bevy_audio", "vorbis", "wav",
 ] }
 # This must be the same version as the wasm-bindgen program. See scripts/build-web.sh.
 wasm-bindgen = "=0.2.130"
