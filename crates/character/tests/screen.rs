@@ -22,7 +22,6 @@ fn game() -> App {
     let plugins = DefaultPlugins
         .set(no_graphics)
         .disable::<WinitPlugin>()
-        .disable::<bevy::audio::AudioPlugin>()
         .disable::<bevy::log::LogPlugin>();
     app.add_plugins(plugins).add_plugins((GameUiPlugin, CharacterScreenPlugin));
     app.world_mut().spawn(Camera2d);
