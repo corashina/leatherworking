@@ -42,15 +42,42 @@ pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, bend: &Bend, thickness
     mesh.build()
 }
 
+/// How many parts a thread has: along it, and around it.
+type Detail = (usize, usize);
+const FINE: Detail = (STEPS, SIDES);
+/// For an item that the camera does not see from near.
+const COARSE: Detail = (20, 5);
+
+/// All stitches of a finished piece in one mesh. Each stitch has its two ends and its tension.
+pub fn stitches_mesh(
+    stitches: impl IntoIterator<Item = ([Point; 2], f32)>,
+    bend: Option<&Bend>,
+    thickness_mm: f32,
+) -> Mesh {
+    let mut mesh = Builder::default();
+    for ([a, b], tension) in stitches {
+        add_stitch(&mut mesh, a, b, tension, COARSE);
+    }
+    if let Some(bend) = bend {
+        mesh.bend(bend, thickness_mm, false);
+    }
+    mesh.build()
+}
+
 fn stitch(a: Point, b: Point, tension: f32) -> Builder {
+    let mut mesh = Builder::default();
+    add_stitch(&mut mesh, a, b, tension, FINE);
+    mesh
+}
+
+fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, (steps, sides): Detail) {
     let (a, b) = (Vec2::new(a.x, a.y), Vec2::new(b.x, b.y));
     // Piece space to a right-handed space: y is up, piece +y is -z.
     let world = |p: Vec3| Vec3::new(p.x, p.y, -p.z);
     let points: Vec<Vec3> =
-        (0..=STEPS).map(|i| world(middle(a, b, tension, i as f32 / STEPS as f32))).collect();
+        (0..=steps).map(|i| world(middle(a, b, tension, i as f32 / steps as f32))).collect();
     let flat = world(Vec3::new(b.x - a.x, 0.0, b.y - a.y)).normalize_or(Vec3::X);
     let side = Vec3::Y.cross(flat);
-    let mut mesh = Builder::default();
     for strand in 0..STRANDS {
         let phase = strand as f32 / STRANDS as f32 * TAU + a.x * 0.7;
         let mut length = 0.0;
@@ -61,7 +88,7 @@ fn stitch(a: Point, b: Point, tension: f32) -> Builder {
                 length += p.distance(points[i - 1]);
             }
             let ahead =
-                (points[(i + 1).min(STEPS)] - points[i.saturating_sub(1)]).normalize_or(flat);
+                (points[(i + 1).min(steps)] - points[i.saturating_sub(1)]).normalize_or(flat);
             let up = side.cross(ahead) * -1.0;
             let turn = phase + length / PITCH_MM * TAU;
             path.push((*p + (side * turn.cos() + up * turn.sin()) * STRAND_MM, length));
@@ -69,11 +96,11 @@ fn stitch(a: Point, b: Point, tension: f32) -> Builder {
         let first = mesh.len();
         for (i, (p, along)) in path.iter().enumerate() {
             let ahead =
-                (path[(i + 1).min(STEPS)].0 - path[i.saturating_sub(1)].0).normalize_or(flat);
+                (path[(i + 1).min(steps)].0 - path[i.saturating_sub(1)].0).normalize_or(flat);
             let x = (side - ahead * side.dot(ahead)).normalize_or(side);
             let y = ahead.cross(x);
-            for s in 0..=SIDES {
-                let turn = s as f32 / SIDES as f32;
+            for s in 0..=sides {
+                let turn = s as f32 / sides as f32;
                 let normal = x * (turn * TAU).cos() + y * (turn * TAU).sin();
                 let at = *p + normal * STRAND_MM * 1.04;
                 // The thread is dark where it goes into the hole.
@@ -81,15 +108,14 @@ fn stitch(a: Point, b: Point, tension: f32) -> Builder {
                 mesh.add(at * leather_core::ecs::MM_TO_WORLD, normal, [turn, *along], [light, 0.0]);
             }
         }
-        let row = SIDES as u32 + 1;
-        for i in 0..STEPS as u32 {
-            for s in 0..SIDES as u32 {
+        let row = sides as u32 + 1;
+        for i in 0..steps as u32 {
+            for s in 0..sides as u32 {
                 let k = first + i * row + s;
                 mesh.quad(k, k + 1, k + row + 1, k + row);
             }
         }
     }
-    mesh
 }
 
 /// Where the thread leaves a slit: near one end of it.

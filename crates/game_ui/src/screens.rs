@@ -22,6 +22,7 @@ use crate::theme::{TextStyle, Theme};
 use crate::view::*;
 use crate::widgets::{ButtonLook, button, wrapped_row};
 pub(crate) use bench::place_help;
+pub use result::SIDE;
 
 /// The top of one built screen or panel.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,7 +82,9 @@ impl Views<'_> {
             ScreenRoot::Place(Place::Result) => {
                 self.result.is_changed() || self.stages.is_changed()
             }
-            ScreenRoot::Place(Place::Shelf) => self.shelf.is_changed() || self.stages.is_changed(),
+            ScreenRoot::Place(Place::Shelf) => {
+                !self.stages.shelf_scene && self.shelf.is_changed() || self.stages.is_changed()
+            }
             ScreenRoot::Place(Place::Shop) => {
                 self.shop.is_changed()
                     || self.shop_page.is_changed()
@@ -136,10 +139,11 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Place(Place::Choose) => choose::build(p, &v),
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
             ScreenRoot::Place(Place::Result) => result::build(p, &v),
+            ScreenRoot::Place(Place::Shelf) if v.stages.shelf_scene => {}
             ScreenRoot::Place(Place::Shelf) => shelf::build(p, &v),
             ScreenRoot::Place(Place::Shop) => shop::build(p, &v),
             // A different crate builds this. It finds the root with `ScreenRoot`.
-            ScreenRoot::Place(Place::Character) => {}
+            ScreenRoot::Place(Place::Character | Place::Photo) => {}
             ScreenRoot::Panel(Panel::Question) => question::build(p, &v),
             ScreenRoot::Notice => question::build_notice(p, &v),
             ScreenRoot::Panel(Panel::Help) => bench::build_help(p, &v),

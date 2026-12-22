@@ -323,7 +323,7 @@ fn fill(
 ) {
     let has_pictures = std::env::var("PICTURES").is_ok();
     let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
-    *stages = Stages { shop: true, character: true };
+    *stages = Stages { shop: true, character: true, shelf_scene: false };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card"),

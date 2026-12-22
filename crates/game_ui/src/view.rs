@@ -265,6 +265,8 @@ pub struct Notice(pub Option<String>);
 pub struct Stages {
     pub shop: bool,
     pub character: bool,
+    /// A different crate builds the shelf as a 3D scene. It finds the root with `ScreenRoot`.
+    pub shelf_scene: bool,
 }
 
 impl Catalog {

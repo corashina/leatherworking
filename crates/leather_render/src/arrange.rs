@@ -50,6 +50,18 @@ pub struct Drawings {
 }
 
 impl Drawings {
+    /// The lowest and the highest corner of all pieces and fittings, in cm. `None` without pieces.
+    pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
+        let rings = self.rings.iter().flat_map(|ring| {
+            let r = crate::ring::OUTSIDE_MM / 2.0 * MM_TO_WORLD;
+            let side = |v: Vec3| Vec3::from(ring.translation) + ring.rotation * v;
+            [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z].map(|v| side(v * r))
+        });
+        let caps = self.rivets.iter().map(|cap| *cap * (Vec3::Y * CAP_MM * MM_TO_WORLD));
+        points.chain(rings).chain(caps).map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+
     /// The height of the leather at a place on the active piece.
     pub fn top_mm(&self, at: Point) -> f32 {
         let tops = self.pieces.iter().filter_map(|piece| {
