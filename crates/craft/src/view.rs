@@ -43,6 +43,9 @@ pub struct EdgeState {
     /// With more coats, one coat of three is 0.33.
     pub finished: f32,
     pub method: Edge,
+    /// Where the work is: equal parts of `path`, from its start. Each number is 0..=1.
+    pub sanded_parts: Vec<f32>,
+    pub finished_parts: Vec<f32>,
 }
 
 impl ItemWork {
@@ -216,16 +219,23 @@ impl ItemWork {
                         beveled: 0.0,
                         finished: 0.0,
                         method: Edge::Raw,
+                        sanded_parts: Vec::new(),
+                        finished_parts: Vec::new(),
                     });
                     spans.len() - 1
                 });
                 let edge = &mut view.edge_finish[index];
                 let part = worked.as_ref().map_or(0.0, |(_, plan, log)| plan.part_done(log, i));
+                let parts = || worked.as_ref().map(|(_, plan, log)| plan.parts_done(log, i));
                 match (&step.action, method) {
-                    (Action::Sand { .. }, _) => edge.sanded = part,
+                    (Action::Sand { .. }, _) => {
+                        edge.sanded = part;
+                        edge.sanded_parts = parts().unwrap_or_default();
+                    }
                     (Action::Bevel { .. }, _) => edge.beveled = part,
                     (_, method) => {
                         edge.finished = part;
+                        edge.finished_parts = parts().unwrap_or_default();
                         edge.method = method.unwrap_or(Edge::Raw);
                     }
                 }

@@ -11,7 +11,6 @@ mod files;
 mod music;
 mod pick;
 mod play;
-mod stage0;
 mod tools;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -19,7 +18,7 @@ mod web;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use craft::ecs::{Bench, CraftPlugin};
+use craft::ecs::CraftPlugin;
 use leather_core::ecs::BenchSet;
 
 pub use files::Sound;
@@ -44,12 +43,7 @@ impl Plugin for GameAudioPlugin {
             .init_resource::<pick::Pick>()
             .add_systems(
                 Update,
-                (
-                    start,
-                    stage0::sample_sounds.run_if(not(resource_exists::<Bench>)),
-                    tools::item_sounds,
-                    music::next_piece,
-                )
+                (start, tools::item_sounds, music::next_piece)
                     .chain()
                     .in_set(AudioSystems)
                     .after(BenchSet::Record),

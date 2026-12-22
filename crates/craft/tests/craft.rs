@@ -407,3 +407,23 @@ fn placed_gives_the_patterns_of_the_layout_step_only() {
     work.apply(Gesture::NextStep).unwrap();
     assert!(work.placed().is_empty());
 }
+
+#[test]
+fn the_view_shows_where_the_edge_work_is() {
+    let mut work = start("key_fob", "veg_tan");
+    until(&mut work, StepKind::FinishEdge);
+    // Only near the end of the strap, not at the start of the path.
+    work.apply(Gesture::Cover { at: Point { x: 65.0, y: 0.0 }, pressure: 0.8 }).unwrap();
+    let edge = &work.piece_view("strap").edge_finish[0];
+    let n = edge.finished_parts.len();
+    assert!(edge.finished > 0.0 && n > 100 && edge.sanded_parts.is_empty());
+    let length = leather_core::path_length(&edge.path);
+    for (i, part) in edge.finished_parts.iter().enumerate() {
+        let p = leather_core::point_along(&edge.path, length * i as f32 / (n - 1) as f32);
+        let near = p.distance(Point { x: 65.0, y: 0.0 }) <= 5.0;
+        assert_eq!(*part, if near { 1.0 } else { 0.0 }, "{p:?}");
+    }
+    play_step(&mut work, &Player::PERFECT);
+    let edge = &work.piece_view("strap").edge_finish[0];
+    assert!(edge.finished_parts.iter().all(|p| *p == 1.0));
+}

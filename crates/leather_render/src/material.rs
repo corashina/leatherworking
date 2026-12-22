@@ -37,6 +37,8 @@ pub struct LeatherParams {
     pub roughness: f32,
     pub seed: u32,
     pub thickness_mm: f32,
+    pub wax: f32,
+    pub nap: f32,
     /// The world directions of piece +x and piece +y.
     pub x_axis: Vec4,
     pub y_axis: Vec4,
@@ -51,6 +53,8 @@ impl LeatherParams {
             roughness: look.roughness,
             seed: 7,
             thickness_mm,
+            wax: look.wax,
+            nap: look.nap,
             x_axis: (turn * Vec3::X).extend(0.0),
             y_axis: (turn * Vec3::NEG_Z).extend(0.0),
         }

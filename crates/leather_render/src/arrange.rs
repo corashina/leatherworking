@@ -4,19 +4,23 @@
 use bevy::prelude::*;
 use craft::{EdgeState, ItemWork, PieceView, Target};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
-use leather_core::{Point, polygon_contains};
+use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{
     Action, Edge, Job, Material, Piece, Place, Step, StepKind, catalog, shape::bounds,
 };
 
+use crate::fold::{bend_group, rivets};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
 use crate::targets::{TargetMark, target_marks};
+use crate::waste::waste;
 
 /// Uncut leather around the pattern.
-const BLANK_MM: f32 = 8.0;
+pub(crate) const BLANK_MM: f32 = 8.0;
 /// The space between two pieces on the bench.
 const GAP_MM: f32 = 14.0;
+/// The height of a rivet cap.
+const CAP_MM: f32 = 1.3;
 /// A column of pieces is not longer than this, if possible.
 const COLUMN_MM: f32 = 230.0;
 
@@ -37,8 +41,10 @@ pub struct PieceDrawing {
 pub struct Drawings {
     pub pieces: Vec<PieceDrawing>,
     pub targets: Vec<TargetMark>,
-    /// The places of the rivet heads.
-    pub rivets: Vec<Vec3>,
+    /// The caps of the rivets. +y goes out of the leather.
+    pub rivets: Vec<Isometry3d>,
+    /// The split rings.
+    pub rings: Vec<Isometry3d>,
     /// The top of the bench is here: 0 or less.
     pub table_mm: f32,
 }
@@ -56,14 +62,40 @@ impl Drawings {
     }
 }
 
-/// The lowest and the highest place of a piece, in mm above the bottom of the active piece.
-fn extent(piece: &PieceDrawing) -> (f32, f32) {
+/// The lowest and the highest place of a piece, in mm above the bottom of the active piece. Without
+/// its bend.
+pub(crate) fn extent(piece: &PieceDrawing) -> (f32, f32) {
     let height = |mm: f32| {
         let at = piece.place * to_world(Point { x: 0.0, y: 0.0 }, mm);
         at.y / MM_TO_WORLD
     };
     let (a, b) = (height(0.0), height(piece.view.thickness_mm));
     (a.min(b), a.max(b))
+}
+
+/// Places on the top and the bottom of a piece, near its edge. In mm on the bench.
+fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
+    let outline = &piece.view.outline;
+    let mut result = Vec::new();
+    for i in 0..outline.len() {
+        let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+        let count = if piece.extra.bend.is_some() { a.distance(b).ceil().max(1.0) } else { 1.0 };
+        for k in 0..count as usize {
+            let p = a.lerp(b, k as f32 / count);
+            for mm in [0.0, piece.view.thickness_mm] {
+                let at = Vec3::new(p.x, mm, -p.y);
+                let bent = piece.extra.bend.as_ref().map(|bend| bend.place(at).0.translation);
+                let at = bent.map_or(at, Vec3::from);
+                result.push(piece.place * (at * MM_TO_WORLD) / MM_TO_WORLD);
+            }
+        }
+    }
+    result
+}
+
+/// The lowest place of a group on the bench, in mm.
+fn lowest(group: &[PieceDrawing]) -> f32 {
+    group.iter().flat_map(surface).map(|p| p.y).fold(f32::INFINITY, f32::min)
 }
 
 /// Calculates the picture of the item. The active piece is the first piece.
@@ -82,22 +114,29 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     let centre = groups.remove(first);
     let mut drawn = stack(work, &job, &centre, active);
     drawn.sort_by_key(|d| d.id != active.id);
-    let table_mm = drawn.iter().map(|d| extent(d).0).fold(0.0, f32::min);
-    let mut result = Drawings { table_mm, ..default() };
-
-    // Rivets go through the top piece.
     let on_centre = Drawings { pieces: drawn.clone(), ..default() };
-    for at in rivets(work, &job, active) {
-        result.rivets.push(to_world(at, on_centre.top_mm(at)));
-    }
+    let rings = bend_group(work, &job, &mut drawn);
+    let rivets = rivets(work, &job, &drawn);
+    // Some rivets have a cap below the leather.
+    let caps = rivets.iter().map(|cap| {
+        let down = (cap.rotation * Vec3::Y).y < -0.5;
+        cap.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
+    });
+    let table_mm = caps.fold(lowest(&drawn).min(0.0), f32::min);
+    let mut result = Drawings { table_mm, rivets, rings, ..default() };
     result.targets = target_marks(work, active, &on_centre);
+    add_waste(work, &job, &mut drawn);
 
     let (low, high) = box_of(&drawn);
     result.pieces = drawn;
     let sides = groups.iter().map(|group| {
         // The piece nearest to the base piece has its grain side up.
         let anchor = group.iter().min_by_key(|p| p.place.map_or(0, |p| p.layer.unsigned_abs()));
-        stack(work, &job, group, anchor.unwrap_or(&group[0]))
+        let mut drawn = stack(work, &job, group, anchor.unwrap_or(&group[0]));
+        // A ring is only on the piece at the centre.
+        bend_group(work, &job, &mut drawn);
+        add_waste(work, &job, &mut drawn);
+        drawn
     });
     put_aside(&mut result, sides.collect(), low.x, high.x);
     result
@@ -130,7 +169,7 @@ fn put_aside(result: &mut Drawings, groups: Vec<Vec<PieceDrawing>>, mut left: f3
         for (group, low, high) in column {
             let to = Point { x: x - (low.x + high.x) / 2.0, y: y - high.y };
             y -= high.y - low.y + GAP_MM;
-            let bottom = group.iter().map(|d| extent(d).0).fold(f32::INFINITY, f32::min);
+            let bottom = lowest(&group);
             let move_to = to_world(to, result.table_mm - bottom);
             result.pieces.extend(group.into_iter().map(|mut d| {
                 d.place = Isometry3d::from_translation(move_to) * d.place;
@@ -145,8 +184,7 @@ fn box_of(group: &[PieceDrawing]) -> (Vec2, Vec2) {
     let mut low = Vec2::INFINITY;
     let mut high = Vec2::NEG_INFINITY;
     for piece in group {
-        for p in &piece.view.outline {
-            let at = (piece.place * to_world(*p, 0.0)) / MM_TO_WORLD;
+        for at in surface(piece) {
             low = low.min(Vec2::new(at.x, -at.z));
             high = high.max(Vec2::new(at.x, -at.z));
         }
@@ -154,16 +192,40 @@ fn box_of(group: &[PieceDrawing]) -> (Vec2, Vec2) {
     (low, high)
 }
 
+/// Puts the waste next to each piece that the player cut free in this step.
+fn add_waste(work: &ItemWork, job: &Job, drawn: &mut Vec<PieceDrawing>) {
+    let Some(Action::Cut { pieces }) = work.step().map(|s| &s.action) else { return };
+    let mut parts = Vec::new();
+    for drawing in drawn.iter().filter(|d| pieces.contains(&d.id) && d.view.cut_free) {
+        let windows = job.piece(&drawing.id).map_or(0, |p| p.cutouts.len());
+        parts.extend(waste(
+            drawing,
+            &drawing.extra.openings[..windows.min(drawing.extra.openings.len())],
+        ));
+    }
+    drawn.extend(parts);
+}
+
 /// True after the player completed the step.
-fn is_done(work: &ItemWork, step: &Step) -> bool {
+pub(crate) fn is_done(work: &ItemWork, step: &Step) -> bool {
     work.step_score(&step.id).is_some()
 }
 
-/// The pieces that are joined now. A piece without glue is alone.
+/// The pieces that glue or rivets join now. All other pieces are alone.
 fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
     let mut groups: Vec<Vec<&Piece>> = job.pieces().map(|p| vec![p]).collect();
     for step in job.steps() {
-        let Action::Glue { join, .. } = &step.action else { continue };
+        let riveted: Vec<String>;
+        let join = match &step.action {
+            Action::Glue { join, .. } => join,
+            Action::SetHardware { fittings } => {
+                let named = job.fittings().filter(|f| fittings.contains(&f.id));
+                let holes = named.flat_map(|f| &f.holes).filter_map(|h| h.split_once('.'));
+                riveted = holes.map(|(piece, _)| piece.to_string()).collect();
+                &riveted
+            }
+            _ => continue,
+        };
         if !is_done(work, step) {
             continue;
         }
@@ -249,6 +311,8 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
             grain_mm: 0.4,
             pores: 0.0,
             roughness: 0.95,
+            wax: 0.0,
+            nap: 0.0,
         },
     }
 }
@@ -265,12 +329,23 @@ fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
         );
         view.outline = rectangle(low, high);
     } else {
+        // The cuts of the outline come first, then the windows and the slots.
+        let outline = job.cut_strokes(piece).len().min(view.cut_so_far.len());
+        let mut windows = view.cut_so_far.split_off(outline);
         view.cut_so_far.clear();
+        if piece.ready_cut {
+            windows = piece.cutouts.iter().map(|c| c.points()).collect();
+        }
+        let round = view.round_holes.iter().map(|(at, mm)| circle(*at, *mm / 2.0));
+        for opening in windows.into_iter().chain(round) {
+            add_opening(&view.outline, &mut extra.openings, opening);
+        }
     }
     let folded = |e: &EdgeState| e.method == Edge::Fold && e.finished >= 1.0;
     if !view.edge_finish.is_empty() && view.edge_finish.iter().all(folded) {
         view.outline = piece.outline.0.clone();
         view.skived.clear();
+        extra.turned = true;
     }
     let step = work.step();
     // Glue is visible only before the pieces come together.
@@ -293,42 +368,36 @@ fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
     (view, extra)
 }
 
-fn rectangle(low: Point, high: Point) -> Vec<Point> {
-    vec![low, Point { x: high.x, y: low.y }, high, Point { x: low.x, y: high.y }]
+fn circle(centre: Point, r: f32) -> Vec<Point> {
+    const COUNT: usize = 24;
+    let angle = |i| i as f32 / COUNT as f32 * std::f32::consts::TAU;
+    let at = |a: f32| Point { x: centre.x + r * a.cos(), y: centre.y + r * a.sin() };
+    (0..COUNT).map(angle).map(at).collect()
 }
 
-/// The rivets that are in the leather, in the space of the active piece.
-fn rivets(work: &ItemWork, job: &Job, active: &Piece) -> Vec<Point> {
-    let mut result = Vec::new();
-    for step in job.steps() {
-        let Action::SetHardware { fittings } = &step.action else { continue };
-        let holes = fittings
-            .iter()
-            .filter_map(|id| job.fittings().find(|f| f.id == *id))
-            .filter_map(|f| f.holes.first()?.split_once('.'))
-            .filter_map(|(piece, hole)| {
-                let piece = job.piece(piece)?;
-                Some((piece, piece.holes.iter().find(|h| h.id == hole)?))
-            });
-        let is_current = work.step().is_some_and(|s| s.id == step.id);
-        let count = match work.target() {
-            _ if is_done(work, step) => usize::MAX,
-            Target::Hits(hits) if is_current => {
-                let next = work.next_hit();
-                hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len())
-            }
-            _ => 0,
-        };
-        for (piece, hole) in holes.take(count) {
-            let at = Point { x: hole.at[0], y: hole.at[1] };
-            match (piece.place, active.place) {
-                _ if piece.id == active.id => result.push(at),
-                (Some(from), Some(to)) => result.push(to.from_base(from.to_base(at))),
-                _ => {}
-            }
-        }
+/// An opening that touches the edge or another opening is not a hole in the leather. Then only the
+/// shader shows it.
+fn add_opening(outline: &[Point], openings: &mut Vec<Vec<Point>>, mut opening: Vec<Point>) {
+    const NEAR_MM: f32 = 0.2;
+    opening.dedup_by(|a, b| a.distance(*b) < 0.01);
+    if opening.len() > 1 && opening[0].distance(opening[opening.len() - 1]) < 0.01 {
+        opening.pop();
     }
-    result
+    let near = |line: &[Point]| {
+        let closed: Vec<Point> = line.iter().chain(line.first()).copied().collect();
+        opening.iter().any(|p| distance_to_path(*p, &closed) < NEAR_MM)
+    };
+    let inside = opening.len() > 2 && opening.iter().all(|p| polygon_contains(outline, *p));
+    if inside
+        && !near(outline)
+        && !openings.iter().any(|o| near(o) || polygon_contains(o, opening[0]))
+    {
+        openings.push(opening);
+    }
+}
+
+fn rectangle(low: Point, high: Point) -> Vec<Point> {
+    vec![low, Point { x: high.x, y: low.y }, high, Point { x: low.x, y: high.y }]
 }
 
 /// The layout step: the sheet at the centre, with the patterns on it.
@@ -442,9 +511,74 @@ mod tests {
     }
 
     #[test]
-    fn a_complete_item_keeps_its_rivets() {
-        let mut work = ItemWork::start("key_fob", "pull_up", "AB").unwrap();
-        craft::robot::finish(&mut work, &Player::PERFECT);
-        assert_eq!(arrange(&work).rivets.len(), 2);
+    fn a_folded_key_fob_has_its_ring_and_two_caps_for_each_rivet() {
+        for leather in ["veg_tan", "pull_up", "carpincho"] {
+            let mut work = before("key_fob", leather, "fold");
+            assert!(arrange(&work).rings.is_empty());
+            play_step(&mut work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
+            // The targets are on the side that stays flat.
+            let drawings = arrange(&work);
+            assert_eq!(drawings.rings.len(), 1);
+            let bend = drawings.pieces[0].extra.bend.as_ref().unwrap();
+            let Target::Hits(hits) = work.target() else { panic!() };
+            for hit in &hits {
+                let flat = Vec3::new(hit.at.x, 0.0, -hit.at.y);
+                let bent = Vec3::from(bend.place(flat).0.translation);
+                assert!(bent.distance(flat) < 0.01, "{leather}");
+            }
+            play_step(&mut work, &Player::PERFECT);
+            assert_eq!(arrange(&work).rivets.len(), 4);
+            work.apply(Gesture::NextStep).unwrap();
+            let end = arrange(&work);
+            assert_eq!(end.rivets.len(), 4);
+            for pair in end.rivets.chunks(2) {
+                // The two caps are one above the other, and look away from each other.
+                let (a, b) = (pair[0].translation, pair[1].translation);
+                assert!(a.xz().distance(b.xz()) < 0.02, "{a} {b}");
+                let up = pair[0].rotation * Vec3::Y;
+                assert!(up.dot(pair[1].rotation * Vec3::Y) < -0.99);
+                assert!((a - b).dot(up.into()) > 0.0);
+            }
+            assert!(end.table_mm < -2.0);
+        }
+    }
+
+    #[test]
+    fn a_complete_wallet_is_closed() {
+        for leather in ["veg_tan", "carpincho"] {
+            let mut work = ItemWork::start("folding_wallet", leather, "AB").unwrap();
+            craft::robot::finish(&mut work, &Player::PERFECT);
+            let drawings = arrange(&work);
+            let (low, high) = box_of(&drawings.pieces);
+            assert!((100.0..130.0).contains(&(high.x - low.x)), "{low} {high}");
+            let outer = &drawings.pieces[0];
+            assert!(outer.id == "outer" && outer.place == Isometry3d::IDENTITY);
+        }
+    }
+
+    #[test]
+    fn openings_and_waste_follow_the_cut() {
+        let mut work = before("luggage_tag", "veg_tan", "cut");
+        assert_eq!(arrange(&work).pieces.len(), 3);
+        play_step(&mut work, &Player::PERFECT);
+        let drawings = arrange(&work);
+        let front = drawings.pieces.iter().find(|p| p.id == "front").unwrap();
+        assert_eq!(front.extra.openings.len(), 2);
+        let waste = drawings.pieces.iter().filter(|p| p.id.contains("waste")).count();
+        // Three frames in two halves, one window and three slots.
+        assert_eq!(waste, 10);
+        work.apply(Gesture::NextStep).unwrap();
+        assert!(arrange(&work).pieces.iter().all(|p| !p.id.contains("waste")));
+    }
+
+    #[test]
+    fn round_holes_are_openings() {
+        let work = before("key_fob", "veg_tan", "fold");
+        assert_eq!(arrange(&work).pieces[0].extra.openings.len(), 4);
+        let mut openings = Vec::new();
+        let outline = rectangle(Point { x: -9.0, y: -9.0 }, Point { x: 9.0, y: 9.0 });
+        add_opening(&outline, &mut openings, circle(Point { x: 8.0, y: 0.0 }, 1.5));
+        assert!(openings.is_empty(), "this hole is open to the side");
     }
 }

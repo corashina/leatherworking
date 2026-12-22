@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use leather_core::Point;
 use leather_core::ecs::to_world;
 
+use crate::bend::Bend;
 use crate::piece_mesh::Builder;
 
 const STRANDS: usize = 3;
@@ -31,6 +32,17 @@ fn middle(a: Vec2, b: Vec2, tension: f32, u: f32) -> Vec3 {
 
 /// A stitch from hole to hole. Its ends are inside the holes. Height 0 is the top of the leather.
 pub fn stitch_mesh(a: Point, b: Point, tension: f32) -> Mesh {
+    stitch(a, b, tension).build()
+}
+
+/// The same on a bent piece.
+pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, bend: &Bend, thickness_mm: f32) -> Mesh {
+    let mut mesh = stitch(a, b, tension);
+    mesh.bend(bend, thickness_mm, false);
+    mesh.build()
+}
+
+fn stitch(a: Point, b: Point, tension: f32) -> Builder {
     let (a, b) = (Vec2::new(a.x, a.y), Vec2::new(b.x, b.y));
     // Piece space to a right-handed space: y is up, piece +y is -z.
     let world = |p: Vec3| Vec3::new(p.x, p.y, -p.z);
@@ -77,7 +89,7 @@ pub fn stitch_mesh(a: Point, b: Point, tension: f32) -> Mesh {
             }
         }
     }
-    mesh.build()
+    mesh
 }
 
 /// Where the thread leaves a slit: near one end of it.
@@ -94,7 +106,7 @@ pub fn stitch_place(thickness_mm: f32) -> Transform {
 mod tests {
     use super::*;
 
-    fn stitch(tension: f32) -> Vec<[f32; 3]> {
+    fn points(tension: f32) -> Vec<[f32; 3]> {
         let mesh = stitch_mesh(Point { x: 0.0, y: 0.0 }, Point { x: 4.0, y: 0.0 }, tension);
         mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().to_vec()
     }
@@ -102,7 +114,7 @@ mod tests {
     #[test]
     fn both_ends_are_below_the_top() {
         for tension in [0.0, 1.0, 1.5] {
-            let points = stitch(tension);
+            let points = points(tension);
             assert!(points.iter().flatten().all(|v| v.is_finite()));
             for strand in points.chunks(points.len() / STRANDS) {
                 let ends = strand[..=SIDES].iter().chain(&strand[strand.len() - SIDES - 1..]);
@@ -113,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_loose_stitch_lies_higher() {
-        let top = |tension| stitch(tension).iter().fold(f32::MIN, |high, p| high.max(p[1]));
+        let top = |tension| points(tension).iter().fold(f32::MIN, |high, p| high.max(p[1]));
         assert!(top(0.4) > top(1.0) + 0.02);
         assert!(top(1.0) > top(1.5));
     }
@@ -121,7 +133,7 @@ mod tests {
     #[test]
     fn the_faces_look_out() {
         let mesh = stitch_mesh(Point { x: 0.0, y: 0.0 }, Point { x: 4.0, y: 0.0 }, 1.0);
-        let p = stitch(1.0);
+        let p = points(1.0);
         let n = mesh.attribute(Mesh::ATTRIBUTE_NORMAL).unwrap().as_float3().unwrap();
         let i: Vec<usize> = mesh.indices().unwrap().iter().collect();
         let good = i.chunks(3).filter(|t| {

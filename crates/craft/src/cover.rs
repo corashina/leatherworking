@@ -103,6 +103,17 @@ impl CoverTarget {
         logs.map(|l| if l.full { 1.0 } else { (self.covered(l) / FULL).min(0.99) }).sum()
     }
 
+    /// The number of coats at each tested place. A complete coat is everywhere.
+    pub fn parts<'a>(&self, logs: impl Iterator<Item = &'a CoverLog>) -> Vec<f32> {
+        let mut parts = vec![0.0; self.samples().len()];
+        for log in logs {
+            for (part, pressure) in parts.iter_mut().zip(self.pressures(log)) {
+                *part += if log.full || pressure >= MIN_PRESSURE { 1.0 } else { 0.0 };
+            }
+        }
+        parts
+    }
+
     /// The score of one coat, 0..=100: the covered part, the evenness and the distance from the line.
     pub fn score(&self, log: &CoverLog) -> f32 {
         let pressures = self.pressures(log);

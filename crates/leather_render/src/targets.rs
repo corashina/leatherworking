@@ -1,8 +1,8 @@
 //! Quiet marks for the target of the current step.
 
 use craft::{ItemWork, Target};
-use leather_core::Point;
-use leather_data::Piece;
+use leather_core::{Hole, Point, distance_to_path};
+use leather_data::{Piece, shape::inset};
 
 use bevy::prelude::*;
 
@@ -11,6 +11,8 @@ use crate::piece_mesh::{Builder, add_band};
 
 /// The marks lie this far above the leather, but below the band of a cut.
 const LIFT_MM: f32 = 0.008;
+/// The mark of an edge or an area lies this far inside the edge.
+const INSIDE_MM: f32 = 0.7;
 
 /// A thin line on the leather, in the space of the active piece.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +33,20 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         TargetMark { line, height_mm, strong }
     };
     match work.target() {
-        Target::Paths(paths) | Target::Edge(paths) => paths
+        Target::Edge(paths) => paths
+            .into_iter()
+            .filter(|p| p.piece == active.id)
+            .map(|p| mark(beside_edge(&p.path, active), false))
+            .collect(),
+        Target::Area { piece, outline } if piece == active.id => {
+            let mut line = inset(&outline, INSIDE_MM);
+            line.extend(line.first().copied());
+            vec![mark(line, false)]
+        }
+        Target::Stitches { .. } => next_stitch(work, active)
+            .map(|holes| holes.map(|h| mark(short_line(h.at, h.angle_rad), true)).into())
+            .unwrap_or_default(),
+        Target::Paths(paths) => paths
             .into_iter()
             .filter(|p| p.piece == active.id)
             .map(|p| mark(p.path, false))
@@ -40,16 +55,57 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             let next = work.next_hit();
             let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
             let rest = hits.iter().enumerate().skip(done).filter(|(_, h)| h.piece == active.id);
-            rest.map(|(i, h)| {
-                let (x, y) = (h.angle_rad.cos() * 1.1, h.angle_rad.sin() * 1.1);
-                let ends = [-1.0, 1.0].map(|s| Point { x: h.at.x + x * s, y: h.at.y + y * s });
-                mark(ends.to_vec(), i == done)
-            })
-            .collect()
+            rest.map(|(i, h)| mark(short_line(h.at, h.angle_rad), i == done)).collect()
         }
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }
+}
+
+/// A mark along a slit.
+fn short_line(at: Point, angle_rad: f32) -> Vec<Point> {
+    let (x, y) = (angle_rad.cos() * 1.1, angle_rad.sin() * 1.1);
+    [-1.0, 1.0].map(|s| Point { x: at.x + x * s, y: at.y + y * s }).into()
+}
+
+/// The holes where the next stitch starts and ends. A line between them looks like a stitch.
+fn next_stitch(work: &ItemWork, active: &Piece) -> Option<[Hole; 2]> {
+    let end = work.next_place().filter(|place| place.piece == active.id)?;
+    let (sin, cos) = end.angle_rad.sin_cos();
+    // The start is the nearest hole exactly behind the end.
+    let behind = |p: Point| (end.at.x - p.x) * cos + (end.at.y - p.y) * sin;
+    let holes = work.piece_view(&active.id).holes;
+    let last = *holes.iter().find(|h| h.at == end.at)?;
+    let start = holes
+        .into_iter()
+        .filter(|h| behind(h.at) > 0.1 && h.at.distance(end.at) - behind(h.at) < 0.001)
+        .min_by(|a, b| behind(a.at).total_cmp(&behind(b.at)))?;
+    Some([start, last])
+}
+
+/// A line on the leather beside an edge. The leather is at the left of its edge, but at the right
+/// of the edge of an opening.
+fn beside_edge(path: &[Point], piece: &Piece) -> Vec<Point> {
+    let middle = path[path.len() / 2];
+    let on_opening = piece.cutouts.iter().any(|c| {
+        let mut line = c.points();
+        line.extend(line.first().copied());
+        distance_to_path(middle, &line) < 0.1
+    });
+    let side = if on_opening { -INSIDE_MM } else { INSIDE_MM };
+    let closed = path.len() > 3 && path[0].distance(path[path.len() - 1]) < 0.01;
+    if closed {
+        let mut line = inset(&path[..path.len() - 1], side);
+        line.extend(line.first().copied());
+        return line;
+    }
+    let at = |i: usize| Vec2::new(path[i].x, path[i].y);
+    let moved = |i: usize| {
+        let ahead = at((i + 1).min(path.len() - 1)) - at(i.saturating_sub(1));
+        let p = at(i) + ahead.normalize_or(Vec2::X).perp() * side;
+        Point { x: p.x, y: p.y }
+    };
+    (0..path.len()).map(moved).collect()
 }
 
 /// One mesh for all marks with this strength.
@@ -59,4 +115,48 @@ pub fn target_mesh(marks: &[TargetMark], strong: bool) -> Mesh {
         add_band(&mut mesh, &mark.line, if strong { 0.2 } else { 0.15 }, mark.height_mm + LIFT_MM);
     }
     mesh.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use craft::Gesture;
+    use craft::robot::{Player, play_step};
+    use leather_core::polygon_contains;
+
+    use crate::arrange::arrange;
+
+    fn before(item: &str, step: &str) -> ItemWork {
+        let mut work = ItemWork::start(item, "veg_tan", "AB").unwrap();
+        while work.step().is_some_and(|s| s.id != step) {
+            play_step(&mut work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
+        }
+        work
+    }
+
+    #[test]
+    fn a_stitch_step_shows_the_next_two_holes() {
+        for step in ["stitch_rim", "secure_rim"] {
+            let mut work = before("card_holder", step);
+            let first = arrange(&work).targets;
+            assert_eq!(first.len(), 2, "{step}");
+            let length = first[0].line[0].distance(first[1].line[0]);
+            assert!((3.0..5.0).contains(&length), "{length}");
+            work.apply(Gesture::Pull { tension: 1.0 }).unwrap();
+            let second = arrange(&work).targets;
+            assert_eq!(second[0], first[1]);
+        }
+    }
+
+    #[test]
+    fn a_cover_step_shows_its_area_or_edge_on_the_leather() {
+        for step in ["dye", "burnish"] {
+            let work = before("key_fob", step);
+            let drawings = arrange(&work);
+            assert_eq!(drawings.targets.len(), 1, "{step}");
+            let outline = &drawings.pieces[0].view.outline;
+            assert!(drawings.targets[0].line.iter().all(|p| polygon_contains(outline, *p)));
+        }
+    }
 }
