@@ -1,7 +1,7 @@
-//! Tool sounds and quiet guitar music.
+//! Sounds of the tools, the shop and the screens, and quiet guitar music.
 //!
 //! This crate only listens. It reads the messages and resources of `craft::ecs` and `ToolPose`
-//! after `app` made the record. To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
+//! after `app` made the record. It also reads `ShopOutput`, `UiAction`, `Screens` and each button. To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
 //! Another crate can play a tool sound with a `PlaySound` message.
 //!
 //! The browser plays the files itself, not `bevy_audio`. `bevy_audio` fills its sound buffer between
@@ -11,6 +11,7 @@ mod files;
 mod music;
 mod pick;
 mod play;
+mod screens;
 mod tools;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -19,7 +20,9 @@ use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use craft::ecs::CraftPlugin;
+use game_ui::UiAction;
 use leather_core::ecs::BenchSet;
+use shop::ecs::ShopOutput;
 
 pub use files::Sound;
 pub use music::{PIECES, Piece, PlayMusic};
@@ -33,17 +36,28 @@ impl Plugin for GameAudioPlugin {
         if !app.is_plugin_added::<CraftPlugin>() {
             app.add_plugins(CraftPlugin);
         }
-        // The game has `WindowEvent`, but a test with `MinimalPlugins` does not.
+        // The game has these three, but a test with `MinimalPlugins` does not.
         app.add_message::<WindowEvent>()
+            .add_message::<UiAction>()
+            .add_message::<ShopOutput>()
             .add_message::<PlaySound>()
             .add_message::<PlayMusic>()
             .init_resource::<Volumes>()
             .init_resource::<Loop>()
             .init_resource::<Started>()
             .init_resource::<pick::Pick>()
+            .init_resource::<music::Quiet>()
+            .add_observer(screens::button_sound)
             .add_systems(
                 Update,
-                (start, tools::item_sounds, music::next_piece)
+                (
+                    start,
+                    tools::item_sounds,
+                    screens::screen_sounds,
+                    screens::shop_sounds,
+                    music::next_piece,
+                    music::be_quiet,
+                )
                     .chain()
                     .in_set(AudioSystems)
                     .after(BenchSet::Record),

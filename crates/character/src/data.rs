@@ -101,19 +101,24 @@ struct TargetInfo {
     offset: usize,
 }
 
-struct Blob(&'static [u8]);
+pub(crate) struct Blob(pub &'static [u8]);
 
 impl Blob {
-    fn read<const N: usize, T>(&self, start: usize, count: usize, f: fn([u8; N]) -> T) -> Vec<T> {
+    pub fn read<const N: usize, T>(
+        &self,
+        start: usize,
+        count: usize,
+        f: fn([u8; N]) -> T,
+    ) -> Vec<T> {
         let bytes = &self.0[start..start + count * N];
         bytes.as_chunks::<N>().0.iter().map(|&c| f(c)).collect()
     }
 
-    fn f32s(&self, start: usize, count: usize) -> Vec<f32> {
+    pub fn f32s(&self, start: usize, count: usize) -> Vec<f32> {
         self.read(start, count, f32::from_le_bytes)
     }
 
-    fn u16s(&self, start: usize, count: usize) -> Vec<u16> {
+    pub fn u16s(&self, start: usize, count: usize) -> Vec<u16> {
         self.read(start, count, u16::from_le_bytes)
     }
 }

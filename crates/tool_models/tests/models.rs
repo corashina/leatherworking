@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use bevy::math::{Mat3, Vec3};
-use tool_models::{Model, Motion, ToolKind, ToolModel, build};
+use tool_models::{Model, Motion, ToolKind, ToolModel, build, picture};
 
 /// The most triangles for one model. All models together must stay below `MAX_ALL`.
 const MAX_ONE: usize = 150_000;
@@ -41,15 +41,13 @@ fn check_all(check: impl Fn(Model, &ToolModel) -> Vec<String> + Sync) {
 
 #[test]
 fn ids_are_the_ids_of_the_tool_data() {
-    let data: HashSet<String> = leather_data::Catalog::load()
-        .expect("the tool data must load")
-        .tools
-        .into_iter()
-        .filter(|t| t.stage == 1)
-        .map(|t| t.id)
-        .collect();
-    let models: HashSet<String> = ToolKind::ALL.iter().map(|k| k.id().to_string()).collect();
-    assert_eq!(models, data);
+    let tools = leather_data::Catalog::load().expect("the tool data must load").tools;
+    for tool in tools.iter().filter(|t| t.stage == 1) {
+        assert!(ToolKind::from_id(&tool.id).is_some(), "{} has no model", tool.id);
+    }
+    for kind in ToolKind::ALL {
+        assert!(tools.iter().any(|t| t.id == kind.id()), "{} is not in the data", kind.id());
+    }
     for m in all() {
         assert_eq!(Model::from_id(&m.id()), Some(m));
     }
@@ -88,6 +86,12 @@ fn models_stay_small_enough() {
     });
     let count = count.into_inner();
     assert!(count < MAX_ALL, "{count} triangles in all");
+}
+
+/// The bench is always in the picture.
+#[test]
+fn the_bench_has_few_triangles() {
+    assert!(build(Model::Bench).triangle_count() < 25_000);
 }
 
 #[test]
@@ -152,4 +156,16 @@ fn divider_opens_to_the_set_distance() {
         let open = tip("left_leg").distance(tip("right_leg"));
         assert!((open - distance).abs() < 0.01, "set {distance} cm, got {open} cm");
     }
+}
+
+#[test]
+fn each_tool_has_a_small_picture() {
+    for kind in ToolKind::ALL {
+        let file = picture(kind.id()).unwrap_or_else(|| panic!("{} has no picture", kind.id()));
+        // The first block of a PNG file starts with the width and the height.
+        let number = |at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap());
+        assert_eq!((number(16), number(20)), (480, 320), "{}", kind.id());
+        assert!(file.len() < 110_000, "{}: {} bytes", kind.id(), file.len());
+    }
+    assert!(picture("no_tool").is_none());
 }

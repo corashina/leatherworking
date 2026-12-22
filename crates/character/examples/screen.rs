@@ -18,7 +18,8 @@ use character::CharacterScreenPlugin;
 use game_ui::widgets::FocusKey;
 use game_ui::{GameUiPlugin, Place, Screens, Settings, theme};
 
-const TABS: [&str; 8] = ["Body", "Head", "Eyes", "Nose", "Mouth", "Ears", "Colours", "Clothes"];
+const TABS: [&str; 9] =
+    ["Body", "Head", "Eyes", "Nose", "Mouth", "Ears", "Hair", "Colours", "Clothes"];
 /// The time for each tab. The shaders need more time before the first picture.
 const FIRST_SECONDS: f32 = 8.0;
 const SECONDS: f32 = 1.5;

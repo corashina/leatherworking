@@ -1,6 +1,6 @@
 //! One file for each group of tools.
 
-mod bench;
+pub(crate) mod bench;
 mod boards;
 mod cutting;
 mod edge;
@@ -39,6 +39,7 @@ pub fn build(model: Model) -> ToolModel {
         ToolKind::WaterSponge => glue::water_sponge(),
         ToolKind::LetterStamps => stamps::letter_stamps(),
         ToolKind::StitchingChisel4mm => striking::stitching_chisel_4mm(),
+        ToolKind::OneToothChisel => striking::one_tooth_chisel(),
         ToolKind::Mallet => striking::mallet(),
         ToolKind::RoundHolePunch => striking::round_hole_punch(),
         ToolKind::RivetSetter => striking::rivet_setter(),

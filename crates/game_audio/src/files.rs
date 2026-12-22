@@ -1,6 +1,6 @@
 //! The sound files. They are in the program, so the game also works as one file.
 
-/// Makes the `Sound` list. Each sound has some versions, so that it does not repeat.
+/// Makes the `Sound` list. A short sound has some versions, so that it does not repeat.
 macro_rules! sounds {
     ($($(#[$doc:meta])* $name:ident: $($file:literal)+;)+) => {
         /// A tool sound. For its sources, see `SOURCES.md`.
@@ -97,6 +97,84 @@ sounds! {
         "tool_down_5.ogg";
     ToolUp: "tool_up_1.ogg" "tool_up_2.ogg" "tool_up_3.ogg" "tool_up_4.ogg" "tool_up_5.ogg";
     PonyClose: "pony_close_1.ogg" "pony_close_2.ogg" "pony_close_3.ogg";
+    /// A loop.
+    RoundKnifeCut: "round_knife_cut_1.flac";
+    /// A loop.
+    RotaryCut: "rotary_cut_1.flac";
+    /// A loop.
+    StrapCut: "strap_cut_1.flac";
+    /// A loop. One cut comes after the other.
+    ShearsCut: "shears_cut_1.flac";
+    /// A loop.
+    Groove: "groove_1.flac";
+    /// A loop.
+    PenLine: "pen_line_1.flac";
+    /// A loop.
+    WheelMarks: "wheel_marks_1.flac";
+    WeightPlace: "weight_place_1.ogg" "weight_place_2.ogg" "weight_place_3.ogg";
+    /// A loop.
+    FrenchSkive: "french_skive_1.flac";
+    /// A loop.
+    SplitPull: "split_pull_1.flac";
+    /// The iron only marks the holes.
+    PrickingHit: "pricking_hit_1.ogg" "pricking_hit_2.ogg" "pricking_hit_3.ogg"
+        "pricking_hit_4.ogg" "pricking_hit_5.ogg";
+    AwlPush: "awl_push_1.ogg" "awl_push_2.ogg" "awl_push_3.ogg" "awl_push_4.ogg" "awl_push_5.ogg";
+    PunchSqueeze: "punch_squeeze_1.ogg" "punch_squeeze_2.ogg" "punch_squeeze_3.ogg"
+        "punch_squeeze_4.ogg" "punch_squeeze_5.ogg";
+    /// A strap end or an oblong hole.
+    BigPunchHit: "big_punch_hit_1.ogg" "big_punch_hit_2.ogg" "big_punch_hit_3.ogg"
+        "big_punch_hit_4.ogg";
+    /// A small stamp for a pattern.
+    CarveHit: "carve_hit_1.ogg" "carve_hit_2.ogg" "carve_hit_3.ogg" "carve_hit_4.ogg"
+        "carve_hit_5.ogg" "carve_hit_6.ogg";
+    /// The snap is fixed.
+    SnapSet: "snap_set_1.ogg" "snap_set_2.ogg" "snap_set_3.ogg" "snap_set_4.ogg";
+    /// A test of the new snap.
+    SnapClose: "snap_close_1.ogg" "snap_close_2.ogg" "snap_close_3.ogg" "snap_close_4.ogg";
+    HammerTap: "hammer_tap_1.ogg" "hammer_tap_2.ogg" "hammer_tap_3.ogg" "hammer_tap_4.ogg"
+        "hammer_tap_5.ogg";
+    WaxThread: "wax_thread_1.ogg" "wax_thread_2.ogg" "wax_thread_3.ogg";
+    /// A loop.
+    StrandPull: "strand_pull_1.flac";
+    StrandTight: "strand_tight_1.ogg" "strand_tight_2.ogg" "strand_tight_3.ogg"
+        "strand_tight_4.ogg";
+    /// The fid opens the braid.
+    FidIn: "fid_in_1.ogg" "fid_in_2.ogg" "fid_in_3.ogg" "fid_in_4.ogg";
+    /// A loop.
+    ModelRub: "model_rub_1.flac";
+    /// A loop.
+    LiningSmooth: "lining_smooth_1.flac";
+    WetDip: "wet_dip_1.ogg" "wet_dip_2.ogg" "wet_dip_3.ogg";
+    /// A loop.
+    WetPress: "wet_press_1.flac";
+    ClipOn: "clip_on_1.ogg" "clip_on_2.ogg" "clip_on_3.ogg" "clip_on_4.ogg" "clip_on_5.ogg";
+    /// A test of the new zip.
+    ZipRun: "zip_run_1.ogg" "zip_run_2.ogg" "zip_run_3.ogg" "zip_run_4.ogg";
+    /// The good side of the item comes outside.
+    TurnOut: "turn_out_1.ogg" "turn_out_2.ogg" "turn_out_3.ogg";
+    PliersGrip: "pliers_grip_1.ogg" "pliers_grip_2.ogg" "pliers_grip_3.ogg" "pliers_grip_4.ogg";
+    /// A loop.
+    LastStretch: "last_stretch_1.flac";
+    /// A sale.
+    CoinsIn: "coins_in_1.ogg" "coins_in_2.ogg" "coins_in_3.ogg" "coins_in_4.ogg";
+    /// A purchase.
+    CoinsOut: "coins_out_1.ogg" "coins_out_2.ogg" "coins_out_3.ogg" "coins_out_4.ogg";
+    /// Not enough coins.
+    CoinsNone: "coins_none_1.ogg" "coins_none_2.ogg" "coins_none_3.ogg";
+    SheetUnroll: "sheet_unroll_1.ogg" "sheet_unroll_2.ogg" "sheet_unroll_3.ogg";
+    SheetAway: "sheet_away_1.ogg" "sheet_away_2.ogg" "sheet_away_3.ogg";
+    /// The guitar. The item is ready.
+    ItemDone: "item_done_1.ogg" "item_done_2.ogg";
+    /// The guitar. A new group of items is open.
+    TierOpen: "tier_open_1.ogg";
+    UiPress: "ui_press_1.ogg" "ui_press_2.ogg" "ui_press_3.ogg" "ui_press_4.ogg" "ui_press_5.ogg";
+    /// A different full screen.
+    UiPage: "ui_page_1.ogg" "ui_page_2.ogg" "ui_page_3.ogg" "ui_page_4.ogg";
+    UiOpen: "ui_open_1.ogg" "ui_open_2.ogg" "ui_open_3.ogg";
+    UiClose: "ui_close_1.ogg" "ui_close_2.ogg" "ui_close_3.ogg";
+    Photo: "photo_1.ogg" "photo_2.ogg";
+    ShelfPlace: "shelf_place_1.ogg" "shelf_place_2.ogg" "shelf_place_3.ogg" "shelf_place_4.ogg";
 }
 
 #[cfg(test)]
@@ -104,9 +182,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_sound_has_two_or_more_real_files() {
+    fn each_sound_has_real_files() {
         for sound in Sound::ALL {
-            assert!(sound.files().len() >= 2, "{sound:?}");
+            let is_loop = sound.files()[0].starts_with(b"fLaC");
+            // `TierOpen` comes only a few times in a game.
+            let least = if is_loop || *sound == Sound::TierOpen { 1 } else { 2 };
+            assert!(sound.files().len() >= least, "{sound:?}");
             for file in sound.files() {
                 assert!(file.starts_with(b"OggS") || file.starts_with(b"fLaC"), "{sound:?}");
             }

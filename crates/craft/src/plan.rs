@@ -1,11 +1,17 @@
 //! Turns a step of the item data into exact targets.
 
-use leather_core::{Point, SLIT_SLANT_RAD};
-use leather_data::{Action, EdgeSpan, Fitting, Job, Line, StampWhat, Step};
+use std::cell::OnceCell;
 
+use leather_core::{Point, SLIT_SLANT_RAD};
+use leather_data::shape::bounds;
+use leather_data::{Action, EdgeSpan, Fitting, Job, StampWhat, Step};
+
+use crate::later;
+use crate::parts::{Work, parts};
+use crate::seam::{line_piece, open_lines};
 use crate::target::{HitTarget, PathTarget};
 
-/// All targets of one step.
+/// All targets of one part of a step.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
     Place(Vec<String>),
@@ -31,23 +37,44 @@ pub enum HitTool {
     Round,
     /// It makes no hole. The angle is important.
     Letter,
-    /// It makes no hole. The angle is not important.
+    /// It makes no hole. The angle is not important. Also a clip, and a corner that is pushed out.
     Setter,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PullRow {
-    pub seam: String,
+    pub on: PullOn,
     pub piece: String,
     pub count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum PullOn {
+    /// The stitches of this seam.
+    Seam(String),
+    /// These places: a braid, or an edge on a boot last.
+    Places(Vec<HitTarget>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct CoverTarget {
     pub piece: String,
-    /// A line, or a closed outline for `Shape::Area`.
+    /// A line, or a closed outline for a surface.
     pub path: Vec<Point>,
     pub shape: Shape,
+    /// The tested places. See `CoverTarget::samples`.
+    samples: OnceCell<Vec<Point>>,
+}
+
+impl CoverTarget {
+    pub fn new(piece: &str, path: Vec<Point>, shape: Shape) -> Self {
+        Self { piece: piece.into(), path, shape, samples: OnceCell::new() }
+    }
+
+    /// Equal places on the target. The player must cover them.
+    pub fn samples(&self) -> &[Point] {
+        self.samples.get_or_init(|| self.find_samples())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,11 +82,32 @@ pub enum Shape {
     Edge,
     Area,
     Fold,
+    /// A surface that the player presses.
+    Form,
+    /// The same, but air stays inside when the player does not start at the centre.
+    Lining,
+}
+
+impl Shape {
+    /// The player presses it. False: a brush or a stick covers it.
+    pub fn is_press(self) -> bool {
+        matches!(self, Self::Fold | Self::Form | Self::Lining)
+    }
+
+    pub fn is_surface(self) -> bool {
+        matches!(self, Self::Area | Self::Form | Self::Lining)
+    }
 }
 
 impl Plan {
     /// `None` when this version of the game cannot do the step.
-    pub fn new(job: &Job<'static>, step: &Step, initials: &str) -> Option<Self> {
+    pub fn new(
+        job: &Job<'static>,
+        step: &'static Step,
+        part: usize,
+        initials: &str,
+    ) -> Option<Self> {
+        let work = parts(step).get(part)?.work;
         Some(match &step.action {
             Action::ChooseLeather { pieces } => Self::Place(pieces.clone()),
             Action::Mark { pieces } | Action::Cut { pieces } => {
@@ -69,18 +117,20 @@ impl Plan {
                 Self::Follow(spans(job, edges)?.collect())
             }
             Action::MarkStitchLine { seams } => {
-                let line = |id: &String| {
-                    let line = seam_line(job, id)?;
-                    Some(PathTarget::new(line_piece(line), job.line(line)?))
-                };
-                Self::Follow(seams.iter().map(line).collect::<Option<_>>()?)
+                let mut paths = Vec::new();
+                for row in open_lines(job, step, seams)? {
+                    let line = &job.seam(&row.seam)?.lines[row.line];
+                    paths.push(PathTarget::new(line_piece(line), job.line(line)?));
+                }
+                Self::Follow(paths)
             }
             Action::PunchSeam { seams } => {
                 let mut rows = Vec::new();
                 let mut hits = Vec::new();
-                for id in seams {
-                    let piece = line_piece(seam_line(job, id)?);
-                    let holes = job.holes(job.seam(id)?, 0);
+                for row in open_lines(job, step, seams)? {
+                    let seam = job.seam(&row.seam)?;
+                    let piece = line_piece(&seam.lines[row.line]);
+                    let holes = job.holes(seam, row.line);
                     rows.push(holes.len());
                     hits.extend(holes.iter().map(|h| HitTarget {
                         piece: piece.into(),
@@ -98,14 +148,16 @@ impl Plan {
                 let hits = letters(piece, *at, area_mm[0], *turn_deg, *what, initials);
                 Self::Hit { rows: vec![hits.len()], hits, tool: HitTool::Letter }
             }
-            // A fitting without a hole, such as a ring, needs no hit.
+            // A ring beside a rivet needs no hit. If no part has a hole, the player puts each part on.
             Action::SetHardware { fittings } => {
-                let hits = fittings
-                    .iter()
-                    .filter_map(|id| job.fittings().find(|f| f.id == *id))
-                    .filter_map(|f: &Fitting| f.holes.first())
-                    .map(|h| round_hole(job, h))
-                    .collect::<Option<Vec<_>>>()?;
+                let parts: Vec<&Fitting> =
+                    fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id)).collect();
+                let holes = parts.iter().filter_map(|f| f.holes.first());
+                let mut hits =
+                    holes.map(|h| round_hole(job, h)).collect::<Option<Vec<HitTarget>>>()?;
+                if hits.is_empty() {
+                    hits = parts.iter().filter_map(|f| part_place(f)).collect();
+                }
                 Self::Hit { rows: vec![hits.len()], hits, tool: HitTool::Setter }
             }
             Action::Stitch { seams } => pulls(job, seams, None)?,
@@ -113,31 +165,55 @@ impl Plan {
                 pulls(job, seams, Some(usize::from(*back_stitches)))?
             }
             Action::Dye { pieces, coats } => {
-                let area = |id: &String| {
-                    Some(CoverTarget {
-                        piece: id.clone(),
-                        path: job.cut_outline(job.piece(id)?).to_vec(),
-                        shape: Shape::Area,
-                    })
-                };
-                let targets = pieces.iter().map(area).collect::<Option<_>>()?;
-                Self::Cover { targets, coats: usize::from(*coats) }
+                surfaces(job, pieces, Shape::Area, usize::from(*coats))?
             }
             Action::Glue { edges, .. } | Action::Sand { edges } => edge_cover(job, edges, 1)?,
             Action::FinishEdge { edges, coats, .. } => edge_cover(job, edges, *coats)?,
             Action::Fold { fold } => {
                 let fold = job.folds().find(|f| f.id == *fold)?;
                 let path = fold.line.map(point).to_vec();
-                let target = CoverTarget { piece: fold.piece.clone(), path, shape: Shape::Fold };
+                let target = CoverTarget::new(&fold.piece, path, Shape::Fold);
                 Self::Cover { targets: vec![target], coats: 1 }
             }
-            Action::AddLining { .. }
-            | Action::SetZip { .. }
-            | Action::JoinPanel { .. }
-            | Action::WetForm { .. }
-            | Action::Braid { .. }
-            | Action::TurnOut { .. }
-            | Action::LastShape { .. } => return None,
+            Action::AddLining { piece, lining, .. } => match work {
+                Work::Glue => surfaces(job, &[piece], Shape::Area, 1)?,
+                _ => surfaces(job, &[lining], Shape::Lining, 1)?,
+            },
+            Action::SetZip { fitting, pieces } => {
+                let edges = later::zip_edges(job, fitting, pieces)?;
+                if work == Work::Glue { cover_lines(edges) } else { Self::Follow(edges) }
+            }
+            Action::JoinPanel { to, .. } => {
+                let lines = later::panel_lines(job, step, to)?;
+                if work == Work::Glue { cover_lines(lines) } else { holds(later::clips(&lines)) }
+            }
+            Action::WetForm { pieces, .. } => {
+                let shape = if work == Work::Wet { Shape::Area } else { Shape::Form };
+                surfaces(job, pieces, shape, 1)?
+            }
+            Action::Braid { pieces, strands, .. } => {
+                let places = later::crossings(job, pieces, *strands)?;
+                Self::Pull(vec![place_row(places)?])
+            }
+            Action::TurnOut { pieces } => {
+                let corners = pieces.iter().map(|id| later::corners(job, id));
+                let corners: Vec<_> = corners.collect::<Option<Vec<_>>>()?.concat();
+                (!corners.is_empty()).then(|| holds(corners))?
+            }
+            Action::LastShape { pieces } => {
+                if work == Work::Wet {
+                    return surfaces(job, pieces, Shape::Area, 1);
+                }
+                let lines = pieces.iter().map(|id| later::lasting_line(job, step, id));
+                let lines = lines.collect::<Option<Vec<_>>>()?;
+                let places = lines.iter().map(|line| later::lasting_places(job, line));
+                match work {
+                    Work::Last => Self::Pull(places.map(place_row).collect::<Option<_>>()?),
+                    Work::Flatten => holds(places.flatten().collect()),
+                    // Glue, and the edge that goes out.
+                    _ => cover_lines(lines),
+                }
+            }
         })
     }
 
@@ -167,31 +243,11 @@ fn point([x, y]: [f32; 2]) -> Point {
     Point { x, y }
 }
 
-fn line_piece(line: &Line) -> &str {
-    match line {
-        Line::AlongEdge(l) => &l.piece,
-        Line::Free(l) => &l.piece,
-    }
-}
-
-/// The line of a flat seam. A seam that joins two edges is not possible yet.
-fn seam_line(job: &Job<'static>, seam: &str) -> Option<&'static Line> {
-    match &job.seam(seam)?.lines[..] {
-        [line] => Some(line),
-        _ => None,
-    }
-}
-
-/// The piece that holds the line of a seam.
-pub fn seam_piece(job: &Job<'static>, seam: &str) -> Option<&'static str> {
-    seam_line(job, seam).map(line_piece)
-}
-
 fn outlines(job: &Job<'static>, pieces: &[String]) -> Option<Vec<PathTarget>> {
     let mut paths = Vec::new();
     for id in pieces {
-        // A mirrored copy is not possible yet.
-        let piece = job.piece(id).filter(|p| !p.mirrored_copy)?;
+        // The player makes one side. The game repeats the same work on a mirrored copy.
+        let piece = job.piece(id)?;
         paths.extend(job.cut_strokes(piece).into_iter().map(|path| PathTarget::new(id, path)));
         for cutout in &piece.cutouts {
             let mut path = cutout.points();
@@ -208,8 +264,40 @@ fn spans(job: &Job<'static>, edges: &[EdgeSpan]) -> Option<impl Iterator<Item = 
 }
 
 fn edge_cover(job: &Job<'static>, edges: &[EdgeSpan], coats: u8) -> Option<Plan> {
-    let target = |p: PathTarget| CoverTarget { piece: p.piece, path: p.path, shape: Shape::Edge };
-    Some(Plan::Cover { targets: spans(job, edges)?.map(target).collect(), coats: coats.into() })
+    let targets = spans(job, edges)?.map(edge_target).collect();
+    Some(Plan::Cover { targets, coats: coats.into() })
+}
+
+fn edge_target(p: PathTarget) -> CoverTarget {
+    CoverTarget::new(&p.piece, p.path, Shape::Edge)
+}
+
+fn cover_lines(lines: Vec<PathTarget>) -> Plan {
+    Plan::Cover { targets: lines.into_iter().map(edge_target).collect(), coats: 1 }
+}
+
+fn surfaces(
+    job: &Job<'static>,
+    pieces: &[impl AsRef<str>],
+    shape: Shape,
+    coats: usize,
+) -> Option<Plan> {
+    let target = |id: &str| {
+        let path = job.cut_outline(job.piece(id)?).to_vec();
+        Some(CoverTarget::new(id, path, shape))
+    };
+    let targets = pieces.iter().map(|id| target(id.as_ref())).collect::<Option<_>>()?;
+    Some(Plan::Cover { targets, coats })
+}
+
+/// Places that the player presses or hits. They get no hole.
+fn holds(hits: Vec<HitTarget>) -> Plan {
+    Plan::Hit { rows: vec![hits.len()], hits, tool: HitTool::Setter }
+}
+
+fn place_row(places: Vec<HitTarget>) -> Option<PullRow> {
+    let (piece, count) = (places.first()?.piece.clone(), places.len());
+    Some(PullRow { on: PullOn::Places(places), piece, count })
 }
 
 /// `piece.hole` as a target.
@@ -217,6 +305,12 @@ fn round_hole(job: &Job<'static>, name: &str) -> Option<HitTarget> {
     let (piece, hole) = name.split_once('.')?;
     let hole = job.piece(piece)?.holes.iter().find(|h| h.id == hole)?;
     Some(HitTarget { piece: piece.into(), at: point(hole.at), angle_rad: 0.0 })
+}
+
+/// The place of a part that needs no hole.
+fn part_place(fitting: &Fitting) -> Option<HitTarget> {
+    let (piece, at) = (fitting.on.clone()?, point(fitting.at?));
+    Some(HitTarget { piece, at, angle_rad: 0.0 })
 }
 
 /// One hit for each letter, from left to right.
@@ -241,11 +335,21 @@ fn letters(
 /// One stitch goes from each hole to the next, or `count` stitches for each seam.
 fn pulls(job: &Job<'static>, seams: &[String], count: Option<usize>) -> Option<Plan> {
     let row = |id: &String| {
-        let holes = job.hole_count(job.seam(id)?);
-        let closed = PathTarget::new("", job.line(seam_line(job, id)?)?).closed;
+        let seam = job.seam(id)?;
+        let line = seam.lines.first()?;
+        let holes = job.hole_count(seam);
+        let closed = PathTarget::new("", job.line(line)?).closed;
         let all = if closed { holes } else { holes - 1 };
-        let piece = seam_piece(job, id)?.into();
-        Some(PullRow { seam: id.clone(), piece, count: count.unwrap_or(all) })
+        // A very short seam has not sufficient holes for all back stitches.
+        let count = count.map_or(all, |count| count.min(holes - 1));
+        Some(PullRow { on: PullOn::Seam(id.clone()), piece: line_piece(line).into(), count })
     };
     Some(Plan::Pull(seams.iter().map(row).collect::<Option<_>>()?))
+}
+
+/// The radius of the tool on a surface. A large piece gets a larger brush, so it does not need
+/// hundreds of strokes.
+pub fn surface_reach_mm(outline: &[Point]) -> f32 {
+    let (low, high) = bounds(outline);
+    ((high.x - low.x).min(high.y - low.y) / 10.0).clamp(10.0, 30.0)
 }

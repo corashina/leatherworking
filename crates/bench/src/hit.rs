@@ -1,4 +1,5 @@
-//! Hold and release to hit: punch, stamp, set hardware.
+//! Hold and release to hit or press on one place: punch, stamp, set hardware, clip a side panel,
+//! push out a corner.
 
 use leather_core::{Point, SLIT_SLANT_RAD};
 use leather_data::StepKind;
@@ -23,12 +24,16 @@ pub fn hit_place(pointer: Point, goal: &Goal) -> Option<Point> {
         return None;
     }
     let (x, y) = (pointer.x - next.at.x, pointer.y - next.at.y);
-    if goal.kind != StepKind::PunchSeam {
-        let part = (KEPT_ERROR_MM / distance.max(1e-6)).min(1.0);
-        return Some(next.at.lerp(pointer, part));
-    }
-    // The chisel stays near to the line, but it can be too far along the line.
-    let (sin, cos) = (next.angle_rad - SLIT_SLANT_RAD).sin_cos();
+    let slant = match goal.kind {
+        StepKind::PunchSeam => SLIT_SLANT_RAD,
+        StepKind::JoinPanel | StepKind::LastShape => 0.0,
+        _ => {
+            let part = (KEPT_ERROR_MM / distance.max(1e-6)).min(1.0);
+            return Some(next.at.lerp(pointer, part));
+        }
+    };
+    // The chisel or the clip stays near to the line, but it can be too far along the line.
+    let (sin, cos) = (next.angle_rad - slant).sin_cos();
     let along = x * cos + y * sin;
     let across = (y * cos - x * sin).clamp(-KEPT_ERROR_MM, KEPT_ERROR_MM);
     Some(Point {

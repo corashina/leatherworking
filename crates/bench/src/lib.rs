@@ -4,8 +4,9 @@
 //! - Layout: drag a pattern. The wheel or R turns it.
 //! - Paths: hold and move along the line.
 //! - Hits: hold and release. A longer hold gives more force. A and D turn the tool.
-//! - Stitches: hold at the hole, pull away from the line, release.
+//! - Stitches and Pulls: hold at the hole or the place, pull away from the line, release.
 //! - Edge and Area: hold and rub.
+//! - PressArea: hold until the pressure is high, then move over the surface.
 //! - Press: hold on the fold line until the pressure is high, then move along it.
 //!
 //! Enter goes to the next step. F finishes the row.
