@@ -72,6 +72,9 @@ pub(crate) fn build(
         ))
         .with_children(|p| {
             p.spawn(theme.text(TextStyle::Title, "Your shelf"));
+            if last > 0 {
+                page_buttons(p, theme, page.0, shelf.items.len());
+            }
             place_buttons(p, theme, &stages, Place::Shelf);
         });
         if shelf.items.is_empty() {
@@ -87,9 +90,6 @@ pub(crate) fn build(
                 item,
                 models.0.get(&item.id).is_some_and(|m| m.pieces.is_empty()),
             );
-        }
-        if last > 0 {
-            page_buttons(p, theme, page.0, shelf.items.len());
         }
     });
 }
@@ -150,17 +150,7 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
 }
 
 fn page_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, items: usize) {
-    p.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            right: px(EDGE),
-            bottom: px(14),
-            padding: UiRect::axes(px(14), px(8)),
-            ..row(theme.gap)
-        },
-        BackgroundColor(theme.palette.sheet),
-    ))
-    .with_children(|p| {
+    p.spawn(row(theme.gap)).with_children(|p| {
         let (first, last) = (page * ON_PAGE + 1, ((page + 1) * ON_PAGE).min(items));
         p.spawn(theme.text(TextStyle::Body, format!("{first} to {last} of {items}")));
         let mut turn = |name: &str, to: usize| {
@@ -176,13 +166,14 @@ fn page_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, items:
     });
 }
 
-type Parts<'a> = (Option<&'a Label>, Option<&'a Area>, &'a Hovered, &'a mut Node);
+type Part<'a> = (Option<&'a Label>, Option<&'a Area>, &'a Hovered, &'a mut Node);
+type IsPart = Or<(With<Label>, With<Area>)>;
 
 /// Moves each label below its item, and finds the item below the pointer.
 pub(crate) fn place(
     ui_scale: Res<UiScale>,
     camera: Single<(&Camera, &Transform), With<BenchCamera>>,
-    mut parts: Query<Parts, Or<(With<Label>, With<Area>)>>,
+    mut parts: Query<Part, IsPart>,
     mut under: ResMut<Under>,
 ) {
     let (camera, transform) = *camera;
@@ -195,17 +186,23 @@ pub(crate) fn place(
             hovered = Some(place);
         }
         let at = place_of(place);
-        let (Some(front), Some(top)) = (to_px(at), to_px(at + Vec3::Y * TALL)) else { continue };
+        // The item leans on the wall, so its middle is not above the middle of the front.
+        let item = Vec3::new(at.x, at.y, 1.0);
+        let (Some(front), Some(top), Some(item)) =
+            (to_px(at), to_px(at + Vec3::Y * TALL), to_px(item))
+        else {
+            continue;
+        };
         let (left, new_top) = match area {
             // The label covers the front of the board.
-            None => (front.x - LABEL / 2.0, front.y + 3.0),
+            None => (item.x - LABEL / 2.0, front.y + 3.0),
             Some(_) => {
                 let high = (front.y - top.y).max(1.0);
                 if node.height != px(high) {
                     node.height = px(high);
                     node.width = px(LABEL);
                 }
-                (front.x - LABEL / 2.0, top.y)
+                (item.x - LABEL / 2.0, top.y)
             }
         };
         // Whole pixels keep the text sharp.

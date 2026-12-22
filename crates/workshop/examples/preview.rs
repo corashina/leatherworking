@@ -1,6 +1,7 @@
 //! Takes pictures of the workshop, the photo mode and the shelf without a window.
 //! `cargo run -p workshop --example preview -- <folder> [names] [width]`
 //! `names` is a list with commas, or `all`. See `SHOTS`.
+//! `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
 use bevy::camera::RenderTarget;
 use bevy::camera::visibility::RenderLayers;
@@ -58,10 +59,13 @@ fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(window).disable::<WinitPlugin>())
         .add_plugins((ContractPlugin, CraftPlugin, LeatherRenderPlugin))
-        .add_plugins((GameUiPlugin, WorkshopPlugin))
+        .add_plugins(GameUiPlugin)
         .insert_resource(UiScale(width as f32 / 1280.0))
         .init_resource::<Saved>()
         .add_observer(|_: On<ScreenshotCaptured>, mut saved: ResMut<Saved>| saved.0 += 1);
+    if std::env::var_os("PLAIN").is_none() {
+        app.add_plugins(WorkshopPlugin);
+    }
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new_target_texture(
         width,
         width * 9 / 16,
@@ -130,11 +134,28 @@ fn main() {
             }
         }
         let path = format!("{folder}/{name}.png");
-        let before = app.world().resource::<Saved>().0;
-        app.world_mut().spawn(Screenshot::image(target.clone())).observe(save_to_disk(path));
-        while app.world().resource::<Saved>().0 == before {
-            app.update();
+        let picture = app.world_mut().spawn(Screenshot::image(target.clone())).id();
+        app.world_mut().entity_mut(picture).observe(save_to_disk(path));
+        wait(&mut app);
+        if std::env::var_os("TIME").is_some() {
+            const FRAMES: usize = 10;
+            let start = std::time::Instant::now();
+            for _ in 0..FRAMES {
+                app.update();
+            }
+            app.world_mut().spawn(Screenshot::image(target.clone()));
+            wait(&mut app);
+            let ms = start.elapsed().as_secs_f64() * 1000.0 / (FRAMES as f64 + 2.0);
+            println!("{name}: about {ms:.0} ms");
         }
+    }
+}
+
+/// Waits until the picture is ready, so all frames before it are drawn.
+fn wait(app: &mut App) {
+    let before = app.world().resource::<Saved>().0;
+    while app.world().resource::<Saved>().0 == before {
+        app.update();
     }
 }
 

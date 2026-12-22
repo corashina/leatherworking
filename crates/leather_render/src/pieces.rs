@@ -109,14 +109,7 @@ fn prepare(
         ));
     }
     commands.insert_resource(Shared {
-        thread: threads.add(ThreadMaterial {
-            base: StandardMaterial {
-                base_color: Color::srgb(0.86, 0.80, 0.68),
-                reflectance: 0.45,
-                ..default()
-            },
-            extension: ThreadExt {},
-        }),
+        thread: threads.add(thread_material()),
         brass: plain.add(StandardMaterial {
             base_color: Color::srgb(0.80, 0.62, 0.32),
             metallic: 1.0,
@@ -151,8 +144,21 @@ fn read_bench(
     }
 }
 
-/// The leather of a piece with all its marks. `turn` is the turn of the full item.
-pub(crate) fn leather(
+/// The material of all threads.
+pub fn thread_material() -> ThreadMaterial {
+    ThreadMaterial {
+        base: StandardMaterial {
+            base_color: Color::srgb(0.86, 0.80, 0.68),
+            reflectance: 0.45,
+            ..default()
+        },
+        extension: ThreadExt {},
+    }
+}
+
+/// The leather of a piece with all its marks. `turn` is the turn of the full item in the world.
+/// It gives the direction of the marks in the light. Marks need the UV values of `piece_mesh`.
+pub fn leather_material(
     piece: &PieceDrawing,
     turn: Quat,
     buffers: &mut Assets<ShaderBuffer>,
@@ -211,7 +217,7 @@ fn draw_pieces(
         let same_marks = old.is_some_and(|o| {
             o.extra == new.extra && o.look == new.look && o.view == new.view && same_turn
         });
-        let mut material = || leather(new, Quat::IDENTITY, &mut buffers);
+        let mut material = || leather_material(new, Quat::IDENTITY, &mut buffers);
         let place = Transform::from_isometry(new.place);
         if let Some(old) = drawn.0.get(&new.id) {
             commands.entity(old.entity).insert(place);

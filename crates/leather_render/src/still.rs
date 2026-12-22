@@ -8,7 +8,7 @@ use leather_core::ecs::BenchSet;
 use crate::arrange::Drawings;
 use crate::marks::stitch_ends;
 use crate::material::LeatherMaterial;
-use crate::pieces::{Shared, leather, shape};
+use crate::pieces::{Shared, leather_material, shape};
 use crate::thread::{stitch_place, stitches_mesh};
 
 pub struct StillPlugin;
@@ -44,7 +44,11 @@ fn draw(
                 let view = &piece.view;
                 let mut entity = item.spawn((
                     Mesh3d(meshes.add(shape(piece))),
-                    MeshMaterial3d(leathers.add(leather(piece, place.rotation, &mut buffers))),
+                    MeshMaterial3d(leathers.add(leather_material(
+                        piece,
+                        place.rotation,
+                        &mut buffers,
+                    ))),
                     Transform::from_isometry(piece.place),
                     layers.clone(),
                 ));

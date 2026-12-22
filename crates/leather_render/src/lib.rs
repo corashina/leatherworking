@@ -26,6 +26,7 @@ pub use look::LeatherLook;
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
+pub use pieces::{leather_material, thread_material};
 pub use scene::{LampLight, WindowLight};
 pub use still::StillItem;
 pub use thread::stitch_mesh;

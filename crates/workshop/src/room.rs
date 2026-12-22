@@ -205,7 +205,7 @@ mod tests {
     fn the_picture_has_dark_corners_and_bright_windows() {
         let image = picture();
         let data = image.data.unwrap();
-        let red = data.chunks_exact(8).map(|p| f16::from_le_bytes([p[0], p[1]]).to_f32());
+        let red = data.as_chunks::<8>().0.iter().map(|p| f16::from_le_bytes([p[0], p[1]]).to_f32());
         let (low, high) = red.fold((f32::MAX, 0.0f32), |(a, b), v| (a.min(v), b.max(v)));
         assert!(low < 0.02 && high > 3.0, "{low} {high}");
     }

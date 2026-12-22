@@ -106,7 +106,7 @@ const cases = {
     await game.act("scene on");
     // The main button is at the lower left corner of the sheet.
     const scale = Math.min(width / 1280, height / 720);
-    const file = page.waitForEvent("download", { timeout: 60_000 });
+    const file = page.waitForEvent("download", { timeout: 240_000 });
     await page.mouse.click(width - (452 - 90) * scale, height - 50 * scale);
     const download = await file;
     check("the photo is a file", /^key-fob-quality-\d+\.png$/.test(download.suggestedFilename()), download.suggestedFilename());

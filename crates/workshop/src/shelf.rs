@@ -262,7 +262,6 @@ fn stand((low, high): (Vec3, Vec3), at: Vec3) -> Transform {
 /// The reflections of the bench before the shelf opened, for the camera.
 pub(crate) type Before = Option<(Quat, f32)>;
 
-#[expect(clippy::too_many_arguments, reason = "the camera follows the window and the pointer")]
 pub(crate) fn place_camera(
     time: Res<Time>,
     screens: Res<Screens>,
