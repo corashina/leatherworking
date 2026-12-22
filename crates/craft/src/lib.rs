@@ -8,11 +8,13 @@
 //! All lengths are in mm. Gestures and targets are in the space of `ItemWork::active_piece`:
 //! its centre is 0,0, +y is up and the grain side is up. Only `Place` uses the space of the hide.
 
+mod check;
 mod cover;
 mod follow;
 mod gesture;
 mod log;
 mod plan;
+mod progress;
 pub mod robot;
 mod score;
 mod target;

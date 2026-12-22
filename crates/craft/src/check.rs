@@ -1,0 +1,78 @@
+//! Checks a loaded item. A wrong record must give an error, not stop the game.
+
+use leather_core::{MAX_TENSION, path_length};
+
+use crate::log::*;
+use crate::plan::Plan;
+use crate::progress::is_ready;
+use crate::work::ItemWork;
+
+impl ItemWork {
+    /// Finds records that do not agree with the item data.
+    pub(crate) fn check(&self) -> Result<(), &'static str> {
+        let steps: Vec<_> = self.job().steps().collect();
+        if self.log.is_empty() || self.log.len() > steps.len() {
+            return Err("the number of steps is wrong");
+        }
+        for (i, (step, log)) in steps.iter().zip(&self.log).enumerate() {
+            if step.id != log.id {
+                return Err("the steps are different");
+            }
+            let last = i + 1 == self.log.len();
+            let plan = self.plan_of(step);
+            let state = match log.state {
+                State::Open => last,
+                State::Done => is_ready(&plan, log),
+                State::Skipped => step.optional && log.is_empty(),
+                State::NotNeeded => step.needs.is_some() && log.is_empty(),
+            };
+            if !state || (last && log.state != State::Open && i + 1 != steps.len()) {
+                return Err("the state of a step is wrong");
+            }
+            if !fits(&plan, log) {
+                return Err("a record does not fit its step");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// True when all records belong to the targets.
+fn fits(plan: &Plan, log: &StepLog) -> bool {
+    let empty = StepLog { id: log.id.clone(), state: log.state, ..Default::default() };
+    match plan {
+        Plan::Place(pieces) => {
+            let good = |p: &PlaceLog| {
+                pieces.contains(&p.piece) && p.at.is_finite() && p.turn_deg.is_finite()
+            };
+            let one = |p: &PlaceLog| log.places.iter().filter(|q| q.piece == p.piece).count() == 1;
+            log.places.iter().all(|p| good(p) && one(p))
+                && *log == StepLog { places: log.places.clone(), ..empty }
+        }
+        Plan::Follow(paths) => {
+            let good = |l: &PathLog| {
+                let length = paths.get(l.path).map(|p| path_length(&p.path));
+                length.is_some_and(|length| (0.0..=length + 0.1).contains(&l.mm))
+                    && !l.points.0.is_empty()
+                    && log.paths.iter().filter(|k| k.path == l.path).count() == 1
+            };
+            log.paths.iter().all(good) && *log == StepLog { paths: log.paths.clone(), ..empty }
+        }
+        Plan::Hit { hits, .. } => {
+            log.hits.0.len() <= hits.len() && *log == StepLog { hits: log.hits.clone(), ..empty }
+        }
+        Plan::Pull(_) => {
+            log.pulls.len() <= plan.rows().iter().sum()
+                && log.pulls.iter().all(|t| (0.0..=MAX_TENSION).contains(t))
+                && *log == StepLog { pulls: log.pulls.clone(), ..empty }
+        }
+        Plan::Cover { targets, coats } => {
+            let good = |l: &CoverLog| {
+                l.target < targets.len()
+                    && !l.dabs.0.is_empty()
+                    && log.covers.iter().filter(|k| k.target == l.target).count() <= *coats
+            };
+            log.covers.iter().all(good) && *log == StepLog { covers: log.covers.clone(), ..empty }
+        }
+    }
+}

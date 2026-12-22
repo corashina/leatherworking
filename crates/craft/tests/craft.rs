@@ -337,3 +337,24 @@ fn the_view_shows_the_real_work() {
     let (best, practice) = work.advice();
     assert!(best.is_some() && practice.is_some() && best != practice);
 }
+
+/// A real mouse moves in long steps and does not stop at a corner.
+#[test]
+fn a_fast_drag_cuts_a_full_piece_and_the_next_piece_waits_for_the_lift() {
+    let mut work = start("folding_wallet", "veg_tan");
+    until(&mut work, StepKind::Cut);
+    let Target::Paths(paths) = work.target() else { panic!("{:?}", work.target()) };
+    for piece in ["outer", "lining", "slot_l"] {
+        for path in paths.iter().filter(|p| p.piece == piece) {
+            let length = leather_core::path_length(&path.path);
+            for i in 0..=(length / 6.0).ceil() as usize {
+                let at = leather_core::point_along(&path.path, i as f32 * 6.0);
+                assert_eq!(work.active_piece(), Some(piece));
+                work.apply(Gesture::Follow { at }).unwrap();
+            }
+        }
+        assert!(work.piece_view(piece).cut_free, "{piece}");
+        work.apply(Gesture::Lift).unwrap();
+    }
+    assert_eq!(work.active_piece(), Some("front_l"));
+}

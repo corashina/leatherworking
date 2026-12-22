@@ -4557,6 +4557,7 @@ name = "shop"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "craft",
  "js-sys",
  "leather_core",
  "leather_data",
