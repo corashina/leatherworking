@@ -9,9 +9,11 @@ mod tests;
 mod views;
 
 use bevy::asset::AssetMetaCheck;
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::winit::WinitSettings;
-use leather_core::ecs::{BenchCamera, ContractPlugin};
+use game_ui::{Place, Screens};
+use leather_core::ecs::{BenchCamera, BenchSet, ContractPlugin, SceneReady};
 use shop::ecs::ShopPlugin;
 
 fn main() {
@@ -58,7 +60,8 @@ impl Plugin for GamePlugin {
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))
-            .add_systems(Startup, spawn_camera);
+            .add_systems(Startup, spawn_camera)
+            .add_systems(Update, hide_scene.in_set(BenchSet::Draw));
     }
 }
 
@@ -74,6 +77,20 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
         BenchCamera,
+        RenderLayers::default(),
         Transform::from_xyz(0.0, 9.0, 6.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
+}
+
+/// A full screen of the interface covers the bench, so the graphics card does not draw it.
+/// The first picture must have all shader programs, so this waits for `SceneReady`.
+fn hide_scene(
+    screens: Res<Screens>,
+    ready: Res<SceneReady>,
+    test: Res<test_hook::NoScene>,
+    mut camera: Single<&mut RenderLayers, With<BenchCamera>>,
+) {
+    let covered = !matches!(screens.place(), Place::Bench | Place::Result) || test.0;
+    let layers = if ready.0 && covered { RenderLayers::none() } else { RenderLayers::default() };
+    camera.set_if_neq(layers);
 }

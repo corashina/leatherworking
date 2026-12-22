@@ -2,7 +2,7 @@
 // Cases: start, items, restart, careless, mouse. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { serve } from "../../scripts/serve.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -14,7 +14,7 @@ const args = process.env.GPU ? [] : [
   "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
   "--use-vulkan=swiftshader", "--use-angle=swiftshader",
 ];
-const [width, height] = (process.env.SIZE ?? "640x360").split("x").map(Number);
+const [width, height] = (process.env.SIZE ?? "1280x720").split("x").map(Number);
 let failed = 0;
 const check = (name, ok, detail = "") => {
   console.log(ok ? "PASS" : "FAIL", name, detail);
@@ -42,7 +42,21 @@ async function open(context) {
     const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
     next();
   }), n);
-  const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
+  /** The canvas has all of the game. A normal screenshot waits too long in software drawing. */
+  const picture = async (name) => {
+    const address = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+      requestAnimationFrame(() => done(document.getElementById("game").toDataURL()));
+    })));
+    writeFileSync(`${out}/${name}.png`, Buffer.from(address.split(",")[1], "base64"));
+  };
+  /** Draws the 3D scene only for the picture. */
+  const shot = async (name) => {
+    await act("scene on");
+    await frames(2);
+    await picture(name);
+    await act("scene off");
+  };
+  await act("scene off");
   const noErrors = () => check("no errors", !errors.length, errors.join(" | ").slice(0, 600));
   return { page, state, until, act, frames, shot, noErrors };
 }

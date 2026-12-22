@@ -9,6 +9,7 @@
 //! | `play [error_mm] [tension]` | The robot completes the current step. It stays at this step |
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
+//! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `go <choose, shelf or character>` | Leaves the bench |
 
 use bevy::prelude::*;
@@ -28,13 +29,16 @@ pub struct TestHookPlugin;
 
 impl Plugin for TestHookPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Robot>().add_message::<Command>().add_systems(
-            Update,
-            (
-                (read_page.run_if(is_test), act).chain().before(FlowSet::Act),
-                play.after(FlowSet::Act).before(BenchSet::Record),
-            ),
-        );
+        app.init_resource::<Robot>()
+            .init_resource::<NoScene>()
+            .add_message::<Command>()
+            .add_systems(
+                Update,
+                (
+                    (read_page.run_if(is_test), act).chain().before(FlowSet::Act),
+                    play.after(FlowSet::Act).before(BenchSet::Record),
+                ),
+            );
     }
 }
 
@@ -51,7 +55,12 @@ pub enum Command {
     },
     Do(UiAction),
     Go(Place),
+    Scene(bool),
 }
+
+/// `true`: do not draw the 3D scene.
+#[derive(Resource, Default)]
+pub struct NoScene(pub bool);
 
 /// The robot that plays now.
 #[derive(Resource, Default)]
@@ -98,6 +107,8 @@ fn parse(text: &str) -> Option<Command> {
         ["play_to", step, ref rest @ ..] => {
             Command::Play { until: Some(step.into()), player: player(rest)? }
         }
+        ["scene", "on"] => Command::Scene(true),
+        ["scene", "off"] => Command::Scene(false),
         ["next"] => Command::Do(UiAction::NextStep),
         ["skip"] => Command::Do(UiAction::SkipStep),
         ["back"] => Command::Do(UiAction::StepBack),
@@ -113,6 +124,7 @@ fn act(
     mut commands: MessageReader<Command>,
     mut robot: ResMut<Robot>,
     mut screens: ResMut<Screens>,
+    mut no_scene: ResMut<NoScene>,
     mut actions: MessageWriter<UiAction>,
 ) {
     for command in commands.read().cloned() {
@@ -124,6 +136,7 @@ fn act(
             Command::Play { until, player } => robot.0 = Some(Job { until, player, passes: 0 }),
             Command::Do(action) => drop(actions.write(action)),
             Command::Go(place) => screens.go(place),
+            Command::Scene(on) => no_scene.0 = !on,
         }
     }
 }
@@ -177,6 +190,7 @@ mod tests {
         let until = Some("punch_rim".into());
         assert_eq!(parse(" play_to punch_rim 0.5 1.2 "), Some(Command::Play { until, player }));
         assert_eq!(parse("next"), Some(Command::Do(UiAction::NextStep)));
+        assert_eq!(parse("scene off"), Some(Command::Scene(false)));
         assert_eq!(parse("go shelf"), Some(Command::Go(Place::Shelf)));
     }
 
