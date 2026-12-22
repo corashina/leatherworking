@@ -144,6 +144,7 @@ const cases = {
     await game.shot("6-choose");
     for (const n of [1, 2]) {
       await game.act("start key_fob veg_tan/scrap");
+      if (n === 2) await game.shot("6-used-sheet");
       await game.act("play_to end 0.5 1.1");
       if (n === 1) await game.shot("6-result");
       const before = await coins();
