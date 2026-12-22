@@ -1,0 +1,96 @@
+//! Text size, volumes, mouse control and the save file.
+
+use bevy::ui_widgets::{SliderValue, ValueChange};
+
+use super::*;
+use crate::action::UiAction;
+use crate::nav::SetTo;
+use crate::settings::TEXT_SIZES;
+use crate::widgets::{column, list_choice, row, slider, wrapped_row};
+
+pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let now = &*v.settings;
+    p.spawn(sheet(theme, 620.0, auto())).with_children(|p| {
+        panel_top(p, v, "Settings", Panel::Settings);
+        scroll_column(p, theme, "settings", theme.gap * 1.25, |p| {
+            let sizes = TEXT_SIZES
+                .map(|size| (format!("{size} %"), now.text_size == size, SetTo::TextSize(size)));
+            choices(p, v, "Text size", "", &sizes);
+            volume(p, v, "Tool sounds", now.sound, |s, value| s.sound = value);
+            volume(p, v, "Music", now.music, |s, value| s.music = value);
+            let on_off = |now: bool, set: fn(bool) -> SetTo| {
+                [("Off", false), ("On", true)].map(|(name, on)| (name.into(), now == on, set(on)))
+            };
+            let easy = on_off(now.easy_mouse, SetTo::EasyMouse);
+            choices(p, v, "Easy mouse", "Tools move slower and find the line sooner.", &easy);
+            let less = on_off(now.less_motion, SetTo::LessMotion);
+            choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
+            setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {
+                p.spawn(row(8.0)).with_children(|p| {
+                    let normal = ButtonLook::Normal;
+                    button(p, theme, normal, "Export").insert(Do::Send(UiAction::ExportSave));
+                    button(p, theme, normal, "Import").insert(Do::Send(UiAction::ImportSave));
+                });
+            });
+        });
+    });
+}
+
+fn setting(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    name: &str,
+    about: &str,
+    control: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
+        p.spawn(v.theme.text(TextStyle::Name, name));
+        if !about.is_empty() {
+            p.spawn(v.theme.soft_text(TextStyle::Body, about));
+        }
+        control(p);
+    });
+}
+
+fn choices(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    name: &str,
+    about: &str,
+    values: &[(String, bool, SetTo)],
+) {
+    setting(p, v, name, about, |p| {
+        p.spawn(wrapped_row(8.0)).with_children(|p| {
+            for (label, current, new) in values {
+                list_choice(p, &v.theme, name, label, *current).insert(Do::Set(*new));
+            }
+        });
+    });
+}
+
+fn volume(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    name: &'static str,
+    value: f32,
+    set: fn(&mut Settings, f32),
+) {
+    setting(p, v, name, "", |p| {
+        slider(p, &v.theme, name, value * 100.0, (0.0, 100.0), 5.0).observe(
+            move |change: On<ValueChange<f32>>,
+                  mut commands: Commands,
+                  mut settings: ResMut<Settings>,
+                  mut actions: MessageWriter<UiAction>| {
+                commands.entity(change.source).insert(SliderValue(change.value));
+                let mut new = settings.clone();
+                set(&mut new, change.value / 100.0);
+                if new != *settings {
+                    // The panel must not be built again while the player moves the slider.
+                    *settings.bypass_change_detection() = new.clone();
+                    actions.write(UiAction::ChangeSettings(new));
+                }
+            },
+        );
+    });
+}
