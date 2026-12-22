@@ -131,6 +131,18 @@ fn a_dress_takes_the_place_of_top_and_trousers() {
 }
 
 #[test]
+fn each_hair_style_can_be_selected() {
+    let mut app = game();
+    click(&mut app, "tab Hair");
+    for &hair in Hair::ALL {
+        click(&mut app, &format!("hair {}", hair.label()));
+        assert_eq!(look(&app).hair, hair);
+    }
+    click(&mut app, "facial hair Goatee");
+    assert_eq!(look(&app).facial_hair, FacialHair::Goatee);
+}
+
+#[test]
 fn a_makeup_colour_shows_at_once() {
     let mut app = game();
     click(&mut app, "tab Colours");
