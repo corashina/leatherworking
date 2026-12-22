@@ -50,8 +50,10 @@ pub enum Change {
     Marked,
     /// How open the hole is, 0..=1.
     HoleMade(f32),
-    /// The tension of the stitch. 1.0 is correct.
+    /// The tension of the stitch, of the strand, or of the leather on a boot last. 1.0 is correct.
     StitchMade(f32),
+    /// The score of one part of the step. The next part of the same step is open now.
+    PartDone(u8),
     /// The score of the step.
     StepDone(u8),
     ItemDone,

@@ -13,6 +13,7 @@ pub mod iso;
 pub mod model;
 pub mod noise;
 pub mod outline;
+mod pictures;
 pub mod shape;
 pub mod surface;
 pub mod text;
@@ -32,6 +33,7 @@ use crate::tools::bench;
 /// World units in one mm, as in the other crates.
 pub use leather_core::ecs::MM_TO_WORLD;
 pub use model::{Joint, Model, Motion, Part, ToolKind, ToolModel, View};
+pub use pictures::picture;
 pub use surface::{Surface, ToolMaterial};
 pub use tools::{TOOTH_COUNT, TOOTH_PITCH_CM, TOOTH_SLANT_DEG, build};
 

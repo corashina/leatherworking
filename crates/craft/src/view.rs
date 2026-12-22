@@ -1,8 +1,10 @@
 use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
-use leather_data::{Action, Edge, EdgeSpan, Piece, StepKind};
+use leather_data::{Action, Edge, EdgeSpan, Piece, Seam, StepKind, StitchKind};
 
-use crate::plan::{Plan, seam_piece};
+use crate::parts::{Work, parts};
+use crate::plan::{Plan, PullOn};
 use crate::score::{mean, open};
+use crate::seam::{exact_holes, line_piece, nearest_edge, open_lines, through};
 use crate::target::{HitTarget, Target};
 use crate::work::ItemWork;
 
@@ -23,6 +25,7 @@ pub struct PieceView {
     /// The centre and the diameter.
     pub round_holes: Vec<(Point, f32)>,
     /// From, to, tension. The back stitches come after the row. A seam is on all its layers.
+    /// A stitch that goes over the edge has two entries: hole to edge, and edge to hole.
     pub stitches: Vec<(Point, Point, f32)>,
     /// Dye, glue, sanding, edge finish and fold. The number is the pressure.
     pub dabs: Vec<(StepKind, Point, f32)>,
@@ -32,6 +35,16 @@ pub struct PieceView {
     pub stamp: Option<(String, Point, f32, f32)>,
     /// The line of the knife and the new thickness at the edge.
     pub skived: Vec<(Vec<Point>, f32)>,
+    /// Water before a shape is made, and its pressure. Empty when the leather is dry again.
+    pub wet: Vec<(Point, f32)>,
+    /// Where the player pressed a lining, a wet shape or an edge on the last, and the pressure.
+    pub pressed: Vec<(StepKind, Point, f32)>,
+    /// Air below a lining. This piece is the lining.
+    pub bubbles: Vec<Point>,
+    /// Clips of a side panel, corners that are pushed out, and hits below the last: place and force.
+    pub holds: Vec<(StepKind, Point, f32)>,
+    /// Crossings of a braid, and pulls over the last: place, direction of the line, tension.
+    pub pulls: Vec<(StepKind, Point, f32, f32)>,
 }
 
 /// The work on a part of the edge. Each number is the complete part, 0..=1.
@@ -67,7 +80,8 @@ impl ItemWork {
         self.add_edges(piece, &mut view);
         for (step, plan, log) in self.worked() {
             let kind = step.action.kind();
-            match &plan {
+            let work = parts(step)[log.part].work;
+            match &*plan {
                 Plan::Place(_) => {}
                 Plan::Follow(paths) => {
                     let mut logs: Vec<_> =
@@ -127,6 +141,11 @@ impl ItemWork {
                                 view.holes.extend(self.holes_on(seam, piece));
                             }
                         }
+                        Action::JoinPanel { .. }
+                        | Action::TurnOut { .. }
+                        | Action::LastShape { .. } => {
+                            view.holds.extend(made().map(|hit| (kind, hit.at, open(hit.force))));
+                        }
                         _ => {}
                     }
                 }
@@ -135,22 +154,35 @@ impl ItemWork {
                     for row in rows {
                         let (pulls, after) = rest.split_at(row.count.min(rest.len()));
                         rest = after;
-                        let holes = self.seam_holes(&row.seam);
-                        let n = holes.len();
-                        let back = kind == StepKind::SecureThread;
-                        for (i, tension) in pulls.iter().enumerate() {
-                            let Some((a, b)) = stitch_ends(back, i, n) else { break };
-                            let to_piece = |h: &Hole| self.to_layer(&row.seam, piece, h);
-                            if let (Some(a), Some(b)) = (to_piece(&holes[a]), to_piece(&holes[b])) {
-                                view.stitches.push((a.at, b.at, *tension));
+                        match &row.on {
+                            PullOn::Seam(seam) => {
+                                let back = kind == StepKind::SecureThread;
+                                view.stitches.extend(self.stitches_on(seam, piece, pulls, back));
                             }
+                            PullOn::Places(places) if row.piece == piece.id => {
+                                let made = places.iter().zip(pulls);
+                                view.pulls.extend(made.map(|(p, t)| (kind, p.at, p.angle_rad, *t)));
+                            }
+                            PullOn::Places(_) => {}
                         }
                     }
                 }
                 Plan::Cover { targets, .. } => {
-                    let logs = log.covers.iter().filter(|l| targets[l.target].piece == piece.id);
-                    let dabs = logs.flat_map(|l| &l.dabs.0);
-                    view.dabs.extend(dabs.map(|d| (kind, d.at, d.pressure)));
+                    let logs = || log.covers.iter().filter(|l| targets[l.target].piece == piece.id);
+                    let dabs = logs().flat_map(|l| &l.dabs.0);
+                    match work {
+                        Work::Full => view.dabs.extend(dabs.map(|d| (kind, d.at, d.pressure))),
+                        Work::Glue => {
+                            view.dabs.extend(dabs.map(|d| (StepKind::Glue, d.at, d.pressure)));
+                        }
+                        // The leather is dry when the step is complete.
+                        Work::Wet if self.step().is_some_and(|s| s.id == step.id) => {
+                            view.wet.extend(dabs.map(|d| (d.at, d.pressure)));
+                        }
+                        Work::Wet => {}
+                        _ => view.pressed.extend(dabs.map(|d| (kind, d.at, d.pressure))),
+                    }
+                    view.bubbles.extend(logs().flat_map(|l| targets[l.target].bubbles(l)));
                 }
             }
         }
@@ -162,7 +194,7 @@ impl ItemWork {
     /// `None` for the other steps.
     pub fn next_place(&self) -> Option<HitTarget> {
         let (plan, log) = (self.plan()?, self.current());
-        match &plan {
+        match &*plan {
             Plan::Hit { .. } => self.next_hit(),
             Plan::Follow(paths) => {
                 let piece = self.active_piece()?;
@@ -180,9 +212,14 @@ impl ItemWork {
             }
             Plan::Pull(rows) => {
                 let (row, start, _) = plan.row_of(log.pulls.len())?;
-                let holes = self.seam_holes(&rows[row].seam);
+                let n = log.pulls.len() - start;
+                let seam = match &rows[row].on {
+                    PullOn::Seam(seam) => seam,
+                    PullOn::Places(places) => return places.get(n).cloned(),
+                };
+                let holes = self.seam_holes(seam, 0);
                 let back = self.step()?.action.kind() == StepKind::SecureThread;
-                let (a, b) = stitch_ends(back, log.pulls.len() - start, holes.len())?;
+                let (a, b) = stitch_ends(back, n, holes.len())?;
                 let (a, b) = (holes.get(a)?.at, holes.get(b)?.at);
                 let angle_rad = (b.y - a.y).atan2(b.x - a.x);
                 Some(HitTarget { piece: rows[row].piece.clone(), at: b, angle_rad })
@@ -243,34 +280,103 @@ impl ItemWork {
         }
     }
 
-    /// The real holes of a seam, on the piece that holds its line.
-    fn seam_holes(&self, seam: &str) -> Vec<Hole> {
+    /// The real holes of a seam, on the piece that holds this line of it. A seam that needs no
+    /// holes before the stitch gives the exact places.
+    fn seam_holes(&self, seam: &str, line: usize) -> Vec<Hole> {
+        let job = self.job();
+        let Some(data) = job.seam(seam) else { return Vec::new() };
         for (step, plan, log) in self.worked() {
             let Action::PunchSeam { seams } = &step.action else { continue };
-            let Some(row) = seams.iter().position(|s| s == seam) else { continue };
-            let rows = plan.rows();
-            let start: usize = rows[..row].iter().sum();
-            let holes = log.hits.0.iter().skip(start).take(rows[row]);
-            return holes
-                .map(|h| Hole { at: h.at, angle_rad: h.angle_rad, open: open(h.force) })
-                .collect();
+            if !seams.iter().any(|s| s == seam) {
+                continue;
+            }
+            let (lines, rows) = (open_lines(&job, step, seams).unwrap_or_default(), plan.rows());
+            let row = |line| lines.iter().position(|l| l.seam == seam && l.line == line);
+            // One hit goes through all edges that lie on each other.
+            let Some(at) = row(line).or_else(|| row(0)) else { continue };
+            let start: usize = rows[..at].iter().sum();
+            let holes = log.hits.0.iter().skip(start).take(rows[at]);
+            let holes =
+                holes.map(|h| Hole { at: h.at, angle_rad: h.angle_rad, open: open(h.force) });
+            if row(line).is_some() {
+                return holes.collect();
+            }
+            let moved = |(i, h): (usize, Hole)| through(&job, data, line, i, &h);
+            return holes.enumerate().filter_map(moved).collect();
         }
-        Vec::new()
+        let free = data.kind == StitchKind::Running;
+        if free { exact_holes(&job, data, line) } else { Vec::new() }
     }
 
     fn holes_on(&self, seam: &str, piece: &Piece) -> Vec<Hole> {
-        self.seam_holes(seam).iter().filter_map(|h| self.to_layer(seam, piece, h)).collect()
+        let job = self.job();
+        let Some(data) = job.seam(seam) else { return Vec::new() };
+        let mut holes = Vec::new();
+        for line in lines_on(data, piece) {
+            let from = line_piece(&data.lines[line]);
+            let on_line = self.seam_holes(seam, line);
+            holes.extend(on_line.iter().filter_map(|h| self.to_layer(data, from, piece, h)));
+        }
+        if self.is_on_two_sides(data, piece) {
+            holes.extend(holes.clone().iter().map(|h| Hole {
+                at: other_side(h.at),
+                angle_rad: std::f32::consts::PI - h.angle_rad,
+                ..*h
+            }));
+        }
+        holes
     }
 
-    /// Moves a hole from the piece with the line to another layer of the seam. `None` when the
-    /// seam does not go through `piece` at this place.
-    fn to_layer(&self, seam: &str, piece: &Piece, hole: &Hole) -> Option<Hole> {
+    /// The stitches of one row on a piece. Each pull is one stitch.
+    fn stitches_on(
+        &self,
+        seam: &str,
+        piece: &Piece,
+        pulls: &[f32],
+        back: bool,
+    ) -> Vec<(Point, Point, f32)> {
         let job = self.job();
-        let from = seam_piece(&job, seam)?;
+        let Some(data) = job.seam(seam) else { return Vec::new() };
+        let over_edge =
+            matches!(data.kind, StitchKind::Whip | StitchKind::Cross | StitchKind::Lace);
+        let mut stitches = Vec::new();
+        for line in lines_on(data, piece) {
+            let from = line_piece(&data.lines[line]);
+            let holes = self.seam_holes(seam, line);
+            for (i, tension) in pulls.iter().enumerate() {
+                let Some((a, b)) = stitch_ends(back, i, holes.len()) else { break };
+                let place = |i: usize| Some(self.to_layer(data, from, piece, &holes[i])?.at);
+                let (Some(a), Some(b)) = (place(a), place(b)) else { continue };
+                match nearest_edge(&job, &piece.id, a.lerp(b, 0.5)).filter(|_| over_edge) {
+                    Some(edge) => stitches.extend([(a, edge, *tension), (edge, b, *tension)]),
+                    None => stitches.push((a, b, *tension)),
+                }
+            }
+        }
+        if self.is_on_two_sides(data, piece) {
+            let other = |s: &(Point, Point, f32)| (other_side(s.0), other_side(s.1), s.2);
+            // The last stitch stays the last one.
+            let copy: Vec<_> = stitches.iter().map(other).collect();
+            stitches.splice(0..0, copy);
+        }
+        stitches
+    }
+
+    /// A seam between a mirrored piece and a single piece is on the two sides of the single piece.
+    fn is_on_two_sides(&self, seam: &Seam, piece: &Piece) -> bool {
+        let job = self.job();
+        let mirrored = |line| job.piece(line_piece(line)).is_some_and(|p| p.mirrored_copy);
+        !piece.mirrored_copy && seam.lines.iter().any(mirrored)
+    }
+
+    /// Moves a hole from the piece `from` with the line to another layer of the seam. `None` when
+    /// the seam does not go through `piece` at this place.
+    fn to_layer(&self, seam: &Seam, from: &str, piece: &Piece, hole: &Hole) -> Option<Hole> {
+        let job = self.job();
         if from == piece.id {
             return Some(*hole);
         }
-        if !job.seam(seam)?.layers.contains(&piece.id) {
+        if !seam.layers.contains(&piece.id) {
             return None;
         }
         let (from, to) = (job.piece(from)?.place?, piece.place?);
@@ -281,6 +387,17 @@ impl ItemWork {
         let angle_rad = (ahead.y - at.y).atan2(ahead.x - at.x);
         polygon_contains(&piece.outline.0, at).then_some(Hole { at, angle_rad, ..*hole })
     }
+}
+
+/// The lines of a seam that are on this piece. A layer below the lines gets all of them.
+fn lines_on(seam: &Seam, piece: &Piece) -> Vec<usize> {
+    let own = |i: &usize| line_piece(&seam.lines[*i]) == piece.id;
+    let lines: Vec<usize> = (0..seam.lines.len()).filter(own).collect();
+    if lines.is_empty() { (0..seam.lines.len()).collect() } else { lines }
+}
+
+fn other_side(p: Point) -> Point {
+    Point { x: -p.x, y: p.y }
 }
 
 /// The holes where stitch `i` of a row starts and ends, for `n` holes. `back`: it goes back from

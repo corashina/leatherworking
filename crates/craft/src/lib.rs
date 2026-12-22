@@ -1,6 +1,7 @@
 //! The craft engine: it follows the steps of a `leather_data::Job` and turns each gesture into a record.
 //!
 //! - `ItemWork` holds the records of one item. `ItemWork::apply` is the only way to change it.
+//! - A step can have more parts, for example "glue" and "press". `ItemWork::part` tells the current one.
 //! - `Target` tells what the current step wants. `PieceView` tells how a piece looks now.
 //! - Scores and views are calculated from the records. Call them after a change, not in each frame.
 //! - `robot` is a test player. It works from the public targets only.
@@ -12,16 +13,21 @@ mod check;
 mod cover;
 mod follow;
 mod gesture;
+mod later;
 mod log;
+mod parts;
 mod plan;
 mod progress;
 pub mod robot;
 mod score;
+mod seam;
 mod target;
 mod view;
 mod work;
 
 pub use gesture::*;
+pub use parts::{Part, Work, parts as parts_of};
+pub use plan::surface_reach_mm;
 pub use score::PartScores;
 pub use target::*;
 pub use view::*;

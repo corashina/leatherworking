@@ -5,26 +5,26 @@ use leather_core::{MAX_TENSION, path_length};
 use crate::log::*;
 use crate::plan::Plan;
 use crate::progress::is_ready;
-use crate::work::ItemWork;
+use crate::work::{ItemWork, units};
 
 impl ItemWork {
     /// Finds records that do not agree with the item data.
     pub(crate) fn check(&self) -> Result<(), &'static str> {
-        let steps: Vec<_> = self.job().steps().collect();
+        let steps: Vec<_> = units(&self.job()).collect();
         if self.log.is_empty() || self.log.len() > steps.len() {
             return Err("the number of steps is wrong");
         }
-        for (i, (step, log)) in steps.iter().zip(&self.log).enumerate() {
-            if step.id != log.id {
+        for (i, ((step, part), log)) in steps.iter().zip(&self.log).enumerate() {
+            if step.id != log.id || *part != log.part {
                 return Err("the steps are different");
             }
             let last = i + 1 == self.log.len();
-            let plan = self.plan_of(step);
+            let plan = self.plan_of(step, *part);
             let state = match log.state {
                 State::Open => last,
                 State::Done => is_ready(&plan, log),
-                State::Skipped => step.optional && log.is_empty(),
-                State::NotNeeded => step.needs.is_some() && log.is_empty(),
+                State::Skipped => step.optional && *part == 0 && log.is_empty(),
+                State::NotNeeded => (step.needs.is_some() || *part > 0) && log.is_empty(),
             };
             if !state || (last && log.state != State::Open && i + 1 != steps.len()) {
                 return Err("the state of a step is wrong");
@@ -39,7 +39,8 @@ impl ItemWork {
 
 /// True when all records belong to the targets.
 fn fits(plan: &Plan, log: &StepLog) -> bool {
-    let empty = StepLog { id: log.id.clone(), state: log.state, ..Default::default() };
+    let empty =
+        StepLog { id: log.id.clone(), part: log.part, state: log.state, ..Default::default() };
     match plan {
         Plan::Place(pieces) => {
             let good = |p: &PlaceLog| {

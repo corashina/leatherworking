@@ -11,6 +11,7 @@ bevy.workspace = true
 character.workspace = true
 craft = { workspace = true, features = ["bevy"] }
 game_audio.workspace = true
+tool_models.workspace = true
 game_ui.workspace = true
 leather_core = { workspace = true, features = ["bevy"] }
 leather_data.workspace = true

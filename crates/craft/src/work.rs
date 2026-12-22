@@ -1,3 +1,7 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use leather_core::{MAX_TENSION, Point, path_length, point_along};
 use leather_data::{Action, Job, Step, StepKind, catalog};
 use serde::{Deserialize, Serialize};
@@ -5,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::follow::START_REACH_MM;
 use crate::gesture::{Change, Gesture, Refused};
 use crate::log::*;
-use crate::plan::{HitTool, Plan, Shape};
+use crate::parts::{Part, parts};
+use crate::plan::{HitTool, Plan, PullOn, Shape};
 use crate::progress::{first_open_piece, is_ready, last_piece, progress, remove_last_piece};
 use crate::score::{PartScores, hit_score, mean, open, pull_score, step_score};
 use crate::target::{HitTarget, Target};
@@ -26,7 +31,7 @@ pub struct ItemWork {
     pub(crate) item: String,
     pub(crate) leather: String,
     pub(crate) initials: String,
-    /// One record for each step until the current step.
+    /// One record for each step until the current step. A step with parts has one for each part.
     pub(crate) log: Vec<StepLog>,
     /// The piece below the tool, until the player lifts it. It is not in the text: after a load,
     /// the tool is up.
@@ -44,7 +49,7 @@ impl ItemWork {
             return Err("Select one to three letters.".into());
         }
         let job = catalog().job(item, leather)?;
-        let possible = job.steps().all(|s| Plan::new(&job, s, &initials).is_some());
+        let possible = units(&job).all(|(s, part)| Plan::new(&job, s, part, &initials).is_some());
         let first = job.steps().next().filter(|_| possible);
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
@@ -74,19 +79,44 @@ impl ItemWork {
         self.job().steps().find(|s| s.id == current.id)
     }
 
-    pub(crate) fn plan_of(&self, step: &Step) -> Plan {
-        Plan::new(&self.job(), step, &self.initials).expect("`start` checks each step")
+    /// The current part of the step: its number, its tool and a line for the player.
+    pub fn part(&self) -> Option<Part> {
+        parts(self.step()?).get(self.current().part).copied()
     }
 
-    pub(crate) fn plan(&self) -> Option<Plan> {
-        self.step().map(|step| self.plan_of(step))
+    /// The id of the tool in use. `None`: the player uses the fingers.
+    pub fn tool(&self) -> Option<&'static str> {
+        self.part()?.tool
     }
 
-    /// Each step that has a record, with its targets.
-    pub(crate) fn worked(&self) -> impl Iterator<Item = (&'static Step, Plan, &StepLog)> {
-        let steps: Vec<_> = self.job().steps().zip(&self.log).collect();
-        let worked = steps.into_iter().filter(|(_, log)| !log.is_empty());
-        worked.map(|(step, log)| (step, self.plan_of(step), log))
+    /// The targets of a step. Large items have thousands of holes and points, so a plan is made only
+    /// one time.
+    pub(crate) fn plan_of(&self, step: &'static Step, part: usize) -> Rc<Plan> {
+        type Plans = HashMap<(*const Step, usize), Rc<Plan>>;
+        thread_local! {
+            /// The plans of the last item, its leather and the initials.
+            static PLANS: RefCell<([String; 3], Plans)> = RefCell::default();
+        }
+        PLANS.with_borrow_mut(|(item, plans)| {
+            if [&self.item, &self.leather, &self.initials] != item.each_ref() {
+                *item = [&self.item, &self.leather, &self.initials].map(String::clone);
+                plans.clear();
+            }
+            let plan = || Plan::new(&self.job(), step, part, &self.initials);
+            let plan = || Rc::new(plan().expect("`start` checks each step"));
+            plans.entry((std::ptr::from_ref(step), part)).or_insert_with(plan).clone()
+        })
+    }
+
+    pub(crate) fn plan(&self) -> Option<Rc<Plan>> {
+        self.step().map(|step| self.plan_of(step, self.current().part))
+    }
+
+    /// Each step or part of a step that has a record, with its targets.
+    pub(crate) fn worked(&self) -> impl Iterator<Item = (&'static Step, Rc<Plan>, &StepLog)> {
+        let units: Vec<_> = units(&self.job()).zip(&self.log).collect();
+        let worked = units.into_iter().filter(|(_, log)| !log.is_empty());
+        worked.map(|((step, part), log)| (step, self.plan_of(step, part), log))
     }
 
     pub(crate) fn current(&self) -> &StepLog {
@@ -111,13 +141,17 @@ impl ItemWork {
     pub fn target(&self) -> Target {
         let log = self.current();
         let Some(plan) = self.plan() else { return Target::Layout { pieces: Vec::new() } };
-        match plan {
-            Plan::Place(pieces) => Target::Layout { pieces },
-            Plan::Follow(paths) => Target::Paths(paths),
-            Plan::Hit { hits, .. } => Target::Hits(hits),
-            Plan::Pull(ref rows) => {
+        match &*plan {
+            Plan::Place(pieces) => Target::Layout { pieces: pieces.clone() },
+            Plan::Follow(paths) => Target::Paths(paths.clone()),
+            Plan::Hit { hits, .. } => Target::Hits(hits.clone()),
+            Plan::Pull(rows) => {
                 let row = plan.row_of(log.pulls.len()).map_or(rows.len() - 1, |row| row.0);
-                Target::Stitches { seam: rows[row].seam.clone(), line: 0, count: rows[row].count }
+                let (piece, count) = (rows[row].piece.clone(), rows[row].count);
+                match &rows[row].on {
+                    PullOn::Seam(seam) => Target::Stitches { seam: seam.clone(), line: 0, count },
+                    PullOn::Places(places) => Target::Pulls { piece, places: places.clone() },
+                }
             }
             Plan::Cover { targets, .. } => {
                 let active = self.active_piece();
@@ -125,6 +159,9 @@ impl ItemWork {
                 let first = at.unwrap_or(&targets[0]);
                 let piece = first.piece.clone();
                 match (first.shape, &first.path[..]) {
+                    (Shape::Form | Shape::Lining, outline) => {
+                        Target::PressArea { piece, outline: outline.to_vec() }
+                    }
                     (Shape::Area, outline) => Target::Area { piece, outline: outline.to_vec() },
                     (Shape::Fold, [a, .., b]) => Target::Press { piece, line: [*a, *b] },
                     _ => Target::Edge(
@@ -139,13 +176,20 @@ impl ItemWork {
     }
 
     pub fn next_hit(&self) -> Option<HitTarget> {
-        match self.plan()? {
-            Plan::Hit { hits, .. } => hits.into_iter().nth(self.current().hits.0.len()),
+        match &*self.plan()? {
+            Plan::Hit { hits, .. } => hits.get(self.current().hits.0.len()).cloned(),
             _ => None,
         }
     }
 
-    /// The complete part of the current step, 0..=1.
+    /// The number of pulls that the current row still needs.
+    pub(crate) fn pulls_left(&self) -> usize {
+        let done = self.current().pulls.len();
+        let row = self.plan().and_then(|plan| plan.row_of(done));
+        row.map_or(0, |(_, start, count)| start + count - done)
+    }
+
+    /// The complete part of the current step, 0..=1. A step with parts starts at 0 for each part.
     pub fn progress(&self) -> f32 {
         self.plan().map_or(1.0, |plan| progress(&plan, self.current()))
     }
@@ -168,8 +212,8 @@ impl ItemWork {
             let back = g == Gesture::Back;
             return Err(if back { Refused::CannotGoBack } else { Refused::WrongGesture });
         };
-        let plan = self.plan_of(step);
-        match (g, &plan) {
+        let plan = self.plan_of(step, self.current().part);
+        match (g, &*plan) {
             (Gesture::NextStep, _) => self.next_step(&plan),
             (Gesture::Skip, _) => self.skip(step),
             (Gesture::Back, _) => self.back(&plan),
@@ -209,12 +253,12 @@ impl ItemWork {
                 Ok(Change::StitchMade(tension))
             }
             (Gesture::Cover { at, pressure }, Plan::Cover { targets, .. })
-                if targets[0].shape != Shape::Fold =>
+                if !targets[0].shape.is_press() =>
             {
                 Ok(self.cover(&plan, at, pressure))
             }
             (Gesture::Press { at, pressure }, Plan::Cover { targets, .. })
-                if targets[0].shape == Shape::Fold =>
+                if targets[0].shape.is_press() =>
             {
                 Ok(self.cover(&plan, at, pressure))
             }
@@ -259,7 +303,7 @@ impl ItemWork {
         let nearest = (0..targets.len())
             .filter(|i| targets[*i].piece == piece && full(*i) < *coats)
             .map(|i| (targets[i].distance(at), i))
-            .filter(|(distance, i)| *distance <= targets[*i].shape.reach_mm())
+            .filter(|(distance, i)| *distance <= targets[*i].reach_mm())
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let Some((_, target)) = nearest else { return Change::None };
         let index = logs.iter().position(|l| l.target == target && !l.full).unwrap_or_else(|| {
@@ -275,21 +319,32 @@ impl ItemWork {
         if !is_ready(plan, self.current()) {
             return Err(Refused::TooEarly(self.too_early()));
         }
-        let score = step_score(&self.job(), plan, self.current());
+        let id = self.current().id.clone();
+        let part = step_score(&self.job(), plan, self.current());
         self.current_mut().state = State::Done;
         let more = self.open_next();
-        Ok(if more { Change::StepDone(score) } else { Change::ItemDone })
+        Ok(if !more {
+            Change::ItemDone
+        } else if self.current().id == id {
+            Change::PartDone(part)
+        } else {
+            Change::StepDone(self.step_score(&id).unwrap_or(part))
+        })
     }
 
     /// The help text of the next step, or a general text at the last step.
     fn too_early(&self) -> &'static str {
-        let next = self.job().steps().nth(self.log.len());
-        next.and_then(|s| catalog().help.get(&s.action.kind()))
+        let next = units(&self.job()).nth(self.log.len());
+        if next.is_some_and(|(_, part)| part > 0) {
+            return "Finish this part first.";
+        }
+        next.and_then(|(s, _)| catalog().help.get(&s.action.kind()))
             .map_or("Finish this step first.", |help| help.too_early.as_str())
     }
 
     fn skip(&mut self, step: &Step) -> Result<Change, Refused> {
-        if !step.optional {
+        // The first part is already on the leather.
+        if !step.optional || self.current().part > 0 {
             return Err(Refused::NotOptional);
         }
         let id = step.id.clone();
@@ -300,14 +355,15 @@ impl ItemWork {
     /// Opens the next step that is necessary. False: there are no more steps.
     fn open_next(&mut self) -> bool {
         self.held = None;
-        for step in self.job().steps().skip(self.log.len()) {
+        for (step, part) in units(&self.job()).skip(self.log.len()) {
             let left_out = |need: &String| {
                 let state = self.log.iter().find(|l| l.id == *need).map(|l| l.state);
                 matches!(state, Some(State::Skipped | State::NotNeeded))
             };
-            let open = !step.needs.as_ref().is_some_and(left_out);
+            let open =
+                !step.needs.as_ref().is_some_and(left_out) && !(part > 0 && left_out(&step.id));
             let state = if open { State::Open } else { State::NotNeeded };
-            self.log.push(StepLog { id: step.id.clone(), state, ..Default::default() });
+            self.log.push(StepLog { id: step.id.clone(), part, state, ..Default::default() });
             if open {
                 return true;
             }
@@ -323,12 +379,11 @@ impl ItemWork {
             let before = &self.log[..self.log.len() - 1];
             let index = before.iter().rposition(|l| l.state != State::NotNeeded);
             let index = index.ok_or(Refused::CannotGoBack)?;
-            let step = self.job().steps().nth(index).ok_or(Refused::CannotGoBack)?;
-            let glued = matches!(step.action, Action::Glue { .. });
-            if glued && self.log[index].state == State::Done {
+            let (step, part) = units(&self.job()).nth(index).ok_or(Refused::CannotGoBack)?;
+            if is_final(&step.action, part) && self.log[index].state == State::Done {
                 return Err(Refused::CannotGoBack);
             }
-            let plan = self.plan_of(step);
+            let plan = self.plan_of(step, part);
             self.log.truncate(index + 1);
             let log = self.current_mut();
             log.state = State::Open;
@@ -384,20 +439,32 @@ impl ItemWork {
         Ok(change)
     }
 
-    /// The scores of all complete steps.
+    /// The scores of all complete steps. The score of a step is the mean of its parts.
     fn scores(&self) -> Vec<(&'static Step, u8)> {
+        self.scores_of(|_| true)
+    }
+
+    fn scores_of(&self, wanted: impl Fn(&Step) -> bool) -> Vec<(&'static Step, u8)> {
         let job = self.job();
-        self.worked()
-            .filter(|(_, _, log)| log.state == State::Done)
-            .map(|(step, plan, log)| (step, step_score(&job, &plan, log)))
-            .collect()
+        let mut scores: Vec<(&'static Step, Vec<f32>)> = Vec::new();
+        for ((step, part), log) in units(&job).zip(&self.log) {
+            if log.state != State::Done || !wanted(step) {
+                continue;
+            }
+            let score = f32::from(step_score(&job, &self.plan_of(step, part), log));
+            match scores.last_mut().filter(|(last, _)| last.id == step.id) {
+                Some((_, parts)) => parts.push(score),
+                None => scores.push((step, vec![score])),
+            }
+        }
+        let complete = scores.into_iter().filter(|(step, done)| done.len() == parts(step).len());
+        let mean_of = |done: Vec<f32>| mean(done.into_iter()).unwrap_or(0.0).round() as u8;
+        complete.map(|(step, done)| (step, mean_of(done))).collect()
     }
 
     /// `None` until the step is complete, and when the player skipped it.
     pub fn step_score(&self, step_id: &str) -> Option<u8> {
-        let (step, plan, log) = self.worked().find(|(step, _, _)| step.id == step_id)?;
-        debug_assert_eq!(step.id, log.id);
-        (log.state == State::Done).then(|| step_score(&self.job(), &plan, log))
+        self.scores_of(|step| step.id == step_id).first().map(|(_, score)| *score)
     }
 
     /// `None` for a part that the item does not use, or that has no complete step yet.
@@ -439,4 +506,19 @@ impl ItemWork {
         work.check().map_err(|e| damaged(&e))?;
         Ok(work)
     }
+}
+
+/// Each step with each of its parts, in the order of the work.
+pub(crate) fn units(job: &Job<'static>) -> impl Iterator<Item = (&'static Step, usize)> + use<> {
+    let steps: Vec<&'static Step> = job.steps().collect();
+    steps.into_iter().flat_map(|step| (0..parts(step).len()).map(move |part| (step, part)))
+}
+
+/// Work that nobody can undo: glue, a wet shape that is dry, and an item that is turned.
+fn is_final(action: &Action, part: usize) -> bool {
+    use StepKind::*;
+    let kinds = [Glue, AddLining, SetZip, JoinPanel, WetForm, TurnOut, LastShape];
+    // Damp leather that nobody pressed becomes flat again.
+    let kind = action.kind();
+    kinds.contains(&kind) && !(kind == WetForm && part == 0)
 }
