@@ -113,7 +113,8 @@ fn main() {
     }
 }
 
-/// Name, item, leather, step, the part of the step that is done, and the place for a near view.
+/// Name, item, leather, step, the part of the step that is done (less than 0: from the middle of the
+/// path), and the place for a near view.
 type Shot = (&'static str, &'static str, &'static str, &'static str, f32, [f32; 3]);
 
 const ITEMS: &[Shot] = &[
@@ -123,7 +124,17 @@ const ITEMS: &[Shot] = &[
     ("dye", "key_fob", "veg_tan", "dye", 0.3, [0.0, 0.2, 0.0]),
     ("bevel", "key_fob", "veg_tan", "bevel", 0.5, [0.0, 0.2, 1.2]),
     ("burnish", "key_fob", "veg_tan", "burnish", 0.5, [0.0, 0.2, 1.2]),
-    ("rivets", "key_fob", "pull_up", "end", 0.0, [-3.5, 0.2, 0.6]),
+    ("burnish_end", "key_fob", "veg_tan", "burnish", -0.2, [6.0, 0.2, 0.0]),
+    ("holes", "key_fob", "veg_tan", "fold", 0.0, [-1.4, 0.2, 0.0]),
+    ("folded", "key_fob", "veg_tan", "rivets", 0.5, [-1.0, 0.0, 0.0]),
+    ("fob", "key_fob", "veg_tan", "end", 0.0, [1.0, 0.0, 0.0]),
+    ("fob_soft", "key_fob", "carpincho", "end", 0.0, [2.5, 0.2, 0.3]),
+    ("tag_cut", "luggage_tag", "veg_tan", "cut", 1.0, [-10.0, 0.0, 0.0]),
+    ("tag", "luggage_tag", "veg_tan", "end", 0.0, [3.5, 0.1, 0.0]),
+    ("wallet_closed", "folding_wallet", "veg_tan", "end", 0.0, [1.0, 0.0, 3.6]),
+    ("pull_up", "card_holder", "pull_up", "end", 0.0, [-3.0, 0.3, 2.0]),
+    ("carpincho", "card_holder", "carpincho", "end", 0.0, [-3.0, 0.3, 2.0]),
+    ("rivets", "key_fob", "pull_up", "end", 0.0, [1.0, 0.0, 0.0]),
     ("skive", "card_holder", "carpincho", "skive_turns", 0.6, [-3.6, 0.1, 3.0]),
     ("cutting_holder", "card_holder", "veg_tan", "cut", 0.1, [-4.0, 0.1, 3.4]),
     ("glue", "card_holder", "veg_tan", "glue_pockets", 0.4, [-3.6, 0.1, 2.0]),
@@ -140,6 +151,15 @@ fn play(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
     while work.step().is_some_and(|s| s.id != step) {
         play_step(&mut work, &Player::PERFECT);
         work.apply(Gesture::NextStep).unwrap();
+    }
+    if part < 0.0 {
+        let all = gestures(&work, &Player::PERFECT);
+        let middle = all.len() * 2 / 5;
+        for gesture in all.into_iter().skip(middle) {
+            if work.progress() < -part {
+                work.apply(gesture).unwrap();
+            }
+        }
     }
     while work.step().is_some() && work.progress() < part {
         for gesture in gestures(&work, &Player::PERFECT) {

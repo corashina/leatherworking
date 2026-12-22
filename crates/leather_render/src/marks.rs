@@ -12,6 +12,7 @@ use craft::{EdgeState, PieceView};
 use leather_core::{Hole, Point, distance_to_path, path_length};
 use leather_data::{Edge, StepKind, shape::bounds};
 
+use crate::bend::Bend;
 use crate::letters::strokes;
 use crate::thread::slit_end;
 
@@ -37,6 +38,11 @@ pub struct Extra {
     pub skive_width_mm: f32,
     /// Edges of the pieces that are glued to this piece. Work on one edge changes all layers.
     pub joined_edges: Vec<EdgeState>,
+    /// Windows, slots and round holes: the table is visible through them.
+    pub openings: Vec<Vec<Point>>,
+    /// All edges are turned over.
+    pub turned: bool,
+    pub bend: Option<Bend>,
 }
 
 struct Mark {

@@ -1,6 +1,8 @@
 //! Draws the leather, the bench and the tools.
 
 mod arrange;
+mod bend;
+mod fold;
 mod letters;
 mod look;
 mod marks;
@@ -8,18 +10,21 @@ mod material;
 mod piece_mesh;
 mod pieces;
 mod ready;
+mod ring;
 mod scene;
 mod targets;
 mod thread;
 mod tools;
+mod waste;
 
 use bevy::prelude::*;
 
 pub use arrange::{Drawings, PieceDrawing, arrange};
+pub use bend::Bend;
 pub use look::LeatherLook;
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
-pub use piece_mesh::{cut_band_mesh, piece_mesh};
+pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 pub use thread::stitch_mesh;
 
 /// Draws `craft::ecs::Bench`. Without it, only the table is there.
