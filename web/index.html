@@ -43,15 +43,65 @@
       canvas.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
 
       // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.
-      if (new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
+      const isSpeedTest = new URLSearchParams(location.search).get("speed") === "1";
+      if (isSpeedTest || new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
       // The shop is not complete yet. See crates/app/src/trade.rs.
       if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
+
+      // Address with `?speed=1`: a robot makes three items, and the page shows the speed of each screen.
+      async function testSpeed() {
+        const body = document.body.dataset;
+        const report = document.createElement("pre");
+        report.style = "position: fixed; left: 24px; top: 24px; margin: 0; padding: 20px; background: #000d; color: #fff; font: 22px/1.4 monospace; pointer-events: none";
+        document.body.append(report);
+        const show = (line) => (report.textContent += `${line}\n`);
+        const frame = () => new Promise(requestAnimationFrame);
+        const wait = async (ms) => {
+          for (const end = performance.now() + ms; performance.now() < end; ) await frame();
+        };
+        const act = async (command) => {
+          body.do = command;
+          do await wait(300); while ("do" in body || body.busy === "true");
+        };
+        const measure = async (name) => {
+          await wait(3000);
+          const times = [];
+          for (let last = await frame(), end = last + 5000; last < end; ) {
+            const now = await frame();
+            times.push(now - last);
+            last = now;
+          }
+          times.sort((a, b) => a - b);
+          const mean = times.reduce((a, b) => a + b) / times.length;
+          const slow = times[Math.floor(times.length * 0.99)];
+          show(`${name.padEnd(26)} ${(1000 / mean).toFixed(0).padStart(4)} fps, slow frames ${slow.toFixed(0)} ms`);
+        };
+        while (body.ready !== "true") await wait(300);
+        show(`SPEED TEST, please wait. ${innerWidth * devicePixelRatio} x ${innerHeight * devicePixelRatio}`);
+        await measure("first screen");
+        for (const [item, leather, step] of [["key_fob", "pull_up", "rivets"], ["folding_wallet", "veg_tan"], ["satchel", "veg_tan", "stitch_front"]]) {
+          await act(`start ${item} ${leather}`);
+          await measure(`${item}, first step`);
+          if (step) {
+            await act(`play_to ${step}`);
+            await measure(`${item}, ${step}`);
+          }
+          await act("play_to end");
+          await measure(`${item}, result`);
+        }
+        for (const place of ["photo", "shelf", "character"]) {
+          await act(`go ${place}`);
+          await measure(place);
+        }
+        show("END");
+      }
 
       if (await hasWebGpu()) {
         try {
           const { default: start } = await import(files.script);
           await start({ module_or_path: files.wasm });
           canvas.focus();
+          if (isSpeedTest) await testSpeed();
         } catch (error) {
           console.error(error);
           showOnly("load-error");

@@ -5,7 +5,9 @@ let opened;
 
 function open() {
   opened ??= new Promise((done, fail) => {
-    const request = indexedDB.open("leatherworking", 1);
+    // The robot of a test must not change the save of the player.
+    const name = document.body.dataset.test ? "leatherworking-test" : "leatherworking";
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
     request.onerror = () => fail(request.error);
     request.onsuccess = () => {
