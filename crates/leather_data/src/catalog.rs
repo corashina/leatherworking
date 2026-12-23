@@ -372,8 +372,12 @@ impl<'a> Job<'a> {
             for i in 0..=400 {
                 let width = (smallest + (total - smallest) * i as f32 / 400.0).min(limit);
                 let sheet = rows(&boxes, width, tall);
-                let area = |s: &Sheet| s.width_mm * s.height_mm;
-                if best.as_ref().is_none_or(|b| area(&sheet) < area(b) - 0.5) {
+                // The screen is wide, so of two equal sheets the wide one is better.
+                let better = |b: &Sheet| {
+                    let more = sheet.width_mm * sheet.height_mm - b.width_mm * b.height_mm;
+                    more < -0.5 || (more < 0.5 && sheet.width_mm > b.width_mm + 0.5)
+                };
+                if best.as_ref().is_none_or(better) {
                     best = Some(sheet);
                 }
             }
