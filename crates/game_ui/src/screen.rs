@@ -23,6 +23,8 @@ pub enum Place {
     Orders,
     /// The choice of the leather. The `workshop` crate shows the finished item in the middle.
     Leather,
+    /// The player selects a sheet of leather that holds all pieces. See `amount::PlanView`.
+    Plan,
 }
 
 /// A panel above a full screen.
@@ -91,7 +93,8 @@ impl Screens {
     }
 
     /// The Escape key: closes the top panel. With no panel, it opens the menu on the bench, and it
-    /// goes back from the photo to the result, and from the leathers to the levels.
+    /// goes back from the photo to the result, from the plan to the leathers, and from the leathers
+    /// to the levels.
     pub fn escape(&mut self) {
         if self.close_top() {
             return;
@@ -100,6 +103,7 @@ impl Screens {
             Place::Bench => self.open(Panel::Menu),
             Place::Photo => self.go(Place::Result),
             Place::Leather => self.go(Place::Choose),
+            Place::Plan => self.go(Place::Leather),
             _ => {}
         }
     }

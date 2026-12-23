@@ -3,6 +3,8 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::units::Units;
+
 /// The text sizes that the player can select, in percent.
 pub const TEXT_SIZES: [u16; 5] = [90, 100, 125, 150, 200];
 
@@ -28,6 +30,8 @@ pub struct Settings {
     pub first_help: bool,
     /// The room needs less time from the graphics card. `workshop` uses this.
     pub simple_room: bool,
+    /// The units of all sizes on the screens.
+    pub units: Units,
 }
 
 impl Default for Settings {
@@ -41,6 +45,7 @@ impl Default for Settings {
             initials: "AB".into(),
             first_help: true,
             simple_room: false,
+            units: Units::Centimetres,
         }
     }
 }

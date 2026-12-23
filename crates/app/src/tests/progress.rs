@@ -2,6 +2,7 @@
 
 use bevy::ui_widgets::Activate;
 use game_ui::Panel;
+use game_ui::amount::PlanView;
 use game_ui::nav::Do;
 use game_ui::view::{OrdersView, ShopView};
 use shop::ecs::ShopCatalog;
@@ -22,7 +23,7 @@ pub fn full_game() -> App {
 }
 
 /// Changes the shop in the save file, then loads it.
-fn edit(app: &mut App, change: impl Fn(&mut serde_json::Value)) {
+pub fn edit(app: &mut App, change: impl Fn(&mut serde_json::Value)) {
     let mut file: serde_json::Value = serde_json::from_str(&save(app).export()).unwrap();
     change(&mut file["shop"]);
     reload(app, &file.to_string());
@@ -64,7 +65,7 @@ pub fn can_start(app: &App) -> Result<(), String> {
 }
 
 /// All items are open, and the player has many coins and no leather.
-fn rich(app: &mut App, tier: u8) {
+pub fn rich(app: &mut App, tier: u8) {
     edit(app, |shop| {
         shop["open_tier"] = tier.into();
         shop["coins"] = 50_000.into();
@@ -205,6 +206,7 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
                 let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
                 controls.extend([buy.clone(), buy]);
             }
+            controls.extend([Place::Plan, Place::Plan].map(Do::Go));
             // Free mode does not have these.
             if !world.resource::<Stages>().free {
                 controls.push(Do::Practice);
@@ -227,6 +229,22 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             let sell: Vec<_> = items.iter().filter(|i| i.offer.is_some()).collect();
             controls.extend(r.pick(&sell).map(|i| Do::Send(UiAction::SellItem(i.id.clone()))));
             controls.extend([Do::Send(UiAction::NewScrap), Do::Go(Place::Choose)]);
+        }
+        Place::Plan => {
+            let plan = world.resource::<PlanView>();
+            for _ in 0..4 {
+                let sheet = r.pick(&plan.sheets);
+                controls.extend(sheet.map(|sheet| Do::PickSheet(sheet.id)));
+            }
+            let check = plan.check.as_ref().and_then(|check| check.to_buy.as_ref());
+            if let Some(buy) = plan.tools.as_ref().or(check).filter(|buy| buy.can_pay) {
+                let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
+                controls.extend([buy.clone(), buy.clone(), buy]);
+            }
+            if plan.ready {
+                controls.extend([Do::Start, Do::Start]);
+            }
+            controls.push(Do::Go(Place::Choose));
         }
         Place::Shelf => {
             let items = &world.resource::<Shelf>().items;

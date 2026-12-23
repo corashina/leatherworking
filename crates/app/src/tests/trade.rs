@@ -404,7 +404,7 @@ fn the_shop_sells_what_this_version_can_use() {
         assert!(offers(goods).len() >= 3, "{} has three prices", goods.name);
     }
     assert!(view.leathers.iter().all(|leather| leather.rows.len() > 1));
-    assert!(view.scrap.as_ref().unwrap().contains("150 x 100 mm"));
+    assert!(view.scrap.as_ref().unwrap().contains("15 x 10 cm"));
 }
 
 #[test]

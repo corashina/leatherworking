@@ -6,6 +6,7 @@ use super::*;
 use crate::action::UiAction;
 use crate::nav::{Question, SetTo};
 use crate::settings::{LETTERS, TEXT_SIZES};
+use crate::units::Units;
 use crate::widgets::{list_choice, slider};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -31,6 +32,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             choices(p, v, "Text size", "", &sizes);
             volume(p, v, "Tool sounds", now.sound, |s, value| s.sound = value);
             volume(p, v, "Music", now.music, |s, value| s.music = value);
+            let units = Units::ALL
+                .map(|units| (units.name().into(), now.units == units, SetTo::Units(units)));
+            choices(p, v, "Sizes", "The units of the leather and of its pieces.", &units);
             let on_off = |now: bool, set: fn(bool) -> SetTo| {
                 [("Off", false), ("On", true)].map(|(name, on)| (name.into(), now == on, set(on)))
             };

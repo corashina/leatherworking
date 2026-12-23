@@ -6,6 +6,7 @@ mod exercises;
 mod leather;
 mod menu;
 mod orders;
+mod plan;
 mod question;
 mod result;
 mod settings;
@@ -77,6 +78,8 @@ pub(crate) struct Views<'w> {
     pub notice: Res<'w, Notice>,
     pub exercises: Res<'w, Exercises>,
     pub orders: Res<'w, OrdersView>,
+    pub plan: Res<'w, crate::amount::PlanView>,
+    pub leather_used: Res<'w, crate::amount::LeatherUsed>,
     pub levels: Res<'w, Levels>,
     pub level_result: Res<'w, LevelResult>,
     pub guide: Res<'w, GuideView>,
@@ -143,6 +146,7 @@ impl Views<'_> {
             }
             ScreenRoot::Place(Place::Result) => {
                 self.result.is_changed()
+                    || self.leather_used.is_changed()
                     || self.level_result.is_changed()
                     || self.settings.is_changed()
                     || self.stages.is_changed()
@@ -162,6 +166,7 @@ impl Views<'_> {
             ScreenRoot::Place(Place::Orders) => {
                 self.orders.is_changed() || self.stages.is_changed()
             }
+            ScreenRoot::Place(Place::Plan) => self.plan.is_changed() || self.stages.is_changed(),
             ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
             ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
@@ -220,6 +225,7 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Place(Place::Shop) => shop::build(p, &v),
             ScreenRoot::Place(Place::Exercises) => exercises::build(p, &v),
             ScreenRoot::Place(Place::Orders) => orders::build(p, &v),
+            ScreenRoot::Place(Place::Plan) => plan::build(p, &v),
             // A different crate builds this. It finds the root with `ScreenRoot`.
             ScreenRoot::Place(Place::Character | Place::Photo) => {}
             ScreenRoot::Panel(Panel::Question) => question::build(p, &v),
@@ -236,9 +242,9 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
 /// These screens have no 3D scene behind them.
 fn has_wood(root: ScreenRoot, stages: &Stages) -> bool {
     match root {
-        ScreenRoot::Place(Place::Choose | Place::Exercises | Place::Orders | Place::Shop) => {
-            !stages.room_scene
-        }
+        ScreenRoot::Place(
+            Place::Choose | Place::Exercises | Place::Orders | Place::Shop | Place::Plan,
+        ) => !stages.room_scene,
         ScreenRoot::Place(Place::Shelf) => !stages.shelf_scene,
         _ => false,
     }
@@ -338,6 +344,8 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
         ("Orders", Place::Orders, stages.orders),
         ("Character", Place::Character, stages.character),
     ];
+    // These two are for one level.
+    let is_level = matches!(here, Place::Leather | Place::Plan);
     let node = Node {
         flex_wrap: FlexWrap::Wrap,
         align_items: AlignItems::FlexStart,
@@ -351,7 +359,8 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
     p.spawn((node, Pickable::IGNORE)).with_children(|p| {
         for (name, place, exists) in places {
             if exists {
-                tab(p, theme, name, place == here).insert(Do::Go(place));
+                tab(p, theme, name, place == here || is_level && place == Place::Choose)
+                    .insert(Do::Go(place));
             }
         }
         tab(p, theme, "Tool book", false).insert(Do::Open(Panel::ToolBook));

@@ -424,58 +424,141 @@ pub fn orders_line(tier: u8) -> Option<&'static str> {
     (tier == ORDERS_TIER).then_some("Customers now order items from you.")
 }
 
-/// What the player must buy before this item can start in this leather. `None` when nothing is
-/// missing, or when the item or the leather is locked.
-pub fn to_buy(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Option<ToBuy> {
-    let tools = match shop.check_start(catalog, item, leather) {
-        Ok(()) => Vec::new(),
-        Err(ShopError::MissingTools(tools)) => tools,
-        Err(_) => return None,
-    };
-    let mut names = Vec::new();
-    let mut offers = Vec::new();
-    let mut price = 0;
-    for tool in &tools {
-        price += catalog.tool_cost(tool, ToolLevel::Basic)?;
-        offers.push(tool_offer(tool, ToolLevel::Basic));
-        names.push(data().tool(tool).map_or_else(|| tool.clone(), |tool| tool.name.to_lowercase()));
-    }
-    if usable_grade(shop, catalog, item, leather, None).is_none() {
-        // Large items need more than one sheet.
-        let cheapest = |grade: Grade| {
-            let sizes = catalog.prices().leathers.get(leather)?.sheets.iter();
-            let options = sizes.filter_map(|size| {
-                let count = catalog.sheets_needed(item, leather, size)?;
-                Some((catalog.sheet_cost(leather, size, grade)? * count as u32, count, size))
-            });
-            options.min().map(|(cost, count, size)| (cost, count, size, grade))
+/// The things to buy with one button.
+#[derive(Default)]
+struct Basket {
+    names: Vec<String>,
+    offers: Vec<String>,
+    price: u32,
+    needs_leather: bool,
+}
+
+impl Basket {
+    /// The tools that are missing. `None` when the item or the leather is locked.
+    fn with_tools(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Option<Self> {
+        let tools = match shop.check_start(catalog, item, leather) {
+            Ok(()) => Vec::new(),
+            Err(ShopError::MissingTools(tools)) => tools,
+            Err(_) => return None,
         };
-        // A customer can ask for a better grade. It must not stop a player with few coins.
-        let order = shop.chosen_order().filter(|order| order.item == item);
-        let better = order.and_then(|order| cheapest(order.grade()?));
-        let better = better.filter(|(cost, ..)| price + cost <= shop.coins());
-        let (cost, count, size, grade) = better.or_else(|| cheapest(Grade::Standard))?;
-        price += cost;
-        offers.extend(std::iter::repeat_n(sheet_offer(leather, size, grade), count));
-        names.push(match count {
+        let mut basket = Self::default();
+        for tool in &tools {
+            basket.price += catalog.tool_cost(tool, ToolLevel::Basic)?;
+            basket.offers.push(tool_offer(tool, ToolLevel::Basic));
+            let name = data().tool(tool).map_or(tool, |tool| &tool.name);
+            basket.names.push(name.to_lowercase());
+        }
+        Some(basket)
+    }
+
+    fn add_leather(&mut self, leather: &str, sheets: &Sheets) {
+        self.price += sheets.price;
+        self.needs_leather = true;
+        let offer = sheet_offer(leather, sheets.size, sheets.grade);
+        self.offers.extend(std::iter::repeat_n(offer, sheets.count));
+        self.names.push(match sheets.count {
             1 => "a sheet of leather".into(),
             count => format!("{count} sheets of leather"),
         });
     }
-    if offers.is_empty() {
-        return None;
+
+    /// `None` when nothing is missing.
+    fn list(self, shop: &Shop) -> Option<ToBuy> {
+        let Self { names, offers, price, needs_leather } = self;
+        if offers.is_empty() {
+            return None;
+        }
+        let mut text = format!("You need: {}.", names.join("; "));
+        if price > shop.coins() {
+            let missing = price - shop.coins();
+            let how = if shop.shelf().next().is_some() {
+                "Sell an item to earn coins."
+            } else {
+                "Make a key fob and sell it. Its leather is free."
+            };
+            text = format!("{text} You need {missing} more coins. {how}");
+        }
+        Some(ToBuy { text, price, offers, can_pay: price <= shop.coins(), needs_leather })
     }
-    let mut text = format!("You need: {}.", names.join("; "));
-    if price > shop.coins() {
-        let missing = price - shop.coins();
-        let how = if shop.shelf().next().is_some() {
-            "Sell an item to earn coins."
-        } else {
-            "Make a key fob and sell it. Its leather is free."
-        };
-        text = format!("{text} You need {missing} more coins. {how}");
+}
+
+/// New sheets of one size that hold all pieces of an item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheets<'a> {
+    pub size: &'a str,
+    pub grade: Grade,
+    /// Large items need more than one sheet.
+    pub count: usize,
+    /// The price of all of them.
+    pub price: u32,
+}
+
+/// `None` when a piece is larger than the sheet, or when the shop does not sell this size.
+pub fn sheets_of<'a>(
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    size: &'a str,
+    grade: Grade,
+) -> Option<Sheets<'a>> {
+    let count = catalog.sheets_needed(item, leather, size)?;
+    let price = catalog.sheet_cost(leather, size, grade)? * count as u32;
+    Some(Sheets { size, grade, count, price })
+}
+
+/// The cheapest sheets for this item.
+pub fn cheapest<'a>(
+    catalog: &'a Catalog,
+    item: &str,
+    leather: &str,
+    grade: Grade,
+) -> Option<Sheets<'a>> {
+    let sizes = catalog.prices().leathers.get(leather)?.sheets.iter();
+    let options = sizes.filter_map(|size| sheets_of(catalog, item, leather, size, grade));
+    options.min_by_key(|sheets| (sheets.price, sheets.count, sheets.size))
+}
+
+/// The grade to buy: the one of the customer, or `wanted`. A better grade must not stop a player
+/// with few coins.
+pub fn grade_to_buy(
+    shop: &Shop,
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    wanted: Option<Grade>,
+) -> Grade {
+    let tools = Basket::with_tools(shop, catalog, item, leather).map_or(0, |tools| tools.price);
+    let order = shop.chosen_order().filter(|order| order.item == item);
+    let can_pay = |grade: &Grade| {
+        cheapest(catalog, item, leather, *grade)
+            .is_some_and(|sheets| tools + sheets.price <= shop.coins())
+    };
+    let better = order.and_then(|order| order.grade()).into_iter().chain(wanted);
+    better.into_iter().find(can_pay).unwrap_or(Grade::Standard)
+}
+
+/// What the player must buy before this item can start in this leather. `None` when nothing is
+/// missing, or when the item or the leather is locked.
+pub fn to_buy(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Option<ToBuy> {
+    let mut basket = Basket::with_tools(shop, catalog, item, leather)?;
+    if usable_grade(shop, catalog, item, leather, None).is_none() {
+        let grade = grade_to_buy(shop, catalog, item, leather, None);
+        basket.add_leather(leather, &cheapest(catalog, item, leather, grade)?);
     }
-    Some(ToBuy { text, price, offers, can_pay: price <= shop.coins() })
+    basket.list(shop)
+}
+
+/// The same with the sheets that the player selected.
+pub fn to_buy_with(
+    shop: &Shop,
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    sheets: &Sheets,
+) -> Option<ToBuy> {
+    let mut basket = Basket::with_tools(shop, catalog, item, leather)?;
+    basket.add_leather(leather, sheets);
+    basket.list(shop)
 }
 
 /// The leathers that the player can buy for this item, the cheapest first. The price includes the
@@ -584,7 +667,13 @@ pub fn usable_grade(
     wanted.filter(has).or_else(|| grades(shop, leather).find(has))
 }
 
-fn find_in_stock(shop: &Shop, pieces: &[SizeMm], leather: &str, grade: Grade) -> Option<Layout> {
+/// The places of the pieces on the sheets of the player.
+pub fn find_in_stock(
+    shop: &Shop,
+    pieces: &[SizeMm],
+    leather: &str,
+    grade: Grade,
+) -> Option<Layout> {
     let sheets: Vec<_> = stock(shop, leather).filter(|sheet| sheet.grade == grade).collect();
     find_layout(&sheets, pieces)
 }

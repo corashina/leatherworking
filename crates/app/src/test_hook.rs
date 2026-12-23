@@ -15,7 +15,9 @@
 //! | `design <id>` | Selects a design to carve or stamp |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
-//! | `go <choose, shelf, shop, photo, character, exercises, orders or leather>` | Leaves the bench. `photo` needs a finished item |
+//! | `go <choose, shelf, shop, photo, character, exercises, orders, leather or plan>` | Leaves the bench. `photo` needs a finished item |
+//! | `pick <item> <leather>` | Selects them on the first screen. Then `go plan` shows their sheets |
+//! | `sheet <size>` | Selects a sheet on the page `plan` |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `aim` | Writes the places for the mouse to `data-aim`. See `aim.rs` |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
@@ -26,6 +28,8 @@ use bevy::prelude::*;
 use craft::Gesture;
 use craft::ecs::{Bench, CraftInput};
 use craft::robot::{self, Player};
+use game_ui::amount::SheetPick;
+use game_ui::view::Choice;
 use game_ui::{Place, Screens, UiAction};
 use leather_core::ecs::BenchSet;
 
@@ -73,6 +77,13 @@ pub enum Command {
     },
     Go(Place),
     Scene(bool),
+    /// Selects an item and a leather on the first screen.
+    Pick {
+        item: String,
+        leather: String,
+    },
+    /// Selects a sheet on the page that plans the leather.
+    Sheet(String),
     /// The id of an exercise.
     Exercise(String),
     Order(String),
@@ -149,6 +160,9 @@ fn parse(text: &str) -> Option<Command> {
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
         ["go", "shop"] => Command::Go(Place::Shop),
+        ["go", "plan"] => Command::Go(Place::Plan),
+        ["pick", item, leather] => Command::Pick { item: item.into(), leather: leather.into() },
+        ["sheet", size] => Command::Sheet(size.into()),
         ["go", "orders"] => Command::Go(Place::Orders),
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
@@ -173,6 +187,7 @@ fn act(
     mut robot: ResMut<Robot>,
     mut screens: ResMut<Screens>,
     mut no_scene: ResMut<NoScene>,
+    (mut choice, mut sheet): (ResMut<Choice>, ResMut<SheetPick>),
     mut actions: MessageWriter<UiAction>,
     mut aim_now: MessageWriter<AimNow>,
 ) {
@@ -189,6 +204,10 @@ fn act(
             Command::Play { until, player } => robot.0 = Some(Job { until, player, passes: 0 }),
             Command::Do(action) => drop(actions.write(action)),
             Command::Go(place) => screens.go(place),
+            Command::Pick { item, leather } => {
+                *choice = Choice { item: Some(item), leather: Some(leather) };
+            }
+            Command::Sheet(size) => sheet.pick(size),
             Command::Scene(on) => no_scene.0 = !on,
             Command::Aim => drop(aim_now.write(AimNow)),
             Command::Exercise(id) => {

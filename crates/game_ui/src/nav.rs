@@ -7,10 +7,12 @@ use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 
 use crate::action::UiAction;
+use crate::amount::SheetPick;
 use crate::cover::Cover;
 use crate::guide::Levels;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
+use crate::units::Units;
 use crate::view::{
     Catalog, Choice, Exercises, Id, Notice, ResultView, Shelf, Stages, StepView, ToolBook,
 };
@@ -64,6 +66,7 @@ pub enum SetTo {
     LessMotion(bool),
     SimpleRoom(bool),
     FirstHelp(bool),
+    Units(Units),
     /// Adds this letter to the initials.
     Letter(char),
     NoInitials,
@@ -109,6 +112,8 @@ pub enum Do {
     SelectLeather(Id),
     /// Opens the leathers for this level. Unfinished work on it continues immediately.
     PickLevel(Id),
+    /// Selects a sheet on the page `Place::Plan`.
+    PickSheet(Id),
     /// Opens a page of the leathers.
     ListLeathers(LeatherList),
     /// Turns the 3D model.
@@ -205,7 +210,7 @@ pub(crate) fn on_activate(
     (mut list, mut model): (ResMut<LeatherList>, ResMut<ModelView>),
     mut settings: ResMut<Settings>,
     mut page: ResMut<OpenPage>,
-    mut shop_page: ResMut<ShopPage>,
+    (mut shop_page, mut sheet): (ResMut<ShopPage>, ResMut<SheetPick>),
     mut question: ResMut<Question>,
     mut notice: ResMut<Notice>,
     mut actions: MessageWriter<UiAction>,
@@ -227,7 +232,13 @@ pub(crate) fn on_activate(
         Do::Go(place @ (Place::Shelf | Place::Character)) => {
             scene.start(&mut screens, &mut actions, Some(place), None);
         }
-        Do::Go(place) => screens.go(place),
+        Do::Go(place) => {
+            if place == Place::Plan {
+                *sheet = SheetPick::default();
+            }
+            screens.go(place);
+        }
+        Do::PickSheet(id) => sheet.pick(id),
         Do::Open(panel) => {
             // On the bench, the tool book opens at the tool in use.
             if panel == Panel::ToolBook
@@ -297,6 +308,7 @@ pub(crate) fn on_activate(
                 SetTo::LessMotion(on) => settings.less_motion = on,
                 SetTo::SimpleRoom(on) => settings.simple_room = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
+                SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),
             }

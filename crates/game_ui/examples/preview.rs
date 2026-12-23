@@ -16,6 +16,7 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use game_ui::amount::*;
 use game_ui::guide::*;
 use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
 use game_ui::scroll::scroll_column;
@@ -76,7 +77,7 @@ fn main() {
     }
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
-        .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels))
+        .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels, fill_plan))
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -128,6 +129,90 @@ fn stars(earned: usize) -> Vec<Star> {
         .enumerate()
         .map(|(i, goal)| Star { goal: goal.into(), earned: i < earned })
         .collect()
+}
+
+/// A folding wallet. `PLAN_CHECK=1` shows the answer for a sheet.
+fn fill_plan(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut plan: ResMut<PlanView>,
+) {
+    let piece = |(name, size, area): (&str, &str, &str)| PieceView {
+        name: name.into(),
+        size: size.into(),
+        area: area.into(),
+    };
+    let sheet = |(name, size, area, price): (&str, &str, &str, u32)| SheetView {
+        id: name.to_lowercase(),
+        name: name.into(),
+        size: size.into(),
+        area: area.into(),
+        price,
+    };
+    let line = |(name, area): (&str, &str)| (name.to_string(), area.to_string());
+    *plan = PlanView {
+        item: "Folding wallet".into(),
+        leather: "Vegetable-tanned cowhide".into(),
+        coins: 120,
+        pieces: [
+            ("Outside", "22 x 9.5 cm", "2.1 dm²"),
+            ("2 x Large pocket", "10.5 x 9 cm", "1.9 dm²"),
+            ("4 x Card pocket", "10.5 x 6 cm", "1.4 dm²"),
+        ]
+        .map(piece)
+        .into(),
+        sum: [
+            ("All pieces", "5 dm²"),
+            ("Waste, about 15%", "0.9 dm²"),
+            ("Leather to buy", "5.9 dm²"),
+        ]
+        .map(line)
+        .into(),
+        notes: [
+            "The longest piece is 22 cm.",
+            "Thickness: 1 mm to 1.2 mm.",
+            "1 dm² is a square of 10 x 10 cm.",
+            "A full skin has no straight edges. Then buy 15 to 25% more.",
+        ]
+        .map(String::from)
+        .into(),
+        sheets: [
+            ("Panel", "30 x 20 cm", "6 dm²", 12),
+            ("Square panel", "30 x 30 cm", "9 dm²", 18),
+            ("Strap", "125 x 10 cm", "12.5 dm²", 25),
+            ("Long panel", "60 x 30 cm", "18 dm²", 36),
+            ("Large panel", "60 x 40 cm", "24 dm²", 48),
+            ("Half of a side", "105 x 100 cm", "105 dm²", 210),
+            ("Side, half of a cow", "210 x 100 cm", "210 dm²", 420),
+        ]
+        .map(sheet)
+        .into(),
+        ..default()
+    };
+    commands.insert_resource(LeatherUsed(Some(
+        "At home you need 2.4 dm² of smooth veg-tan, 1 mm to 1.2 mm thick. Buy a sheet of \
+         30 x 20 cm."
+            .into(),
+    )));
+    if std::env::var("PLAN_CHECK").is_ok() {
+        plan.check = Some(SheetCheck {
+            id: "square panel".into(),
+            fits: true,
+            best: true,
+            title: "Good choice".into(),
+            text: "The pieces use 56% of the sheet. No other size costs less.".into(),
+            picture: images.add(Image::default()),
+            picture_size: Vec2::splat(544.0),
+            numbers: vec![(1, Vec2::new(0.4, 0.2)), (2, Vec2::new(0.2, 0.6))],
+            to_buy: Some(ToBuy {
+                text: "You need: a sheet of leather.".into(),
+                price: 18,
+                offers: vec!["sheet".into()],
+                can_pay: true,
+                needs_leather: true,
+            }),
+        });
+    }
 }
 
 fn fill_levels(
@@ -515,6 +600,7 @@ const SCREENS: &[(&str, Setup)] = &[
     ("sold", |s, _, _, _, _| s.open(Panel::Sold)),
     ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
     ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
+    ("plan", |s, _, _, _, _| s.go(Place::Plan)),
     ("shop_sell", |_, _, _, _, page| page.tab = ShopTab::Sell),
     ("question", |s, _, _, _, _| s.open(Panel::Question)),
     ("controls", |s, _, _, _, _| s.go(Place::Character)),

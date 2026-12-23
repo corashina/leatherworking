@@ -132,7 +132,7 @@ fn set_volumes(settings: Res<Settings>, mut volumes: ResMut<Volumes>) {
 }
 
 /// The number of steps depends on the leather that the player selected.
-fn show_catalog(
+pub fn show_catalog(
     choice: Res<Choice>,
     stages: Res<Stages>,
     screens: Res<Screens>,

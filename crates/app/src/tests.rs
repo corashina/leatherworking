@@ -5,6 +5,7 @@ mod free;
 mod guide;
 mod leather;
 mod orders;
+mod plan;
 mod progress;
 mod trade;
 mod wear;

@@ -54,6 +54,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
             p.spawn((text, font, color, shadow, Pickable::IGNORE));
             things(p, v);
+            if let Some(line) = &v.leather_used.0 {
+                p.spawn((theme.light_text(TextStyle::Body, line.clone()), Pickable::IGNORE));
+            }
         });
         if result.picture.is_some() {
             let mut picture =

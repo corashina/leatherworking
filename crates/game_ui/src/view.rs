@@ -19,6 +19,8 @@ pub struct ToBuy {
     /// For `UiAction::BuyAll`.
     pub offers: Vec<Id>,
     pub can_pay: bool,
+    /// Leather is missing. The player selects its size on the page `Place::Plan`.
+    pub needs_leather: bool,
 }
 
 /// The items and leathers that the player can select.
