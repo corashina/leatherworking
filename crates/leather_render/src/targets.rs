@@ -18,6 +18,8 @@ const INSIDE_MM: f32 = 0.7;
 
 /// The whole sheet is in the picture, so the line of a pattern is wide.
 const PATTERN_LINE_MM: f32 = 0.9;
+/// From this distance a smaller space puts parts of the pattern behind the leather.
+const PATTERN_LIFT_MM: f32 = 0.5;
 
 /// A thin line on the leather, in the space of the active piece.
 #[derive(Clone, Debug, PartialEq)]
@@ -127,7 +129,8 @@ fn beside_edge(path: &[Point], piece: &Piece) -> Vec<Point> {
 pub fn target_mesh(marks: &[TargetMark], strong: bool) -> Mesh {
     let mut mesh = Builder::default();
     for mark in marks.iter().filter(|m| m.strong == strong) {
-        let height_mm = mark.height_mm + LIFT_MM;
+        let lift_mm = if mark.pattern { PATTERN_LIFT_MM } else { LIFT_MM };
+        let height_mm = mark.height_mm + lift_mm;
         if mark.pattern && strong {
             add_area(&mut mesh, &mark.line, height_mm);
             continue;
