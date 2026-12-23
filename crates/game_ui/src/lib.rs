@@ -19,11 +19,13 @@
 //! This crate does not read the records of `leather_core`.
 
 pub mod action;
+pub mod amount;
 pub mod cover;
 pub mod enter;
 mod focus;
 pub mod follow;
 pub mod guide;
+mod measure;
 pub mod nav;
 pub mod screen;
 pub mod screens;
@@ -31,6 +33,7 @@ pub mod scroll;
 pub mod settings;
 pub mod skin;
 pub mod theme;
+pub mod units;
 pub mod view;
 pub mod widgets;
 
@@ -47,6 +50,7 @@ pub use screens::ScreenRoot;
 pub use settings::Settings;
 pub use skin::Skin;
 pub use theme::{TextStyle, Theme};
+pub use units::Units;
 
 /// True when the mouse is on a sheet or a button. The bench must ignore the mouse then.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -104,6 +108,10 @@ impl Plugin for GameUiPlugin {
             .init_resource::<view::Shelf>()
             .init_resource::<view::Exercises>()
             .init_resource::<view::OrdersView>()
+            .init_resource::<amount::PlanView>()
+            .init_resource::<amount::SheetPick>()
+            .init_resource::<amount::LeatherUsed>()
+            .init_resource::<amount::Measures>()
             .add_plugins((guide::GuidePlugin, skin::SkinPlugin))
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
@@ -122,7 +130,7 @@ impl Plugin for GameUiPlugin {
                     focus::keep_focus,
                     follow::find_free_space,
                     follow::place_help,
-                    (follow::show_next_place, follow::call_for_a_tool).chain(),
+                    (follow::show_next_place, follow::call_for_a_tool, measure::show).chain(),
                     (
                         follow::show_goals.run_if(cover::is_away),
                         follow::show_score,

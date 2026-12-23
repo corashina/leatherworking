@@ -16,6 +16,7 @@ job.cut_strokes(piece);          // the outline as single pulls of the knife
 job.holes(seam, line);           // exact place and direction of each hole
 job.tools();                     // tools for this item in this leather
 job.sheet();                     // smallest sheet, and the place of each pattern on it
+job.amount();                    // pieces with sizes and areas, waste, thickness
 DESIGNS;                          // the designs to carve or stamp, in `src/design.rs`
 job.space(&step.action);          // the free place for a design, from a `decorate` step
 job.color_use(&step.action);     // the dye, thread, edge paint or metal that the player selects

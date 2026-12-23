@@ -110,6 +110,7 @@ fn place_name(place: Place) -> &'static str {
         Place::Shelf => "shelf",
         Place::Photo => "photo",
         Place::Shop => "shop",
+        Place::Plan => "plan",
         Place::Character => "character",
         Place::Exercises => "exercises",
         Place::Orders => "orders",

@@ -8,10 +8,12 @@ mod exercises;
 mod flow;
 mod guide;
 mod levels;
+mod measure;
 mod orders;
 mod own_sheet;
 mod photos;
 mod pictures;
+mod plan;
 mod probe;
 mod save;
 mod shop_views;
@@ -95,7 +97,7 @@ impl Plugin for GamePlugin {
                 photos::PhotosPlugin,
                 guide::GuidePlugin,
                 show_me::ShowMePlugin,
-                levels::LevelsPlugin,
+                (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin),
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))
@@ -135,7 +137,9 @@ fn hide_scene(
         _ if test.0 => RenderLayers::none(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
         Place::Character => RenderLayers::none(),
-        Place::Choose | Place::Shop | Place::Exercises | Place::Orders if !stages.room_scene => {
+        Place::Choose | Place::Shop | Place::Exercises | Place::Orders | Place::Plan
+            if !stages.room_scene =>
+        {
             RenderLayers::none()
         }
         _ => RenderLayers::default(),

@@ -2,6 +2,7 @@
 
 use bevy::ui_widgets::Activate;
 use game_ui::Panel;
+use game_ui::amount::PlanView;
 use game_ui::nav::Do;
 use game_ui::view::{OrdersView, ShopView};
 use shop::ecs::ShopCatalog;
@@ -13,7 +14,7 @@ use crate::trade::OnBench;
 use crate::views::ITEMS;
 
 /// The game as the player gets it.
-fn full_game() -> App {
+pub fn full_game() -> App {
     let mut app = shop_game();
     let mut stages = app.world_mut().resource_mut::<Stages>();
     (stages.levels, stages.things) = (true, true);
@@ -22,7 +23,7 @@ fn full_game() -> App {
 }
 
 /// Changes the shop in the save file, then loads it.
-fn edit(app: &mut App, change: impl Fn(&mut serde_json::Value)) {
+pub fn edit(app: &mut App, change: impl Fn(&mut serde_json::Value)) {
     let mut file: serde_json::Value = serde_json::from_str(&save(app).export()).unwrap();
     change(&mut file["shop"]);
     reload(app, &file.to_string());
@@ -46,7 +47,7 @@ fn reload_page(app: &mut App) {
 }
 
 /// Uses a control of the screens.
-fn click(app: &mut App, control: Do) {
+pub fn click(app: &mut App, control: Do) {
     let entity = app.world_mut().spawn(control).id();
     app.world_mut().trigger(Activate { entity });
     app.world_mut().despawn(entity);
@@ -58,13 +59,13 @@ fn shop_now(app: &App) -> &Shop {
 }
 
 /// The main button of the first screen can be used.
-fn can_start(app: &App) -> Result<(), String> {
+pub fn can_start(app: &App) -> Result<(), String> {
     let choice = app.world().resource::<Choice>();
     choice.check(app.world().resource::<Catalog>()).map(drop).map_err(|e| format!("{e:?}"))
 }
 
 /// All items are open, and the player has many coins and no leather.
-fn rich(app: &mut App, tier: u8) {
+pub fn rich(app: &mut App, tier: u8) {
     edit(app, |shop| {
         shop["open_tier"] = tier.into();
         shop["coins"] = 50_000.into();
@@ -197,6 +198,7 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             }
             controls.push(Do::Practice);
             controls.extend([Place::Shop, Place::Shelf, Place::Orders].map(Do::Go));
+            controls.extend([Place::Plan, Place::Plan].map(Do::Go));
             controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
         }
         Place::Shop => {
@@ -214,6 +216,22 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             let sell: Vec<_> = items.iter().filter(|i| i.offer.is_some()).collect();
             controls.extend(r.pick(&sell).map(|i| Do::Send(UiAction::SellItem(i.id.clone()))));
             controls.extend([Do::Send(UiAction::NewScrap), Do::Go(Place::Choose)]);
+        }
+        Place::Plan => {
+            let plan = world.resource::<PlanView>();
+            for _ in 0..4 {
+                let sheet = r.pick(&plan.sheets);
+                controls.extend(sheet.map(|sheet| Do::PickSheet(sheet.id)));
+            }
+            let check = plan.check.as_ref().and_then(|check| check.to_buy.as_ref());
+            if let Some(buy) = plan.tools.as_ref().or(check).filter(|buy| buy.can_pay) {
+                let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
+                controls.extend([buy.clone(), buy.clone(), buy]);
+            }
+            if plan.ready {
+                controls.extend([Do::Start, Do::Start]);
+            }
+            controls.push(Do::Go(Place::Choose));
         }
         Place::Shelf => {
             let items = &world.resource::<Shelf>().items;

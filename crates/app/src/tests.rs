@@ -3,6 +3,7 @@
 mod exercises;
 mod guide;
 mod orders;
+mod plan;
 mod progress;
 mod trade;
 mod wear;

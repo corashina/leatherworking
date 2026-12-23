@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use craft::ecs::Bench;
 use game_ui::view::*;
+use game_ui::{Settings, Units};
 use leather_data::catalog as data;
 use shop::ecs::{Save, ShopCatalog};
 use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel};
@@ -14,6 +15,10 @@ use crate::photos::Photos;
 use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
 use crate::views::{ITEMS, LEATHERS, catalog_view, group_name, show_result};
+
+/// Fills the screens from the shop.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ShopViewsSet;
 
 pub struct ShopViewsPlugin;
 
@@ -29,6 +34,7 @@ impl Plugin for ShopViewsPlugin {
                 (show_goods, show_shelf, show_price, show_orders, show_order_offer),
             )
                 .chain()
+                .in_set(ShopViewsSet)
                 .after(FlowSet::Leave)
                 .after(show_result)
                 .run_if(is_open),
@@ -318,10 +324,13 @@ fn show_goods(
     known: Res<Known>,
     catalog: Res<ShopCatalog>,
     book: Res<ToolBook>,
+    settings: Res<Settings>,
     mut view: ResMut<ShopView>,
+    mut units: Local<Units>,
 ) {
-    let Some(shop) = known.0.as_ref().filter(|_| known.is_changed()) else { return };
-    *view = shop_view(shop, &catalog.0);
+    let changed = std::mem::replace(&mut *units, settings.units) != settings.units;
+    let Some(shop) = known.0.as_ref().filter(|_| known.is_changed() || changed) else { return };
+    *view = shop_view(shop, &catalog.0, *units);
     let ShopView { tools, leathers, .. } = &mut *view;
     for (goods, pages) in [(tools, &book.tools), (leathers, &book.leathers)] {
         for one in goods {
@@ -331,7 +340,7 @@ fn show_goods(
     }
 }
 
-fn shop_view(shop: &Shop, catalog: &shop::Catalog) -> ShopView {
+fn shop_view(shop: &Shop, catalog: &shop::Catalog, units: Units) -> ShopView {
     let tier_lock =
         |tier: u8| (tier > shop.open_tier()).then(|| ShopError::TierClosed { tier }.to_string());
     let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<_>>();
@@ -368,19 +377,18 @@ fn shop_view(shop: &Shop, catalog: &shop::Catalog) -> ShopView {
         locked: catalog.facts().leathers.get(&leather.id).copied().and_then(tier_lock),
         stock: stock_line(shop, catalog, &leather.id),
         columns: words(&["Standard", "Select", "Prime"]),
-        rows: sheet_rows(catalog, &leather.id),
+        rows: sheet_rows(catalog, &leather.id, units),
         ..default()
     });
     let scrap = shop.scrap();
     let scrap_name = data().leather(&scrap.leather).map_or("", |leather| &leather.name);
     let used = if scrap.used.is_empty() { "" } else { " A part of it is used." };
-    let [width, height] = scrap.size_mm;
     ShopView {
         coins: shop.coins(),
         next: next_tier(shop, catalog),
         tools: tools.collect(),
         leathers: leathers.collect(),
-        scrap: Some(format!("{scrap_name}, {width} x {height} mm.{used}")),
+        scrap: Some(format!("{scrap_name}, {}.{used}", units.size(scrap.size_mm))),
     }
 }
 
@@ -393,17 +401,17 @@ fn is_used(catalog: &shop::Catalog, tool: &String) -> bool {
 }
 
 /// The sizes that hold a full item of this version.
-fn sheet_rows(catalog: &shop::Catalog, leather: &str) -> Vec<GoodsRow> {
+fn sheet_rows(catalog: &shop::Catalog, leather: &str, units: Units) -> Vec<GoodsRow> {
     let sizes = catalog.prices().leathers.get(leather).map_or(&[][..], |l| &l.sheets);
     let row = |size: &String| {
         let items = ITEMS.iter().filter(|i| catalog.sheets_needed(i, leather, size) == Some(1));
-        let [width, height] = *catalog.prices().sheets.get(size)?;
+        let mm = *catalog.prices().sheets.get(size)?;
         let offer = |grade| {
             let price = catalog.sheet_cost(leather, size, grade)?;
             Some(Offer { id: trade::sheet_offer(leather, size, grade), price, owned: false })
         };
         let offers = Grade::SOLD.into_iter().filter_map(offer).collect();
-        let name = format!("{width} x {height} mm");
+        let name = format!("{}, {}", units.size(mm), units.area(mm[0] * mm[1]));
         (items.count() > 0).then_some(GoodsRow { name, offers })
     };
     sizes.iter().filter_map(row).collect()

@@ -21,6 +21,8 @@ pub enum Place {
     Exercises,
     /// What the customers ask for. It opens with the shop.
     Orders,
+    /// The player selects a sheet of leather that holds all pieces. See `amount::PlanView`.
+    Plan,
 }
 
 /// A panel above a full screen.
