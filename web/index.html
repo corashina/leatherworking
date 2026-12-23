@@ -21,7 +21,6 @@
       body[data-ready="false"] #loading, body[data-cover]:not([data-cover=""]) #loading { opacity: 1; visibility: visible; transition: opacity 0.14s; }
       body[data-ready="false"] #loading { transition: none; }
       #loading-title { margin: 0 0 0.1em; font-size: 2.6em; line-height: 1.15; }
-      #loading-title:empty { display: none; }
       #loading-text { margin: 0; font-size: 1.25em; color: #e2cba4; }
       .seam { position: relative; width: 22em; height: 2.6em; margin: 1.1em auto 0; }
       .holes, .thread, .thread > i { position: absolute; inset: 1.6em 0 auto; height: 0.3em; }
@@ -40,7 +39,7 @@
   <body data-ready="false">
     <div id="view"><canvas id="game" tabindex="0"></canvas></div>
     <div id="loading" class="message" role="status" style="--done: 0%">
-      <p id="loading-title"></p>
+      <p id="loading-title">Leatherworking</p>
       <p id="loading-text">Loading the workshop</p>
       <div class="seam"><div class="holes"></div><div class="thread"><i></i></div><div class="place"><div class="needle"></div></div></div>
     </div>
@@ -71,7 +70,7 @@
       function showLoading() {
         const { cover, coverText, percent } = document.body.dataset;
         if (coverText) {
-          element("loading-title").textContent = cover;
+          element("loading-title").textContent = cover || "Leatherworking";
           element("loading-text").textContent = coverText;
           element("loading").style.setProperty("--done", `${percent}%`);
         }

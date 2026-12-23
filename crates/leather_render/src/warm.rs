@@ -54,8 +54,10 @@ pub(crate) fn spawn_samples(
     let block = Shape::block(Vec3::splat(0.2), 0.02).finish().to_mesh();
     let block = meshes.add(block);
     for surface in TOOLS {
-        let material = MeshMaterial3d(tools.add(surface.to_clear_material(Vec3::ZERO)));
-        commands.spawn((WarmUp, Mesh3d(block.clone()), material));
+        // The player sees the work through a tool in the hand, but not through other tools.
+        for material in [surface.to_clear_material(Vec3::ZERO), surface.to_material()] {
+            commands.spawn((WarmUp, Mesh3d(block.clone()), MeshMaterial3d(tools.add(material))));
+        }
     }
 }
 
