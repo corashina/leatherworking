@@ -31,7 +31,6 @@ mod targets;
 mod thread;
 mod tint;
 mod tools;
-mod waste;
 mod zip;
 
 use bevy::prelude::*;
