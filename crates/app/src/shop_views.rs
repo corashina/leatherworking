@@ -25,7 +25,8 @@ impl Plugin for ShopViewsPlugin {
                 read_shop,
                 open_orders,
                 select_work,
-                (show_choice, show_goods, show_shelf, show_price, show_orders, show_order_offer),
+                (show_choice, keep_leather).chain(),
+                (show_goods, show_shelf, show_price, show_orders, show_order_offer),
             )
                 .chain()
                 .after(FlowSet::Leave)
@@ -66,20 +67,26 @@ fn select_work(
     bench: Option<Res<Bench>>,
     on_bench: Res<OnBench>,
     known: Res<Known>,
+    catalog: Res<ShopCatalog>,
     mut choice: ResMut<Choice>,
     mut was_open: Local<bool>,
 ) {
     let left = std::mem::replace(&mut *was_open, bench.is_some()) && bench.is_none();
     let job = known.0.as_ref().and_then(|shop| shop.job(Mode::Shop));
     if let Some(job) = job.filter(|_| left && on_bench.mode == Mode::Shop) {
-        let leather = Some(job_leather(job, &on_bench));
+        let shop = known.0.as_ref().expect("the job is from this shop");
+        let leather = Some(job_leather(shop, &catalog.0, job, &on_bench));
         choice.set_if_neq(Choice { item: Some(job.item.clone()), leather });
     }
 }
 
-/// The id of the job's leather on the first screen.
-fn job_leather(job: &Job, on_bench: &OnBench) -> Id {
-    leather_id(&job.leather, job.grade.or(on_bench.grade).unwrap_or(Grade::Scrap))
+/// The id of the job's leather on the first screen. Before the first cut, the grade is the one that
+/// the player selected. Practice and a reload can remove that, so it must be in the stock.
+fn job_leather(shop: &Shop, catalog: &shop::Catalog, job: &Job, on_bench: &OnBench) -> Id {
+    let selected = on_bench.grade.filter(|_| on_bench.mode == Mode::Shop);
+    let grade =
+        job.grade.or_else(|| trade::usable_grade(shop, catalog, &job.item, &job.leather, selected));
+    leather_id(&job.leather, grade.unwrap_or(Grade::Scrap))
 }
 
 /// The items and leathers with their locks. They depend on the choice.
@@ -90,24 +97,39 @@ fn show_choice(
     catalog: Res<ShopCatalog>,
     pictures: Res<Pictures>,
     mut view: ResMut<Catalog>,
-    mut ready: Local<Vec<Vec<Id>>>,
+    mut ready: Local<Vec<[Vec<Id>; 2]>>,
 ) {
     if !(known.is_changed() || choice.is_changed() || on_bench.is_changed()) {
         return;
     }
     let Some(shop) = &known.0 else { return };
     if known.is_changed() || on_bench.is_changed() {
-        *ready =
-            ITEMS.iter().map(|item| ready_leathers(shop, &catalog.0, item, &on_bench)).collect();
+        let leathers = |item: &&str| {
+            [
+                ready_leathers(shop, &catalog.0, item, &on_bench),
+                leathers_to_buy(shop, &catalog.0, item),
+            ]
+        };
+        *ready = ITEMS.iter().map(leathers).collect();
     }
     *view = choice_view(shop, &catalog.0, &choice, &on_bench);
     for item in &mut view.items {
         item.picture = pictures.get(&item.id);
         let index = ITEMS.iter().position(|id| *id == item.id);
-        item.ready = index.map(|i| ready[i].clone()).unwrap_or_default();
+        [item.ready, item.can_buy] = index.map(|i| ready[i].clone()).unwrap_or_default();
     }
     for leather in &mut view.leathers {
         leather.picture = pictures.get(read_leather_id(&leather.id).0);
+    }
+}
+
+/// The last sheet of a grade can go away. Then the same leather stays selected with its new id.
+fn keep_leather(view: Res<Catalog>, mut choice: ResMut<Choice>) {
+    let Some(id) = choice.leather.as_ref().filter(|id| view.leather(id).is_none()) else { return };
+    let leather = read_leather_id(id).0;
+    let same = view.leathers.iter().find(|view| read_leather_id(&view.id).0 == leather);
+    if let Some(same) = same {
+        choice.leather = Some(same.id.clone());
     }
 }
 
@@ -115,7 +137,7 @@ fn show_choice(
 /// Free scrap is last, because its items have a lower price.
 fn ready_leathers(shop: &Shop, catalog: &shop::Catalog, item: &str, on_bench: &OnBench) -> Vec<Id> {
     if let Some(job) = shop.job(Mode::Shop).filter(|job| job.item == item) {
-        return vec![job_leather(job, on_bench)];
+        return vec![job_leather(shop, catalog, job, on_bench)];
     }
     let mut ready: Vec<(bool, Id)> = Vec::new();
     for leather in LEATHERS {
@@ -132,6 +154,24 @@ fn ready_leathers(shop: &Shop, catalog: &shop::Catalog, item: &str, on_bench: &O
     }
     ready.sort_by_key(|(is_scrap, _)| *is_scrap);
     ready.into_iter().map(|(_, id)| id).collect()
+}
+
+/// The leathers that the player can buy for this item, the cheapest first. Each leather has the ids
+/// of the first screen: one for each grade in the stock.
+fn leathers_to_buy(shop: &Shop, catalog: &shop::Catalog, item: &str) -> Vec<Id> {
+    let ids = |leather| {
+        let grades = shown_grades(shop, catalog, leather);
+        let ids: Vec<_> = grades.into_iter().map(|grade| leather_id(leather, grade)).collect();
+        if ids.is_empty() { vec![leather.to_string()] } else { ids }
+    };
+    trade::leathers_to_buy(shop, catalog, item).into_iter().flat_map(ids).collect()
+}
+
+/// The grades that the player has, without sheets that are too small for all items.
+fn shown_grades(shop: &Shop, catalog: &shop::Catalog, leather: &str) -> Vec<Grade> {
+    trade::grades(shop, leather)
+        .filter(|grade| *grade == Grade::Scrap || !is_used_up(shop, catalog, leather, *grade))
+        .collect()
 }
 
 fn choice_view(
@@ -166,7 +206,7 @@ fn choice_view(
         })
         .collect();
     view.order = order_line(shop, catalog);
-    view.on_bench = job.map(|job| (job.item.clone(), job_leather(job, on_bench)));
+    view.on_bench = job.map(|job| (job.item.clone(), job_leather(shop, catalog, job, on_bench)));
     let is_on_bench = job.is_some_and(|job| Some(job.item.as_str()) == item);
     view.to_buy =
         item.filter(|_| !is_on_bench).and_then(|item| trade::to_buy(shop, catalog, item, leather));
@@ -204,11 +244,7 @@ fn leather_choices(
     }
     let grades: Vec<_> = match cut {
         Some(grade) => vec![grade],
-        None => trade::grades(shop, &leather.id)
-            .filter(|grade| {
-                *grade == Grade::Scrap || !is_used_up(shop, catalog, &leather.id, *grade)
-            })
-            .collect(),
+        None => shown_grades(shop, catalog, &leather.id),
     };
     if grades.is_empty() {
         return vec![locked("You have no sheet of it. The shop sells it.".into())];
@@ -274,7 +310,10 @@ fn next_tier(shop: &Shop, catalog: &shop::Catalog) -> Option<NextTier> {
     let quality = catalog.prices().unlock_quality;
     let items = trade::items_of_tier(catalog, shop.open_tier());
     let times = if needed == 2 { "twice".into() } else { format!("{needed} times") };
-    let text = format!("Make a {items} {times} with quality {quality} or more.");
+    let tries = catalog.prices().unlock_tries;
+    let text = format!(
+        "Make a {items} {times} with quality {quality} or more, or {tries} times with any quality."
+    );
     Some(NextTier { text, done: done.min(needed), needed })
 }
 
@@ -357,7 +396,7 @@ fn is_used(catalog: &shop::Catalog, tool: &String) -> bool {
     })
 }
 
-/// The first sizes that hold a full item of this version. The larger ones are for later items.
+/// The sizes that hold a full item of this version.
 fn sheet_rows(catalog: &shop::Catalog, leather: &str) -> Vec<GoodsRow> {
     let sizes = catalog.prices().leathers.get(leather).map_or(&[][..], |l| &l.sheets);
     let row = |size: &String| {
@@ -371,10 +410,8 @@ fn sheet_rows(catalog: &shop::Catalog, leather: &str) -> Vec<GoodsRow> {
         let name = format!("{width} x {height} mm");
         (items.count() > 0).then_some(GoodsRow { name, offers })
     };
-    sizes.iter().filter_map(row).take(MAX_SIZES).collect()
+    sizes.iter().filter_map(row).collect()
 }
-
-const MAX_SIZES: usize = 4;
 
 /// For example `You have: 1 standard, 2 prime.`
 fn stock_line(shop: &Shop, catalog: &shop::Catalog, leather: &str) -> Option<String> {

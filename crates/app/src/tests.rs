@@ -4,6 +4,7 @@ mod exercises;
 mod guide;
 mod leather;
 mod orders;
+mod progress;
 mod trade;
 mod wear;
 

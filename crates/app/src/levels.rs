@@ -178,6 +178,8 @@ fn path() -> Vec<&'static str> {
 pub struct Unlock {
     pub items: usize,
     pub quality: u8,
+    /// With the shop, this number of items at any quality is also sufficient.
+    pub tries: Option<usize>,
 }
 
 /// The highest open tier. A group also stays open when the player already finished an item in it.
@@ -205,11 +207,13 @@ fn view(
     for (i, id) in path.iter().enumerate() {
         let number = usize::from(tier(id));
         if groups.last().is_none_or(|group| group.number != number) {
-            let Unlock { items, quality } = unlock;
+            let Unlock { items, quality, tries } = unlock;
             let before = number - 1;
             let done = if before == usize::from(open) { good } else { 0 }.min(items);
-            let line =
-                format!("Make {items} items of group {before} with quality {quality} or more.");
+            let any = tries.map_or(String::new(), |tries| format!(", or {tries} with any quality"));
+            let line = format!(
+                "Make {items} items of group {before} with quality {quality} or more{any}."
+            );
             let is_open = tier(id) <= open;
             groups.push(LevelGroup {
                 number,
@@ -260,9 +264,13 @@ fn started(save: &SaveGame, with_shop: bool) -> BTreeMap<String, f32> {
     started
 }
 
-fn unlock(shop: &ShopCatalog) -> Unlock {
+fn unlock(shop: &ShopCatalog, stages: &Stages) -> Unlock {
     let prices = shop.0.prices();
-    Unlock { items: prices.unlock_items, quality: prices.unlock_quality }
+    Unlock {
+        items: prices.unlock_items,
+        quality: prices.unlock_quality,
+        tries: stages.shop.then_some(prices.unlock_tries),
+    }
 }
 
 /// With the shop, the shop opens the tiers.
@@ -297,7 +305,7 @@ fn finish(
         }
         return;
     };
-    let unlock = unlock(&shop);
+    let unlock = unlock(&shop, &stages);
     let scores = work.part_scores();
     let quality = shop.0.prices().part_weights.quality(&scores);
     let item = work.item();
@@ -354,7 +362,7 @@ fn show_levels(
     let comes = here && *was_away;
     *was_away = !here;
     if comes || progress.is_changed() || stages.is_changed() {
-        let unlock = unlock(&shop);
+        let unlock = unlock(&shop, &stages);
         let open = tier_now(&progress, unlock, &stages, &save.0);
         // The shop also counts the same item twice.
         let in_shop = save.0.shop().unlock_progress(&shop.0).filter(|_| stages.shop);
@@ -387,4 +395,30 @@ pub fn old_items(made: &Made, save: &SaveGame) -> Vec<(String, u8)> {
     let shelf = made.0.iter().map(|m| (m.item.clone(), m.quality));
     let shop = save.shop().made().iter().map(|m| (m.item.clone(), m.quality));
     shelf.chain(shop).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use craft::robot::{Player, play_step};
+
+    use super::*;
+
+    /// The last thing of the workshop needs all stars, so each star must be possible.
+    #[test]
+    fn a_perfect_player_gets_each_star() {
+        let weights = shop::Prices::built_in().part_weights;
+        for item in ITEMS {
+            let leather = LEATHERS.iter().find(|leather| catalog().job(item, leather).is_ok());
+            let mut work = ItemWork::start(item, leather.unwrap(), "AB").unwrap();
+            while work.step().is_some() {
+                play_step(&mut work, &Player::PERFECT);
+                work.apply(craft::Gesture::NextStep).unwrap();
+            }
+            let scores = work.part_scores();
+            assert!(weights.quality(&scores) >= GOOD_QUALITY, "{item}: {scores:?}");
+            if let Special::Part(name, read) = special(item) {
+                assert!(read(&scores) >= Some(GOOD_PART), "{item} {name}: {scores:?}");
+            }
+        }
+    }
 }
