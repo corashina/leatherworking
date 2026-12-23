@@ -45,7 +45,8 @@ pub fn put_others_aside(desk: &mut Desk) {
 
 impl Drag {
     /// Takes the pattern below the pointer. A pattern that is not on the sheet yet waits at its
-    /// good place. Without a pattern here, the nearest one that waits comes to the pointer.
+    /// good place, and so does one that is off the leather. Without a pattern here, the nearest one
+    /// that waits comes to the pointer.
     pub fn new(pointer: Point, desk: &Desk) -> Option<Self> {
         let goal = desk.goal.as_ref().as_ref()?;
         let sheet = goal.sheet.as_ref()?;
@@ -68,7 +69,11 @@ impl Drag {
                 return Some(Self { piece, grip, turn_deg: *turn_deg, pointer, sent, good });
             }
         }
-        let waits = |p: &&Placed| !p.mirrored && !placed.iter().any(|(id, ..)| *id == p.piece);
+        let off = desk.work.off_sheet();
+        let lies = |p: &Placed| {
+            placed.iter().any(|(id, ..)| *id == p.piece) && !off.contains(&p.piece.as_str())
+        };
+        let waits = |p: &&Placed| !p.mirrored && !lies(p);
         let distance = |p: &Placed| p.at.distance(on_sheet);
         let next = sheet.pieces.iter().filter(waits).map(|p| (p, grip(&p.piece, good(p))));
         // A pattern below the pointer is first.
@@ -110,6 +115,16 @@ impl Drag {
         if !self.sent.is_some_and(same) {
             self.sent = Some((at, self.turn_deg));
             desk.send(Gesture::Place { piece: self.piece.clone(), at, turn_deg: self.turn_deg });
+        }
+    }
+
+    /// The player releases the pattern. From beside the leather it goes back to its good place, so
+    /// it is never lost.
+    pub fn release(&mut self, desk: &mut Desk) {
+        self.send(desk);
+        if desk.work.off_sheet().contains(&self.piece.as_str()) {
+            let (at, turn_deg) = self.good;
+            desk.send(Gesture::Place { piece: self.piece.clone(), at, turn_deg });
         }
     }
 

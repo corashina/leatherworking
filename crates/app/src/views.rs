@@ -320,7 +320,7 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     // The player sees immediately why there is no button for the next step.
     let is_new = step.action.kind() == StepKind::ChooseLeather && work.placed().is_empty();
     let first_line = || is_new.then(|| FIRST_LINE.into());
-    let off_sheet = || work.is_off_sheet().then(|| OFF_SHEET.into());
+    let off_sheet = || (!work.off_sheet().is_empty()).then(|| OFF_SHEET.into());
     let steps = work.own_steps();
     StepView {
         item: job.item.name.clone(),
@@ -360,7 +360,7 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 fn mouse_help(target: &Target) -> &'static str {
     match target {
         Target::Layout { .. } => {
-            "Mouse: click in a faint outline to put its pattern there. Or drag the pattern to a \
+            "Mouse: click in an outline to put its pattern there. Or drag the pattern to a \
              different place. While you drag, the wheel or R turns it."
         }
         Target::Paths(_) => {

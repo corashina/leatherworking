@@ -640,20 +640,22 @@ fn a_pattern_follows_the_mouse_and_turns() {
     let moved = g.camera().translation.distance(start.translation);
     assert!(moved < 0.01, "the wheel turned the pattern, not the camera: {moved}");
 
-    // Pick it up again, not at its centre.
+    // It was beside the leather, so it went back. Pick it up again, not at its centre.
+    let (piece, back, turn) = g.work().placed()[0].clone();
+    assert_eq!(turn, if sheet.pieces[0].turned { 90.0 } else { 0.0 });
+    let lies = Point { x: back.x - w, y: back.y - h };
     let count = g.actions().len();
-    g.point(shifted(free, 3.0, 0.0));
+    g.point(shifted(lies, 3.0, 0.0));
     g.press();
     g.frames(3);
     assert_eq!(g.actions().len(), count, "it did not move yet");
-    g.point(shifted(free, 13.0, 0.0));
+    g.point(shifted(lies, 9.0, 0.0));
     g.frames(1);
     g.release();
     g.frames(1);
-    assert_eq!(g.work().placed().len(), 1);
-    let (_, at, now) = g.work().placed()[0].clone();
-    assert!(at.distance(Point { x: free.x + w + 10.0, y: h }) < 0.1, "{at:?}");
-    assert_eq!(now, turn + 105.0);
+    let (moved, at, now) = g.work().placed()[0].clone();
+    assert_eq!((g.work().placed().len(), &moved, now), (1, &piece, turn));
+    assert!(at.distance(shifted(back, 6.0, 0.0)) < 0.1, "{at:?}");
 }
 
 #[test]
@@ -682,27 +684,41 @@ fn a_click_in_each_outline_puts_all_patterns_in_their_good_places() {
 }
 
 #[test]
-fn a_pattern_beside_the_leather_stops_the_work() {
+fn a_pattern_beside_the_leather_goes_back_to_its_good_place() {
     let mut g = Game::at("key_fob", "pull_up", StepKind::ChooseLeather);
+    let good = g.work().sheet().pieces[0].clone();
     g.point(Point { x: 0.0, y: 0.0 });
     g.press();
     g.point(Point { x: 40.0, y: 0.0 });
     g.frames(1);
+    assert!(!g.work().off_sheet().is_empty() && !g.work().can_go_next());
     g.release();
     g.frames(1);
-    assert!(g.work().is_off_sheet() && !g.work().can_go_next());
+    assert_eq!(g.work().placed()[0].1, good.at);
+    assert!(g.work().off_sheet().is_empty() && g.work().can_go_next());
+}
+
+#[test]
+fn a_click_gets_a_pattern_of_an_old_save_that_is_beside_the_leather() {
+    let mut work = ItemWork::start("bookmark", "carpincho", "AB").unwrap();
+    let good = work.sheet().pieces[0].clone();
+    let (piece, at) = (good.piece.clone(), Point { x: good.at.x, y: -70.0 });
+    work.apply(Gesture::Place { piece, at, turn_deg: 0.0 }).unwrap();
+    let mut g = Game::empty();
+    g.0.insert_resource(Bench(work));
+    g.settle();
     g.key(KeyCode::Enter);
     assert_eq!(g.work().step().unwrap().action.kind(), StepKind::ChooseLeather);
-    // Near to the good place, it goes there.
-    g.point(Point { x: 40.0, y: 0.0 });
+    g.point(Point { x: 0.0, y: 0.0 });
     g.press();
-    g.point(Point { x: 2.0, y: 1.0 });
     g.frames(1);
     g.release();
     g.frames(1);
-    assert!(!g.work().is_off_sheet() && g.work().can_go_next());
+    let placed = g.work().placed();
+    let place = placed.iter().find(|(id, ..)| *id == good.piece).unwrap();
+    assert_eq!(place.1, good.at);
     g.key(KeyCode::Enter);
-    assert_eq!(g.work().step().unwrap().action.kind(), StepKind::Mark);
+    assert_ne!(g.work().step().unwrap().action.kind(), StepKind::ChooseLeather);
 }
 
 // Settings

@@ -155,7 +155,7 @@ impl Hand {
     /// Lifts the tool without a hit or a stitch. All other work stays.
     fn stop(&mut self, desk: &mut Desk) {
         if let Some(Action::Place(drag)) = &mut self.action {
-            drag.send(desk);
+            drag.release(desk);
         }
         if self.action.take().is_some() {
             desk.send(Gesture::Lift);

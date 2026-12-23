@@ -309,7 +309,7 @@ fn draw_targets(
         visibility.set_if_neq(if any { Visibility::Inherited } else { Visibility::Hidden });
         if any {
             mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong));
-            let color = target_color(drawings.pieces.first(), target.strong);
+            let color = target_color(&drawings, target.strong);
             if plain.get(paint).is_some_and(|paint| paint.base_color != color)
                 && let Some(mut paint) = plain.get_mut(paint)
             {
@@ -319,8 +319,8 @@ fn draw_targets(
     }
 }
 
-/// Light lines on dark leather, and dark lines on light leather.
-fn target_color(active: Option<&PieceDrawing>, strong: bool) -> Color {
+/// Light lines on dark leather, and dark lines on light leather. A placed pattern is light card.
+fn target_color(drawings: &Drawings, strong: bool) -> Color {
     /// Dye makes the leather darker by about this factor.
     const DYED: f32 = 0.35;
     const LIGHT: f32 = 0.18;
@@ -328,10 +328,14 @@ fn target_color(active: Option<&PieceDrawing>, strong: bool) -> Color {
         let dyed = piece.view.dabs.iter().any(|(kind, ..)| *kind == StepKind::Dye);
         piece.look.color.to_linear().luminance() * if dyed { DYED } else { 1.0 }
     };
-    if active.is_some_and(|piece| light_of(piece) > LIGHT) {
-        Color::srgba(0.16, 0.09, 0.05, if strong { 0.8 } else { 0.5 })
+    let pattern = drawings.targets.iter().any(|t| t.pattern);
+    if pattern && strong {
+        return Color::srgba(0.93, 0.90, 0.82, 0.85);
+    }
+    if drawings.pieces.first().is_some_and(|piece| light_of(piece) > LIGHT) {
+        Color::srgba(0.16, 0.09, 0.05, if strong || pattern { 0.8 } else { 0.5 })
     } else {
-        Color::srgba(0.93, 0.90, 0.82, if strong { 0.75 } else { 0.38 })
+        Color::srgba(0.93, 0.90, 0.82, if strong || pattern { 0.75 } else { 0.38 })
     }
 }
 

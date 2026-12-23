@@ -167,12 +167,12 @@ impl ItemWork {
         sheet
     }
 
-    /// True in the layout step when a pattern is not fully on a simple sheet. On a sheet of the
+    /// The patterns of the layout step that are not fully on a simple sheet. On a sheet of the
     /// player, the shop looks at the places.
-    pub fn is_off_sheet(&self) -> bool {
+    pub fn off_sheet(&self) -> Vec<&str> {
         let places = &self.current().places;
         if self.hide.is_some() || places.is_empty() || self.step().is_none() {
-            return false;
+            return Vec::new();
         }
         let (job, sheet) = (self.job(), self.simple_sheet());
         let inside = |p: Point| {
@@ -185,7 +185,7 @@ impl ItemWork {
             let of_sheet = sheet.pieces.iter().any(|p| p.piece == place.piece);
             of_sheet && !place.on_sheet(job.cut_outline(piece)).into_iter().all(inside)
         };
-        places.iter().any(is_off)
+        places.iter().filter(|p| is_off(p)).map(|p| p.piece.as_str()).collect()
     }
 
     pub fn job(&self) -> Job<'static> {
@@ -347,7 +347,8 @@ impl ItemWork {
 
     /// True when `NextStep` works. This can be before `progress` is 1.0.
     pub fn can_go_next(&self) -> bool {
-        self.plan().is_some_and(|plan| is_ready(&plan, self.current())) && !self.is_off_sheet()
+        self.plan().is_some_and(|plan| is_ready(&plan, self.current()))
+            && self.off_sheet().is_empty()
     }
 
     /// Adds one action. A refused action changes nothing.
@@ -475,7 +476,7 @@ impl ItemWork {
     }
 
     fn next_step(&mut self, plan: &Plan) -> Result<Change, Refused> {
-        if self.is_off_sheet() {
+        if !self.off_sheet().is_empty() {
             return Err(Refused::TooEarly(OFF_SHEET));
         }
         if !is_ready(plan, self.current()) {
