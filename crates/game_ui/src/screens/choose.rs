@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::UiAction;
-use crate::guide::{LevelGroup, LevelView, Star};
+use crate::guide::{LevelGroup, LevelView, Star, Thing};
 use crate::view::CannotStart;
 use crate::widgets::{card, picture, star};
 
@@ -46,7 +46,10 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 node.height = px(Path::new(v).low_panel());
                 node.margin.top = auto();
             }
-            p.spawn(dark_panel(node)).with_children(|p| levels(p, v));
+            p.spawn(dark_panel(node)).with_children(|p| {
+                next_thing(p, v);
+                levels(p, v);
+            });
         });
         p.spawn(Node {
             width: px(TAG + 2.0 * EDGE),
@@ -162,6 +165,30 @@ fn levels(p: &mut ChildSpawnerCommands, v: &Views) {
             });
         }
     });
+}
+
+/// How many stars are missing for the next thing of the workshop.
+fn next_thing(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let Some(thing) = v.levels.next_thing() else { return };
+    let earned = v.levels.earned();
+    let node = Node { flex_shrink: 0.0, margin: UiRect::bottom(px(8)), ..wrapped_row(12.0) };
+    p.spawn(node).with_children(|p| {
+        p.spawn(star(26.0, true, Ground::Dark));
+        p.spawn(theme.light_text(TextStyle::Name, format!("{earned} of {} stars", thing.stars)));
+        let bar = Node { width: px(180), height: px(18), ..default() };
+        p.spawn((bar, Skin::row(earned, thing.stars, 14, Ground::Dark)));
+        p.spawn(theme.light_text(TextStyle::Body, missing_stars(thing, earned)));
+    });
+}
+
+/// For example `2 more stars bring a mug to your workshop.`
+pub(super) fn missing_stars(thing: &Thing, earned: usize) -> String {
+    let (more, bring) = match thing.stars - earned {
+        1 => ("1 more star".into(), "brings"),
+        more => (format!("{more} more stars"), "bring"),
+    };
+    format!("{more} {bring} {} to your workshop.", thing.name)
 }
 
 fn is_done(level: &LevelView) -> bool {

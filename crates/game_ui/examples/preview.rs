@@ -161,6 +161,8 @@ fn fill_levels(
         });
     }
     levels.next = Some("card_holder".into());
+    let thing = |stars, name: &str| Thing { name: name.into(), stars };
+    levels.things = vec![thing(3, "a small plant"), thing(40, "a teapot")];
     *result = LevelResult {
         id: Some("card_holder".into()),
         stars: stars(2),
@@ -168,6 +170,7 @@ fn fill_levels(
         best_before: Some(79),
         opened: vec!["Folding wallet".into(), "Belt".into()],
         news: Some("Customers now order items from you.".into()),
+        new_things: vec!["a brass lamp".into()],
         next: Some("folding_wallet".into()),
     };
     let tools = [
@@ -201,6 +204,7 @@ fn fill_levels(
                 state: state(i),
             })
             .collect(),
+        names_on_mouse: true,
         bubble: Some(Bubble {
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),
             ..default()

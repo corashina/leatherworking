@@ -34,6 +34,29 @@ pub struct Levels {
     pub groups: Vec<LevelGroup>,
     /// The level that the player should make now.
     pub next: Option<Id>,
+    /// The small things that stars bring into the workshop, from few stars to many.
+    pub things: Vec<Thing>,
+}
+
+impl Levels {
+    /// All stars of the player.
+    pub fn earned(&self) -> usize {
+        self.groups.iter().flat_map(|group| &group.levels).map(LevelView::earned).sum()
+    }
+
+    /// The first thing that the player does not have.
+    pub fn next_thing(&self) -> Option<&Thing> {
+        let earned = self.earned();
+        self.things.iter().find(|thing| thing.stars > earned)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Thing {
+    /// For example `a small plant`.
+    pub name: String,
+    /// The player gets it with this many stars.
+    pub stars: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -80,6 +103,8 @@ pub struct GuideView {
     pub all: usize,
     pub unit: String,
     pub tools: Vec<ToolSlot>,
+    /// The name of a tool shows only while the mouse is on it.
+    pub names_on_mouse: bool,
     /// The player uses the fingers in this step. No tool is necessary.
     pub fingers: bool,
     /// One line after a wrong tool. It goes away with the correct tool.
@@ -184,6 +209,8 @@ pub struct LevelResult {
     pub opened: Vec<String>,
     /// What else is new, in one line. For example that customers order items now.
     pub news: Option<String>,
+    /// The things that are new in the workshop, for example `a small plant`.
+    pub new_things: Vec<String>,
     /// The next level on the path.
     pub next: Option<Id>,
 }
