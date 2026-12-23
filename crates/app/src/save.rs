@@ -10,16 +10,21 @@
 //! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
 //! | `levels` | The stars and the best quality of each level. See `levels` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
+//! | `mode` | `free` while the player is in free mode. If not, it does not exist |
+//! | `free_shelf`, `free_shelf/<id>`, `free_levels`, `free_worn` | The same as `shelf`, `shelf/<id>`, `levels` and the worn items of `character`, but for free mode |
 //! | `damaged/<part>/<n>` | A text that the game could not read |
 //!
 //! With the shop, the open work is in `work` or `practice`, and a finished item is in `item/<id>`.
 //! Then the list of the shop replaces `shelf`. The game moves the old items to it.
+//!
+//! Free mode has no shop, so its open work is in `bench/<item>/<leather>`. The normal game and free
+//! mode do not change the items, stars and coins of each other.
 
 use bevy::prelude::*;
 use character::{Look, PlayerLook};
 use craft::ItemWork;
 use craft::ecs::Bench;
-use game_ui::view::{Choice, Notice};
+use game_ui::view::{Choice, Notice, Stages};
 use game_ui::{Place, Screens, Settings};
 use serde::{Deserialize, Serialize};
 use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
@@ -32,12 +37,17 @@ use crate::trade::Trade;
 use crate::views::{ITEMS, LEATHERS};
 
 const OPEN: &str = "bench";
+const MODE: &str = "mode";
+const FREE: &str = "free";
 const SHELF: &str = "shelf";
+const FREE_SHELF: &str = "free_shelf";
 const GRADE: &str = "bench_grade";
 const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 const EXERCISES: &str = "exercises";
 const LEVELS: &str = "levels";
+const FREE_LEVELS: &str = "free_levels";
+const FREE_WORN: &str = "free_worn";
 
 pub struct SavePlugin;
 
@@ -45,7 +55,11 @@ impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (load.before(FlowSet::Act), store_look.after(load), show_problem.after(load)),
+            (
+                (set_mode, load).chain().before(FlowSet::Act),
+                store_look.after(load),
+                show_problem.after(load),
+            ),
         );
     }
 }
@@ -67,18 +81,36 @@ impl Made {
     /// Moves the work from the bench to the shelf.
     pub fn add(&mut self, save: &mut SaveGame, work: &ItemWork, quality: u8) {
         // A damaged list can have fewer items than the save. Do not replace their records.
-        let id = (1..).find(|id| save.part(&made_name(*id)).is_none()).unwrap_or(u32::MAX);
+        let id = (1..).find(|id| save.part(&made_name(save, *id)).is_none()).unwrap_or(u32::MAX);
         let (item, leather) = (work.item().to_string(), work.leather().to_string());
-        save.set_part(&made_name(id), work.to_text());
+        save.set_part(&made_name(save, id), work.to_text());
         self.0.push(MadeItem { id, item, leather, quality });
-        save.set_part(SHELF, to_json(self));
+        save.set_part(shelf_name(save), to_json(self));
         save.remove_part(&work_name(work.item(), work.leather()));
         close_work(save);
     }
 }
 
-fn made_name(id: impl std::fmt::Display) -> String {
-    format!("{SHELF}/{id}")
+/// `true`: all levels, leathers and tools are open.
+pub fn is_free(save: &SaveGame) -> bool {
+    save.part(MODE) == Some(FREE)
+}
+
+/// Load the save again after this.
+pub fn store_mode(save: &mut SaveGame, free: bool) {
+    if free { save.set_part(MODE, FREE.into()) } else { save.remove_part(MODE) }
+}
+
+fn shelf_name(save: &SaveGame) -> &'static str {
+    if is_free(save) { FREE_SHELF } else { SHELF }
+}
+
+fn levels_name(free: bool) -> &'static str {
+    if free { FREE_LEVELS } else { LEVELS }
+}
+
+fn made_name(save: &SaveGame, id: impl std::fmt::Display) -> String {
+    format!("{}/{id}", shelf_name(save))
 }
 
 /// The part for unfinished work in the version without a shop.
@@ -87,7 +119,7 @@ pub fn old_work_name(work: &ItemWork) -> String {
 }
 
 pub fn remove_made(save: &mut SaveGame, id: u32) {
-    save.remove_part(&made_name(id));
+    save.remove_part(&made_name(save, id));
 }
 
 fn work_name(item: &str, leather: &str) -> String {
@@ -141,7 +173,7 @@ pub fn store_exercises(save: &mut SaveGame, results: &Results) {
 }
 
 pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
-    save.set_part(LEVELS, to_json(progress));
+    save.set_part(levels_name(is_free(save)), to_json(progress));
 }
 
 /// All work that the player can continue. The shop has one item on the bench. This does not change
@@ -151,6 +183,11 @@ pub fn unfinished(save: &SaveGame, with_shop: bool) -> Vec<ItemWork> {
     let parts: Vec<_> =
         if with_shop { vec![work_part(Mode::Shop).to_string()] } else { names.collect() };
     parts.into_iter().filter_map(|name| ItemWork::from_text(save.part(&name)?).ok()).collect()
+}
+
+/// `true` when the version without a shop has unfinished work on this item.
+pub fn has_work(save: &SaveGame, item: &str, leather: &str) -> bool {
+    save.part(&work_name(item, leather)).is_some()
 }
 
 /// `None` when there is no work that the player can continue.
@@ -171,7 +208,7 @@ pub fn read_job(save: &mut SaveGame, mode: Mode, notice: &mut Notice) -> Option<
 
 /// The error is a line for the player.
 pub fn read_made(save: &SaveGame, id: &str) -> Result<ItemWork, String> {
-    ItemWork::from_text(save.part(&made_name(id)).ok_or("This item is not in the save.")?)
+    ItemWork::from_text(save.part(&made_name(save, id)).ok_or("This item is not in the save.")?)
 }
 
 /// `None` when the part does not exist or is damaged. A damaged text gets a different name,
@@ -198,7 +235,26 @@ fn read_part<T>(
     }
 }
 
-/// Reads all parts after the start, an import or a new game.
+/// Free mode has no shop. This runs before `load`, because `load` must know the mode.
+fn set_mode(
+    mut outputs: MessageReader<SaveOutput>,
+    save: Res<Save>,
+    mut stages: ResMut<Stages>,
+    mut normal_shop: Local<bool>,
+) {
+    let free = is_free(&save.0);
+    if !outputs.read().any(|output| matches!(output, SaveOutput::Loaded)) || stages.free == free {
+        return;
+    }
+    if free {
+        *normal_shop = stages.shop;
+    }
+    stages.free = free;
+    stages.shop = !free && *normal_shop;
+    stages.orders &= stages.shop;
+}
+
+/// Reads all parts after the start, an import, a new game or a change of the mode.
 #[expect(clippy::too_many_arguments, reason = "each part of the save fills a different resource")]
 fn load(
     mut outputs: MessageReader<SaveOutput>,
@@ -235,17 +291,26 @@ fn load(
         // A new game keeps the settings.
         None => store_settings(save, &settings),
     }
+    let free = is_free(save);
     let saved = read_part(save, CHARACTER, &mut notice, from_json::<Look>);
-    look.set_if_neq(PlayerLook(saved.unwrap_or_default()));
-    *made = read_part(save, SHELF, &mut notice, from_json).unwrap_or_default();
+    let mut saved = saved.unwrap_or_default();
+    if free {
+        saved.worn = read_part(save, FREE_WORN, &mut notice, from_json).unwrap_or_default();
+    }
+    look.set_if_neq(PlayerLook(saved));
+    *made = read_part(save, shelf_name(save), &mut notice, from_json).unwrap_or_default();
     *exercises = read_part(save, EXERCISES, &mut notice, from_json).unwrap_or_default();
 
     if trade.is_open() && !made.0.is_empty() {
         trade.take_old_items(save, &mut made);
         save.set_part(SHELF, to_json(&*made));
     }
-    let mut reached: Progress = read_part(save, LEVELS, &mut notice, from_json).unwrap_or_default();
+    let mut reached: Progress =
+        read_part(save, levels_name(free), &mut notice, from_json).unwrap_or_default();
     reached.add_old_items(old_items(&made, save));
+    // Help does not start again after a change of the mode.
+    let other = save.part(levels_name(!free)).and_then(|text| from_json(text).ok());
+    reached.learn_from(&other.unwrap_or_default());
     *progress = reached;
 
     let open = save.part(OPEN).map(str::to_string);
@@ -268,9 +333,17 @@ fn load(
 }
 
 fn store_look(look: Res<PlayerLook>, mut save: ResMut<Save>) {
-    if look.is_changed() && !look.is_added() {
-        save.0.set_part(CHARACTER, to_json(&look.0));
+    if !look.is_changed() || look.is_added() {
+        return;
     }
+    let mut look = look.0.clone();
+    if is_free(&save.0) {
+        // The numbers of the worn items are different on the two shelves.
+        let normal = save.0.part(CHARACTER).and_then(|text| from_json::<Look>(text).ok());
+        let free = std::mem::replace(&mut look.worn, normal.unwrap_or_default().worn);
+        save.0.set_part(FREE_WORN, to_json(&free));
+    }
+    save.0.set_part(CHARACTER, to_json(&look));
 }
 
 /// Tells the player when the browser cannot read or write the save.

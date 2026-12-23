@@ -41,7 +41,7 @@ fn reload(app: &mut App, text: &str) {
     settle(app);
 }
 
-fn reload_page(app: &mut App) {
+pub fn reload_page(app: &mut App) {
     let text = save(app).export();
     reload(app, &text);
 }
@@ -196,9 +196,14 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
                 let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
                 controls.extend([buy.clone(), buy]);
             }
-            controls.push(Do::Practice);
-            controls.extend([Place::Shop, Place::Shelf, Place::Orders].map(Do::Go));
-            controls.extend([Place::Plan, Place::Plan].map(Do::Go));
+            let free = world.resource::<Stages>().free;
+            controls.push(Do::Send(UiAction::SetFreeMode(!free)));
+            controls.extend([Place::Shelf, Place::Plan, Place::Plan].map(Do::Go));
+            // Free mode does not have these.
+            if !free {
+                controls.push(Do::Practice);
+                controls.extend([Place::Shop, Place::Orders].map(Do::Go));
+            }
             controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
         }
         Place::Shop => {
@@ -299,6 +304,25 @@ fn assert_can_continue(app: &mut App) {
     assert_eq!(place(app), Place::Result, "{job:?} at {}: {}", step(app), notice(app));
 }
 
+/// The player can make a difficult item in free mode, then goes back to the normal game.
+fn assert_free_mode_works(app: &mut App) {
+    go(app, Place::Choose);
+    click(app, Do::Send(UiAction::SetFreeMode(true)));
+    let before = shop_now(app).clone();
+    click(app, Do::SelectLeather("goatskin".into()));
+    click(app, Do::PickLevel("shoulder_bag".into()));
+    if place(app) == Place::Choose {
+        assert_eq!(can_start(app), Ok(()));
+        click(app, Do::Start);
+    }
+    assert_eq!(place(app), Place::Bench, "{}", notice(app));
+    play(app, "end", CAREFUL);
+    assert_eq!(place(app), Place::Result, "at {}: {}", step(app), notice(app));
+    go(app, Place::Choose);
+    click(app, Do::Send(UiAction::SetFreeMode(false)));
+    assert!(*shop_now(app) == before, "free mode does not change the coins and the tools");
+}
+
 /// The player earns coins with the free leather.
 fn assert_can_earn(app: &mut App) {
     go(app, Place::Choose);
@@ -331,6 +355,7 @@ fn random_player(seed: u64, tier: u8, start_coins: u32) {
             log.push(random_click(&mut app, &mut r));
         }
         let check = std::panic::AssertUnwindSafe(|| {
+            assert_free_mode_works(&mut app);
             assert_can_continue(&mut app);
             assert_can_earn(&mut app);
         });

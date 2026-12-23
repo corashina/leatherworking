@@ -69,7 +69,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     }));
                     button(p, theme, normal, "New game").insert(Do::Ask(Question {
                         title: "Start a new game?".into(),
-                        text: "You lose your current game. Export it first to keep it.".into(),
+                        text: "You lose your current game, also the items of free mode. Export it first to keep it.".into(),
                         yes: "Start a new game".into(),
                         action: UiAction::NewGame,
                     }));

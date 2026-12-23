@@ -19,7 +19,11 @@ const QUESTION: [&str; 2] = [
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let plan = &*v.plan;
-    let beside = |p: &mut ChildSpawnerCommands| coins(p, theme, plan.coins);
+    let beside = |p: &mut ChildSpawnerCommands| {
+        if v.stages.shop {
+            coins(p, theme, plan.coins);
+        }
+    };
     page(p, v, Place::Plan, "Plan the leather", beside, |p| {
         let columns =
             Node { flex_grow: 1.0, min_height: px(0), column_gap: px(theme.gap), ..default() };

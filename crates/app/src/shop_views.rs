@@ -54,8 +54,9 @@ pub fn is_open(stages: Res<Stages>) -> bool {
 #[derive(Resource, Default)]
 pub struct Known(pub Option<Shop>);
 
-fn read_shop(save: Res<Save>, mut known: ResMut<Known>) {
-    if save.is_changed() && known.0.as_ref() != Some(save.0.shop()) {
+fn read_shop(save: Res<Save>, stages: Res<Stages>, mut known: ResMut<Known>) {
+    // Free mode fills the same views, so they must be new when the player comes back.
+    if stages.is_changed() || save.is_changed() && known.0.as_ref() != Some(save.0.shop()) {
         known.0 = Some(save.0.shop().clone());
     }
 }

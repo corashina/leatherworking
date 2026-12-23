@@ -52,6 +52,9 @@ pub struct Progress {
     wrong: BTreeMap<String, BTreeSet<String>>,
     /// The kinds of step that the player completed. The first time, help opens by itself.
     learned: BTreeSet<StepKind>,
+    /// The player finished an item in the other mode. See `Stages::free`.
+    #[serde(skip)]
+    has_other_items: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,7 +100,13 @@ impl Progress {
 
     /// `true`: no item is finished.
     pub fn is_first_item(&self) -> bool {
-        self.items.is_empty()
+        self.items.is_empty() && !self.has_other_items
+    }
+
+    /// `other` is the progress in the other mode. Stars and quality do not go across.
+    pub fn learn_from(&mut self, other: &Self) {
+        self.learned.extend(&other.learned);
+        self.has_other_items = !other.items.is_empty();
     }
 
     /// `true`: this kind of step is new.
@@ -184,10 +193,14 @@ pub struct Unlock {
 
 /// The highest open tier. A group also stays open when the player already finished an item in it.
 fn open_tier(progress: &Progress, unlock: Unlock) -> u8 {
-    let last = path().iter().map(|item| tier(item)).max().unwrap_or(1);
+    let last = last_tier();
     let reached = progress.items.keys().map(|item| tier(item)).max().unwrap_or(1);
     let good = |t: u8| good_items(progress, t, unlock.quality) >= unlock.items;
     (1..last).take_while(|t| good(*t)).last().map_or(1, |t| t + 1).max(reached)
+}
+
+fn last_tier() -> u8 {
+    ITEMS.iter().map(|item| tier(item)).max().unwrap_or(1)
 }
 
 fn good_items(progress: &Progress, group: u8, quality: u8) -> usize {
@@ -234,19 +247,25 @@ fn view(
         };
         groups.last_mut().expect("a group was added").levels.push(level);
     }
-    let next = next_level(progress, open);
-    Levels { groups, next, things: Vec::new() }
+    Levels { groups, ..default() }
 }
 
-/// First a level that is not finished, then a level without all stars. The last group is first,
-/// because the player goes forward.
-fn next_level(progress: &Progress, open: u8) -> Option<String> {
-    let path = path();
+/// The next level on the path. `after` is the level that the player finished now.
+fn next_level(progress: &Progress, open: u8, free: bool, after: Option<&str>) -> Option<String> {
+    let mut levels = path();
+    if free {
+        // All groups are open, so the player goes on from this level.
+        let last = levels.iter().position(|id| Some(*id) == after);
+        levels.rotate_left(last.map_or(0, |last| last + 1));
+    } else {
+        // The last group is first, because the player goes forward.
+        levels.retain(|id| tier(id) <= open);
+        levels.sort_by_key(|id| std::cmp::Reverse(tier(id)));
+    }
     let stars = |id: &str| progress.items.get(id).map_or([false; STARS], |record| record.stars);
-    let mut open: Vec<_> = path.into_iter().filter(|id| tier(id) <= open).collect();
-    open.sort_by_key(|id| std::cmp::Reverse(tier(id)));
-    let new = open.iter().find(|id| !stars(id)[0]);
-    let id = new.or_else(|| open.iter().find(|id| stars(id).contains(&false)))?;
+    // First a level that is not finished, then a level without all stars.
+    let new = levels.iter().find(|id| !stars(id)[0]);
+    let id = new.or_else(|| levels.iter().find(|id| stars(id).contains(&false)))?;
     Some((*id).into())
 }
 
@@ -273,9 +292,15 @@ fn unlock(shop: &ShopCatalog, stages: &Stages) -> Unlock {
     }
 }
 
-/// With the shop, the shop opens the tiers.
+/// With the shop, the shop opens the tiers. In free mode all are open.
 fn tier_now(progress: &Progress, unlock: Unlock, stages: &Stages, save: &SaveGame) -> u8 {
-    if stages.shop { save.shop().open_tier() } else { open_tier(progress, unlock) }
+    if stages.free {
+        last_tier()
+    } else if stages.shop {
+        save.shop().open_tier()
+    } else {
+        open_tier(progress, unlock)
+    }
 }
 
 /// `false` for an exercise and for practice in the shop. They give no stars.
@@ -329,7 +354,13 @@ fn finish(
 
     let open = tier_now(&progress, unlock, &stages, &save.0);
     // The tier of the shop is already new here.
-    let before = if stages.shop { on_bench.opened.map_or(open, |tier| tier - 1) } else { before };
+    let before = if stages.free {
+        open
+    } else if stages.shop {
+        on_bench.opened.map_or(open, |tier| tier - 1)
+    } else {
+        before
+    };
     let is_new = |id: &&&str| (before + 1..=open).contains(&tier(id));
     let name = |id: &&str| catalog().item(id).map(|item| item.name.clone());
     *result = LevelResult {
@@ -339,12 +370,12 @@ fn finish(
         best_before: old.map(|old| old.best),
         opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
         news: on_bench.opened.and_then(orders_line).map(String::from),
-        new_things: if stages.things {
+        new_things: if stages.things && !stages.free {
             things::new(stars_before, progress.stars())
         } else {
             Vec::new()
         },
-        next: next_level(&progress, open),
+        next: next_level(&progress, open, stages.free, Some(item)),
     };
 }
 
@@ -369,9 +400,11 @@ fn show_levels(
         let done =
             in_shop.map_or_else(|| good_items(&progress, open, unlock.quality), |(done, _)| done);
         let started = started(&save.0, stages.shop);
-        let things = if stages.things { things::all() } else { Vec::new() };
+        // In free mode the workshop has all things.
+        let things = if stages.things && !stages.free { things::all() } else { Vec::new() };
+        let next = next_level(&progress, open, stages.free, None);
         let view = view(&progress, (open, done), unlock, &started);
-        levels.set_if_neq(Levels { things, ..view });
+        levels.set_if_neq(Levels { things, next, ..view });
     }
 }
 
@@ -393,8 +426,9 @@ fn lock_items(levels: Res<Levels>, stages: Res<Stages>, mut items: ResMut<Catalo
 /// For `save`: the items of an old save.
 pub fn old_items(made: &Made, save: &SaveGame) -> Vec<(String, u8)> {
     let shelf = made.0.iter().map(|m| (m.item.clone(), m.quality));
-    let shop = save.shop().made().iter().map(|m| (m.item.clone(), m.quality));
-    shelf.chain(shop).collect()
+    // Free mode has its own shelf.
+    let shop = if save::is_free(save) { &[] } else { save.shop().made() };
+    shelf.chain(shop.iter().map(|m| (m.item.clone(), m.quality))).collect()
 }
 
 #[cfg(test)]
