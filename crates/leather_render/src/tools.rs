@@ -42,7 +42,7 @@ impl Plugin for ToolsPlugin {
 struct InHand;
 
 /// The size of the tool in the hand. 1 is its real size.
-#[derive(Component, Clone, Copy, PartialEq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 struct Fit(f32);
 
 impl Default for Fit {
@@ -58,7 +58,7 @@ const FIT_PART: f32 = 0.6;
 /// mark of its own form, such as a chisel or a stamp, always has its real size.
 fn wide(kind: ToolKind) -> Option<(f32, f32)> {
     Some(match kind {
-        ToolKind::WaterSponge => (60.0, 0.2),
+        ToolKind::WaterSponge => (90.0, 0.15),
         ToolKind::SandingStick => (26.0, 0.4),
         ToolKind::BoneFolder => (22.0, 0.45),
         ToolKind::GlueBrush => (24.0, 0.4),
@@ -339,8 +339,8 @@ mod tests {
         wet.apply(craft::Gesture::NextStep).unwrap();
         assert_eq!(wet.tool(), Some("water_sponge"));
         let sponge = fit(Model::Tool(ToolKind::WaterSponge), &wet).0;
-        // The area is 30 mm high, and the real sponge is 60 mm wide.
-        assert!((0.2..0.5).contains(&sponge), "{sponge}");
+        // The area is 30 mm high, and the real sponge is 90 mm long.
+        assert!((0.15..0.3).contains(&sponge), "{sponge}");
 
         let dye = |item| fit(Model::Tool(ToolKind::WoolDauber), &at(item, "dye")).0;
         assert!(dye("key_fob") < 1.0);
