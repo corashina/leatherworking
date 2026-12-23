@@ -5789,6 +5789,7 @@ dependencies = [
  "half",
  "image",
  "leather_core",
+ "leather_data",
  "leather_render",
  "tool_models",
 ]

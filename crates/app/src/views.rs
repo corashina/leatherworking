@@ -315,6 +315,7 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         groups: Vec::new(),
         name: data.help.get(&step.action.kind()).map_or_else(String::new, |h| h.name.clone()),
         tool: tool.map_or_else(String::new, |t| t.name.clone()),
+        task: task(work).into(),
         can_skip: step.optional,
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
@@ -336,6 +337,24 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
         title: title.into(),
         colors: catalog().colors_for(what).iter().map(swatch).collect(),
         selected: work.color_for(what).id.clone(),
+    }
+}
+
+/// What the player does now. `mouse_help` has more details.
+fn task(work: &ItemWork) -> &'static str {
+    if work.can_go_next() {
+        return "This step is complete. Press Next step.";
+    }
+    match work.target() {
+        Target::Layout { .. } => "Drag each pattern onto the leather. R turns it.",
+        Target::Paths(_) => "Hold the left button at the ring and follow the line.",
+        Target::Hits(_) => "Hold the left button at the ring for half a second, then release it.",
+        Target::Stitches { .. } | Target::Pulls { .. } => {
+            "Hold the left button at the ring, pull away from the line, then release it."
+        }
+        Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
+        Target::PressArea { .. } => "Hold the left button and press on all of the area.",
+        Target::Press { .. } => "Hold the left button on the line and move slowly along it.",
     }
 }
 

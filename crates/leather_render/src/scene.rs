@@ -2,11 +2,15 @@
 
 use bevy::camera::Hdr;
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, ShadowFilteringMethod};
+use bevy::light::{
+    CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+    ShadowFilteringMethod, SimulationLightSystems,
+};
 use bevy::prelude::*;
 use leather_core::ecs::BenchCamera;
 use tool_models::Model;
 
+use crate::arrange::Drawings;
 use crate::reflections::reflections;
 
 pub struct ScenePlugin;
@@ -16,7 +20,11 @@ impl Plugin for ScenePlugin {
         app.insert_resource(ClearColor(Color::srgb(0.17, 0.135, 0.105)))
             .insert_resource(DirectionalLightShadowMap { size: 4096 })
             .add_systems(Startup, (spawn_light, spawn_table))
-            .add_systems(PostStartup, prepare_camera);
+            .add_systems(PostStartup, prepare_camera)
+            .add_systems(
+                PostUpdate,
+                fit_shadows.before(SimulationLightSystems::UpdateDirectionalLightCascades),
+            );
     }
 }
 
@@ -27,6 +35,9 @@ pub struct WindowLight;
 /// The warm lamp. The photo mode changes it.
 #[derive(Component)]
 pub struct LampLight;
+
+/// The distance of the shadows for a small item.
+const SHADOWS_CM: f32 = 45.0;
 
 /// The light is at least this far above the top of the item.
 const ABOVE_CM: f32 = 14.0;
@@ -93,14 +104,7 @@ fn spawn_light(mut commands: Commands) {
             shadow_normal_bias: 0.8,
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            num_cascades: 2,
-            minimum_distance: 0.5,
-            first_cascade_far_bound: 9.0,
-            maximum_distance: 45.0,
-            ..default()
-        }
-        .build(),
+        shadows_to(SHADOWS_CM),
         Transform::from_xyz(-8.0, 6.0, -6.5).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     // A warm lamp on the right. 1 unit is 1 cm here, so the number of lumens is large.
@@ -120,6 +124,45 @@ fn spawn_light(mut commands: Commands) {
     ));
 }
 
+/// The shadows of the window light on the bench, from the camera to this distance.
+fn shadows_to(far: f32) -> CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        num_cascades: 2,
+        minimum_distance: 0.5,
+        first_cascade_far_bound: 0.2 * far,
+        maximum_distance: far,
+        ..default()
+    }
+    .build()
+}
+
+/// How far the camera sees shadows. A bag needs more than a wallet, because the camera is farther
+/// away. It changes in steps, so the shadows do not move while the player goes nearer.
+fn shadow_distance((low, high): (Vec3, Vec3), camera: Vec3) -> f32 {
+    const STEP: f32 = 1.5;
+    let near = camera.distance(camera.clamp(low, high));
+    // Of a long strap, the camera shows only a part.
+    let far = near + (1.4 * low.distance(high)).min(1.3 * near);
+    SHADOWS_CM * STEP.powf((far / SHADOWS_CM).max(1.0).log(STEP).ceil())
+}
+
+fn fit_shadows(
+    drawings: Res<Drawings>,
+    camera: Single<&Transform, With<BenchCamera>>,
+    mut light: Single<&mut CascadeShadowConfig, With<WindowLight>>,
+    mut bounds: Local<(Vec3, Vec3)>,
+    mut now: Local<Option<f32>>,
+) {
+    if drawings.is_changed() {
+        *bounds = drawings.bounds().unwrap_or_default();
+    }
+    let far = shadow_distance(*bounds, camera.translation);
+    if *now != Some(far) {
+        *now = Some(far);
+        **light = shadows_to(far);
+    }
+}
+
 fn spawn_table(mut commands: Commands) {
     commands.spawn((Table, Model::Bench));
 }
@@ -133,5 +176,16 @@ mod tests {
         let lamp = LampPlace { at: Vec3::new(19.0, 21.0, 9.0), intensity: 1.0, range: 90.0 };
         assert_eq!(lamp.distance(1.5), 1.0, "a wallet has the usual light");
         assert!(lamp.distance(39.0) * lamp.at.y >= 39.0 + ABOVE_CM - 1e-3);
+    }
+
+    #[test]
+    fn a_large_item_has_its_full_shadow() {
+        let wallet = (Vec3::new(-5.0, 0.0, -4.0), Vec3::new(5.0, 1.0, 4.0));
+        assert_eq!(shadow_distance(wallet, Vec3::new(0.0, 16.0, 11.0)), SHADOWS_CM);
+        let strap = (Vec3::new(-55.0, 0.0, -2.0), Vec3::new(55.0, 0.4, 2.0));
+        assert_eq!(shadow_distance(strap, Vec3::new(40.0, 16.0, 11.0)), SHADOWS_CM);
+        let bag = (Vec3::new(-18.0, 0.0, -6.0), Vec3::new(18.0, 27.0, 6.0));
+        let from = Vec3::new(22.0, 38.0, 52.0);
+        assert!(shadow_distance(bag, from) > from.distance(Vec3::new(-18.0, 0.0, -6.0)));
     }
 }
