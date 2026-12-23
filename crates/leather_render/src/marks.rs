@@ -118,6 +118,7 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     }
     if let Some((letters, at, angle, depth)) = &view.stamp {
         let count = letters.chars().count() as f32;
+        let foil = f32::from(u8::from(view.is_foil));
         for (i, letter) in letters.chars().enumerate() {
             // The stamps of `craft` stand 22 / 3 mm apart.
             let along = Vec2::new((i as f32 - (count - 1.0) / 2.0) * 22.0 / 3.0, 0.0);
@@ -127,7 +128,7 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
                     Point { x: p.x, y: p.y }
                 };
                 let stroke: Vec<Point> = stroke.iter().map(place).collect();
-                lines(&stroke, [LETTER, *depth, 0.0, 0.0], 1.2);
+                lines(&stroke, [LETTER, *depth, foil, 0.0], 1.2);
             }
         }
     }

@@ -42,6 +42,12 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         if let Some(note) = &step.note {
             p.spawn(theme.text(TextStyle::Body, note.clone()));
         }
+        if let Some(letters) = &step.letters {
+            p.spawn(Node { margin: UiRect::top(px(6)), ..row(14.0) }).with_children(|p| {
+                p.spawn(theme.text(TextStyle::Body, format!("Your letters: {letters}")));
+                button(p, theme, ButtonLook::Normal, "Change").insert(Do::Open(Panel::Settings));
+            });
+        }
         if !step.colors.colors.is_empty() {
             colors(p, theme, &step.colors);
         }
@@ -139,11 +145,12 @@ fn ruler(p: &mut ChildSpawnerCommands, theme: &Theme, step: &StepView) {
                 BackgroundColor(theme.palette.ink),
             ));
         }
-        let done = step.number.saturating_sub(1).min(count);
+        let part = f32::from(step.tenths.min(10)) / 10.0;
+        let done = (step.number.saturating_sub(1) as f32 + part).min(count as f32);
         p.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                width: percent(100.0 * done as f32 / count as f32),
+                width: percent(100.0 * done / count as f32),
                 height: px(5),
                 ..default()
             },

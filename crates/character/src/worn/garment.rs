@@ -52,6 +52,8 @@ impl Panel {
 struct Button {
     panel: usize,
     point: usize,
+    /// A brass cap in place of a button of horn.
+    is_metal: bool,
 }
 
 struct Collar {
@@ -70,6 +72,10 @@ pub struct Garment {
     collar: Option<(usize, Collar)>,
     /// The holes of the laces: panel, then pairs of points from the top to the toe.
     laces: Vec<(usize, Vec<[usize; 2]>)>,
+    /// The part below the waist. It hangs like a skirt.
+    lower: Option<Box<Garment>>,
+    /// The points of the legs. A part that hangs like a skirt goes around them.
+    legs: Vec<u16>,
 }
 
 fn front(p: Vec3) -> f32 {
@@ -93,6 +99,7 @@ impl Garment {
         match item {
             "vest" => Some(Self::vest(data)),
             "jacket" => Some(Self::jacket(data)),
+            "apron" => Some(Self::apron(data)),
             "ankle_boots" => Some(Self::boots(data)),
             "gloves" => Some(Self::gloves(data)),
             _ => None,
@@ -142,8 +149,11 @@ impl Garment {
         side_seams(&mut main, 40.0);
         // The middle of the back.
         main.seam(&|p| p.x, &|p| -2.0 - p.z);
-        let buttons = [28.0, 22.4, 16.8, 11.2]
-            .map(|y| Button { panel: 0, point: strip.sheet.nearest(Vec3::new(-0.35, y, 14.0)) });
+        let buttons = [28.0, 22.4, 16.8, 11.2].map(|y| Button {
+            panel: 0,
+            point: strip.sheet.nearest(Vec3::new(-0.35, y, 14.0)),
+            is_metal: false,
+        });
         Self {
             cloth,
             piece,
@@ -151,6 +161,8 @@ impl Garment {
             buttons: buttons.into(),
             collar: None,
             laces: vec![],
+            lower: None,
+            legs: vec![],
         }
     }
 
@@ -211,6 +223,110 @@ impl Garment {
             buttons: vec![],
             collar,
             laces: vec![],
+            lower: None,
+            legs: vec![],
+        }
+    }
+
+    /// The bib and the straps follow the body. The part below the waist hangs like a skirt.
+    fn apron(data: &BodyData) -> Self {
+        const WAIST: f32 = 16.6;
+        const TOP: f32 = 41.0;
+        const THICK: f32 = 0.18;
+        let piece = over_piece("vest", (0.9, 14, 0.8));
+        let (cloth, body) = start(data, &piece);
+        // The straps go from the bib over the shoulders, and down the back to the sides.
+        let strap = |p: Vec3| {
+            let around = (p.z + 3.5).max(0.0) * smooth(46.0, 38.0, p.y);
+            let back = p.x.abs() + around - 8.2 - 8.0 * smooth(42.0, WAIST, p.y);
+            let on_strap = if p.z > 6.0 { 1.9 - (p.x.abs() - 8.2).abs() } else { 1.9 - back.abs() };
+            all([on_strap, (p.y - TOP + 4.0).max(6.0 - p.z), p.y - WAIST])
+        };
+        let mut straps = body.clone();
+        straps.keep(&strap);
+        let raise = |p: Vec3| 0.2 + 0.25 * smooth(21.0, 18.0, p.y);
+        let straps = Panel::new(straps.raise(&raise), THICK);
+
+        let mut bib = body.clone();
+        bib.keep(&|p| {
+            let half = 10.6 + 8.0 * smooth(33.0, 20.0, p.y);
+            all([TOP - p.y, half - p.x.abs(), front(p) + 1.5, p.y - WAIST + 1.0])
+        });
+        let mut bib = Panel::new(bib, THICK);
+        bib.lined = true;
+        let mut chest = body.clone();
+        let pocket = |p: Vec3| block(p.xy(), Vec2::new(0.0, 31.0), Vec2::new(5.4, 5.4), 0.8);
+        chest.keep(&|p| all([pocket(p), front(p)]));
+        let mut chest = Panel::new(chest.raise(&|_| 0.16), 0.16);
+        let beside = chest.sheet.beside_edges(0.35, &|p| 35.9 - p.y);
+        chest.add(Mark::Stitches, beside);
+        // The band at the waist. The straps end on it.
+        let mut band = body;
+        band.keep(&|p| all([1.8 - (p.y - WAIST).abs(), p.z + 3.0]));
+        let mut band = Panel::new(band.raise(&|_| 0.2), THICK);
+        let beside = band.sheet.beside_edges(0.35, &|p| p.z);
+        band.add(Mark::Stitches, beside);
+        let rivets = [-9.1, -7.3, 7.3, 9.1].map(|x| Vec3::new(x, TOP - 1.8, 14.0));
+        let snaps = [-14.6, 14.6].map(|x| Vec3::new(x, WAIST + 0.9, -1.0));
+        let caps = rivets.into_iter().chain(snaps).map(|at| Button {
+            panel: 0,
+            point: straps.sheet.nearest(at),
+            is_metal: true,
+        });
+        let caps = caps.collect();
+
+        let legs = ["trousers", "tee_in"].map(|mesh| data.meshes[mesh].corner.iter().copied());
+        let legs = legs.into_iter().flatten();
+        let mut legs: Vec<u16> = legs.filter(|&p| data.points[usize::from(p)].y < 24.0).collect();
+        legs.sort_unstable();
+        legs.dedup();
+        Self {
+            lower: Some(Box::new(Self::apron_skirt(data, WAIST + 1.0, legs))),
+            cloth,
+            piece,
+            panels: vec![straps, bib, chest, band],
+            buttons: caps,
+            collar: None,
+            laces: vec![],
+            legs: vec![],
+        }
+    }
+
+    fn apron_skirt(data: &BodyData, waist: f32, legs: Vec<u16>) -> Self {
+        const LOW: f32 = -36.0;
+        let piece = over_piece("skirt_knee", (0.5, 4, 4.6));
+        let (cloth, mut body) = start(data, &piece);
+        body.keep(&|p| {
+            // The two lower corners are round.
+            let side = front(p) + 3.0;
+            let low = p.y - LOW;
+            let round = 4.0 - Vec2::new(4.0 - side, 4.0 - low).max(Vec2::ZERO).length();
+            all([side, low, round, waist - p.y])
+        });
+        let pocket = |p: Vec3| block(p.xy(), Vec2::new(0.0, -3.0), Vec2::new(12.5, 9.0), 1.4);
+        let mut pockets = body.clone();
+        pockets.keep(&|p| all([pocket(p), front(p)]));
+        let mut pockets = Panel::new(pockets.raise(&|_| 0.18), 0.16);
+        let beside = pockets.sheet.beside_edges(0.4, &|p| 5.4 - p.y);
+        pockets.add(Mark::Stitches, beside);
+        let space = pockets.sheet.contour(&|p| p.x - 4.0, &|p| 5.4 - p.y);
+        pockets.add(Mark::Stitches, space);
+        let caps = [-11.6, 11.6].map(|x| Button {
+            panel: 0,
+            point: pockets.sheet.nearest(Vec3::new(x, 4.9, 12.0)),
+            is_metal: true,
+        });
+        let mut main = Panel::new(body, 0.18);
+        main.lined = true;
+        Self {
+            cloth,
+            piece,
+            panels: vec![pockets, main],
+            buttons: caps.into(),
+            collar: None,
+            laces: vec![],
+            lower: None,
+            legs,
         }
     }
 
@@ -248,7 +364,16 @@ impl Garment {
             .to_vec()
         };
         let laces = vec![(1, pairs(1.0)), (1, pairs(-1.0))];
-        Self { cloth, piece, panels: vec![tongue, main], buttons: vec![], collar: None, laces }
+        Self {
+            cloth,
+            piece,
+            panels: vec![tongue, main],
+            buttons: vec![],
+            collar: None,
+            laces,
+            lower: None,
+            legs: vec![],
+        }
     }
 
     fn gloves(data: &BodyData) -> Self {
@@ -283,7 +408,16 @@ impl Garment {
             });
             main.add(Mark::Stitches, line);
         }
-        Self { cloth, piece, panels: vec![main], buttons: vec![], collar: None, laces: vec![] }
+        Self {
+            cloth,
+            piece,
+            panels: vec![main],
+            buttons: vec![],
+            collar: None,
+            laces: vec![],
+            lower: None,
+            legs: vec![],
+        }
     }
 
     /// The garment on this body.
@@ -298,7 +432,7 @@ impl Garment {
         };
         drawing.view.thickness_mm = look.view.thickness_mm;
 
-        let cage = self.cloth.hang(points, &self.piece, &[]);
+        let cage = self.cloth.hang(points, &self.piece, &self.legs);
         let at = self.cloth.surface.mix.apply(&cage);
         let out = quad_normals(&self.cloth.surface, &at);
         let mut worn = Worn::default();
@@ -322,7 +456,12 @@ impl Garment {
         for button in &self.buttons {
             let Placed { at, out } = &placed[button.panel];
             let joints = self.panels[button.panel].sheet.joints(button.point);
-            draw_button(&mut worn, at[button.point], out[button.point], joints);
+            let (at, out) = (at[button.point], out[button.point]);
+            if button.is_metal {
+                draw_cap(&mut worn, at, out, joints);
+            } else {
+                draw_button(&mut worn, at, out, joints);
+            }
         }
         for (panel, pairs) in &self.laces {
             let sheet = &self.panels[*panel].sheet;
@@ -336,6 +475,11 @@ impl Garment {
             leather.append(&draw_collar(&mut worn, collar, &line));
         }
         worn.leather.push(Wrapped { drawing, shell: leather });
+        if let Some(lower) = self.lower.as_ref().and_then(|lower| lower.on(points, pieces)) {
+            worn.leather.extend(lower.leather);
+            worn.solid.extend(lower.solid);
+            worn.thread.append(&lower.thread);
+        }
         Some(worn)
     }
 }
@@ -418,6 +562,15 @@ fn zip(worn: &mut Worn, path: &Path) {
     let line = [Vec3::new(0.2 * down, 0.42, 0.0), Vec3::new(2.2 * down, 0.32, 0.0)];
     bar(&line, 0.13, s, &mut teeth);
     worn.solid.push((Solid::Steel, teeth));
+}
+
+/// The cap of a rivet or a snap.
+fn draw_cap(worn: &mut Worn, at: Vec3, out: Vec3, joints: Joints) {
+    let across = Vec3::X.reject_from_normalized(out).normalize_or(Vec3::X);
+    let turn = Quat::from_mat3(&Mat3::from_cols(across, out, across.cross(out)));
+    let profile = [(0.45, 0.0), (0.47, 0.06), (0.38, 0.13), (0.2, 0.17), (0.0, 0.18)];
+    let place = |p: Vec3| Frame { at: at + turn * p, turn, joints };
+    worn.solid.push((Solid::Brass, Shell::lathe(&profile).wrap(place)));
 }
 
 fn draw_button(worn: &mut Worn, at: Vec3, out: Vec3, joints: Joints) {

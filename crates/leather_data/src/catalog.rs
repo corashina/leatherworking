@@ -52,7 +52,9 @@ item_files![
     "satchel",
     "backpack",
     "travel_bag",
+    "apron",
     "gloves",
+    "hat",
     "vest",
     "ankle_boots",
     "jacket"
@@ -372,8 +374,12 @@ impl<'a> Job<'a> {
             for i in 0..=400 {
                 let width = (smallest + (total - smallest) * i as f32 / 400.0).min(limit);
                 let sheet = rows(&boxes, width, tall);
-                let area = |s: &Sheet| s.width_mm * s.height_mm;
-                if best.as_ref().is_none_or(|b| area(&sheet) < area(b) - 0.5) {
+                // The screen is wide, so of two equal sheets the wide one is better.
+                let better = |b: &Sheet| {
+                    let more = sheet.width_mm * sheet.height_mm - b.width_mm * b.height_mm;
+                    more < -0.5 || (more < 0.5 && sheet.width_mm > b.width_mm + 0.5)
+                };
+                if best.as_ref().is_none_or(better) {
                     best = Some(sheet);
                 }
             }
@@ -491,9 +497,9 @@ mod tests {
     }
 
     #[test]
-    fn all_38_items_are_there() {
+    fn all_40_items_are_there() {
         let count = |tier| catalog().items.iter().filter(|i| i.tier == tier).count();
-        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [6, 7, 8, 8, 5, 4]);
+        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [6, 7, 8, 8, 6, 5]);
         for item in &catalog().items {
             let stage = match item.tier {
                 _ if ["key_fob", "card_holder", "folding_wallet"].contains(&&*item.id) => 1,

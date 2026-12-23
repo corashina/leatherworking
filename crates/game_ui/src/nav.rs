@@ -7,7 +7,7 @@ use bevy::ui_widgets::Activate;
 use crate::action::UiAction;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::view::{Catalog, Choice, Id, Notice};
+use crate::view::{Catalog, Choice, Id, Notice, StepView, ToolBook};
 
 /// The page that is open in the tool book.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -98,11 +98,22 @@ pub(crate) fn on_activate(
     mut question: ResMut<Question>,
     mut notice: ResMut<Notice>,
     mut actions: MessageWriter<UiAction>,
+    book: Res<ToolBook>,
+    step: Res<StepView>,
 ) {
     let Ok(control) = controls.get(activate.entity) else { return };
     match control.clone() {
         Do::Go(place) => screens.go(place),
-        Do::Open(panel) => screens.open(panel),
+        Do::Open(panel) => {
+            // On the bench, the tool book opens at the tool in use.
+            if panel == Panel::ToolBook
+                && screens.place() == Place::Bench
+                && let Some(index) = book.tools.iter().position(|t| t.name == step.tool)
+            {
+                *page = OpenPage { leathers: false, index };
+            }
+            screens.open(panel);
+        }
         Do::Close(panel) => screens.close(panel),
         Do::Toggle(panel) => screens.toggle(panel),
         Do::SelectItem(id) => choice.item = Some(id),

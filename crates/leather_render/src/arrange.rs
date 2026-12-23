@@ -2,7 +2,7 @@
 //! glued to it above and below it, all other pieces in columns at its sides.
 
 use bevy::prelude::*;
-use craft::{EdgeState, ItemWork, PieceView, Target, surface_reach_mm};
+use craft::{EdgeState, ItemWork, PieceView, Target, is_foil, surface_reach_mm};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{
@@ -483,7 +483,11 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
             let front = |other: &Piece| front_of(job, other).map(|f| f.0.id.as_str());
             let behind = front(p).is_some_and(|front| join.iter().any(|id| id == front));
             let others = join.iter().filter_map(|id| job.piece(id));
-            p.place.is_some() || behind || others.map(front).any(|f| f == Some(&p.id))
+            let mut on = others.clone().filter_map(|other| other.on.as_ref());
+            p.place.is_some()
+                || behind
+                || on.any(|id| *id == p.id)
+                || others.map(front).any(|f| f == Some(&p.id))
         };
         let (mut joined, rest): (Vec<_>, Vec<_>) = groups
             .into_iter()
@@ -510,6 +514,8 @@ fn stand_form(work: &ItemWork, job: &Job, on_shelf: bool) -> Option<Stands> {
     let on_belt = job.item.worn_at == WornAt::OnBelt;
     if job.item.closed.is_some() {
         None
+    } else if job.item.worn_at == WornAt::Head {
+        Some(Stands::OnBrim)
     } else if is_box(work, job) {
         Some(Stands::OnBase)
     } else if has(StepKind::JoinPanel) || (on_shelf && on_belt) {
@@ -694,6 +700,7 @@ pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, 
     }
     // The player wets the leather before the stamps.
     if kind == Some(StepKind::Stamp)
+        && !work.step().is_some_and(is_foil)
         && let Target::Hits(hits) = work.target()
     {
         extra.wet = hits.iter().filter(|h| h.piece == piece.id).map(|h| (h.at, 9.0)).collect();
@@ -768,14 +775,14 @@ fn sheet(work: &ItemWork, job: &Job) -> Drawings {
             on_sheet(Point { x: p.x + at.x, y: p.y + at.y })
         };
         let line = closed(job.cut_outline(piece).iter().map(place).collect());
-        targets.push(TargetMark { line, height_mm: thickness_mm, strong: true });
+        targets.push(TargetMark { line, height_mm: thickness_mm, strong: true, pattern: true });
     }
     for placed in &sheet.pieces {
         let waits = !work.patterns().any(|(id, _, _)| id == placed.piece);
         let Some(piece) = job.piece(&placed.piece).filter(|_| waits) else { continue };
         let place = |p: &Point| on_sheet(placed.to_sheet(*p));
         let line = closed(job.cut_outline(piece).iter().map(place).collect());
-        targets.push(TargetMark { line, height_mm: thickness_mm, strong: false });
+        targets.push(TargetMark { line, height_mm: thickness_mm, strong: false, pattern: true });
     }
     let mut extra = Extra::default();
     if let Some(hide) = work.hide() {

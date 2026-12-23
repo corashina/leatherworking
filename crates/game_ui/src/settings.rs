@@ -18,7 +18,7 @@ pub struct Settings {
     pub sound: f32,
     /// Music, 0..=1.
     pub music: f32,
-    /// Slower tools and more reach. `bench` uses this.
+    /// The tools go nearer to the lines and the marks. `bench` uses this.
     pub easy_mouse: bool,
     /// The camera and the panels move immediately, without a slow movement.
     pub less_motion: bool,

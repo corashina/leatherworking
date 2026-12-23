@@ -1,6 +1,6 @@
 {
   "choose_leather": {
-    "name": "Choose leather",
+    "name": "Place the patterns",
     "what": "Put the patterns on the hide. Keep them away from scars and holes.",
     "why": "A good place on the hide gives a clean front and little waste.",
     "motion": "place",
