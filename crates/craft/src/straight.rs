@@ -7,7 +7,7 @@ use crate::target::Target;
 use crate::work::ItemWork;
 
 /// A shorter part needs no ruler.
-const LEAST_MM: f32 = 15.0;
+const LEAST_MM: f32 = 20.0;
 /// A larger change of direction is a corner or a curve.
 const TURN_RAD: f32 = 0.005;
 /// Two holes of one row are not farther apart than this.

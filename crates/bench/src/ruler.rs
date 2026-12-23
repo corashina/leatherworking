@@ -12,7 +12,7 @@ use crate::goal::Goal;
 /// While the tool works, the mouse can go this far from the ruler.
 const HOLD_MM: f32 = 20.0;
 /// A different line must be nearer by this distance before the ruler goes there.
-const CHANGE_MM: f32 = 1.5;
+const CHANGE_MM: f32 = 1.0;
 /// Two straight lines that are nearer than this meet in a corner.
 const CORNER_MM: f32 = 3.0;
 /// The part of the ruler that guides a tool, from its middle to one end.
@@ -24,7 +24,7 @@ const WIDTH_MM: f32 = 30.0;
 /// Two lines with a smaller angle between them are parallel.
 const PARALLEL_SIN: f32 = 0.3;
 /// The space for half of the tool: a blade is thin, and a chisel is thick.
-const BLADE_MM: f32 = 0.3;
+const BLADE_MM: f32 = 0.6;
 const CHISEL_MM: f32 = 1.6;
 
 #[derive(Default)]
@@ -124,9 +124,9 @@ pub fn corner(old: Option<Straight>, new: Option<Straight>, p: Point) -> Vec<Opt
 }
 
 fn find(p: Point, goal: &Goal, old: Option<Straight>, holds: bool) -> Option<Straight> {
-    if let Some(old) = old {
+    if let Some(old) = old.filter(|_| holds) {
         let (along, side) = old.place_of(p);
-        if holds && (0.0..=old.length_mm()).contains(&along) && side.abs() <= HOLD_MM {
+        if (0.0..=old.length_mm()).contains(&along) && side.abs() <= HOLD_MM {
             return Some(old);
         }
     }
@@ -134,20 +134,49 @@ fn find(p: Point, goal: &Goal, old: Option<Straight>, holds: bool) -> Option<Str
     if distance > LINE_REACH_MM {
         return None;
     }
+    let hole = hole_at(p, goal);
+    let has_hole = |line: &&Straight| hole.is_none_or(|hole| line.holds(hole));
     let is_near = |line: &Straight| line.nearest(p).distance(p) <= distance + CHANGE_MM;
     // The nearest place can be on a curve. Then no straight line is at this distance.
     let is_nearest = |line: &Straight| line.nearest(p).distance(p) <= distance + 0.01;
-    old.filter(is_near).or_else(|| goal.straights.iter().copied().find(is_nearest))
+    let lines = || goal.straights.iter().filter(has_hole);
+    if let Some([a, b]) = open_part_at(p, goal, distance + CHANGE_MM) {
+        // Where lines meet, the one with open work is first. It can be too short for the ruler.
+        return lines().copied().find(|line| line.holds(a) && line.holds(b));
+    }
+    // At the end of a line, the tool goes on immediately. The two sides of a slot are very near.
+    let old = old.filter(|line| !holds && has_hole(&line) && is_near(line));
+    if hole.is_some() {
+        return old.or_else(|| {
+            let away = |line: &Straight| line.nearest(p).distance(p);
+            lines().copied().min_by(|a, b| away(a).total_cmp(&away(b)))
+        });
+    }
+    old.or_else(|| lines().copied().find(is_nearest))
 }
 
 /// The distance to the nearest line or row.
 fn distance(p: Point, goal: &Goal) -> f32 {
-    let paths = goal.paths().filter_map(|path| nearest_on_path(p, &path.path));
-    let near = paths.map(|hit| hit.distance_mm).fold(f32::INFINITY, f32::min);
-    if near.is_finite() {
-        return near;
+    if let Target::Hits(_) = goal.target {
+        return nearest(p, goal).map_or(f32::INFINITY, |line| line.nearest(p).distance(p));
     }
-    nearest(p, goal).map_or(f32::INFINITY, |line| line.nearest(p).distance(p))
+    let paths = goal.paths().filter_map(|path| nearest_on_path(p, &path.path));
+    paths.map(|hit| hit.distance_mm).fold(f32::INFINITY, f32::min)
+}
+
+/// The nearest part of a line without work.
+fn open_part_at(p: Point, goal: &Goal, reach_mm: f32) -> Option<[Point; 2]> {
+    let hits = goal.open_lines.iter().filter_map(|line| Some((nearest_on_path(p, line)?, line)));
+    let (hit, line) = hits.min_by(|a, b| a.0.distance_mm.total_cmp(&b.0.distance_mm))?;
+    let part = line.get(hit.segment..hit.segment + 2)?;
+    (hit.distance_mm <= reach_mm).then(|| [part[0], part[1]])
+}
+
+/// The hole near the mouse. It can be in a row that is not straight.
+fn hole_at(p: Point, goal: &Goal) -> Option<Point> {
+    let Target::Hits(hits) = &goal.target else { return None };
+    let holes = hits.iter().filter(|hit| hit.piece == goal.piece).map(|hit| hit.at);
+    holes.min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)))
 }
 
 fn nearest(p: Point, goal: &Goal) -> Option<Straight> {

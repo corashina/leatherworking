@@ -1958,7 +1958,7 @@ fn the_ruler_lies_on_the_line_near_the_mouse_and_stays_there() {
         g.point(shifted(middle, 2.0, 2.0));
         g.frames(1);
         let lies = g.ruler().lies.unwrap();
-        assert!(side.nearest(lies.at).distance(lies.at) < 0.5, "{lies:?} {side:?}");
+        assert!(side.nearest(lies.at).distance(lies.at) < 1.0, "{lies:?} {side:?}");
         assert!((lies.angle_rad - side.angle_rad()).sin().abs() < 1e-3);
         assert!(!g.ruler().guides);
     }
@@ -2032,6 +2032,14 @@ fn the_ruler_keeps_the_chisel_on_the_line() {
     };
     assert!(across(false) > 0.9);
     assert!(across(true) < 0.01, "{}", across(true));
+}
+
+#[test]
+fn a_short_open_line_beside_a_complete_one_can_be_drawn_with_the_ruler_on() {
+    let mut g = Game::at("bookmark", "pull_up", StepKind::Mark);
+    g.use_ruler();
+    g.work_on_step();
+    assert_eq!(g.work().open_lines().len(), 0);
 }
 
 #[test]
