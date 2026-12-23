@@ -21,9 +21,15 @@ use crate::target::{HitTarget, Target};
 const VERSION: u32 = 1;
 /// A hit farther from its target than this is ignored.
 const HIT_REACH_MM: f32 = 10.0;
+/// The free leather around the patterns on a simple sheet.
+const SHEET_SPACE_MM: f32 = 12.0;
+/// A pattern can be this far over the edge of a simple sheet.
+const SHEET_TOUCH_MM: f32 = 0.5;
 /// The player can finish a row after this many good holes or stitches.
 const GOOD_IN_A_ROW: usize = 5;
 const GOOD_SCORE: f32 = 70.0;
+/// A line for the player.
+pub const OFF_SHEET: &str = "A pattern is not fully on the leather.";
 
 /// All work on one item. The pictures and the scores come from this.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -114,6 +120,11 @@ impl ItemWork {
         Ok(())
     }
 
+    /// True in the step with the letters, until the first letter is on the leather.
+    pub fn can_change_letters(&self) -> bool {
+        self.current().is_empty() && self.step().is_some_and(|s| s.action.stamps_letters())
+    }
+
     /// The letters on the item. `None` when the player did not stamp all of them.
     pub fn stamped_letters(&self) -> Option<&str> {
         let job = self.job();
@@ -142,7 +153,39 @@ impl ItemWork {
 
     /// The sheet of the layout step, with a good place for each pattern of the main leather.
     pub fn sheet(&self) -> Sheet {
-        self.hide.as_ref().map_or_else(|| self.job().sheet(), Hide::sheet)
+        self.hide.as_ref().map_or_else(|| self.simple_sheet(), Hide::sheet)
+    }
+
+    fn simple_sheet(&self) -> Sheet {
+        let mut sheet = self.job().sheet();
+        sheet.width_mm += 2.0 * SHEET_SPACE_MM;
+        sheet.height_mm += 2.0 * SHEET_SPACE_MM;
+        for piece in &mut sheet.pieces {
+            piece.at.x += SHEET_SPACE_MM;
+            piece.at.y += SHEET_SPACE_MM;
+        }
+        sheet
+    }
+
+    /// True in the layout step when a pattern is not fully on a simple sheet. On a sheet of the
+    /// player, the shop looks at the places.
+    pub fn is_off_sheet(&self) -> bool {
+        let places = &self.current().places;
+        if self.hide.is_some() || places.is_empty() || self.step().is_none() {
+            return false;
+        }
+        let (job, sheet) = (self.job(), self.simple_sheet());
+        let inside = |p: Point| {
+            (-SHEET_TOUCH_MM..=sheet.width_mm + SHEET_TOUCH_MM).contains(&p.x)
+                && (-SHEET_TOUCH_MM..=sheet.height_mm + SHEET_TOUCH_MM).contains(&p.y)
+        };
+        let is_off = |place: &PlaceLog| {
+            let Some(piece) = job.piece(&place.piece) else { return false };
+            // A piece of another leather is not on this sheet.
+            let of_sheet = sheet.pieces.iter().any(|p| p.piece == place.piece);
+            of_sheet && !place.on_sheet(job.cut_outline(piece)).into_iter().all(inside)
+        };
+        places.iter().any(is_off)
     }
 
     pub fn job(&self) -> Job<'static> {
@@ -304,7 +347,7 @@ impl ItemWork {
 
     /// True when `NextStep` works. This can be before `progress` is 1.0.
     pub fn can_go_next(&self) -> bool {
-        self.plan().is_some_and(|plan| is_ready(&plan, self.current()))
+        self.plan().is_some_and(|plan| is_ready(&plan, self.current())) && !self.is_off_sheet()
     }
 
     /// Adds one action. A refused action changes nothing.
@@ -432,6 +475,9 @@ impl ItemWork {
     }
 
     fn next_step(&mut self, plan: &Plan) -> Result<Change, Refused> {
+        if self.is_off_sheet() {
+            return Err(Refused::TooEarly(OFF_SHEET));
+        }
         if !is_ready(plan, self.current()) {
             return Err(Refused::TooEarly(self.too_early()));
         }

@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
-use craft::{Change, Feedback, Gesture, ItemWork, PartScores, Refused, Target};
+use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
@@ -202,7 +202,9 @@ fn edge_names(edges: &[Edge]) -> String {
 fn tool_book() -> ToolBook {
     let data = catalog();
     let text = |title: &str, text: &str| (title.to_string(), text.to_string());
-    let tools = data.tools.iter().filter(|t| t.stage == 1).map(|t| BookEntry {
+    let mut tools: Vec<_> = data.tools.iter().collect();
+    tools.sort_by_key(|t| t.group);
+    let tools = tools.into_iter().map(|t| BookEntry {
         id: t.id.clone(),
         name: t.name.clone(),
         group: group_name(t.group).into(),
@@ -292,9 +294,16 @@ fn show_step(
     if bench.is_changed() || new_note {
         let mut new = step_view(&bench.0, note.clone());
         trade.name_step(&save.0, &bench.0, &mut new);
+        // The customer selected the letters of an order.
+        if trade.order_letters(&save.0, bench.0.item(), trade.mode()).is_some() {
+            new.letters = None;
+        }
         view.set_if_neq(new);
     }
 }
+
+/// The first step of each item has no tool that shows what to do.
+const FIRST_LINE: &str = "Click in each outline to put the patterns on the leather.";
 
 /// Empty when the item is finished.
 fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
@@ -302,6 +311,10 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let (data, job) = (catalog(), work.job());
     let tool = work.tool().and_then(|id| data.tool(id));
     let part = || work.part()?.text().map(String::from);
+    // The player sees immediately why there is no button for the next step.
+    let is_new = step.action.kind() == StepKind::ChooseLeather && work.placed().is_empty();
+    let first_line = || is_new.then(|| FIRST_LINE.into());
+    let off_sheet = || work.is_off_sheet().then(|| OFF_SHEET.into());
     let steps = work.own_steps();
     StepView {
         item: job.item.name.clone(),
@@ -315,7 +328,9 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
-        note: note.or_else(part),
+        note: note.or_else(off_sheet).or_else(part).or_else(first_line),
+        letters: work.can_change_letters().then(|| work.initials().into()),
+        tenths: (work.progress() * 10.0) as u8,
         colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
     }
 }
@@ -339,15 +354,20 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 fn mouse_help(target: &Target) -> &'static str {
     match target {
         Target::Layout { .. } => {
-            "Mouse: press on the sheet and drag a pattern. The wheel or R turns it."
+            "Mouse: click in a faint outline to put its pattern there. Or drag the pattern to a \
+             different place. While you drag, the wheel or R turns it."
         }
-        Target::Paths(_) => "Mouse: hold the left button at the ring and follow the line.",
+        Target::Paths(_) => {
+            "Mouse: hold the left button at the ring. Follow the line in the direction of the \
+             arrow."
+        }
         Target::Hits(_) => {
             "Mouse: hold the left button at the ring for half a second, then release it. \
              A longer hold is a harder hit. A and D turn the tool."
         }
         Target::Stitches { .. } | Target::Pulls { .. } => {
-            "Mouse: hold the left button at the ring, pull away from the line, then release it."
+            "Mouse: hold the left button at the ring, pull in the direction of the arrow, then \
+             release it. A longer pull is a tighter thread."
         }
         Target::Edge(_) | Target::Area { .. } => {
             "Mouse: hold the left button and rub, until all of it is done."

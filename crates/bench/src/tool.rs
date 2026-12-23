@@ -13,10 +13,11 @@ use leather_core::ecs::{BenchCamera, ToolPose};
 use leather_data::StepKind;
 
 use crate::camera::wheel_lines;
+use crate::easy::steady;
 use crate::follow::{Stroke, blade};
 use crate::goal::{CurrentGoal, Goal};
 use crate::hit::{force, hit_place};
-use crate::place::Drag;
+use crate::place::{Drag, put_others_aside};
 use crate::pull::{Pull, needle_place};
 use crate::rub::{Rub, edge_angle, is_near};
 use crate::{Ui, ease, screen_to_leather};
@@ -98,6 +99,7 @@ impl Hand {
         if self.camera_turns {
             return;
         }
+        put_others_aside(desk);
         let Some(goal) = desk.goal.as_ref().as_ref() else { return };
         self.action = match &goal.target {
             Target::Layout { .. } => pointer.and_then(|p| Drag::new(p, desk)).map(Action::Place),
@@ -249,6 +251,14 @@ pub fn use_tool(
         Desk { work: Cow::Borrowed(&bench.0), goal: Cow::Borrowed(&goal.0), gestures: Vec::new() };
     let on_leather =
         |cursor: Option<Vec2>| cursor.and_then(|c| screen_to_leather(camera, transform, c, top_mm));
+    let easy = ui.is_easy();
+    // The length of a pull is the force, so it stays exact.
+    let aim = |hand: &Hand, desk: &Desk| {
+        let pointer = on_leather(hand.cursor)?;
+        let pulls = matches!(hand.action, Some(Action::Pull(_)));
+        let goal = desk.goal.as_ref().as_ref().filter(|_| easy && !pulls);
+        Some(goal.map_or(pointer, |goal| steady(pointer, goal)))
+    };
 
     let active = ui.bench_is_active();
     if !active {
@@ -275,7 +285,8 @@ pub fn use_tool(
         match event {
             WindowEvent::CursorMoved(moved) => {
                 hand.cursor = Some(moved.position);
-                hand.move_to(on_leather(hand.cursor), &mut desk);
+                let pointer = aim(hand, &desk);
+                hand.move_to(pointer, &mut desk);
             }
             WindowEvent::CursorLeft(_) if hand.action.is_none() => hand.cursor = None,
             WindowEvent::MouseWheel(wheel) => {
@@ -287,7 +298,8 @@ pub fn use_tool(
                 match (input.button, input.state.is_pressed()) {
                     // A drag that started on the leather continues over a sheet.
                     (MouseButton::Left, true) if ui.takes_mouse() => {
-                        hand.press(on_leather(hand.cursor), &mut desk);
+                        let pointer = aim(hand, &desk);
+                        hand.press(pointer, &mut desk);
                     }
                     (MouseButton::Left, false) => hand.release(&mut desk),
                     (MouseButton::Right, pressed) => {
@@ -332,7 +344,7 @@ pub fn use_tool(
         hand.cursor = hand.cursor.filter(in_window);
     }
 
-    let pointer = on_leather(hand.cursor);
+    let pointer = aim(hand, &desk);
     let mut next = match (pointer, desk.goal.as_ref()) {
         (Some(p), Some(goal)) if active && !hand.away => hand.pose(p, goal),
         _ => ToolPose { visible: false, effort: 0.0, ..pose.clone() },

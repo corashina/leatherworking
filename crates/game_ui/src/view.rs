@@ -74,6 +74,10 @@ pub struct StepView {
     /// The step is complete.
     pub can_go_next: bool,
     pub can_finish_row: bool,
+    /// The complete part of the step in tenths, 0..=10.
+    pub tenths: u8,
+    /// The letters that the player stamps in this step, until the first one is on the leather.
+    pub letters: Option<String>,
     /// One line, for example why a tool does not work now.
     pub note: Option<String>,
     /// The colours that the player can select now. Empty when there is no choice.

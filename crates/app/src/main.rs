@@ -1,5 +1,6 @@
 //! Joins the crates and starts the game.
 
+mod aim;
 mod exercises;
 mod flow;
 mod orders;
