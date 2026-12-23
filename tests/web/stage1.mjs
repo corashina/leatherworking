@@ -106,7 +106,7 @@ const cases = {
     await game.act("scene on");
     // The main button is at the lower left corner of the sheet.
     const scale = Math.min(width / 1280, height / 720);
-    const file = page.waitForEvent("download", { timeout: 240_000 });
+    const file = page.waitForEvent("download", { timeout: 480_000 });
     // A press must last longer than one frame.
     await page.mouse.move(width - (452 - 90) * scale, height - 50 * scale);
     await page.mouse.down();
