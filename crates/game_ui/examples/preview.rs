@@ -248,7 +248,7 @@ fn make_target(
 
 type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mut ShopPage);
 
-const SCREENS: [(&str, Setup); 17] = [
+const SCREENS: [(&str, Setup); 19] = [
     ("choose", |_, _, _, _, _| {}),
     ("bench", |s, _, _, _, _| s.go(Place::Bench)),
     ("help", |s, _, _, _, _| s.open(Panel::Help)),
@@ -274,6 +274,22 @@ const SCREENS: [(&str, Setup); 17] = [
         step.groups = [("Cut", 22), ("Glue", 12), ("Punch", 18), ("Stitch", 26), ("Edges", 18)]
             .map(|(name, count)| StepGroup { name: name.into(), count })
             .into();
+    }),
+    ("exercises", |s, _, _, _, _| s.go(Place::Exercises)),
+    ("exercise_result", |s, _, r, _, _| {
+        s.go(Place::Result);
+        let change =
+            |text: &str, change: &str| ChangeView { text: text.into(), change: change.into() };
+        (r.item, r.quality, r.picture) = ("Even holes".into(), 74, None);
+        r.exercise = Some(ExerciseResult {
+            good: Some("The holes are fully open.".into()),
+            good_is_marked: true,
+            changes: vec![
+                change("The spaces are not equal.", "Put the first tooth in the last hole."),
+                change("The tool was turned at 3 holes.", "Keep the teeth in line with the row."),
+            ],
+            best_before: Some(68),
+        });
     }),
 ];
 
@@ -320,9 +336,19 @@ fn fill(
     mut result: ResMut<ResultView>,
     mut shelf: ResMut<Shelf>,
     mut stages: ResMut<Stages>,
+    mut exercises: ResMut<Exercises>,
 ) {
     let has_pictures = std::env::var("PICTURES").is_ok();
     let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let exercise = |(i, name): (usize, &str)| ExerciseView {
+        id: name.into(),
+        name: name.into(),
+        goal: "The line has the same distance from the edge everywhere.".into(),
+        picture: picture("move"),
+        best: (i % 3 == 0).then_some(74),
+    };
+    let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
+    exercises.0 = names.into_iter().enumerate().map(exercise).collect();
     *stages = Stages { shop: true, character: true, shelf_scene: false };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "fob"),
@@ -439,6 +465,7 @@ fn fill(
         ],
         price: None,
         picture: picture("card"),
+        exercise: None,
     };
     shelf.items = items
         .iter()

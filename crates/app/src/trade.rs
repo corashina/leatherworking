@@ -16,6 +16,7 @@ use shop::{
     ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
 };
 
+use crate::exercises::is_exercise;
 use crate::own_sheet;
 use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
@@ -94,13 +95,18 @@ impl Trade<'_> {
         self.stages.shop
     }
 
+    /// The shop knows this work. An exercise is free and does not go to the shop.
+    pub fn has(&self, work: &ItemWork) -> bool {
+        self.is_open() && !is_exercise(work)
+    }
+
     pub fn mode(&self) -> Mode {
         self.on_bench.mode
     }
 
     /// The part of the save that has this work.
     pub fn work_name(&self, work: &ItemWork) -> String {
-        if self.is_open() { work_part(self.mode()).into() } else { save::old_work_name(work) }
+        if self.has(work) { work_part(self.mode()).into() } else { save::old_work_name(work) }
     }
 
     pub fn act(&mut self, save: &mut SaveGame, action: ShopAction) -> Result<ShopEvent, ShopError> {
@@ -111,7 +117,7 @@ impl Trade<'_> {
 
     /// The points of help from the tools in the current step.
     pub fn help_points(&self, save: &SaveGame, work: &ItemWork) -> f32 {
-        if !self.is_open() {
+        if !self.has(work) {
             return 0.0;
         }
         crate::tool_help::points(work, save.shop(), &self.catalog.0, self.mode())
@@ -119,7 +125,7 @@ impl Trade<'_> {
 
     /// Adds what the shop knows to the step: practice, and the level of the tool.
     pub fn name_step(&self, save: &SaveGame, work: &ItemWork, view: &mut StepView) {
-        if !self.is_open() {
+        if !self.has(work) {
             return;
         }
         if self.mode() == Mode::Practice {

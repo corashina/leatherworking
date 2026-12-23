@@ -197,6 +197,50 @@ pub fn bar(parent: &mut ChildSpawnerCommands, theme: &Theme, value: u8, marked: 
         ));
 }
 
+/// A red disc with a number. The same number is on the leather and in the text.
+/// 0 is the good part: a white disc with a dark dot.
+pub fn number<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    value: usize,
+) -> EntityCommands<'a> {
+    let palette = &theme.palette;
+    let (line, fill) =
+        if value == 0 { (palette.ink, palette.sheet) } else { (palette.sheet, palette.mark) };
+    let mut entity = parent.spawn((
+        Node {
+            width: px(NUMBER_PX),
+            height: px(NUMBER_PX),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BorderColor::all(line),
+        BackgroundColor(fill),
+        Pickable::IGNORE,
+    ));
+    if value == 0 {
+        let dot = px(NUMBER_PX * 0.38);
+        entity.with_child((
+            Node { width: dot, height: dot, border_radius: BorderRadius::MAX, ..default() },
+            BackgroundColor(line),
+            Pickable::IGNORE,
+        ));
+        return entity;
+    }
+    let (text, mut font, color) =
+        theme.text_in(TextStyle::Small, Weight::Bold, theme.palette.sheet, value.to_string());
+    // The disc does not grow with the text size.
+    font.font_size = FontSize::Px(14.0);
+    entity.with_child((text, font, color, Pickable::IGNORE));
+    entity
+}
+
+pub const NUMBER_PX: f32 = 26.0;
+
 /// The filled part of a slider.
 #[derive(Component)]
 pub(crate) struct SliderFill;

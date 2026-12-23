@@ -565,6 +565,19 @@ pub struct Item {
     pub steps: Vec<Step>,
 }
 
+/// A short piece of work on a scrap, to practise one technique.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exercise {
+    /// The ids of the last steps of `item`. The player does only these. The game does the steps
+    /// before them.
+    pub practise: Vec<String>,
+    /// What good work looks like.
+    pub goal: String,
+    /// It has the same format as a usual item, but it is not in `Catalog::items`.
+    pub item: Item,
+}
+
 // ------------------------------------------------------------------- steps
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -818,6 +831,8 @@ pub struct Catalog {
     pub hardware: Vec<Hardware>,
     pub help: BTreeMap<StepKind, StepHelp>,
     pub items: Vec<Item>,
+    /// In the order of the practice screen.
+    pub exercises: Vec<Exercise>,
 }
 
 pub(crate) fn point([x, y]: [f32; 2]) -> Point {

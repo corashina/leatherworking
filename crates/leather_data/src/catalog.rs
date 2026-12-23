@@ -50,6 +50,27 @@ item_files![
     "jacket"
 ];
 
+macro_rules! exercise_files {
+    ($($id:literal),* $(,)?) => {
+        const EXERCISE_FILES: &[(&str, &str)] =
+            &[$(($id, include_str!(concat!("../data/exercises/", $id, ".json")))),*];
+    };
+}
+
+// The simple techniques are first.
+exercise_files![
+    "straight_cut",
+    "round_cut",
+    "stitch_line",
+    "holes",
+    "stitch",
+    "round_holes",
+    "skive",
+    "edge",
+    "dye",
+    "letters",
+];
+
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))
 }
@@ -97,6 +118,10 @@ impl Catalog {
                 .iter()
                 .map(|(id, text)| read(&format!("items/{id}.json"), text))
                 .collect::<Result<_, _>>()?,
+            exercises: EXERCISE_FILES
+                .iter()
+                .map(|(id, text)| read(&format!("exercises/{id}.json"), text))
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -112,8 +137,15 @@ impl Catalog {
         self.hardware.iter().find(|x| x.id == id)
     }
 
+    /// An item, or the scrap of an exercise.
     pub fn item(&self, id: &str) -> Option<&Item> {
-        self.items.iter().find(|x| x.id == id)
+        let exercise = || self.exercise(id).map(|x| &x.item);
+        self.items.iter().find(|x| x.id == id).or_else(exercise)
+    }
+
+    /// `id` is the id of its item, for example `practice_holes`.
+    pub fn exercise(&self, id: &str) -> Option<&Exercise> {
+        self.exercises.iter().find(|x| x.item.id == id)
     }
 
     /// An item in one leather: only the pieces, seams and steps that this leather needs.

@@ -33,6 +33,7 @@ catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 | `hardware.json` | Rings, rivets, buckles, zips |
 | `help.json` | Help for each kind of step |
 | `items/<id>.json` | Pieces, seams, folds, fittings, pockets and steps of one item |
+| `exercises/<name>.json` | One exercise for one technique: `practise`, `goal` and an item |
 
 The types are in `src/model.rs`. A file with an unknown field does not load.
 
@@ -70,6 +71,12 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 Chrome-tanned leather gets no bevel. The check refuses it.
 Hardware with `lengths` comes in more than one post length. `Job::grip_mm` gives the leather thickness, and `Hardware::length_for` gives the length.
 Soft leather has `core: true`: it gets a thin veg-tan layer inside.
+
+## Exercises
+
+- The player does only the steps in `practise`. They are the last steps of the item. The game does the steps before them.
+- `catalog().item(id)` and `job(id, leather)` also find exercises. `catalog().items` does not have them.
+- To add one, make the file and add its name to `exercise_files!` in `src/catalog.rs`.
 
 ## Add or change an item
 

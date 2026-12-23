@@ -20,6 +20,7 @@ fn main() {
         hardware: read(&data.join("hardware.json")),
         help: read(&data.join("help.json")),
         items: files.iter().map(|f| read(Path::new(f))).collect(),
+        exercises: Vec::new(),
     };
     let found = problems(&catalog);
     found.iter().for_each(|p| println!("{p}"));
