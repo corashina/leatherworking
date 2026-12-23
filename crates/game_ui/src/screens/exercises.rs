@@ -37,7 +37,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 for exercise in &v.exercises.0 {
                     let node = Node { width: px(222), padding: UiRect::all(px(14)), ..column(6.0) };
                     card(p, theme, &exercise.name, false, node, |p| {
-                        p.spawn(picture(theme, exercise.picture.as_ref(), percent(100), px(120)));
+                        p.spawn(picture(theme, exercise.picture.as_ref(), percent(100), px(104)));
                         p.spawn(theme.text(TextStyle::Name, exercise.name.clone()));
                         p.spawn(theme.soft_text(TextStyle::Body, exercise.goal.clone()));
                         if let Some(best) = exercise.best {

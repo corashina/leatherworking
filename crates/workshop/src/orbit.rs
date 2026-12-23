@@ -74,6 +74,11 @@ impl View {
     }
 }
 
+/// The marks can come after the screen opens. A view that the player turned stays.
+fn first_wanted(now: View, has_marks: bool) -> View {
+    if has_marks && now == FIRST { ABOVE } else { now }
+}
+
 fn wrap(angle: f32) -> f32 {
     (angle + PI).rem_euclid(TAU) - PI
 }
@@ -107,9 +112,7 @@ pub(crate) fn turn(
     {
         orbit.centre = (low + high) / 2.0;
         orbit.radius = ((high - low).length() / 2.0).max(1.0);
-        if orbit.now.is_none() && !drawings.notes.is_empty() {
-            orbit.wanted = ABOVE;
-        }
+        orbit.wanted = first_wanted(orbit.wanted, !drawings.notes.is_empty());
     }
     let either = [MouseButton::Left, MouseButton::Right];
     orbit.clicked = None;
@@ -196,6 +199,15 @@ mod tests {
         assert!(view.yaw.abs() <= PI);
         view.turn(Vec2::new(f32::NAN, 0.0));
         assert!(view.yaw.is_finite());
+    }
+
+    #[test]
+    fn the_marks_show_from_above_until_the_player_turns_the_view() {
+        assert_eq!(first_wanted(FIRST, false), FIRST);
+        assert_eq!(first_wanted(FIRST, true), ABOVE);
+        let mut turned = FIRST;
+        turned.turn(Vec2::new(20.0, 0.0));
+        assert_eq!(first_wanted(turned, true), turned);
     }
 
     #[test]
