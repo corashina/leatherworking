@@ -356,7 +356,7 @@ fn job_of(kind: StepKind) -> &'static str {
     }
 }
 
-/// An edge or a surface has no next place, but the player must see where to start.
+/// An edge or a surface has no fixed next place, but the player must see where to start.
 fn first_place(work: &ItemWork) -> Option<(Point, Option<String>)> {
     if work.progress() > 0.0 {
         return None;
@@ -380,6 +380,10 @@ fn show_next_place(
             let next = next.map(|next| (next.at, Some(next.piece)));
             *target = next
                 .or_else(|| first_place(work))
+                .or_else(|| {
+                    let at = work.open_surface().or_else(|| work.open_pattern(&work.sheet()))?;
+                    Some((at, work.active_piece().map(String::from)))
+                })
                 .and_then(|(at, piece)| Some(to_world(at, job.thickness_mm(job.piece(&piece?)?))));
         }
         Some(_) => {}
