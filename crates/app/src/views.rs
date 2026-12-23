@@ -17,7 +17,7 @@ use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 24] = [
+pub const ITEMS: [&str; 28] = [
     "key_fob",
     "bookmark",
     "cable_wrap",
@@ -42,6 +42,10 @@ pub const ITEMS: [&str; 24] = [
     "travel_bag",
     "satchel",
     "backpack",
+    "gloves",
+    "ankle_boots",
+    "vest",
+    "jacket",
 ];
 pub const LEATHERS: [&str; 22] = [
     "veg_tan",

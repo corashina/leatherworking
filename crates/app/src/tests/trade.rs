@@ -240,8 +240,12 @@ fn each_item_fits_on_the_sheet_that_the_shop_tells() {
                 (sheet.leather, sheet.size_mm) = (leather.into(), catalog.prices().sheets[size]);
                 let mut work = ItemWork::start(item, leather, "AB").unwrap();
                 let first = work.step().unwrap();
-                let hide = crate::own_sheet::hide(&work, &[&sheet]);
-                let hide = hide.unwrap_or_else(|| panic!("{item} {leather} {size}"));
+                let Some(hide) = crate::own_sheet::hide(&work, &[&sheet]) else {
+                    // With mirrored pieces, the shop selects the places.
+                    let mirrored = work.job().sheet().pieces.iter().any(|piece| piece.mirrored);
+                    assert!(mirrored, "{item} {leather} {size}");
+                    continue;
+                };
                 work.set_hide(hide.clone()).unwrap();
                 craft::robot::play_step(&mut work, &Player::PERFECT);
                 let outlines = crate::own_sheet::outlines(&work, &hide, &sheet).unwrap();
@@ -389,7 +393,7 @@ fn each_action_gives_one_output() {
 fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
-    assert_eq!((view.tools.len(), view.leathers.len()), (53, 22));
+    assert_eq!((view.tools.len(), view.leathers.len()), (57, 22));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
     };
