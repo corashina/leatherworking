@@ -257,7 +257,9 @@ impl Trade<'_> {
         });
         if let Some((sheet, outlines)) = own {
             let outlines = outlines.map_err(|error| match error {
-                PlaceError::NoSpace => "The patterns are too near to each other or to a used part.",
+                PlaceError::NoSpace => {
+                    "The patterns are too near to each other or to a used part. Click a pattern to send it back."
+                }
                 _ => "A pattern is not fully on the leather.",
             })?;
             return self.cut_from(save, sheet, outlines);
