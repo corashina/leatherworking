@@ -1,0 +1,151 @@
+{
+  "id": "braided_bracelet",
+  "name": "Braided bracelet",
+  "tier": 3,
+  "stage": 2,
+  "about": "A bracelet from one strap. Its two ends stay whole, but its middle is a braid.",
+  "new_skill": "Braid three strands that have no free ends.",
+  "minutes": 20,
+  "size_mm": [62, 62, 20],
+  "fits": "Wrist 160 to 175 mm",
+  "worn_at": "wrist",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "deerskin", "edge": "raw", "outer_mm": 1.6, "inner_mm": 1.6}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "sole_leather", "rawhide"],
+      "why": "This leather is too stiff. The strands cannot turn over each other."
+    },
+    {
+      "leathers": [
+        "goatskin",
+        "kangaroo",
+        "calfskin",
+        "lambskin_nappa",
+        "garment_cowhide",
+        "ostrich"
+      ],
+      "why": "This leather is too thin for one layer. The slits tear at their ends."
+    },
+    {
+      "leathers": ["carpincho", "pebbled_cowhide"],
+      "why": "This leather stretches. The strands become long, and the braid opens."
+    },
+    {"leathers": ["suede_split"], "why": "Suede has no strong grain layer. Narrow strands break."},
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair hides the braid."},
+    {"leathers": ["patent"], "why": "The gloss breaks when the strands bend."}
+  ],
+  "base": "strap",
+  "pieces": [
+    {
+      "id": "strap",
+      "name": "Strap",
+      "material": {"main": "outer"},
+      "outline": {"rect": [223.0, 20, 6]},
+      "cutouts": [
+        {"id": "slit_low", "outline": {"rect": [165, 0.8]}, "at": [0, -3.33]},
+        {"id": "slit_top", "outline": {"rect": [165, 0.8]}, "at": [0, 3.33]}
+      ],
+      "holes": [
+        {"id": "snap_l", "at": [-101.5, 0], "mm": 4},
+        {"id": "snap_r", "at": [101.5, 0], "mm": 4}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    }
+  ],
+  "fittings": [
+    {"id": "snap", "hardware": "snap_12", "holes": ["strap.snap_l", "strap.snap_r"]}
+  ],
+  "closed": {"ring": {"piece": "strap", "holes": ["snap_l", "snap_r"]}},
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["strap"]},
+      "tools": [],
+      "note": "The strands show all of their grain. Do not use a place with a scar."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["strap"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Mark the slits at one third and two thirds of the width. Then the strands are equal."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["strap"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Cut the slits first. Stop exactly at the end of each slit."
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["strap"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the sides of the slits also. They show in the braid.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "strap"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "strap"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "strap"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the edge before you braid. After that, you cannot reach it.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "strap"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the edge before you braid. After that, you cannot reach it.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "punch",
+      "action": {"do": "punch_round", "holes": ["strap.snap_l", "strap.snap_r"]},
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "braid",
+      "action": {
+        "do": "braid",
+        "pieces": ["strap"],
+        "strands": 3,
+        "pattern": "closed three-strand braid"
+      },
+      "tools": [],
+      "note": "After each three turns, pull the lower end through a slit. This removes the twist."
+    },
+    {
+      "id": "snap",
+      "action": {"do": "set_hardware", "fittings": ["snap"]},
+      "tools": ["snap_setter", "mallet", "stone_slab"],
+      "note": "Set the cap on the grain side of one end. Set the socket on the other end."
+    }
+  ]
+}

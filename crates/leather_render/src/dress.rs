@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use leather_core::Point;
 use leather_data::{Fitting, Job, catalog, shape::bounds};
 
-use crate::arrange::{PieceDrawing, Together};
+use crate::arrange::{PieceDrawing, Together, surface};
 use crate::assembly::{on_bench, path_mm, span_at};
 use crate::closed::stands;
 use crate::fold::{mm, world};
@@ -220,7 +220,7 @@ fn collar(job: &Job, item: &mut Together) {
     wrap_all(item, &wrap);
 }
 
-/// Rolls a belt. Its end is at the centre, and its buckle is outside.
+/// Rolls a belt or a dog lead. Its end is at the centre, and its buckle or hook is outside.
 fn rolled_belt(job: &Job, item: &mut Together) {
     const INSIDE_MM: f32 = 32.0;
     const FREE_MM: f32 = 1.6;
@@ -228,9 +228,13 @@ fn rolled_belt(job: &Job, item: &mut Together) {
     const DOUBLE_MM: f32 = 130.0;
     let is_long = job.item.size_mm[0] > 800.0;
     let Some(strap) = item.0.iter().find(|d| d.id == "strap").filter(|_| is_long) else { return };
-    let Some(buckle) = job.fittings().find(is_buckle).and_then(|f| f.at) else { return };
+    let is_first = |f: &&Fitting| is_buckle(f) || f.hardware.contains("hook");
+    let Some(buckle) = job.fittings().find(is_first).and_then(|f| f.at) else { return };
     let thick = strap.view.thickness_mm;
-    let (_, tip) = bounds(&strap.view.outline);
+    let outline = bounds(&strap.view.outline);
+    // The end can be a fold: the handle of a dog lead.
+    let tip = mm(strap.place).inverse()
+        * surface(strap).into_iter().reduce(Vec3::max).unwrap_or_default();
     const STEP_MM: f32 = 4.0;
     let count = ((tip.x - buckle[0] + 10.0) / STEP_MM) as usize;
     let mut angle = 0.0f32;
@@ -253,8 +257,18 @@ fn rolled_belt(job: &Job, item: &mut Together) {
         let to = Quat::from_mat3(&Mat3::from_cols(ahead, out, ahead.cross(out)));
         Stand { x, at: turn * at, turn: turn * to }
     };
-    let wrap = Wrap((0..=count).rev().map(stand).collect());
-    wrap_all(item, &wrap);
+    let mut stands: Vec<Stand> = (0..=count).rev().map(stand).collect();
+    // The folded ends are longer than the path. They lie on it, but their mesh needs points too.
+    let (low, high) = outline;
+    let more = |from: f32, to: f32, stand: Stand| {
+        let count = ((to - from) / STEP_MM).max(0.0) as i32;
+        (1..=count).map(move |i| Stand { x: from + i as f32 * STEP_MM, ..stand })
+    };
+    let (first, last) = (stands[0], stands[count]);
+    let before: Vec<Stand> = more(low.x - STEP_MM, first.x - STEP_MM, first).collect();
+    stands.extend(more(last.x, high.x, last));
+    stands.splice(0..0, before);
+    wrap_all(item, &Wrap(stands));
 }
 
 /// Moves all parts of a flat group with a wrap. The wrap is in the space of the bench.

@@ -61,6 +61,8 @@ pub struct Firm {
     pub bone: usize,
     /// It hangs from this point in the space of the drawings, and stays vertical in each pose.
     pub hangs_from: Option<Vec3>,
+    /// Makes the part wider in its own space. 1.0 is its true size.
+    pub scale: Vec3,
 }
 
 impl Worn {
@@ -73,6 +75,7 @@ impl Worn {
             place,
             bone: joints.0[most].into(),
             hangs_from: None,
+            scale: Vec3::ONE,
         });
     }
 }

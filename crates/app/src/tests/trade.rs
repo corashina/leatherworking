@@ -393,7 +393,7 @@ fn each_action_gives_one_output() {
 fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
-    assert_eq!((view.tools.len(), view.leathers.len()), (61, 24));
+    assert_eq!((view.tools.len(), view.leathers.len()), (63, 24));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
     };

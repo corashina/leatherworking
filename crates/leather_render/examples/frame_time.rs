@@ -1,6 +1,6 @@
 //! Measures the time of one frame, with 0 and with 150 holes and stitches.
 //! `cargo run -p leather_render --example frame_time -- [leathers]`
-//! `leathers` is a list with commas. Each one gets a line for a piece without holes.
+//! `leathers` is a list with commas. Then only these are measured, on a piece without holes.
 
 use std::time::Instant;
 
@@ -61,7 +61,8 @@ fn main() {
     let leathers = leathers.split(',').filter_map(|id| catalog().leather(id));
     let later = leathers.map(|l| (l.id.as_str(), LeatherLook::for_leather(l), 0));
     let first = [0, 150, 0, 150].map(|count| ("veg_tan", LeatherLook::VEG_TAN, count));
-    for (name, look, count) in first.into_iter().chain(later) {
+    let later: Vec<_> = later.collect();
+    for (name, look, count) in if later.is_empty() { first.to_vec() } else { later } {
         let mut r = PieceRecord::new(PieceSpec::sample());
         r.spec.spacing_mm = leather_core::path_length(&r.spec.stitch_line) / 149.5;
         for p in r.spec.cut_line.clone() {
@@ -96,7 +97,7 @@ fn main() {
         }
         wait(&mut app, &target);
         wait(&mut app, &target);
-        const FRAMES: usize = 10;
+        const FRAMES: usize = 5;
         let (wall, used) = (Instant::now(), cpu());
         for _ in 0..FRAMES {
             app.update();

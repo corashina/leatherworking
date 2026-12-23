@@ -82,6 +82,22 @@ impl CoverTarget {
         log.full = self.is_full(log);
     }
 
+    /// True when this coat needs a dab here. Only for a tool that rubs. With `even`, a place that
+    /// only the side of the tool touched also needs one.
+    pub fn fills_gap(&self, log: &CoverLog, at: Point, even: bool) -> bool {
+        if self.shape.is_press() || self.shape == Shape::Ground {
+            return false;
+        }
+        let reach = self.reach_mm();
+        let dabs = || log.dabs.0.iter().filter(|d| d.pressure >= MIN_PRESSURE);
+        if even && !dabs().any(|d| d.at.is_within(0.45 * reach, at)) {
+            return true;
+        }
+        let is_open =
+            |p: &Point| at.is_within(reach, *p) && !dabs().any(|d| d.at.is_within(reach, *p));
+        self.samples().iter().any(is_open)
+    }
+
     /// The same as `covered(log) >= FULL`, but it stops early. It runs for each dab.
     fn is_full(&self, log: &CoverLog) -> bool {
         let (samples, reach) = (self.samples(), self.reach_mm());

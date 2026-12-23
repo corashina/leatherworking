@@ -1,7 +1,8 @@
 //! Takes close pictures of leathers without a window.
 //! `cargo run -p leather_render --example swatches -- [folder] [leathers] [width] [views]`
 //! `leathers` and `views` are lists with commas, or `all`: `/tmp/swatches suede_split 1600 near,edge`.
-//! Views: `near` is 5 cm wide, `macro` is 2 cm wide, `edge`, `bent`, and `work` with water and dye.
+//! Views: `near` is 5 cm wide, `macro` is 2 cm wide, `far` is 50 cm wide, `edge`, `bent`, and
+//! `work` with water and dye.
 
 use std::path::Path;
 use std::time::Duration;
@@ -24,22 +25,23 @@ use tool_models::Model;
 struct Saved(usize);
 
 /// Name, camera, target.
-const VIEWS: [(&str, Vec3, Vec3); 5] = [
+const VIEWS: [(&str, Vec3, Vec3); 6] = [
     ("near", Vec3::new(0.0, 2.9, 1.9), Vec3::new(0.0, 0.1, 0.0)),
     ("macro", Vec3::new(0.3, 1.15, 0.95), Vec3::new(0.3, 0.1, 0.1)),
     ("edge", Vec3::new(-1.0, 1.0, 4.2), Vec3::new(0.0, 0.05, 2.1)),
     ("bent", Vec3::new(-0.9, 5.6, 5.2), Vec3::new(0.0, 2.7, 0.4)),
     ("work", Vec3::new(0.0, 3.9, 3.3), Vec3::new(0.0, 0.1, 0.4)),
+    ("far", Vec3::new(0.0, 48.0, 8.0), Vec3::new(0.0, 0.0, 0.0)),
 ];
 
 fn p(x: f32, y: f32) -> Point {
     Point { x, y }
 }
 
-/// A sheet of 80 x 50 mm in the usual thickness.
+/// A sheet of 80 x 50 mm in the usual thickness. The `far` view has a large panel.
 fn sheet(leather: &Leather, view: &str) -> PieceDrawing {
     let thickness_mm = (leather.thickness_mm[0] + leather.thickness_mm[1]) / 2.0;
-    let (w, h) = (40.0, 25.0);
+    let (w, h) = if view == "far" { (260.0, 180.0) } else { (40.0, 25.0) };
     let mut piece = PieceView {
         outline: vec![p(-w, -h), p(w, -h), p(w, h), p(-w, h)],
         thickness_mm,

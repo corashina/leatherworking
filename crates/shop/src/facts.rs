@@ -1,5 +1,5 @@
 use leather_data::shape::bounds;
-use leather_data::{DESIGNS, Item, Job, Material, StepKind};
+use leather_data::{ColorUse, DESIGNS, Item, Job, Material, StepKind};
 
 use crate::catalog::{Facts, ItemFacts, LeatherNeeds, SizeMm};
 use crate::orders::WorkPart;
@@ -28,6 +28,7 @@ fn item_facts(data: &leather_data::Catalog, item: &Item) -> ItemFacts {
             tools: tools(&job, false),
             letters: job.steps().any(|step| step.action.stamps_letters()),
             parts: work_parts(&job),
+            colors: color_uses(&job),
         };
         facts.leathers.insert(suits.leather.clone(), needs);
         facts.optional_tools.extend(tools(&job, true));
@@ -56,6 +57,11 @@ fn work_parts(job: &Job) -> Vec<WorkPart> {
     };
     let stitches = has(&[Stitch]).then_some(WorkPart::Stitches);
     stitches.into_iter().chain(has(&[Sand, Bevel, FinishEdge]).then_some(WorkPart::Edges)).collect()
+}
+
+fn color_uses(job: &Job) -> Vec<ColorUse> {
+    let has = |what: &ColorUse| job.steps().any(|s| job.color_use(&s.action) == Some(*what));
+    ColorUse::ALL.into_iter().filter(has).collect()
 }
 
 /// The tools of all optional steps, or of all other steps. Each tool is in the list one time.

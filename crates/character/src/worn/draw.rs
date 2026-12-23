@@ -98,7 +98,7 @@ pub(crate) fn spawn(
         let mut entity = commands.spawn((
             layers.clone(),
             StillItem(part.drawings.clone()),
-            Transform::from_isometry(place),
+            Transform::from_isometry(place).with_scale(part.scale),
             ChildOf(skin.joints[part.bone]),
         ));
         if let Some(from) = part.hangs_from {

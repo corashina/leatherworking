@@ -7,7 +7,7 @@ use std::f32::consts::FRAC_PI_4;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use craft::HitTarget;
+use craft::{HitTarget, Target};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, MM_TO_WORLD, to_world};
 
@@ -37,6 +37,8 @@ const ZOOM_PER_LINE: f32 = 0.15;
 /// A browser gives about this many pixels for one line of the wheel.
 const PIXELS_PER_LINE: f32 = 100.0;
 const EASE_RATE: f32 = 12.0;
+/// The panel with the designs hides this part of the picture's width, at the left.
+const DESIGNS_PART: f32 = 0.4;
 
 /// The camera looks at `focus` on the top of the leather.
 #[derive(Clone, Copy)]
@@ -69,6 +71,12 @@ impl View {
         let distance_cm = (half.x / lens.x).max(half.y * NEW_PITCH.sin() / lens.y) + nearer;
         let focus = Point { x: middle.x, y: middle.y };
         Self { focus, yaw: 0.0, pitch: NEW_PITCH, distance_cm, top_mm }
+    }
+
+    /// Puts the centre of a new view in the part of the picture that has no panel.
+    fn go_beside_the_designs(&mut self, lens: Vec2) {
+        self.distance_cm /= 1.0 - DESIGNS_PART;
+        self.focus.x -= DESIGNS_PART * lens.x * self.distance_cm / MM_TO_WORLD;
     }
 
     /// True when a place is in the picture, and not at its edge.
@@ -223,6 +231,9 @@ pub fn move_camera(
     if shown.as_ref() != Some(&step.view) {
         *shown = Some(step.view.clone());
         *goal = View::show(step.work_area(), step.top_mm, lens);
+        if matches!(step.target, Target::Design { .. }) {
+            goal.go_beside_the_designs(lens);
+        }
         next.clone_from(&step.next);
         // A brush and a press are wide, so they can work in a far view.
         let exact_cm = EXACT_WIDTH_CM / (2.0 * lens.x);

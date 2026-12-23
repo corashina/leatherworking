@@ -448,7 +448,23 @@ impl ItemWork {
     fn cover(&mut self, plan: &Plan, at: Point, pressure: f32) -> Change {
         let Plan::Cover { targets, coats } = plan else { return Change::None };
         let Some(piece) = self.active_piece().map(str::to_string) else { return Change::None };
+        // A coat is full a little before its last place. The rest of the stroke still belongs to it.
+        let strokes = self.held.is_some();
         let logs = &mut self.current_mut().covers;
+        let is_last = |i: usize| {
+            let same = |l: &&CoverLog| l.target == logs[i].target && l.full;
+            logs.iter().filter(same).count() >= *coats
+        };
+        let gap = (0..logs.len()).find(|i| {
+            let target = &targets[logs[*i].target];
+            let is_near = target.piece == piece && target.distance(at) <= target.reach_mm();
+            logs[*i].full && is_near && target.fills_gap(&logs[*i], at, strokes || is_last(*i))
+        });
+        if let Some(gap) = gap {
+            targets[logs[gap].target].dab(&mut logs[gap], at, pressure);
+            self.held = Some(piece);
+            return Change::Marked;
+        }
         let full = |i| logs.iter().filter(|l| l.target == i && l.full).count();
         let nearest = (0..targets.len())
             .filter(|i| targets[*i].piece == piece && full(*i) < *coats)

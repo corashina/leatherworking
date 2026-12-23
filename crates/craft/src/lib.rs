@@ -34,6 +34,7 @@ pub use carve::{Carving, GROUND_REACH_MM};
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use gesture::*;
 pub use hide::*;
+pub use later::slits;
 pub use parts::{Part, Work, parts as parts_of};
 pub use plan::surface_reach_mm;
 pub use score::PartScores;
