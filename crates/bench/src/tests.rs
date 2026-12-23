@@ -1664,6 +1664,24 @@ fn space_goes_back_to_the_work_and_c_shows_the_full_piece() {
     assert!(view_width(&mut b) < 7.0, "half of the full piece");
 }
 
+/// The outline of the bookmark is long and goes away from the player.
+#[test]
+fn a_new_view_of_long_work_shows_the_work_and_not_the_table() {
+    let mut b = Game::empty();
+    let mut work = ItemWork::start("bookmark", "veg_tan", "AB").unwrap();
+    robot::play_step(&mut work, &Player::PERFECT);
+    work.apply(Gesture::NextStep).unwrap();
+    b.0.insert_resource(free_space());
+    b.0.insert_resource(Bench(work));
+    b.settle();
+    let piece = b.work().active_piece().unwrap().to_string();
+    let outline = b.work().piece_view(&piece).outline;
+    let (low, high) = leather_data::shape::bounds(&outline);
+    let line = |i: u8| Point { x: 0.0, y: low.y + (high.y - low.y) * f32::from(i) / 20.0 };
+    let seen = (0..=20).filter(|i| is_free(&mut b, line(*i))).count();
+    assert!(seen >= 13, "{seen} of 21 places are in the free part");
+}
+
 /// The tool stays at the mouse, and the leather moves below it.
 #[test]
 fn the_keys_move_the_leather_below_a_knife_that_cuts() {
