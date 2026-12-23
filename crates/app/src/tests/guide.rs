@@ -104,7 +104,7 @@ fn a_finished_level_gives_stars_and_opens_the_next_group() {
     let mut app = game_with_levels();
     let groups = &levels(&app).groups;
     assert_eq!(groups.len(), 6);
-    assert_eq!(groups.iter().map(|g| g.levels.len()).sum::<usize>(), 38);
+    assert_eq!(groups.iter().map(|g| g.levels.len()).sum::<usize>(), crate::views::ITEMS.len());
     assert!(groups[0].locked.is_none() && groups[1..].iter().all(|g| g.locked.is_some()));
     let catalog = app.world().resource::<Catalog>();
     assert_eq!(catalog.item("card_holder").unwrap().locked, groups[1].locked);
