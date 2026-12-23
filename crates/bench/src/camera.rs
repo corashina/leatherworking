@@ -163,6 +163,35 @@ impl View {
         self.put(ahead, free.center(), lens);
     }
 
+    /// Moves a view of the next place until the free frame shows the work and not the table beside
+    /// it. The next place stays in the frame.
+    fn stay_on(&mut self, (low, high): (Vec2, Vec2), next: Point, lens: Vec2, free: Rect) {
+        let mut best = *self;
+        let centre = self.offset(free.center(), lens);
+        let centre = Vec2::new(self.focus.x, self.focus.y) + centre;
+        let half_mm = free.half_size() * lens * self.distance_cm
+            / Vec2::new(1.0, self.pitch.sin())
+            / MM_TO_WORLD;
+        // A turned view shows more in one direction and less in the other.
+        let (sin, cos) = self.yaw.sin_cos();
+        let half_mm = Vec2::new(
+            (half_mm.x * cos).abs() + (half_mm.y * sin).abs(),
+            (half_mm.x * sin).abs() + (half_mm.y * cos).abs(),
+        );
+        let middle = (low + high) / 2.0;
+        let reach = ((high - low) / 2.0 + SPACE_MM - half_mm).max(Vec2::ZERO);
+        let on_work = centre.clamp(middle - reach, middle + reach);
+        // The near part of the leather looks larger, so the calculated place can be too far away.
+        for part in [1.0, 0.75, 0.5, 0.25] {
+            let place = centre.lerp(on_work, part);
+            best.put(Point { x: place.x, y: place.y }, free.center(), lens);
+            if best.sees(next, lens, free) {
+                *self = best;
+                return;
+            }
+        }
+    }
+
     fn transform(&self) -> Transform {
         let rotation = Quat::from_euler(EulerRot::YXZ, self.yaw, -self.pitch, 0.0);
         let back = rotation * Vec3::Z * self.distance_cm;
@@ -417,7 +446,10 @@ pub fn move_camera(
     if active && !on_button && keys.just_pressed(KeyCode::Space) {
         match &step.next {
             // The player keeps the distance. When the work is in the picture, the usual view comes.
-            Some(next) if !goal.sees(next.at, lens, free) => goal.go_to(next, lens, free),
+            Some(next) if !goal.sees(next.at, lens, free) => {
+                goal.go_to(next, lens, free);
+                goal.stay_on(step.work_area(), next.at, lens, free);
+            }
             _ => *shown = None,
         }
         goal.limit(&limits);
@@ -454,6 +486,7 @@ pub fn move_camera(
         {
             goal.distance_cm = exact_cm;
             goal.go_to(next, lens, free);
+            goal.stay_on(step.work_area(), next.at, lens, free);
             goal.limit(&limits);
         }
     }
@@ -464,6 +497,7 @@ pub fn move_camera(
             && !goal.sees(next.at, lens, free)
         {
             goal.go_to(next, lens, free);
+            goal.stay_on(step.work_area(), next.at, lens, free);
             goal.limit(&limits);
         }
     }
