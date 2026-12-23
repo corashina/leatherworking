@@ -59,6 +59,10 @@ impl Plugin for ToolModelsPlugin {
     }
 }
 
+/// Put it on a tool in the hand, together with its `Model`: the player sees the work through it.
+#[derive(Component, Default)]
+pub struct Clear;
+
 /// A moving part of a tool. It is on a child of the tool. Change `value`, and the part moves.
 #[derive(Component, Clone, Debug)]
 #[require(Transform, Visibility)]
@@ -95,6 +99,8 @@ struct Drawn {
     name: &'static str,
     mesh: Handle<Mesh>,
     material: Handle<ToolMaterial>,
+    /// The material for a tool that is `Clear`.
+    clear: Handle<ToolMaterial>,
 }
 
 #[derive(Component)]
@@ -102,6 +108,7 @@ struct Built(Model);
 
 /// A model that is new or has changed.
 type ToBuild = Or<(Changed<Model>, Without<Built>)>;
+type Asked<'a> = (Entity, &'a Model, Option<&'a Built>, Has<Clear>);
 
 fn add_parts(
     mut commands: Commands,
@@ -110,10 +117,10 @@ fn add_parts(
     mut materials: ResMut<Assets<ToolMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut wood: ResMut<WoodMaps>,
-    models: Query<(Entity, &Model, Option<&Built>), ToBuild>,
+    models: Query<Asked, ToBuild>,
 ) {
     let mut made_one = false;
-    for (entity, &model, built) in &models {
+    for (entity, &model, built, clear) in &models {
         if built.is_some_and(|b| b.0 == model) {
             continue;
         }
@@ -123,12 +130,12 @@ fn add_parts(
             Entry::Vacant(_) if made_one => continue,
             Entry::Vacant(free) => {
                 made_one = true;
-                let add = |surface: Surface| {
+                let add = |surface: Surface, point: Vec3| {
                     let mut material = surface.to_material();
                     if surface.baked {
                         wood.put_into(&mut material.extension, &mut images);
                     }
-                    materials.add(material)
+                    [materials.add(material), materials.add(surface.to_clear_material(point))]
                 };
                 free.insert(prepare(&build(model), &mut meshes, add))
             }
@@ -137,7 +144,7 @@ fn add_parts(
         tool.despawn_related::<Children>().insert((Built(model), RestPose(ready.rest)));
         tool.with_children(|children| {
             for part in &ready.parts {
-                let mut child = children.spawn(bundle(part));
+                let mut child = children.spawn(bundle(part, clear));
                 // The top hides the shadow of the bench, and a large shadow is slow to draw.
                 if model == Model::Bench {
                     child.insert(NotShadowCaster);
@@ -149,7 +156,7 @@ fn add_parts(
             for (joint, parts) in &ready.joints {
                 children.spawn((joint.clone(), joint.place())).with_children(|moving| {
                     for part in parts {
-                        moving.spawn(bundle(part));
+                        moving.spawn(bundle(part, clear));
                     }
                 });
             }
@@ -157,14 +164,15 @@ fn add_parts(
     }
 }
 
-fn bundle(part: &Drawn) -> impl Bundle {
-    (ToolPart(part.name), Mesh3d(part.mesh.clone()), MeshMaterial3d(part.material.clone()))
+fn bundle(part: &Drawn, clear: bool) -> impl Bundle {
+    let material = if clear { &part.clear } else { &part.material };
+    (ToolPart(part.name), Mesh3d(part.mesh.clone()), MeshMaterial3d(material.clone()))
 }
 
 fn prepare(
     model: &ToolModel,
     meshes: &mut Assets<Mesh>,
-    mut material: impl FnMut(Surface) -> Handle<ToolMaterial>,
+    mut material: impl FnMut(Surface, Vec3) -> [Handle<ToolMaterial>; 2],
 ) -> Ready {
     let mut draw = |part: &Part, offset: Vec3| -> Vec<Drawn> {
         let shape = part.shape.clone().placed(Transform::from_translation(offset)).finish();
@@ -179,10 +187,10 @@ fn prepare(
         };
         pieces
             .into_iter()
-            .map(|(shape, surface)| Drawn {
-                name: part.name,
-                mesh: meshes.add(shape.to_mesh()),
-                material: material(surface),
+            .map(|(shape, surface)| {
+                let mesh = meshes.add(shape.to_mesh());
+                let [material, clear] = material(surface, offset);
+                Drawn { name: part.name, mesh, material, clear }
             })
             .collect()
     };
