@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::bend::Bend;
+use crate::shaped::Shaped;
 
 /// Changes of shape, from the first to the last. Each one moves the result of the one before it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -17,6 +18,7 @@ enum Turn {
     Press(Press),
     Meet(Meet),
     Skin(Skin),
+    Shaped(Shaped),
 }
 
 /// A line on the flat piece where the mesh needs points: `normal` · p = `at`.
@@ -95,6 +97,11 @@ impl Form {
         self.0.is_empty()
     }
 
+    /// True when the piece has a form that its edge does not show.
+    pub fn is_shaped(&self) -> bool {
+        self.0.iter().any(|(_, turn)| matches!(turn, Turn::Shaped(_)))
+    }
+
     pub fn bend(&mut self, bend: Bend) {
         self.0.push((Isometry3d::IDENTITY, Turn::Bend(bend)));
     }
@@ -120,7 +127,12 @@ impl Form {
         self.0.push((to, Turn::Skin(skin)));
     }
 
-    /// The form of the mirrored piece: -x in place of x. A cone and a press have no second piece.
+    pub fn shape(&mut self, to: Isometry3d, shaped: Shaped) {
+        self.0.push((to, Turn::Shaped(shaped)));
+    }
+
+    /// The form of the mirrored piece: -x in place of x. A cone, a press and a shape have no second
+    /// piece.
     pub fn mirrored(&self) -> Self {
         let side = Vec3::new(-1.0, 1.0, 1.0);
         let turn = |(to, turn): &(Isometry3d, Turn)| {
@@ -136,7 +148,7 @@ impl Form {
                 }
                 Turn::Meet(meet) => Turn::Meet(meet.mirrored()),
                 Turn::Skin(skin) => Turn::Skin(skin.mirrored()),
-                Turn::Cone(_) | Turn::Press(_) => turn.clone(),
+                Turn::Cone(_) | Turn::Press(_) | Turn::Shaped(_) => turn.clone(),
             };
             (mirrored(*to), turn)
         };
@@ -157,6 +169,7 @@ impl Form {
                 Turn::Press(press) => press.place(at),
                 Turn::Meet(meet) => meet.place(at),
                 Turn::Skin(skin) => skin.place(at),
+                Turn::Shaped(shaped) => shaped.place(at),
             };
             let there = Isometry3d::new(moved.translation, moved.rotation * start.rotation);
             place = to.inverse() * there;
@@ -220,6 +233,7 @@ impl Turn {
                 let row = |i: i32| Row { normal, at: middle + meet.reach_mm * i as f32 / 8.0 };
                 (-8..=8).map(row).collect()
             }
+            Turn::Shaped(shaped) => shaped.rows(),
             Turn::Skin(skin) => {
                 let x = (0..skin.columns)
                     .map(|i| Row { normal: Vec2::X, at: skin.low.x + skin.step.x * i as f32 });

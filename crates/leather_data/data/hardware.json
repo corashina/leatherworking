@@ -215,5 +215,12 @@
     "size_mm": [900, 4, 4],
     "hole_mm": 0,
     "purpose": "It closes a boot with three pairs of eyelets."
+  },
+  {
+    "id": "leather_lace_60",
+    "name": "Leather lace, 60 cm",
+    "size_mm": [600, 3, 3],
+    "hole_mm": 4.0,
+    "purpose": "It pulls a pouch closed."
   }
 ]

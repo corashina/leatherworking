@@ -1,0 +1,215 @@
+{
+  "id": "tassel",
+  "name": "Tassel",
+  "tier": 1,
+  "stage": 2,
+  "about": "A rolled strip with a long fringe. It hangs from a key ring or a bag.",
+  "new_skill": "Cut an even fringe and roll it tightly.",
+  "minutes": 12,
+  "size_mm": [30, 132, 28],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 0.8, "inner_mm": 0.8},
+    {"leather": "deerskin", "edge": "raw", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "patent", "edge": "paint", "outer_mm": 1, "inner_mm": 1},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 1, "inner_mm": 1}
+  ],
+  "unsuitable": [
+    {
+      "leathers": [
+        "embossed_cowhide",
+        "water_buffalo",
+        "bridle",
+        "harness",
+        "latigo",
+        "sole_leather",
+        "shell_cordovan"
+      ],
+      "why": "This leather is too thick or too firm. It does not roll tightly."
+    },
+    {"leathers": ["rawhide"], "why": "Rawhide is too stiff. It opens again after you roll it."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair keeps the layers apart. The glue does not hold."
+    },
+    {
+      "leathers": ["lambskin_nappa", "garment_cowhide"],
+      "why": "This leather stretches too much. The loop becomes longer when you use it."
+    }
+  ],
+  "base": "skirt",
+  "pieces": [
+    {
+      "id": "skirt",
+      "name": "Fringe",
+      "material": {"main": "outer"},
+      "outline": [
+        [-55.0, -45.0],
+        [-45.6, -45.0],
+        [-45.0, 20.0],
+        [-44.4, -45.0],
+        [-35.6, -45.0],
+        [-35.0, 20.0],
+        [-34.4, -45.0],
+        [-25.6, -45.0],
+        [-25.0, 20.0],
+        [-24.4, -45.0],
+        [-15.6, -45.0],
+        [-15.0, 20.0],
+        [-14.4, -45.0],
+        [-5.6, -45.0],
+        [-5.0, 20.0],
+        [-4.4, -45.0],
+        [4.4, -45.0],
+        [5.0, 20.0],
+        [5.6, -45.0],
+        [14.4, -45.0],
+        [15.0, 20.0],
+        [15.6, -45.0],
+        [24.4, -45.0],
+        [25.0, 20.0],
+        [25.6, -45.0],
+        [34.4, -45.0],
+        [35.0, 20.0],
+        [35.6, -45.0],
+        [44.4, -45.0],
+        [45.0, 20.0],
+        [45.6, -45.0],
+        [55.0, -45.0],
+        [55.0, 45.0],
+        [-55.0, 45.0]
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 90
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "material": {"main": "outer"},
+      "outline": {"rect": [8, 84]},
+      "place": {"at": [-50.0, 65.0], "layer": 1},
+      "firm_deg": 90
+    }
+  ],
+  "folds": [
+    {"id": "loop", "piece": "loop", "line": [[-4, 0], [4, 0]], "angle_deg": -180, "radius_mm": 2.5}
+  ],
+  "fittings": [
+    {"id": "ring", "hardware": "split_ring_25", "on": "loop", "at": [0, 0]}
+  ],
+  "closed": {
+    "rolled": {
+      "piece": "skirt",
+      "around": "loop",
+      "inside_mm": 9,
+      "gap_mm": 0.15,
+      "fringe_from": 20.0
+    }
+  },
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["skirt", "loop"]},
+      "tools": [],
+      "note": "The back of the leather shows in the fringe. Look for a clean back."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["skirt", "loop"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Mark the line where the fringe stops. Then mark each cut.",
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "mark_soft",
+      "action": {"do": "mark", "pieces": ["skirt", "loop"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Hold soft leather flat with the ruler. Mark the end of the fringe first.",
+      "when": {"edge": ["raw"]}
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["skirt", "loop"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat"],
+      "note": "Start each cut at the line. Pull the knife to the lower edge."
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["skirt", "loop"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the two sides of each strip.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_loop",
+      "action": {"do": "sand", "edges": [{"piece": "loop"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_loop",
+      "action": {"do": "bevel", "edges": [{"piece": "loop"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_loop",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "loop"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish only the loop. The fringe keeps its cut edges.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_loop",
+      "action": {"do": "finish_edge", "edges": [{"piece": "loop"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish only the loop. The fringe keeps its cut edges.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_loop",
+      "action": {"do": "fold", "fold": "loop"},
+      "tools": ["bone_folder"],
+      "note": "Put the ring on the loop before you bend it."
+    },
+    {"id": "ring", "action": {"do": "set_hardware", "fittings": ["ring"]}, "tools": []},
+    {
+      "id": "glue_loop",
+      "action": {
+        "do": "glue",
+        "join": ["skirt", "loop"],
+        "edges": [{"piece": "loop", "from": [-4, -42], "to": [4, -42]}],
+        "width_mm": 18,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "The two ends of the loop go on the corner of the fringe piece."
+    },
+    {
+      "id": "glue_roll",
+      "action": {
+        "do": "glue",
+        "join": ["skirt"],
+        "edges": [{"piece": "skirt", "from": [55.0, 45.0], "to": [-55.0, 45.0]}],
+        "width_mm": 20,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue on the plain part above the fringe. Roll it tightly around the loop."
+    }
+  ]
+}

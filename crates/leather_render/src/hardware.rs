@@ -16,6 +16,9 @@ use crate::ring::{ring_mesh, ring_radius_mm};
 use crate::zip::{Zip, zip_meshes};
 
 /// A part at its place on the bench, in world units.
+/// The radius of a leather lace.
+pub const LACE_MM: f32 = 1.4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fitted {
     pub what: What,
@@ -31,6 +34,8 @@ pub enum What {
     Zip(Zip),
     /// The lines of a lace, in mm.
     Lace(Vec<Vec<Vec3>>),
+    /// The lines of a round leather lace, in mm.
+    LeatherLace(Vec<Vec<Vec3>>),
 }
 
 impl Fitted {
@@ -55,10 +60,12 @@ pub enum Metal {
     Horn,
     Cloth,
     Dark,
+    Leather,
 }
 
 impl Metal {
-    const ALL: [Metal; 5] = [Metal::Brass, Metal::Steel, Metal::Horn, Metal::Cloth, Metal::Dark];
+    const ALL: [Metal; 6] =
+        [Metal::Brass, Metal::Steel, Metal::Horn, Metal::Cloth, Metal::Dark, Metal::Leather];
 
     fn material(self) -> StandardMaterial {
         let (color, metallic, perceptual_roughness) = match self {
@@ -67,6 +74,7 @@ impl Metal {
             Metal::Horn => (Color::srgb(0.13, 0.085, 0.055), 0.0, 0.28),
             Metal::Cloth => (Color::srgb(0.10, 0.085, 0.075), 0.0, 0.95),
             Metal::Dark => (Color::srgb(0.06, 0.06, 0.065), 0.3, 0.45),
+            Metal::Leather => (Color::srgb(0.33, 0.19, 0.11), 0.0, 0.6),
         };
         StandardMaterial { base_color: color, metallic, perceptual_roughness, ..default() }
     }
@@ -95,6 +103,11 @@ impl Stock {
                 let mut mesh = Builder::default();
                 lines.iter().for_each(|line| wire(&mut mesh, line, |_| 1.4, false));
                 add(vec![(mesh.build(), Metal::Cloth)])
+            }
+            What::LeatherLace(lines) => {
+                let mut mesh = Builder::default();
+                lines.iter().for_each(|line| wire(&mut mesh, line, |_| LACE_MM, false));
+                add(vec![(mesh.build(), Metal::Leather)])
             }
             What::Clip => self.meshes.entry("clip".into()).or_insert_with(|| add(clip())).clone(),
             What::Hardware(id) => {
@@ -486,7 +499,7 @@ mod tests {
     fn each_part_has_a_model_that_looks_out() {
         for hardware in &catalog().hardware {
             let models = model(&hardware.id);
-            let own_drawing = hardware.id.contains("zip") || hardware.id.contains("lace_90");
+            let own_drawing = hardware.id.contains("zip") || hardware.id.contains("_lace_");
             assert!(own_drawing || !models.is_empty(), "{}", hardware.id);
             for (mesh, _) in &models {
                 assert_looks_out(mesh, &hardware.id);

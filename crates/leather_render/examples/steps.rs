@@ -79,8 +79,8 @@ fn main() {
                 break;
             }
         }
-        // The new shapes need some frames.
-        for _ in 0..4 {
+        // The new shapes and the shader of a new leather need some frames.
+        for _ in 0..25 {
             app.update();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

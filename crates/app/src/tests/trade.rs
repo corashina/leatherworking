@@ -151,8 +151,8 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     for _ in 0..2 {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
     }
-    let line = "New: you can make a card holder, coin pouch, glasses case or passport cover. \
-                First buy its tools in the shop.";
+    let line = "New: you can make a card holder, coin pouch, glasses case, passport cover, \
+                valet tray, drawstring pouch or phone sleeve. First buy its tools in the shop.";
     assert_eq!(notice(&app), line);
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
     app.update();
