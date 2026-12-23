@@ -3,6 +3,8 @@
 //! `names` is a list with commas, or `all`. See `SHOTS`. Other names:
 //! `page_1` is a page of the shelf with all items of the game, in different leathers and colours.
 //! `result:tote:bridle:thread=red+edge=black` and `photo:tote:bridle:` show any item.
+//! `leather:tote:bridle:` shows any item on the leather screen. `SIDE=near` or `SIDE=back` turns
+//! it. `TEXT=150` is the size of the text.
 //! `THINGS=mug,flowers` puts things in the room. `SIMPLE=1` shows the simple room. `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
 use bevy::asset::RenderAssetUsages;
@@ -17,15 +19,19 @@ use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin};
 use craft::robot::{Player, Style, finish, gestures, play_step};
 use craft::{Gesture, ItemWork};
+use game_ui::nav::{ModelSide, ModelView};
 use game_ui::view::{
-    ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem, SoldItem, Stages,
+    Catalog, ChangeView, Choice, ExerciseResult, ItemView, LeatherAbout, LeatherView, Notice,
+    ResultView, Shelf, ShelfItem, SoldItem, Stages,
 };
-use game_ui::{GameUiPlugin, Panel, Place, Screens, Settings};
+use game_ui::{Canvas, GameUiPlugin, Panel, Place, Screens, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ContractPlugin, RoomThings, SceneReady};
 use leather_data::{ColorUse, catalog};
 use leather_render::{LeatherRenderPlugin, finished};
-use workshop::{ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
+use workshop::{
+    ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, StandModel, WorkshopPlugin,
+};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
@@ -130,7 +136,9 @@ fn main() {
         ))
         .id();
     let simple_room = std::env::var_os("SIMPLE").is_some();
-    app.insert_resource(Settings { simple_room, ..default() });
+    let text_size = std::env::var("TEXT").ok().and_then(|s| s.parse().ok()).unwrap_or(100);
+    app.insert_resource(Settings { simple_room, text_size, less_motion: true, ..default() });
+    app.insert_resource(Canvas(Vec2::new(1280.0, 720.0)));
     if let Ok(things) = std::env::var("THINGS") {
         app.insert_resource(RoomThings(things.split(',').map(Into::into).collect()));
     }
@@ -189,6 +197,12 @@ fn main() {
                 world.resource_mut::<Screens>().go(Place::Choose);
                 app.update();
                 app.world_mut().resource_mut::<Screens>().go(Place::Result);
+            }
+            Show::Item(Place::Leather, work) => {
+                world.remove_resource::<Bench>();
+                fill_leathers(world, work);
+                world.resource_mut::<StandModel>().0 = Some(finished(work).item);
+                world.resource_mut::<Screens>().go(Place::Leather);
             }
             Show::Item(place, work) => {
                 world.insert_resource(Bench((**work).clone()));
@@ -289,6 +303,7 @@ fn other(name: &str) -> Option<Show> {
     let place = match place {
         "result" => Place::Result,
         "photo" => Place::Photo,
+        "leather" => Place::Leather,
         _ => return None,
     };
     Some(Show::Item(place, Box::new(styled(item, leather, &Style::parse(style)?))))
@@ -341,6 +356,34 @@ fn uneven(exercise: &str) -> ItemWork {
         work.apply(Gesture::NextStep).expect("the step is complete");
     }
     work
+}
+
+/// The names of the real data. `app` adds all facts.
+fn fill_leathers(world: &mut World, work: &ItemWork) {
+    let item = &work.job().item;
+    let leathers = catalog().leathers.iter().map(|leather| LeatherView {
+        id: leather.id.clone(),
+        name: leather.name.clone(),
+        about: LeatherAbout {
+            kind: leather.name.clone(),
+            look: Some(leather.look.clone()),
+            used_for: leather.used_for.clone(),
+            tip: leather.tip.clone(),
+            firmness: leather.firmness,
+            thickness_mm: Some(leather.thickness_mm),
+            ..default()
+        },
+        ..default()
+    });
+    let item = ItemView { id: item.id.clone(), name: item.name.clone(), ..default() };
+    let choice = Choice { item: Some(item.id.clone()), leather: Some(work.leather().into()) };
+    world.insert_resource(Catalog { items: vec![item], leathers: leathers.collect(), ..default() });
+    world.insert_resource(choice);
+    world.resource_mut::<ModelView>().side = match std::env::var("SIDE").as_deref() {
+        Ok("near") => ModelSide::Near,
+        Ok("back") => ModelSide::Back,
+        _ => ModelSide::Full,
+    };
 }
 
 type Kind = (&'static str, &'static str, &'static str, &'static str);

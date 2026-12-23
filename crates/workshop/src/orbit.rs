@@ -1,4 +1,5 @@
-//! At the result and in the photo mode, the player can turn the view around the finished item.
+//! At the result, in the photo mode and on the leather screen, the player can turn the view around
+//! the finished item.
 //! `bench` moves the camera only while there is a step to do, so the two never work together.
 
 use std::f32::consts::{FRAC_PI_4, PI, TAU};
@@ -6,9 +7,13 @@ use std::f32::consts::{FRAC_PI_4, PI, TAU};
 use bevy::camera::SubCameraView;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
-use game_ui::{MouseOnUi, Place, Screens, Settings};
+use game_ui::nav::{ModelSide, ModelView};
+use game_ui::screens::model_space;
+use game_ui::{Canvas, MouseOnUi, Place, Screens, Settings};
 use leather_core::ecs::BenchCamera;
 use leather_render::Drawings;
+
+use crate::stand::OnStand;
 
 /// The lowest view is almost flat, so the player sees the room behind the item.
 const PITCH: (f32, f32) = (0.06, 1.55);
@@ -34,6 +39,18 @@ const FIRST: View = View { yaw: 0.4, pitch: 0.3, zoom: 1.0 };
 /// From here, the player sees all marks of an exercise.
 const ABOVE: View = View { yaw: 0.0, pitch: 1.15, zoom: 1.0 };
 
+/// The sides of the item on its stand. It turns slowly by itself until the player turns it.
+const ON_STAND: View = View { yaw: 0.35, pitch: 0.2, zoom: 1.0 };
+const TURN_PER_SECOND: f32 = 0.22;
+
+fn side_view(side: ModelSide) -> View {
+    match side {
+        ModelSide::Full => ON_STAND,
+        ModelSide::Near => View { yaw: 0.22, pitch: 0.12, zoom: 0.5 },
+        ModelSide::Back => View { yaw: PI - 0.35, ..ON_STAND },
+    }
+}
+
 #[derive(Resource)]
 pub(crate) struct Orbit {
     wanted: View,
@@ -45,6 +62,10 @@ pub(crate) struct Orbit {
     dragged: Option<f32>,
     /// The player clicked here, in the window.
     pub clicked: Option<Vec2>,
+    /// The item turns by itself.
+    spins: bool,
+    /// The last click on a side of the item, as in `ModelView`.
+    side: Option<u32>,
 }
 
 impl Default for Orbit {
@@ -56,6 +77,8 @@ impl Default for Orbit {
             radius: 5.0,
             dragged: None,
             clicked: None,
+            spins: false,
+            side: None,
         }
     }
 }
@@ -96,11 +119,13 @@ pub(crate) fn turn(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     windows: Query<&Window>,
+    (on_stand, model, canvas): (Res<OnStand>, Res<ModelView>, Res<Canvas>),
     mut orbit: ResMut<Orbit>,
     camera: Single<(&mut Camera, &Projection, &mut Transform), With<BenchCamera>>,
 ) {
     let (mut camera, projection, mut transform) = camera.into_inner();
-    if !matches!(screens.place(), Place::Result | Place::Photo) {
+    let is_stand = screens.place() == Place::Leather;
+    if !is_stand && !matches!(screens.place(), Place::Result | Place::Photo) {
         if orbit.now.is_some() {
             *orbit = Orbit::default();
             camera.sub_camera_view = None;
@@ -108,7 +133,20 @@ pub(crate) fn turn(
         return;
     }
     let orbit = &mut *orbit;
-    if (drawings.is_changed() || orbit.now.is_none())
+    if is_stand {
+        if let Some((low, high)) = on_stand.0 {
+            orbit.centre = (low + high) / 2.0;
+            orbit.radius = ((high - low).length() / 2.0).max(1.0);
+        }
+        if orbit.side.replace(model.clicks) != Some(model.clicks) {
+            orbit.wanted = side_view(model.side);
+            orbit.spins = model.side == ModelSide::Full;
+        }
+        let still = settings.as_ref().is_some_and(|s| s.less_motion);
+        if orbit.spins && !still && orbit.dragged.is_none() {
+            orbit.wanted.yaw = wrap(orbit.wanted.yaw - TURN_PER_SECOND * time.delta_secs());
+        }
+    } else if (drawings.is_changed() || orbit.now.is_none())
         && let Some((low, high)) = drawings.bounds()
     {
         orbit.centre = (low + high) / 2.0;
@@ -127,6 +165,7 @@ pub(crate) fn turn(
             *dragged += motion.delta.length();
             if *dragged > CLICK_PX {
                 orbit.wanted.turn(motion.delta);
+                orbit.spins = false;
             }
             if !buttons.any_pressed(either) {
                 if *dragged <= CLICK_PX && buttons.just_released(MouseButton::Left) {
@@ -145,14 +184,27 @@ pub(crate) fn turn(
 
     let Some(size) = camera.physical_target_size().filter(|s| s.min_element() > 0) else { return };
     // The sheet covers the right side. The item is in the middle of the free part.
-    let sheet = sheet_px(size, ui_scale.0 * camera.target_scaling_factor().unwrap_or(1.0));
-    let offset = Vec2::new(sheet / 2.0, 0.0);
+    let scale = ui_scale.0 * camera.target_scaling_factor().unwrap_or(1.0);
+    let free = if is_stand {
+        let text_size = settings.as_ref().map_or(100, |s| s.text_size);
+        let space = model_space(canvas.0, text_size);
+        // The window can be a little larger than the canvas.
+        Rect::from_corners(space.min * scale, space.max * scale)
+    } else {
+        Rect::new(0.0, 0.0, size.x as f32 - sheet_px(size, scale), size.y as f32)
+    };
+    let offset = (size.as_vec2() / 2.0 - free.center()).round();
     if camera.sub_camera_view.as_ref().is_none_or(|v| v.full_size != size || v.offset != offset) {
         camera.sub_camera_view = Some(SubCameraView { full_size: size, offset, size });
     }
     let fov = if let Projection::Perspective(p) = projection { p.fov } else { FRAC_PI_4 };
-    let free = (size.x as f32 - sheet).min(size.y as f32) / size.y as f32;
-    let distance = orbit.radius * 1.12 / ((fov / 2.0).tan() * free) * orbit.wanted.zoom;
+    let free = free.size() / size.y as f32;
+    let tan = (fov / 2.0).tan();
+    let full = match on_stand.0.filter(|_| is_stand) {
+        Some((low, high)) => fill_distance(high - low, tan * free),
+        None => orbit.radius * 1.12 / (tan * free.min_element()),
+    };
+    let distance = full * orbit.wanted.zoom;
     let wanted = Vec3::new(orbit.wanted.yaw, orbit.wanted.pitch, distance.max(NEAREST_CM));
 
     let (mut now, mut at) = orbit.now.unwrap_or_else(|| start(&transform, orbit.centre));
@@ -166,6 +218,16 @@ pub(crate) fn turn(
     let turn = Quat::from_euler(EulerRot::YXZ, now.x, -now.y, 0.0);
     let from = at + turn * Vec3::Z * now.z;
     transform.set_if_neq(Transform::from_translation(from).with_rotation(turn));
+}
+
+/// The distance from which an item fills the free part of the picture on each of its sides. `tan` is
+/// half of the free size at a distance of 1.
+fn fill_distance(size: Vec3, tan: Vec2) -> f32 {
+    let half = Vec2::new(size.xz().length(), size.y) / 2.0;
+    // The view is a little from above, so the depth also needs some height.
+    let high = half.y * ON_STAND.pitch.cos() + half.x * ON_STAND.pitch.sin();
+    // The nearest part looks larger.
+    (half.x / tan.x).max(high / tan.y) * 1.12 + half.x * 0.5
 }
 
 /// The view of a new item, with the item in the middle.
@@ -201,7 +263,12 @@ pub(crate) fn tour(
 ) {
     let has_view = matches!(
         screens.place(),
-        Place::Bench | Place::Result | Place::Photo | Place::Shelf | Place::Character
+        Place::Bench
+            | Place::Result
+            | Place::Photo
+            | Place::Shelf
+            | Place::Character
+            | Place::Leather
     );
     if tour.0 && !has_view {
         let still = settings.is_some_and(|s| s.less_motion);
@@ -253,6 +320,16 @@ mod tests {
         for i in 0..500 {
             let at = tour_view(i as f32).translation;
             assert_eq!(at, at.clamp(low, high));
+        }
+    }
+
+    #[test]
+    fn a_low_or_high_item_fills_the_picture() {
+        let tan = Vec2::new(0.35, 0.2);
+        for size in [Vec3::new(9.0, 7.0, 2.0), Vec3::new(3.0, 14.0, 3.0), Vec3::splat(20.0)] {
+            let distance = fill_distance(size, tan);
+            let share = size.xy() / 2.0 / (distance * tan);
+            assert!((0.5..0.95).contains(&share.max_element()), "{size}: {share}");
         }
     }
 

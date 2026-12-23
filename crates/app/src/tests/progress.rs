@@ -58,7 +58,7 @@ fn shop_now(app: &App) -> &Shop {
     save(app).shop()
 }
 
-/// The main button of the first screen can be used.
+/// The main button of the leather screen can be used.
 pub fn can_start(app: &App) -> Result<(), String> {
     let choice = app.world().resource::<Choice>();
     choice.check(app.world().resource::<Catalog>()).map(drop).map_err(|e| format!("{e:?}"))
@@ -78,7 +78,7 @@ pub fn rich(app: &mut App, tier: u8) {
 fn open_level(app: &mut App, item: &str) -> Result<(), String> {
     click(app, Do::PickLevel(item.into()));
     let choice = |app: &App| app.world().resource::<Choice>().leather.clone();
-    if place(app) == Place::Choose && can_start(app).is_err() {
+    if place(app) == Place::Leather && can_start(app).is_err() {
         let to_buy = app.world().resource::<Catalog>().to_buy.clone();
         let Some(to_buy) = to_buy.filter(|list| list.can_pay) else {
             return Err(format!("{item}: nothing to buy, {:?} {:?}", choice(app), can_start(app)));
@@ -86,7 +86,7 @@ fn open_level(app: &mut App, item: &str) -> Result<(), String> {
         click(app, Do::Send(UiAction::BuyAll(to_buy.offers)));
         can_start(app).map_err(|e| format!("{item}: bought, {:?} {e}", choice(app)))?;
     }
-    if place(app) == Place::Choose {
+    if place(app) == Place::Leather {
         click(app, Do::Start);
     }
     if place(app) == Place::Bench { Ok(()) } else { Err(format!("{item}: {}", notice(app))) }
@@ -178,7 +178,6 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
     let world = app.world();
     match place {
         Place::Choose => {
-            let catalog = world.resource::<Catalog>();
             let item = r.pick(&ITEMS).unwrap();
             let open: Vec<_> = ITEMS
                 .iter()
@@ -188,6 +187,17 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             for _ in 0..3 {
                 controls.push(Do::PickLevel((*r.pick(&open).unwrap()).into()));
             }
+            let free = world.resource::<Stages>().free;
+            controls.push(Do::Send(UiAction::SetFreeMode(!free)));
+            controls.push(Do::Go(Place::Shelf));
+            // Free mode does not have these.
+            if !free {
+                controls.extend([Place::Shop, Place::Orders].map(Do::Go));
+            }
+            controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
+        }
+        Place::Leather => {
+            let catalog = world.resource::<Catalog>();
             let leathers: Vec<_> = catalog.leathers.iter().map(|l| l.id.clone()).collect();
             controls.push(Do::SelectLeather(r.pick(&leathers).unwrap()));
             if can_start(app).is_ok() {
@@ -196,15 +206,13 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
                 let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
                 controls.extend([buy.clone(), buy]);
             }
-            let free = world.resource::<Stages>().free;
-            controls.push(Do::Send(UiAction::SetFreeMode(!free)));
-            controls.extend([Place::Shelf, Place::Plan, Place::Plan].map(Do::Go));
+            controls.extend([Place::Plan, Place::Plan].map(Do::Go));
             // Free mode does not have these.
-            if !free {
+            if !world.resource::<Stages>().free {
                 controls.push(Do::Practice);
-                controls.extend([Place::Shop, Place::Orders].map(Do::Go));
+                controls.push(Do::Go(Place::Shop));
             }
-            controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
+            controls.push(Do::Go(Place::Choose));
         }
         Place::Shop => {
             let shop = world.resource::<ShopView>();
@@ -295,7 +303,7 @@ fn assert_can_continue(app: &mut App) {
     go(app, Place::Choose);
     let Some(job) = shop_now(app).job(Mode::Shop).cloned() else { return };
     click(app, Do::PickLevel(job.item.clone()));
-    if place(app) == Place::Choose {
+    if place(app) == Place::Leather {
         assert_eq!(can_start(app), Ok(()), "{job:?}");
         click(app, Do::Start);
     }
@@ -311,7 +319,7 @@ fn assert_free_mode_works(app: &mut App) {
     let before = shop_now(app).clone();
     click(app, Do::SelectLeather("goatskin".into()));
     click(app, Do::PickLevel("shoulder_bag".into()));
-    if place(app) == Place::Choose {
+    if place(app) == Place::Leather {
         assert_eq!(can_start(app), Ok(()));
         click(app, Do::Start);
     }
@@ -327,9 +335,9 @@ fn assert_free_mode_works(app: &mut App) {
 fn assert_can_earn(app: &mut App) {
     go(app, Place::Choose);
     let before = coins(app);
-    click(app, Do::SelectLeather("veg_tan/scrap".into()));
     click(app, Do::PickLevel("key_fob".into()));
-    if place(app) == Place::Choose && !app.world().resource::<Screens>().is_open(Panel::Question) {
+    if place(app) == Place::Leather {
+        click(app, Do::SelectLeather("veg_tan/scrap".into()));
         assert_eq!(can_start(app), Ok(()));
         click(app, Do::Start);
     }
@@ -394,12 +402,12 @@ fn the_player_can_start_a_bad_item_again() {
     play(&mut app, "end", CAREFUL);
     assert!(app.world().resource::<ResultView>().quality >= 60);
 
-    // The bought sheet has no space for a second item, so the first screen says what to buy.
+    // The bought sheet has no space for a second item, so the leather screen says what to buy.
     rich(&mut app, 3);
     open_level(&mut app, "folding_wallet").unwrap();
     play(&mut app, "mark", CAREFUL);
     act(&mut app, UiAction::StartOver);
-    assert_eq!((place(&app), shop_now(&app).job(Mode::Shop)), (Place::Choose, None));
+    assert_eq!((place(&app), shop_now(&app).job(Mode::Shop)), (Place::Leather, None));
     assert_eq!(app.world().resource::<Choice>().item.as_deref(), Some("folding_wallet"));
     let catalog = app.world().resource::<Catalog>();
     assert!(catalog.to_buy.as_ref().is_some_and(|list| list.can_pay));
@@ -439,7 +447,7 @@ fn a_weak_player_opens_the_next_group_with_five_items() {
         let locked = levels_locked(&app);
         assert!(locked.is_some_and(|line| line.contains("or 5 with any quality")), "{count}");
         click(&mut app, Do::PickLevel("key_fob".into()));
-        if place(&app) == Place::Choose {
+        if place(&app) == Place::Leather {
             click(&mut app, Do::Start);
         }
         play(&mut app, "end", Player { error_mm: 4.0, tension: 2.0 });

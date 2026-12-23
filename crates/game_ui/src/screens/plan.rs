@@ -191,7 +191,7 @@ fn pay(p: &mut ChildSpawnerCommands, theme: &Theme, plan: &PlanView) {
     }
     let node = Node { justify_content: JustifyContent::SpaceBetween, ..wrapped_row(10.0) };
     p.spawn(node).with_children(|p| {
-        button(p, theme, ButtonLook::Normal, "Back").insert(Do::Go(Place::Choose));
+        button(p, theme, ButtonLook::Normal, "Back").insert(Do::Go(Place::Leather));
         if plan.ready {
             button(p, theme, ButtonLook::Main, "Start").insert(Do::Start);
         } else if let Some(to_buy) = to_buy {

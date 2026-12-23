@@ -3,6 +3,7 @@
 mod exercises;
 mod free;
 mod guide;
+mod leather;
 mod orders;
 mod plan;
 mod progress;

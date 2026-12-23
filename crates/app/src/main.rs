@@ -9,6 +9,7 @@ mod flow;
 mod guide;
 mod levels;
 mod measure;
+mod model;
 mod orders;
 mod own_sheet;
 mod photos;
@@ -98,6 +99,7 @@ impl Plugin for GamePlugin {
                 guide::GuidePlugin,
                 show_me::ShowMePlugin,
                 (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin),
+                model::ModelPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))

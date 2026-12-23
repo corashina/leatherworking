@@ -4,13 +4,14 @@ Goal: the player learns how much leather an item needs in real life.
 
 ## In the game
 
-1. The page `Place::Plan` shows the cutting list: each piece with its size and its area.
-2. It adds the waste and gives the leather to buy.
-3. The player selects a sheet from the sizes of the shop. The page does not tell the answer first.
-4. The page draws the sheet with all pieces to scale. It tells if they fit, and if a different size costs less.
-5. One button buys the sheet and the missing tools. Then the same page starts the item.
-6. In the layout step, the bench shows the size of the sheet and of each pattern.
-7. The result tells what to buy at home.
+1. The leather screen shows the amount of leather. Its buttons "Plan the leather" and "Cutting list" open the page `Place::Plan`.
+2. The page shows the cutting list: each piece with its size and its area.
+3. It adds the waste and gives the leather to buy.
+4. The player selects a sheet from the sizes of the shop. The page does not tell the answer first.
+5. The page draws the sheet with all pieces to scale. It tells if they fit, and if a different size costs less.
+6. One button buys the sheet and the missing tools. Then the same page starts the item.
+7. In the layout step, the bench shows the size of the sheet and of each pattern.
+8. The result tells what to buy at home.
 
 The setting "Sizes" selects centimetres or inches. Centimetres are the default.
 

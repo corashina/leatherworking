@@ -168,3 +168,19 @@ fn the_bench_and_the_result_show_real_sizes() {
     let used = app.world().resource::<LeatherUsed>().0.as_ref().unwrap();
     assert!(used.contains(" dm² of ") && used.contains("Buy a sheet of "), "{used}");
 }
+
+#[test]
+fn the_leather_screen_shows_the_amount_and_when_to_plan() {
+    let mut app = full_game();
+    rich(&mut app, 3);
+    open_plan(&mut app, "folding_wallet", "veg_tan");
+    click(&mut app, Do::Go(Place::Leather));
+    let catalog = app.world().resource::<Catalog>();
+    let amount = catalog.amount.as_ref().unwrap();
+    assert!(amount.contains(" dm² for ") && amount.ends_with(" thick"), "{amount}");
+    assert!(catalog.to_buy.as_ref().unwrap().needs_leather);
+    app.world_mut().resource_mut::<Settings>().units = Units::Inches;
+    settle(&mut app);
+    let amount = app.world().resource::<Catalog>().amount.clone().unwrap();
+    assert!(amount.contains(" sq ft for "), "{amount}");
+}

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 bevy.workspace = true
+craft = { workspace = true, features = ["bevy"] }
 game_ui.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 miniz_oxide = "0.8"
@@ -15,5 +16,4 @@ leather_render.workspace = true
 tool_models.workspace = true
 
 [dev-dependencies]
-craft = { workspace = true, features = ["bevy"] }
 leather_data.workspace = true

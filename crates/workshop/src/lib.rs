@@ -8,7 +8,8 @@
 //!    the layer `SHELF_LAYER` while `Place::Shelf` is open.
 //! 4. `RoomTour` shows the full room behind the screens that have no 3D things, for example the
 //!    choice of the item. The camera moves slowly. `RoomTour(false)` stops it.
-//! 5. `leather_core::ecs::RoomThings` holds the ids of the things that the player has in the room.
+//! 5. On the leather screen, fill `StandModel` with the finished item. The player can turn it.
+//! 6. `leather_core::ecs::RoomThings` holds the ids of the things that the player has in the room.
 //!
 //! At the bench, this crate changes no light and no camera. The light of the room is in files, so
 //! the room costs little time. `tools/room3d` makes these files.
@@ -23,6 +24,7 @@ mod room;
 mod shelf;
 mod shelf_screen;
 mod small_photo;
+mod stand;
 mod things;
 
 use bevy::prelude::*;
@@ -36,6 +38,7 @@ pub use photo::PhotoLook;
 pub use room::RoomLight;
 pub use shelf::{SHELF_LAYER, ShelfModels, WantedItems};
 pub use small_photo::{ItemPhoto, NewSmallPhoto, SMALL_PHOTO};
+pub use stand::StandModel;
 pub use things::thing_ids;
 
 /// The mesh of a shape for a usual material. The tool material reads its marks from the colours of
@@ -61,6 +64,8 @@ impl Plugin for WorkshopPlugin {
             .init_resource::<WantedItems>()
             .init_resource::<shelf::Page>()
             .init_resource::<shelf::Under>()
+            .init_resource::<StandModel>()
+            .init_resource::<stand::OnStand>()
             .init_resource::<ItemPhoto>()
             .add_message::<photo::SaveNow>()
             .add_message::<NewSmallPhoto>()
@@ -68,6 +73,7 @@ impl Plugin for WorkshopPlugin {
             .add_systems(
                 Update,
                 (
+                    stand::show.after(BenchSet::Input).before(orbit::turn).before(BenchSet::Draw),
                     (
                         orbit::turn,
                         orbit::tour,

@@ -430,6 +430,7 @@ struct Basket {
     names: Vec<String>,
     offers: Vec<String>,
     price: u32,
+    needs_leather: bool,
 }
 
 impl Basket {
@@ -452,6 +453,7 @@ impl Basket {
 
     fn add_leather(&mut self, leather: &str, sheets: &Sheets) {
         self.price += sheets.price;
+        self.needs_leather = true;
         let offer = sheet_offer(leather, sheets.size, sheets.grade);
         self.offers.extend(std::iter::repeat_n(offer, sheets.count));
         self.names.push(match sheets.count {
@@ -462,7 +464,7 @@ impl Basket {
 
     /// `None` when nothing is missing.
     fn list(self, shop: &Shop) -> Option<ToBuy> {
-        let Self { names, offers, price } = self;
+        let Self { names, offers, price, needs_leather } = self;
         if offers.is_empty() {
             return None;
         }
@@ -476,7 +478,7 @@ impl Basket {
             };
             text = format!("{text} You need {missing} more coins. {how}");
         }
-        Some(ToBuy { text, price, offers, can_pay: price <= shop.coins() })
+        Some(ToBuy { text, price, offers, can_pay: price <= shop.coins(), needs_leather })
     }
 }
 

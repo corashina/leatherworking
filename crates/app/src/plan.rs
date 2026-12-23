@@ -17,6 +17,7 @@ use shop::{Catalog, Grade, Mode, Shop, ShopError, SizeMm, fits, pack};
 
 use crate::shop_views::Known;
 use crate::trade::{self, OnBench, read_leather_id};
+use crate::views::show_catalog;
 
 pub struct PlanPlugin;
 
@@ -24,10 +25,26 @@ impl Plugin for PlanPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            show_plan
+            (show_plan.run_if(|screens: Res<Screens>| screens.place() == Place::Plan), show_amount)
                 .after(crate::shop_views::ShopViewsSet)
-                .run_if(|screens: Res<Screens>| screens.place() == Place::Plan),
+                .after(show_catalog),
         );
+    }
+}
+
+/// The amount for the screen that selects the leather.
+fn show_amount(
+    choice: Res<Choice>,
+    settings: Res<Settings>,
+    mut view: ResMut<game_ui::view::Catalog>,
+) {
+    if !(choice.is_changed() || settings.is_changed() || view.is_changed()) {
+        return;
+    }
+    let selected = choice.item.as_deref().zip(choice.leather.as_deref());
+    let new = selected.and_then(|(item, id)| line(item, read_leather_id(id).0, settings.units));
+    if view.amount != new {
+        view.amount = new;
     }
 }
 
@@ -335,8 +352,7 @@ fn own_sheet(
 }
 
 /// One line for the choice of a leather, for example `4.2 dm² in 4 pieces, 1.2 mm thick`.
-#[allow(dead_code, reason = "the screen that selects the leather will show it")]
-pub fn line(item: &str, leather: &str, units: Units) -> Option<String> {
+fn line(item: &str, leather: &str, units: Units) -> Option<String> {
     let amount = data().job(item, leather).ok()?.amount();
     let count = amount.count();
     let pieces = if count == 1 { "1 piece".into() } else { format!("{count} pieces") };

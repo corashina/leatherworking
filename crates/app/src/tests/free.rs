@@ -32,7 +32,7 @@ fn choice(app: &App) -> Choice {
 fn open(app: &mut App, item: &str, leather: &str) {
     click(app, Do::SelectLeather(leather.into()));
     click(app, Do::PickLevel(item.into()));
-    if place(app) == Place::Choose {
+    if place(app) == Place::Leather {
         click(app, Do::Start);
     }
     assert_eq!(place(app), Place::Bench, "{item} {leather}: {}", notice(app));
@@ -56,7 +56,7 @@ fn a_new_player_can_start_each_item_in_each_leather_that_suits_it() {
             }
             click(&mut app, Do::SelectLeather(leather.into()));
             click(&mut app, Do::PickLevel(item.into()));
-            if place(&app) == Place::Choose {
+            if place(&app) == Place::Leather {
                 assert_eq!(can_start(&app), Ok(()), "{item} {leather}");
                 click(&mut app, Do::Start);
             }
@@ -138,8 +138,10 @@ fn unfinished_work_stays_in_its_mode() {
     go(&mut app, Place::Choose);
     reload_page(&mut app);
     app.insert_resource(Choice::default());
-    // One click continues this work in its leather.
+    // The leather of this work is selected.
     click(&mut app, Do::PickLevel("card_holder".into()));
+    assert_eq!(choice(&app).leather.as_deref(), Some("goatskin"));
+    click(&mut app, Do::Start);
     assert!(*work(&app) == free);
     go(&mut app, Place::Choose);
 
@@ -264,7 +266,7 @@ fn a_player_who_changes_the_mode_often_can_always_go_on() {
         // In the normal game the player has only free scrap.
         let item = if free { item } else { "key_fob" };
         click(&mut app, Do::PickLevel(item.into()));
-        if place(&app) == Place::Choose {
+        if place(&app) == Place::Leather {
             assert_eq!(can_start(&app), Ok(()), "{item} free: {free}, {:?}", choice(&app));
             click(&mut app, Do::Start);
         }

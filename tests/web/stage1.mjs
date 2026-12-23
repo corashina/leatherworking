@@ -358,7 +358,7 @@ const cases = {
     do {
       if (order) await game.act(`refuse_order ${order}`);
       await game.act(`make_order ${++order}`);
-      await click(game, 1088, 654); // Start work
+      await click(game, 1160, 442); // Start work
     } while ((await game.state()).place !== "bench" && order < 15);
     let state = await game.state();
     check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
@@ -370,7 +370,7 @@ const cases = {
     await game.page.close();
     game = await open(context, "&shop=1");
     await game.act(`make_order ${order}`);
-    await click(game, 1088, 654); // Continue work
+    await click(game, 1160, 442); // Continue work
     state = await game.state();
     check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
     await game.act("play_to end 0.5 1.1");
