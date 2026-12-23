@@ -9,7 +9,7 @@ use shop::*;
 #[test]
 fn the_built_in_prices_cover_the_design() {
     let p = Prices::built_in();
-    assert_eq!((p.items.len(), p.leathers.len(), p.tools.len()), (28, 24, 65));
+    assert_eq!((p.items.len(), p.leathers.len(), p.tools.len()), (30, 24, 65));
     assert_eq!(p.start_coins, 50);
     assert_eq!(p.part_weights.total(), 100);
 }
@@ -85,8 +85,12 @@ fn a_careful_item_pays_for_its_leather() {
 #[test]
 fn data_errors_are_found() {
     let mut facts = facts();
-    let fob = facts.items.get_mut("key_fob").unwrap();
-    fob.leathers.get_mut("veg_tan").unwrap().pieces_mm = vec![[290.0, 60.0]];
+    // No small item fits on the scrap when each of them needs a long piece.
+    for item in facts.items.values_mut().filter(|item| item.tier == 1) {
+        if let Some(needs) = item.leathers.get_mut("veg_tan") {
+            needs.pieces_mm = vec![[290.0, 60.0]];
+        }
+    }
     let errors = Catalog::new(Prices::built_in(), facts).unwrap_err();
     assert_eq!(errors, ["no tier 1 item fits on the free scrap"]);
 

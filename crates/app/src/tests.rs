@@ -374,7 +374,7 @@ fn the_screens_get_the_data_of_stage_1() {
     let stages = app.world().resource::<Stages>();
     assert!(stages.character && !stages.shop);
     let catalog = app.world().resource::<Catalog>();
-    assert_eq!((catalog.items.len(), catalog.leathers.len()), (28, 22));
+    assert_eq!((catalog.items.len(), catalog.leathers.len()), (30, 24));
     let veg_tan = catalog.item("key_fob").unwrap().steps;
     let choice = Choice { item: Some("key_fob".into()), leather: Some("carpincho".into()) };
     assert!(choice.check(catalog).is_ok());
@@ -383,5 +383,5 @@ fn the_screens_get_the_data_of_stage_1() {
     let catalog = app.world().resource::<Catalog>();
     assert_ne!(catalog.item("key_fob").unwrap().steps, veg_tan, "carpincho has other steps");
     let book = app.world().resource::<game_ui::view::ToolBook>();
-    assert_eq!((book.tools.len(), book.leathers.len()), (24, 22));
+    assert_eq!((book.tools.len(), book.leathers.len()), (24, 24));
 }

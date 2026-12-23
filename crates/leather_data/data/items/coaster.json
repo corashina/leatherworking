@@ -1,0 +1,114 @@
+{
+  "id": "coaster",
+  "name": "Coaster",
+  "tier": 1,
+  "stage": 2,
+  "about": "A round, thick piece of leather. It protects the table from a hot or wet cup.",
+  "new_skill": "Cut a full circle in one line.",
+  "minutes": 8,
+  "size_mm": [95, 95, 6],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "sole_leather", "edge": "burnish", "outer_mm": 5.5, "inner_mm": 5.5},
+    {"leather": "harness", "edge": "burnish", "outer_mm": 3.6, "inner_mm": 3.6},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 3.2, "inner_mm": 3.2}
+  ],
+  "unsuitable": [
+    {"leathers": ["latigo"], "why": "The oil and the dye of latigo can leave marks on the table."},
+    {
+      "leathers": [
+        "pull_up",
+        "embossed_cowhide",
+        "water_buffalo",
+        "carpincho",
+        "pebbled_cowhide",
+        "calfskin",
+        "kangaroo",
+        "goatskin",
+        "deerskin",
+        "lambskin_nappa",
+        "garment_cowhide",
+        "ostrich"
+      ],
+      "why": "This leather is too thin and soft. It does not stay flat below a cup."
+    },
+    {
+      "leathers": ["nubuck", "suede_split", "shell_cordovan"],
+      "why": "Water leaves marks on this leather. A cup is often wet."
+    },
+    {"leathers": ["patent"], "why": "Heat can make the coating soft. Then the cup sticks."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "A cup does not stand level on hair, and the hair takes in water."
+    },
+    {"leathers": ["rawhide"], "why": "Rawhide bends when it gets wet. Then the cup is not level."}
+  ],
+  "base": "disc",
+  "pieces": [
+    {
+      "id": "disc",
+      "name": "Disc",
+      "material": {"main": "outer"},
+      "outline": {"circle": 95},
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["disc"]},
+      "tools": [],
+      "note": "A circle has no direction. Put it in any clean place, near the edge of the leather."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["disc"]},
+      "tools": ["scratch_awl"],
+      "note": "Trace a round pattern, or a glass with the correct size."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["disc"]},
+      "tools": ["craft_knife", "cutting_mat"],
+      "note": "Turn the leather, not the knife. Then the curve stays round.",
+      "when": {"leather": ["veg_tan", "harness", "bridle", "latigo"]}
+    },
+    {
+      "id": "cut_damp",
+      "action": {"do": "cut", "pieces": ["disc"]},
+      "tools": ["craft_knife", "cutting_mat", "water_sponge"],
+      "note": "Sole leather is hard. Make it damp and use many light passes.",
+      "when": {"leather": ["sole_leather"]}
+    },
+    {
+      "id": "stamp",
+      "action": {"do": "stamp", "piece": "disc", "at": [0, 0], "area_mm": [26, 10], "what": "initials"},
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters in the centre, or keep the leather plain."
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["disc"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Let the dye dry fully. Wet dye makes marks on the table.",
+      "when": {"leather": ["veg_tan", "sole_leather"]}
+    },
+    {
+      "id": "sand",
+      "action": {"do": "sand", "edges": [{"piece": "disc"}]},
+      "tools": ["sanding_stick"],
+      "note": "Sand along the curve until the side is smooth."
+    },
+    {"id": "bevel", "action": {"do": "bevel", "edges": [{"piece": "disc"}]}, "tools": ["edge_beveler"]},
+    {
+      "id": "burnish",
+      "action": {"do": "finish_edge", "edges": [{"piece": "disc"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "A thick edge becomes very smooth. Use little water."
+    }
+  ]
+}
