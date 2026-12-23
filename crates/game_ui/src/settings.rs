@@ -26,6 +26,8 @@ pub struct Settings {
     pub initials: String,
     /// Help opens by itself in the first item and at each new kind of step.
     pub first_help: bool,
+    /// The room needs less time from the graphics card. `workshop` uses this.
+    pub simple_room: bool,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             less_motion: false,
             initials: "AB".into(),
             first_help: true,
+            simple_room: false,
         }
     }
 }

@@ -11,6 +11,7 @@ use bevy::render::render_resource::{
     SpecializedMeshPipelineError,
 };
 use bevy::shader::ShaderRef;
+use game_ui::Settings;
 use leather_core::ecs::BenchCamera;
 
 use crate::room::{Bulbs, RoomLight};
@@ -224,9 +225,9 @@ pub(crate) fn spawn(
     }
     let glow = paint(Kind::Glow);
     commands.insert_resource(GlowPaint(glow.0.clone()));
-    for (mesh, paint) in [(dust_mesh(), paint(Kind::Dust)), (squares(&glows(&bulbs.0)), glow)] {
-        commands.spawn((Mesh3d(meshes.add(mesh)), paint, NotShadowCaster, NotShadowReceiver));
-    }
+    let quiet = || (NotShadowCaster, NotShadowReceiver);
+    commands.spawn((Dust, Mesh3d(meshes.add(dust_mesh())), paint(Kind::Dust), quiet()));
+    commands.spawn((Mesh3d(meshes.add(squares(&glows(&bulbs.0)))), glow, quiet()));
 }
 
 pub(crate) fn set_light(light: Res<RoomLight>, mut airs: ResMut<Assets<AirMaterial>>) {
@@ -237,20 +238,26 @@ pub(crate) fn set_light(light: Res<RoomLight>, mut airs: ResMut<Assets<AirMateri
     }
 }
 
-/// Shows the correct sides of the rays for the place of the camera.
+#[derive(Component)]
+pub(crate) struct Dust;
+
+/// Shows the correct sides of the rays for the place of the camera. A simple room has no rays.
 pub(crate) fn enter(
     camera: Query<&Transform, With<BenchCamera>>,
+    settings: Option<Res<Settings>>,
     mut rays: Query<(&Rays, &mut Visibility)>,
+    mut dust: Query<&mut Visibility, (With<Dust>, Without<Rays>)>,
 ) {
     let Ok(camera) = camera.single() else { return };
+    let simple = settings.is_some_and(|s| s.simple_room);
+    let seen = |yes| if yes { Visibility::Inherited } else { Visibility::Hidden };
+    for mut visibility in &mut dust {
+        visibility.set_if_neq(seen(!simple));
+    }
     for (rays, mut visibility) in &mut rays {
         // The first plane of the picture is in front of the camera, so the rays start earlier.
         let is_in = WINDOWS[rays.window].has(camera.translation, 2.0);
-        visibility.set_if_neq(if is_in == rays.inside {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(seen(!simple && is_in == rays.inside));
     }
 }
 

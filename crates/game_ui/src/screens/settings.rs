@@ -49,6 +49,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             }
             let less = on_off(now.less_motion, SetTo::LessMotion);
             choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
+            let simple = on_off(now.simple_room, SetTo::SimpleRoom);
+            let about = "The game is faster, but the room has no sun rays.";
+            choices(p, v, "Simple room", about, &simple);
             setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {
                 p.spawn(row(8.0)).with_children(|p| {
                     let normal = ButtonLook::Normal;

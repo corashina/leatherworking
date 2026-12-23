@@ -13,6 +13,10 @@ use crate::piece_mesh::{Builder, add_area, add_band};
 
 /// The marks lie this far above the leather, but below the band of a cut.
 const LIFT_MM: f32 = 0.008;
+/// For each millimetre of a pixel, a mark lies this far above the leather.
+const PIXEL_LIFT: f32 = 0.1;
+/// A line is not thinner than this number of pixels.
+const LEAST_PIXELS: f32 = 1.6;
 /// The mark of an edge or an area lies this far inside the edge.
 const INSIDE_MM: f32 = 0.7;
 
@@ -134,11 +138,16 @@ fn beside_edge(path: &[Point], piece: &Piece) -> Vec<Point> {
     (0..path.len()).map(moved).collect()
 }
 
-/// One mesh for all marks with this strength.
-pub fn target_mesh(marks: &[TargetMark], strong: bool) -> Mesh {
+/// One mesh for all marks with this strength. `pixel_mm` is the size of a pixel on the leather.
+pub fn target_mesh(marks: &[TargetMark], strong: bool, pixel_mm: f32) -> Mesh {
     let mut mesh = Builder::default();
     for mark in marks.iter().filter(|m| m.strong == strong) {
-        let lift_mm = if mark.pattern { PATTERN_LIFT_MM } else { LIFT_MM };
+        let lift_mm = if mark.pattern {
+            PATTERN_LIFT_MM
+        } else {
+            // From far away, a line that is too low breaks into points.
+            LIFT_MM.max(pixel_mm * PIXEL_LIFT)
+        };
         let height_mm = mark.height_mm + lift_mm;
         if mark.pattern && strong {
             add_area(&mut mesh, &mark.line, height_mm);
@@ -149,6 +158,7 @@ pub fn target_mesh(marks: &[TargetMark], strong: bool) -> Mesh {
             (false, true) => 0.2,
             (false, false) => 0.15,
         };
+        let half_mm = f32::max(half_mm, pixel_mm * LEAST_PIXELS / 2.0);
         add_band(&mut mesh, &mark.line, half_mm, height_mm);
     }
     mesh.build()

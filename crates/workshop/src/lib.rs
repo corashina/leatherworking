@@ -76,6 +76,7 @@ impl Plugin for WorkshopPlugin {
                         lamp::move_away,
                         lamp::hide,
                         room::set_light,
+                        room::make_simple,
                         air::set_light,
                         air::enter,
                         things::show,

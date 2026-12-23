@@ -59,6 +59,7 @@ pub enum SetTo {
     TextSize(u16),
     EasyMouse(bool),
     LessMotion(bool),
+    SimpleRoom(bool),
     FirstHelp(bool),
     /// Adds this letter to the initials.
     Letter(char),
@@ -183,6 +184,7 @@ pub(crate) fn on_activate(
                 SetTo::TextSize(size) => settings.text_size = size,
                 SetTo::EasyMouse(on) => settings.easy_mouse = on,
                 SetTo::LessMotion(on) => settings.less_motion = on,
+                SetTo::SimpleRoom(on) => settings.simple_room = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),

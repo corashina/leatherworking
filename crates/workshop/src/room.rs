@@ -18,6 +18,8 @@ use bevy::render::render_resource::{
     TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension, VertexFormat,
 };
 use bevy::shader::ShaderRef;
+use game_ui::Settings;
+use game_ui::view::Stages;
 use image::{ImageFormat, RgbImage};
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 
@@ -90,6 +92,8 @@ pub(crate) struct RoomMaterial {
 #[repr(u8)]
 pub(crate) enum Layer {
     Solid,
+    /// The same without small detail and reflections. See `Settings::simple_room`.
+    Simple,
     /// The shadow and the light of a thing, on the surface below it. See `things.rs`.
     Patch,
 }
@@ -113,7 +117,7 @@ impl Material for RoomMaterial {
 
     fn alpha_mode(&self) -> AlphaMode {
         match self.layer {
-            Layer::Solid => AlphaMode::Opaque,
+            Layer::Solid | Layer::Simple => AlphaMode::Opaque,
             Layer::Patch => AlphaMode::Premultiplied,
         }
     }
@@ -133,10 +137,13 @@ impl Material for RoomMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        if key.bind_group_data == Layer::Patch
-            && let Some(fragment) = &mut descriptor.fragment
-        {
-            fragment.shader_defs.push("PATCH".into());
+        let def = match key.bind_group_data {
+            Layer::Solid => None,
+            Layer::Simple => Some("SIMPLE"),
+            Layer::Patch => Some("PATCH"),
+        };
+        if let (Some(def), Some(fragment)) = (def, &mut descriptor.fragment) {
+            fragment.shader_defs.push(def.into());
         }
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
@@ -227,6 +234,29 @@ pub(crate) fn set_light(
                 material.base_color = garden_light(*light);
             }
         }
+    }
+}
+
+/// The setting makes the room cheaper for a slow graphics card. Then the room has no sun rays, no
+/// dust, no small detail and no reflections, and the full screens lie on wood.
+pub(crate) fn make_simple(
+    settings: Option<Res<Settings>>,
+    room: Res<RoomPaint>,
+    mut rooms: ResMut<Assets<RoomMaterial>>,
+    mut stages: ResMut<Stages>,
+) {
+    let Some(settings) = settings.filter(|s| s.is_changed()) else { return };
+    let (layer, scene) = match settings.simple_room {
+        true => (Layer::Simple, false),
+        false => (Layer::Solid, true),
+    };
+    if rooms.get(&room.solid).is_some_and(|solid| solid.layer != layer)
+        && let Some(mut solid) = rooms.get_mut(&room.solid)
+    {
+        solid.layer = layer;
+    }
+    if stages.room_scene != scene {
+        stages.room_scene = scene;
     }
 }
 
@@ -537,6 +567,31 @@ mod tests {
         let is_in_way =
             |p: &&[f32; 3]| p[0].abs() < 90.0 && p[1] > -5.0 && p[1] < 100.0 && p[2].abs() < 60.0;
         assert_eq!(points.iter().find(is_in_way), None);
+    }
+
+    #[test]
+    fn the_setting_makes_the_room_simple_and_full_again() {
+        let mut app = App::new();
+        let mut rooms = Assets::<RoomMaterial>::default();
+        let solid = rooms.add(RoomMaterial {
+            params: RoomParams::new(RoomLight::default()),
+            pages: default(),
+            detail: default(),
+            layer: Layer::Solid,
+        });
+        app.insert_resource(rooms)
+            .insert_resource(RoomPaint { solid: solid.clone(), patch: default() })
+            .init_resource::<Stages>()
+            .init_resource::<Settings>()
+            .add_systems(Update, make_simple);
+        for (simple, layer) in [(false, Layer::Solid), (true, Layer::Simple), (false, Layer::Solid)]
+        {
+            app.world_mut().resource_mut::<Settings>().simple_room = simple;
+            app.update();
+            let rooms = app.world().resource::<Assets<RoomMaterial>>();
+            assert_eq!(rooms.get(&solid).unwrap().layer, layer);
+            assert_eq!(app.world().resource::<Stages>().room_scene, !simple);
+        }
     }
 
     #[test]

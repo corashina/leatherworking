@@ -97,17 +97,21 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
 @fragment
 fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     let texel = textureSample(pages, page_sampler, in.uv, max(i32(in.page), 0)).rgb;
+    @if(!SIMPLE)
     let small = textureSample(detail, detail_sampler, in.detail).rgb;
     var color = in.color * params.light / params.usual;
     if in.page >= 0.0 {
         // The file has more steps for dark places.
         color = texel * sqrt(texel) * params.light;
-        let kind = in.finish.z * 2.0;
-        let value = select(select(small.b, small.g, kind < 1.5), small.r, kind < 0.5);
-        color *= 1.0 + in.finish.w * (value * 2.0 - 1.0);
+        @if(!SIMPLE) {
+            let kind = in.finish.z * 2.0;
+            let value = select(select(small.b, small.g, kind < 1.5), small.r, kind < 0.5);
+            color *= 1.0 + in.finish.w * (value * 2.0 - 1.0);
+        }
     }
 
     let gloss = in.finish.x;
+    @if(!SIMPLE)
     if gloss > 0.02 {
         let v = normalize(view.world_position - in.world);
         let n = normalize(in.normal);

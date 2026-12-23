@@ -71,7 +71,7 @@ def cup(at, radius, high, glaze, turn=0, saucer=False):
 
 def small_plant():
     """A plant with flowers in a painted pot."""
-    at = (-0.83, BACK - 0.14, COUNTER)
+    at = (-0.47, BACK - 0.16, COUNTER)
     top = room.pot(at, 0.068, 0.105, GLAZES[3])
     for k in range(3):
         torus(0.0675 + 0.0012 * k, 0.0022, GLAZES[1], (at[0], at[1], at[2] + 0.045 + 0.014 * k), sides=36)
@@ -95,7 +95,7 @@ def pick_leaf(k):
 
 def mug():
     """A large mug of tea on a piece of leather."""
-    at = (-0.42, BACK - 0.33, COUNTER)
+    at = (0.12, BACK - 0.39, COUNTER)
     lathe([(0, 0), (0.062, 0), (0.063, 0.0015), (0.062, 0.004), (0, 0.004)], room.LEATHERS[1], at, sides=40)
     cup((at[0], at[1], at[2] + 0.0045), 0.044, 0.1, GLAZES[0], -35)
     torus(0.0448, 0.0016, GLAZES[1], (at[0], at[1], at[2] + 0.078), sides=40)
@@ -318,8 +318,8 @@ def on_counter(x, y, wide, deep):
 
 
 THINGS = {
-    "small_plant": (small_plant, [on_counter(-0.76, BACK - 0.16, 0.5, 0.34)]),
-    "mug": (mug, [on_counter(-0.38, BACK - 0.35, 0.3, 0.3)]),
+    "small_plant": (small_plant, [on_counter(-0.4, BACK - 0.18, 0.5, 0.36)]),
+    "mug": (mug, [on_counter(0.16, BACK - 0.37, 0.3, 0.26)]),
     "brass_lamp": (brass_lamp, [on_counter(-0.2, BACK - 0.25, 1.1, 0.5)]),
     "record_player": (record_player, [(Vector((LEFT + 0.02, 0.1, FLOOR + 0.002)), X * 1.1, Y * 1.1, FLOOR_COLOR)]),
     "teapot": (teapot, [on_counter(0.68, BACK - 0.36, 0.62, 0.3)]),
