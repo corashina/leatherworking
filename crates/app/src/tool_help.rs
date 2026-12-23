@@ -111,7 +111,8 @@ pub fn assist(work: &ItemWork, gesture: Gesture, points: f32) -> Gesture {
         | Gesture::NextStep
         | Gesture::Skip
         | Gesture::Back
-        | Gesture::Color { .. } => gesture,
+        | Gesture::Color { .. }
+        | Gesture::GoTo { .. } => gesture,
     }
 }
 

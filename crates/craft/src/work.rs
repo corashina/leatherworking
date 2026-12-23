@@ -58,7 +58,7 @@ pub(crate) struct Hand {
     /// The piece below the tool, until the player lifts it.
     piece: Option<String>,
     /// The tool on a line, until the player lifts it.
-    stroke: Option<Stroke>,
+    pub stroke: Option<Stroke>,
     /// The last place on a line, also after the lift.
     pub last: Option<Stroke>,
     /// The place that the player selected for the next hit or pull.
@@ -407,7 +407,9 @@ impl ItemWork {
                 places.push(PlaceLog { piece, at: exact_point(at), turn_deg });
                 Ok(Change::Marked)
             }
-            (Gesture::GoTo { place }, Plan::Hit { .. } | Plan::Pull(_)) if self.can_go_to(place) => {
+            (Gesture::GoTo { place }, Plan::Hit { .. } | Plan::Pull(_))
+                if self.can_go_to(place) =>
+            {
                 self.hand.chosen = Some(place);
                 Ok(Change::None)
             }

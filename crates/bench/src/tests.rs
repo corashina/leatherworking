@@ -305,7 +305,23 @@ impl Game {
                     path.extend(if back { [ends[1], ends[0]] } else { ends });
                     y += 10.0;
                 }
-                self.drag(&path, 40.0);
+                // The corner of a bent piece is not on the leather.
+                let length = path_length(&path);
+                let start = (0..length as usize).map(|mm| mm as f32);
+                let on_leather = |mm: &f32| {
+                    let p = point_along(&path, *mm);
+                    polygon_contains(&outline, p) || distance_to_path(p, &outline) < 6.0
+                };
+                self.point(point_along(&path, start.into_iter().find(on_leather).unwrap()));
+                self.press();
+                self.frames(1);
+                let count = (length / 40.0).ceil() as usize;
+                for i in 0..=count {
+                    self.point(point_along(&path, length * i as f32 / count as f32));
+                    self.frames(1);
+                }
+                self.release();
+                self.frames(1);
             }
             Target::PressArea { outline, .. } => {
                 // Around the centre, each time farther out.
@@ -322,12 +338,17 @@ impl Game {
                     }
                 }
                 path.dedup();
-                self.point(path[0]);
+                let length = path_length(&path);
+                let places = (0..=(length / 20.0).ceil() as usize)
+                    .map(|i| point_along(&path, i as f32 * 20.0))
+                    // The centre of a bent piece is not on the leather.
+                    .skip_while(|p| !polygon_contains(&outline, *p));
+                let places: Vec<Point> = places.collect();
+                self.point(places[0]);
                 self.press();
                 self.frames(40);
-                let length = path_length(&path);
-                for i in 1..=(length / 20.0).ceil() as usize {
-                    self.point(point_along(&path, i as f32 * 20.0));
+                for place in places {
+                    self.point(place);
                     self.frames(1);
                 }
                 self.release();
@@ -805,18 +826,45 @@ fn a_still_knife_sends_nothing_more() {
 }
 
 #[test]
-fn a_cut_can_stop_and_continue_only_from_its_end() {
+fn a_cut_starts_anywhere_and_goes_in_the_two_directions() {
     let mut g = Game::cut();
     let line = g.line();
-    let done = |g: &Game| g.work().next_place().unwrap().at;
+    let piece = g.work().active_piece().unwrap().to_string();
     let part = |from, to| [point_along(&line, from), point_along(&line, to)];
-    g.drag(&part(0.0, 20.0), 5.0);
-    let end = done(&g);
-    assert!(end.distance(point_along(&line, 20.0)) < 0.5, "{end:?}");
-    g.drag(&part(35.0, 40.0), 5.0);
-    assert_eq!(done(&g), end, "a start far from the end does nothing");
-    g.drag(&part(19.0, 40.0), 5.0);
-    assert!(done(&g).distance(point_along(&line, 40.0)) < 0.5);
+    let lengths = |g: &Game| -> Vec<f32> {
+        g.work().piece_view(&piece).cut_so_far.iter().map(|cut| path_length(cut)).collect()
+    };
+    let is_about = |g: &Game, wanted: &[f32]| {
+        let cuts = lengths(g);
+        assert_eq!(cuts.len(), wanted.len(), "{cuts:?}");
+        assert!(cuts.iter().zip(wanted).all(|(a, b)| (a - b).abs() < 0.7), "{cuts:?} {wanted:?}");
+    };
+    g.drag(&part(35.0, 45.0), 5.0);
+    is_about(&g, &[10.0]);
+    g.drag(&part(25.0, 15.0), 5.0);
+    is_about(&g, &[10.0, 10.0]);
+    // The ring is where the last cut stopped.
+    let next = g.work().next_place().unwrap().at;
+    assert!(next.distance(point_along(&line, 15.0)) < 0.5, "{next:?}");
+    g.drag(&part(20.0, 40.0), 5.0);
+    is_about(&g, &[30.0]);
+}
+
+#[test]
+fn the_knife_points_in_the_direction_of_the_cut() {
+    let line = Game::cut().line();
+    let part = |from, to| [point_along(&line, from), point_along(&line, to)];
+    for (part, turn) in [(part(20.0, 40.0), 0.0), (part(40.0, 20.0), std::f32::consts::PI)] {
+        let mut g = Game::cut();
+        g.point(part[0]);
+        g.press();
+        g.frames(1);
+        g.point(part[1]);
+        g.frames(1);
+        let wanted = angle_along(&line, 30.0) + turn;
+        assert!((g.pose().angle_rad - wanted).cos() > 0.99, "{} {wanted}", g.pose().angle_rad);
+        assert!(g.pose().at.distance(part[1]) < 0.1);
+    }
 }
 
 #[test]
@@ -1016,18 +1064,18 @@ fn loss_of_focus_cancels_the_hit() {
 }
 
 #[test]
-fn a_and_d_turn_the_tool() {
+fn q_and_e_turn_the_tool() {
     let mut g = Game::punch();
     g.point(g.next().at);
     g.frames(1);
     let start = g.pose().angle_rad;
-    g.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyA);
+    g.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyQ);
     g.frames(10);
     let turned = g.pose().angle_rad;
-    assert!(turned > start + 0.05, "A turns counter-clockwise");
+    assert!(turned > start + 0.05, "Q turns counter-clockwise");
     let mut keys = g.0.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-    keys.release(KeyCode::KeyA);
-    keys.press(KeyCode::KeyD);
+    keys.release(KeyCode::KeyQ);
+    keys.press(KeyCode::KeyE);
     g.frames(10);
     assert!((g.pose().angle_rad - start).abs() < 1e-4);
 }
@@ -1310,9 +1358,11 @@ fn camera_movement_does_not_depend_on_the_frame_rate() {
 #[test]
 fn the_camera_is_still_while_a_tool_works() {
     let mut b = Game::cut();
-    b.point(Point::default());
+    let line = b.line();
+    b.point(line[0]);
     b.wheel(2.0);
     b.frames(1);
+    b.point(line[0]);
     b.press();
     b.frames(1);
     let start = b.camera();
@@ -1321,4 +1371,181 @@ fn the_camera_is_still_while_a_tool_works() {
     b.cursor(VIEW / 2.0);
     b.frames(10);
     assert_eq!(b.camera(), start);
+}
+
+/// Holds a key.
+fn hold(b: &mut Game, key: KeyCode, frames: usize) {
+    b.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+    b.frames(frames);
+    b.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(key);
+}
+
+fn close_up() -> Game {
+    let mut b = Game::cut();
+    b.cursor(VIEW / 2.0);
+    b.wheel(12.0);
+    b.settle();
+    b
+}
+
+#[test]
+fn the_keys_move_the_view_also_in_the_close_up() {
+    use KeyCode::*;
+    for (keys, x, z) in [
+        ([KeyD, ArrowRight], 1.0, 0.0),
+        ([KeyA, ArrowLeft], -1.0, 0.0),
+        ([KeyW, ArrowUp], 0.0, -1.0),
+        ([KeyS, ArrowDown], 0.0, 1.0),
+    ] {
+        for key in keys {
+            let mut b = close_up();
+            let start = b.camera();
+            hold(&mut b, key, 32);
+            b.settle();
+            let moved = b.camera().translation - start.translation;
+            let width = view_width(&mut b);
+            // Half a second moves the picture by about a third of its width.
+            assert!(
+                (moved - Vec3::new(x, 0.0, z) * 0.35 * width).length() < 0.05 * width,
+                "{key:?} {moved}"
+            );
+            assert!(b.camera().rotation.angle_between(start.rotation) < 1e-3);
+        }
+    }
+}
+
+#[test]
+fn the_keys_reach_each_edge_of_the_piece_in_the_close_up() {
+    let mut b = close_up();
+    let line = b.line();
+    let corner = line.iter().fold(Vec2::MIN, |m, p| m.max(Vec2::new(p.x, p.y)));
+    hold(&mut b, KeyCode::KeyD, 640);
+    hold(&mut b, KeyCode::KeyW, 640);
+    b.settle();
+    assert!(is_seen(&mut b, Point { x: corner.x, y: corner.y }));
+}
+
+#[test]
+fn shift_and_the_keys_turn_the_view() {
+    let mut b = Game::cut();
+    let start = b.camera();
+    b.0.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ShiftLeft);
+    hold(&mut b, KeyCode::ArrowRight, 32);
+    b.settle();
+    assert!(b.camera().rotation.angle_between(start.rotation) > 0.3);
+}
+
+#[test]
+fn a_press_away_from_the_work_moves_the_leather_and_the_place_stays_below_the_mouse() {
+    for button in [MouseButton::Left, MouseButton::Middle] {
+        let mut b = close_up();
+        let place = |b: &mut Game, at: Vec2| {
+            let (camera, top) = (GlobalTransform::from(b.camera()), b.top_mm());
+            let world = b.0.world_mut();
+            let lens = world.query::<&Camera>().single(world).unwrap();
+            pointer_on_leather(lens.viewport_to_world(&camera, at).unwrap(), top).unwrap()
+        };
+        let (from, to) = (VIEW / 2.0, VIEW / 2.0 + Vec2::new(-250.0, 120.0));
+        assert!(distance_to_path(place(&mut b, from), &b.line()) > 12.0);
+        let held = place(&mut b, from);
+        b.cursor(from);
+        b.button(button, ButtonState::Pressed);
+        b.frames(2);
+        b.cursor(to);
+        b.settle();
+        let now = place(&mut b, to);
+        assert!(now.distance(held) < 0.2, "{button:?}: {held:?} {now:?}");
+        b.button(button, ButtonState::Released);
+        b.frames(1);
+        let still = b.camera();
+        b.cursor(from);
+        b.frames(5);
+        assert!(b.camera().translation.distance(still.translation) < 1e-4);
+        assert!(b.actions().is_empty(), "{:?}", b.sent());
+    }
+}
+
+#[test]
+fn space_goes_back_to_the_work_and_c_shows_the_full_piece() {
+    let mut b = Game::at("belt", "veg_tan", StepKind::PunchSeam);
+    let next = b.next().at;
+    let usual = b.camera();
+    b.cursor(VIEW * Vec2::new(0.98, 0.5));
+    b.wheel(12.0);
+    b.settle();
+    assert!(!is_seen(&mut b, next));
+    let width = view_width(&mut b);
+    b.key(KeyCode::Space);
+    b.settle();
+    assert!(is_seen(&mut b, next));
+    assert!((view_width(&mut b) - width).abs() < 0.1, "the distance stays");
+    b.key(KeyCode::Space);
+    b.settle();
+    assert!(b.camera().translation.distance(usual.translation) < 0.01, "the usual view");
+
+    b.wheel(12.0);
+    b.settle();
+    b.key(KeyCode::KeyC);
+    b.settle();
+    let Target::Hits(hits) = b.work().target() else { panic!() };
+    let outline = b.work().piece_view(&hits[0].piece).outline;
+    assert!(outline.iter().all(|p| is_seen(&mut b, *p)));
+    b.cursor(VIEW / 2.0);
+    b.key(KeyCode::KeyC);
+    b.settle();
+    assert!(view_width(&mut b) < 7.0, "half of the full piece");
+}
+
+/// The tool stays at the mouse, and the leather moves below it.
+#[test]
+fn the_keys_move_the_leather_below_a_knife_that_cuts() {
+    let mut b = Game::cut();
+    let line = b.line();
+    let piece = b.work().active_piece().unwrap().to_string();
+    // A straight side from left to right, or from right to left.
+    let is_flat = |mm: f32| angle_along(&line, mm).sin().abs() < 0.01;
+    let length = path_length(&line);
+    let start = (0..length as i32 - 40).map(|mm| mm as f32);
+    let start = start.into_iter().find(|mm| is_flat(*mm) && is_flat(mm + 40.0)).unwrap();
+    let right = angle_along(&line, start).cos() > 0.0;
+    b.point(point_along(&line, start + 5.0));
+    b.press();
+    b.frames(1);
+    hold(&mut b, if right { KeyCode::KeyD } else { KeyCode::KeyA }, 32);
+    b.release();
+    b.frames(1);
+    let cut: f32 = b.work().piece_view(&piece).cut_so_far.iter().map(|cut| path_length(cut)).sum();
+    assert!(cut > 10.0, "{cut} mm");
+}
+
+#[test]
+fn a_hole_and_a_stitch_can_be_anywhere() {
+    let mut g = Game::punch();
+    let open = g.work().open_places();
+    for i in [7, 3, 8] {
+        let at = open[i].target.at;
+        g.point(at);
+        g.press();
+        g.frames(35);
+        g.release();
+        g.frames(1);
+        assert!(!g.work().open_places().iter().any(|open| open.place == i));
+    }
+    assert_eq!(g.work().open_places().len(), open.len() - 3);
+
+    let mut g = Game::stitch();
+    let open = g.work().open_places();
+    let n = open[6].target.clone();
+    g.point(n.at);
+    g.press();
+    g.frames(1);
+    let (sin, cos) = n.angle_rad.sin_cos();
+    g.point(shifted(n.at, -15.0 * sin, 15.0 * cos));
+    g.release();
+    g.frames(2);
+    assert!(!g.work().open_places().iter().any(|open| open.place == 6));
+    // The thread is in the holes 6 and 7, so the player can go on in the two directions.
+    let places = g.work().open_places();
+    let at = |i: usize| places.iter().find(|open| open.place == i).unwrap().target.at;
+    assert_eq!((at(5), at(7)), (open[4].target.at, open[7].target.at));
 }

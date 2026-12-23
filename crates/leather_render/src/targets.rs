@@ -55,16 +55,14 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         Target::Stitches { .. } => next_stitch(work, active)
             .map(|holes| holes.map(|h| mark(short_line(h.at, h.angle_rad), true)).into())
             .unwrap_or_default(),
-        Target::Paths(paths) => paths
-            .into_iter()
-            .filter(|p| p.piece == active.id)
-            .map(|p| mark(p.path, false))
-            .collect(),
-        Target::Hits(hits) => {
+        // Only the parts without work, so the player sees what is left.
+        Target::Paths(_) if work.active_piece() == Some(&active.id) => {
+            work.open_lines().into_iter().map(|line| mark(line, false)).collect()
+        }
+        Target::Hits(_) if work.active_piece() == Some(&active.id) => {
             let next = work.next_hit();
-            let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
-            let rest = hits.iter().enumerate().skip(done).filter(|(_, h)| h.piece == active.id);
-            rest.map(|(i, h)| mark(short_line(h.at, h.angle_rad), i == done)).collect()
+            let open = work.open_places().into_iter().map(|open| open.target);
+            open.map(|h| mark(short_line(h.at, h.angle_rad), Some(&h) == next.as_ref())).collect()
         }
         // The next place of a pull: a short line across it, in the direction of the pull.
         Target::Pulls { piece, .. } if piece == active.id => work

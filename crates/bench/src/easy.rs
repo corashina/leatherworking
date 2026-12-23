@@ -16,8 +16,8 @@ const PLACE_REACH_MM: f32 = 14.0;
 pub fn steady(p: Point, goal: &Goal) -> Point {
     let near = match &goal.target {
         Target::Hits(_) | Target::Stitches { .. } | Target::Pulls { .. } => {
-            let next = goal.next.as_ref().map(|next| next.at);
-            next.filter(|at| at.distance(p) <= PLACE_REACH_MM)
+            let near = goal.nearest_open(p).filter(|near| near.2 <= PLACE_REACH_MM);
+            near.map(|near| near.1)
         }
         Target::Paths(_) | Target::Edge(_) => nearest(p, goal.paths().map(|path| &path.path[..])),
         Target::Press { line, .. } => nearest(p, [&line[..]]),

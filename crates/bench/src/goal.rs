@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use craft::ecs::Bench;
-use craft::{HitTarget, ItemWork, PathTarget, Target};
+use craft::{HitTarget, ItemWork, OpenPlace, PathTarget, Target};
 use leather_core::Point;
 use leather_data::{Sheet, StepKind};
 
@@ -17,9 +17,12 @@ pub struct Goal {
     pub view: (String, String, Option<String>),
     pub piece: String,
     pub target: Target,
+    /// The place where the work usually goes on.
     pub next: Option<HitTarget>,
-    /// The hit before `next` on the same piece.
-    pub last_hit: Option<Point>,
+    /// All places on the piece where the next hit or pull can be.
+    pub open: Vec<OpenPlace>,
+    /// The places on the piece that have a hit.
+    pub done: Vec<Point>,
     pub tool: Option<String>,
     /// The height of the leather's top.
     pub top_mm: f32,
@@ -58,26 +61,43 @@ impl Goal {
             let old = old.filter(|o| o.view == view).and_then(|o| o.sheet.clone());
             old.unwrap_or_else(|| work.sheet())
         });
-        let next = work.next_place();
-        let last_hit = match (&target, &next) {
-            (Target::Hits(hits), Some(next)) => {
-                let i = hits.iter().position(|h| h == next).unwrap_or(0);
-                i.checked_sub(1).map(|i| &hits[i]).filter(|h| h.piece == next.piece).map(|h| h.at)
+        let open = work.open_places();
+        let done = match &target {
+            Target::Hits(hits) => {
+                let mut left = open.iter().map(|open| open.place).peekable();
+                let is_done = |(i, hit): (usize, &HitTarget)| {
+                    let is_open = left.next_if_eq(&i).is_some();
+                    (!is_open && hit.piece == piece.id).then_some(hit.at)
+                };
+                hits.iter().enumerate().filter_map(is_done).collect()
             }
-            _ => None,
+            _ => Vec::new(),
         };
         Some(Self {
             kind: step.action.kind(),
             view,
             piece: piece.id.clone(),
             target,
-            next,
-            last_hit,
+            next: work.next_place(),
+            open,
+            done,
             tool: work.tool().map(str::to_string),
             top_mm: job.thickness_mm(piece),
             outline: job.cut_outline(piece).to_vec(),
             sheet,
         })
+    }
+
+    /// The open place that is nearest to `p`, the place of the tool there, and the distance.
+    pub fn nearest_open(&self, p: Point) -> Option<(&OpenPlace, Point, f32)> {
+        /// Two stitches meet in a hole. The one that ends there comes first.
+        const OTHER_MM: f32 = 1.0;
+        let places = self.open.iter().flat_map(|open| {
+            let end = (open, open.target.at, open.target.at.distance(p));
+            let start = open.other.map(|at| (open, at, at.distance(p) + OTHER_MM));
+            [Some(end), start].into_iter().flatten()
+        });
+        places.min_by(|a, b| a.2.total_cmp(&b.2)).map(|(open, at, _)| (open, at, at.distance(p)))
     }
 
     /// The lines of the active piece.

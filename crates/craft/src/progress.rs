@@ -124,8 +124,9 @@ fn worked_piece<'a>(plan: &'a Plan, log: &StepLog) -> Option<&'a str> {
 fn has_open(plan: &Plan, log: &StepLog, piece: &str) -> bool {
     match plan {
         Plan::Place(_) => false,
-        Plan::Follow(paths) => (0..paths.len())
-            .any(|i| paths[i].piece == piece && !is_line_done(&log.paths, paths, i)),
+        Plan::Follow(paths) => {
+            (0..paths.len()).any(|i| paths[i].piece == piece && !is_line_done(&log.paths, paths, i))
+        }
         Plan::Hit { .. } | Plan::Pull(_) => {
             let done = log.at_targets(plan.count());
             (0..done.len()).any(|n| done[n].is_none() && plan.piece_of(n) == Some(piece))

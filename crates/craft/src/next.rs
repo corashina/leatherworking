@@ -148,6 +148,13 @@ impl ItemWork {
         open.collect()
     }
 
+    /// The tool on a line, until the player lifts it: its place and the direction of the work.
+    pub fn on_line(&self) -> Option<(Point, f32)> {
+        let plan = self.plan()?;
+        let Plan::Follow(paths) = &*plan else { return None };
+        Some(self.hand.stroke?.place(paths))
+    }
+
     /// The place where the tool usually goes next: the next hit, the hole where the next stitch
     /// ends, or the place where a line starts or continues. The angle is the direction of the tool
     /// or of the work. `None` for the other steps.
@@ -186,9 +193,9 @@ impl ItemWork {
             gaps.iter().rfind(|gap| gap.0 < mm - NEAR_MM).map(|gap| (gap.1.min(mm), false));
         let (first, second) = if forward { (ahead, behind) } else { (behind, ahead) };
         // A closed line also goes on over its start.
-        let over = paths[i].closed.then(|| {
-            if forward { (gaps[0].0, true) } else { (gaps[gaps.len() - 1].1, false) }
-        });
+        let over = paths[i]
+            .closed
+            .then(|| if forward { (gaps[0].0, true) } else { (gaps[gaps.len() - 1].1, false) });
         let first = first.or(over).or(second);
         let (mm, forward) = first.unwrap_or((gaps[0].0, true));
         let path = &paths[i].path;

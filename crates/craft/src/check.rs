@@ -46,7 +46,8 @@ fn order_fits(plan: &Plan, log: &StepLog) -> bool {
     order.sort_unstable();
     order.dedup();
     log.order.is_empty()
-        || order.len() == log.count() && order.len() == log.order.len()
+        || order.len() == log.count()
+            && order.len() == log.order.len()
             && order.last().is_some_and(|n| *n < plan.count())
 }
 

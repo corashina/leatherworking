@@ -1,17 +1,20 @@
-//! The right button turns the camera. The wheel zooms to the pointer.
+//! W, A, S, D and the arrow keys move the view. The middle button moves it also, and so does the left
+//! button away from the work. The right button turns it. The wheel zooms to the pointer.
 //! A new step or a new piece gets a new view that shows its work. On large work, the view shows the
 //! next place. When the next place is not in the picture, the view goes to it.
 
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use craft::HitTarget;
+use craft::{HitTarget, Target};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, MM_TO_WORLD, to_world};
 
 use crate::goal::{CurrentGoal, Goal};
+use crate::tool::Hand;
 use crate::{Ui, ease, screen_to_leather};
 
 /// The nearest view shows this much leather from left to right.
@@ -27,7 +30,7 @@ const LEAST_HALF_MM: Vec2 = Vec2::new(40.0, 25.0);
 /// A new view for exact work shows not more than this much leather from left to right.
 const EXACT_WIDTH_CM: f32 = 40.0;
 /// The next place must be in this part of the picture.
-const SEEN_PART: f32 = 0.97;
+const SEEN_PART: f32 = 0.9;
 /// How far the work can continue before it leaves the picture: a part of half the picture.
 const AHEAD_PART: f32 = 0.5;
 /// The lowest and highest angle above the bench. The lowest keeps the camera above the bench.
@@ -37,6 +40,20 @@ const ZOOM_PER_LINE: f32 = 0.15;
 /// A browser gives about this many pixels for one line of the wheel.
 const PIXELS_PER_LINE: f32 = 100.0;
 const EASE_RATE: f32 = 12.0;
+/// The keys move the view by this part of the picture's width in one second.
+const KEY_MOVE: f32 = 0.7;
+/// The same while the tool works, so the player can follow the line.
+const KEY_MOVE_AT_WORK: f32 = 0.25;
+const KEY_TURN_RAD: f32 = 1.4;
+const KEY_ZOOM_LINES: f32 = 9.0;
+/// The close-up of the key C shows this much leather from left to right, or half of a small piece.
+const CLOSE_WIDTH_CM: f32 = 12.0;
+/// The view is on the full piece when it is not nearer than this part of the full distance.
+const FULL_PART: f32 = 0.8;
+/// How far the centre of the view can go over the edge of the piece.
+const BESIDE_MM: f32 = 10.0;
+/// From this part of the farthest distance, a nearer view can go to each edge.
+const FREE_PART: f32 = 0.6;
 
 /// The camera looks at `focus` on the top of the leather.
 #[derive(Clone, Copy)]
@@ -94,6 +111,23 @@ impl View {
             .with_rotation(rotation)
     }
 
+    /// Moves the view in the direction of the picture: `right` and `up` in cm.
+    fn shift(&mut self, right: f32, up: f32) {
+        let (sin, cos) = self.yaw.sin_cos();
+        self.focus.x += (right * cos - up * sin) / MM_TO_WORLD;
+        self.focus.y += (right * sin + up * cos) / MM_TO_WORLD;
+    }
+
+    /// The place below the mouse goes with the mouse.
+    fn drag(&mut self, camera: &Camera, from: Vec2, to: Vec2) {
+        let transform = self.transform();
+        let below = |at| screen_to_leather(camera, &transform, at, self.top_mm);
+        if let (Some(from), Some(to)) = (below(from), below(to)) {
+            self.focus.x += from.x - to.x;
+            self.focus.y += from.y - to.y;
+        }
+    }
+
     fn turn(&mut self, pixels: Vec2) {
         if pixels.is_finite() {
             self.yaw -= pixels.x * TURN_RAD_PER_PIXEL;
@@ -114,11 +148,12 @@ impl View {
         }
     }
 
-    /// A far view shows the full piece in the centre.
+    /// A far view shows the full piece in the centre. A near view can go to all of its edges.
     fn limit(&mut self, limits: &Limits) {
         self.distance_cm = self.distance_cm.clamp(limits.nearest_cm, limits.farthest_cm);
         self.pitch = self.pitch.clamp(*PITCH.start(), *PITCH.end());
-        let reach = limits.half_size * (1.0 - self.distance_cm / limits.farthest_cm);
+        let near = (1.0 - self.distance_cm / limits.farthest_cm) / (1.0 - FREE_PART);
+        let reach = (limits.half_size + BESIDE_MM) * near.min(1.0);
         self.focus.x = self.focus.x.clamp(-reach.x, reach.x);
         self.focus.y = self.focus.y.clamp(-reach.y, reach.y);
     }
@@ -136,6 +171,8 @@ impl View {
 struct Limits {
     nearest_cm: f32,
     farthest_cm: f32,
+    /// This distance shows the full piece.
+    full_cm: f32,
     /// Half of the piece or the sheet, in mm.
     half_size: Vec2,
 }
@@ -146,7 +183,7 @@ impl Limits {
         let full_cm = View::show((low, high), goal.top_mm, lens).distance_cm;
         let farthest_cm = FARTHEST_CM.max(FAR_PART * full_cm);
         let nearest_cm = (NEAREST_WIDTH_CM / (2.0 * lens.x)).min(farthest_cm);
-        Self { nearest_cm, farthest_cm, half_size: low.abs().max(high.abs()) }
+        Self { nearest_cm, farthest_cm, full_cm, half_size: low.abs().max(high.abs()) }
     }
 }
 
@@ -161,15 +198,62 @@ pub struct Rig {
     next: Option<HitTarget>,
     cursor: Option<Vec2>,
     turning: bool,
-    tool_works: bool,
+    moving: bool,
+    left_down: bool,
 }
 
+/// What the player wants from the view with the keys.
+struct Keys {
+    /// Right and up, -1..=1.
+    way: Vec2,
+    turns: bool,
+    zoom: f32,
+}
+
+impl Keys {
+    fn read(keys: &ButtonInput<KeyCode>) -> Self {
+        use KeyCode::*;
+        let on = |list: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(list)));
+        let way = Vec2::new(
+            on([KeyD, ArrowRight]) - on([KeyA, ArrowLeft]),
+            on([KeyW, ArrowUp]) - on([KeyS, ArrowDown]),
+        );
+        Self {
+            way: way.normalize_or_zero(),
+            turns: keys.any_pressed([ShiftLeft, ShiftRight]),
+            zoom: on([Equal, NumpadAdd]) - on([Minus, NumpadSubtract]),
+        }
+    }
+
+    fn move_view(&self, view: &mut View, speed: f32, lens: Vec2, seconds: f32, limits: &Limits) {
+        if self.turns {
+            // The same as a mouse that goes in this direction.
+            let pixels = Vec2::new(self.way.x, -self.way.y) * KEY_TURN_RAD / TURN_RAD_PER_PIXEL;
+            view.turn(pixels * seconds);
+        } else {
+            let way = self.way * speed * seconds * 2.0 * lens.x * view.distance_cm;
+            view.shift(way.x, way.y);
+        }
+        view.zoom(self.zoom * KEY_ZOOM_LINES * seconds, None, limits);
+        view.limit(limits);
+    }
+
+    fn any(&self) -> bool {
+        self.way != Vec2::ZERO || self.zoom != 0.0
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn move_camera(
     mut events: MessageReader<WindowEvent>,
     mut rig: Local<Rig>,
     time: Res<Time>,
     goal: Res<CurrentGoal>,
     ui: Ui,
+    hand: Res<Hand>,
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Option<Res<InputFocus>>,
+    windows: Query<(), With<Window>>,
     camera: Single<(&Camera, &Projection, &mut Transform), With<BenchCamera>>,
 ) {
     let (camera, projection, mut transform) = camera.into_inner();
@@ -179,7 +263,9 @@ pub fn move_camera(
         *rig = Rig { cursor: rig.cursor, ..default() };
         return;
     };
-    let Rig { views, shown, next, cursor, turning, tool_works } = &mut *rig;
+    let Rig { views, shown, next, cursor, turning, moving, left_down } = &mut *rig;
+    // The leather must not move with the mouse below a tool that works.
+    let tool_works = *left_down && !hand.grabs;
     let (now, goal) = views.get_or_insert_with(|| {
         let view = View::of(&transform, step.top_mm);
         (view, view)
@@ -190,13 +276,18 @@ pub fn move_camera(
     for event in events.read() {
         match event {
             WindowEvent::CursorMoved(moved) => {
-                if *turning && let Some(before) = *cursor {
-                    goal.turn(moved.position - before);
+                let at = moved.position.is_finite().then_some(moved.position);
+                if let (Some(before), Some(at)) = (*cursor, at) {
+                    if *turning {
+                        goal.turn(at - before);
+                    } else if *moving || *left_down && hand.grabs {
+                        goal.drag(camera, before, at);
+                    }
                     goal.limit(&limits);
                 }
-                *cursor = moved.position.is_finite().then_some(moved.position);
+                *cursor = at;
             }
-            WindowEvent::MouseWheel(wheel) if !*tool_works && ui.takes_mouse() => {
+            WindowEvent::MouseWheel(wheel) if !tool_works && ui.takes_mouse() => {
                 let below =
                     cursor.and_then(|c| screen_to_leather(camera, &transform, c, step.top_mm));
                 goal.zoom(wheel_lines(wheel), below, &limits);
@@ -205,20 +296,58 @@ pub fn move_camera(
             WindowEvent::MouseButtonInput(input) => {
                 let pressed = input.state.is_pressed() && ui.takes_mouse();
                 match input.button {
-                    MouseButton::Right => *turning = pressed && !*tool_works,
-                    // The leather must not move below a tool that works.
-                    MouseButton::Left => *tool_works = pressed && !*turning,
+                    MouseButton::Right => *turning = pressed && !tool_works,
+                    MouseButton::Middle => *moving = pressed && !tool_works,
+                    MouseButton::Left => *left_down = pressed && !*turning,
                     _ => {}
                 }
             }
             WindowEvent::WindowFocused(focus) if !focus.focused => {
-                (*turning, *tool_works) = (false, false);
+                (*turning, *moving, *left_down) = (false, false, false);
             }
             _ => {}
         }
     }
-    if *tool_works {
+    let seconds = time.delta_secs();
+    let wants = Keys::read(&keys);
+    let active = ui.bench_is_active();
+    if *left_down && !hand.grabs {
+        // A line or an edge can be longer than the picture. The keys move the leather below the tool.
+        let moves = matches!(
+            step.target,
+            Target::Paths(_) | Target::Edge(_) | Target::Area { .. } | Target::PressArea { .. }
+        );
+        if active && moves && wants.way != Vec2::ZERO && !wants.turns {
+            let slow = Keys { zoom: 0.0, ..wants };
+            slow.move_view(now, KEY_MOVE_AT_WORK, lens, seconds, &limits);
+            *goal = *now;
+            transform.set_if_neq(now.transform());
+        }
         return;
+    }
+    if active && wants.any() {
+        wants.move_view(goal, KEY_MOVE, lens, seconds, &limits);
+    }
+    // Space on a button of the interface is for that button.
+    let on_button = focus.and_then(|f| f.get()).is_some_and(|entity| !windows.contains(entity));
+    if active && !on_button && keys.just_pressed(KeyCode::Space) {
+        match &step.next {
+            // The player keeps the distance. When the work is in the picture, the usual view comes.
+            Some(next) if !goal.sees(next.at, lens) => goal.go_to(next, lens),
+            _ => *shown = None,
+        }
+        goal.limit(&limits);
+    }
+    if active && keys.just_pressed(KeyCode::KeyC) {
+        if goal.distance_cm < FULL_PART * limits.full_cm {
+            *goal = View { yaw: goal.yaw, ..View::show(step.full_area(), step.top_mm, lens) };
+        } else {
+            let below = cursor.and_then(|c| screen_to_leather(camera, &transform, c, step.top_mm));
+            let next = step.next.as_ref().map(|next| next.at);
+            goal.focus = below.or(next).unwrap_or(goal.focus);
+            goal.distance_cm = (CLOSE_WIDTH_CM / (2.0 * lens.x)).min(limits.full_cm / 2.0);
+        }
+        goal.limit(&limits);
     }
     if shown.as_ref() != Some(&step.view) {
         *shown = Some(step.view.clone());
@@ -246,7 +375,7 @@ pub fn move_camera(
     }
     // A new window size changes the nearest distance.
     goal.distance_cm = goal.distance_cm.max(limits.nearest_cm);
-    let part = if ui.is_still() { 1.0 } else { ease(EASE_RATE, time.delta_secs()) };
+    let part = if ui.is_still() { 1.0 } else { ease(EASE_RATE, seconds) };
     now.ease_to(goal, part);
     transform.set_if_neq(now.transform());
 }

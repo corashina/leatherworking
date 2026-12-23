@@ -89,6 +89,11 @@ pub fn is_near(p: Point, goal: &Goal) -> bool {
     distance(p, goal) <= reach_mm(goal)
 }
 
+/// True when a press here starts to rub. The tool can come from a place beside the work.
+pub fn can_start(p: Point, goal: &Goal) -> bool {
+    distance(p, goal) <= 2.0 * reach_mm(goal)
+}
+
 /// The distance from the work.
 fn distance(p: Point, goal: &Goal) -> f32 {
     match &goal.target {

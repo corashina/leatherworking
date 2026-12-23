@@ -1,4 +1,4 @@
-//! The tool in the player's hand: the left button uses it, A and D turn it.
+//! The tool in the player's hand: the left button uses it, Q and E turn it.
 
 use std::borrow::Cow;
 use std::f32::consts::FRAC_PI_2;
@@ -14,12 +14,12 @@ use leather_data::StepKind;
 
 use crate::camera::wheel_lines;
 use crate::easy::steady;
-use crate::follow::{Stroke, blade};
+use crate::follow::{self, Stroke, on_line};
 use crate::goal::{CurrentGoal, Goal};
-use crate::hit::{force, hit_place};
+use crate::hit::{HitPlace, REACH_MM, force, hit_place};
 use crate::place::{Drag, put_others_aside};
 use crate::pull::{Pull, needle_place};
-use crate::rub::{Rub, edge_angle, is_near};
+use crate::rub::{Rub, can_start, edge_angle, is_near};
 use crate::{Ui, ease, screen_to_leather};
 
 const TURN_RAD_PER_S: f32 = 1.0;
@@ -42,13 +42,34 @@ pub struct Hand {
     step: Option<String>,
     action: Option<Action>,
     hit: Option<Hit>,
+    /// The place where a press works now. `None` when it is the same as the usual next place.
+    pub here: Option<Point>,
+    /// The player holds the left button away from the work, so the mouse moves the leather.
+    pub grabs: bool,
+}
+
+/// True when a press at this place uses the tool. A press at a different place moves the leather.
+pub fn can_work(pointer: Point, goal: &Goal, easy: bool) -> bool {
+    let p = if easy { steady(pointer, goal) } else { pointer };
+    match &goal.target {
+        Target::Layout { .. } => true,
+        Target::Paths(_) => follow::is_near(p, goal),
+        // Near a hole that is done, the press does nothing.
+        Target::Hits(_) => {
+            hit_place(p, goal).is_some() || goal.done.iter().any(|done| done.distance(p) < REACH_MM)
+        }
+        Target::Stitches { .. } | Target::Pulls { .. } => needle_place(p, goal).is_some(),
+        Target::Edge(_) | Target::Area { .. } | Target::Press { .. } | Target::PressArea { .. } => {
+            can_start(p, goal)
+        }
+    }
 }
 
 /// What the tool does while the player holds the left button.
 enum Action {
     Place(Drag),
     Follow(Stroke),
-    Hit { at: Point, held_s: f32 },
+    Hit { place: HitPlace, held_s: f32 },
     Pull(Pull),
     Rub(Rub),
 }
@@ -84,6 +105,17 @@ impl Desk<'_> {
         Some(change)
     }
 
+    /// The next hit or pull is at this place. It sends nothing when the work goes on there anyway.
+    fn go_to(&mut self, place: usize) {
+        let is_next = |goal: &Goal| {
+            let open = goal.open.iter().find(|open| open.place == place);
+            open.is_some_and(|open| goal.next.as_ref() == Some(&open.target))
+        };
+        if !self.goal.as_ref().as_ref().is_some_and(is_next) {
+            self.send(Gesture::GoTo { place });
+        }
+    }
+
     /// Sends a gesture also when it is too early. Then `app` tells the player why.
     fn ask(&mut self, gesture: Gesture) {
         if self.send(gesture.clone()).is_none() {
@@ -105,7 +137,8 @@ impl Hand {
             Target::Layout { .. } => pointer.and_then(|p| Drag::new(p, desk)).map(Action::Place),
             Target::Paths(_) => Some(Action::Follow(Stroke::default())),
             Target::Hits(_) => {
-                pointer.and_then(|p| hit_place(p, goal)).map(|at| Action::Hit { at, held_s: 0.0 })
+                let place = pointer.and_then(|p| hit_place(p, goal));
+                place.map(|place| Action::Hit { place, held_s: 0.0 })
             }
             Target::Stitches { .. } | Target::Pulls { .. } => {
                 pointer.and_then(|p| Pull::new(p, goal)).map(Action::Pull)
@@ -133,19 +166,20 @@ impl Hand {
 
     fn release(&mut self, desk: &mut Desk) {
         match &mut self.action {
-            Some(Action::Hit { at, held_s }) => {
-                let (at, force) = (*at, force(*held_s));
-                if let Some(goal) = desk.goal.as_ref()
-                    && let Some(next) = &goal.next
-                {
+            Some(Action::Hit { place, held_s }) => {
+                let (HitPlace { place, at, angle_rad }, force) = (*place, force(*held_s));
+                if let Some(goal) = desk.goal.as_ref() {
                     let depth_mm = force * hit_depth_mm(goal);
-                    let angle_rad = next.angle_rad + self.turn_rad;
+                    let angle_rad = angle_rad + self.turn_rad;
+                    desk.go_to(place);
                     desk.send(Gesture::Hit { at, angle_rad, force });
                     self.hit = Some(Hit { at, depth_mm, left_s: HIT_S });
                 }
             }
             Some(Action::Pull(pull)) => {
-                desk.send(Gesture::Pull { tension: pull.tension() });
+                let (place, tension) = (pull.needle.place, pull.tension());
+                desk.go_to(place);
+                desk.send(Gesture::Pull { tension });
             }
             _ => {}
         }
@@ -163,16 +197,20 @@ impl Hand {
     }
 
     /// `lift_mm` is the height that the tool goes to.
-    fn pose(&self, pointer: Point, goal: &Goal) -> ToolPose {
+    fn pose(&self, pointer: Point, goal: &Goal, work: &ItemWork) -> ToolPose {
         let lift = |ready: bool| if ready { READY_MM } else { WAIT_MM };
         let next_angle = goal.next.as_ref().map_or(0.0, |n| n.angle_rad);
         let (at, angle_rad, lift_mm, effort) = match (&self.action, &goal.target) {
-            (Some(Action::Hit { at, held_s }), _) => (*at, next_angle, 0.0, force(*held_s)),
-            (Some(Action::Pull(pull)), _) => {
-                (pull.needle(), pull.line_angle + FRAC_PI_2, WAIT_MM, pull.tension())
+            (Some(Action::Hit { place, held_s }), _) => {
+                (place.at, place.angle_rad, 0.0, force(*held_s))
             }
-            (Some(Action::Follow(stroke)), _) if stroke.in_leather => {
-                let (at, angle) = blade(pointer, true, goal);
+            (Some(Action::Pull(pull)), _) => {
+                (pull.at(), pull.needle.line_angle + FRAC_PI_2, WAIT_MM, pull.tension())
+            }
+            (Some(Action::Follow(_)), _)
+                if follow::is_near(pointer, goal) && work.on_line().is_some() =>
+            {
+                let (at, angle) = work.on_line().unwrap_or((pointer, 0.0));
                 let depth_mm = if goal.kind == StepKind::Cut { goal.top_mm } else { 0.0 };
                 (at, angle, -depth_mm, 1.0)
             }
@@ -182,17 +220,18 @@ impl Hand {
             (Some(Action::Place(drag)), _) => (pointer, drag.turn_rad(), READY_MM, 1.0),
             (_, Target::Layout { .. }) => (pointer, 0.0, READY_MM, 0.0),
             (_, Target::Paths(_)) => {
-                let (at, angle) = blade(pointer, false, goal);
-                (at, angle, READY_MM, 0.0)
+                let line = on_line(pointer, goal);
+                (pointer, line.map_or(0.0, |line| line.1), lift(line.is_some()), 0.0)
             }
             (_, Target::Hits(_)) => {
                 let place = hit_place(pointer, goal);
-                (place.unwrap_or(pointer), next_angle, lift(place.is_some()), 0.0)
+                let (at, angle) = place.map_or((pointer, next_angle), |p| (p.at, p.angle_rad));
+                (at, angle, lift(place.is_some()), 0.0)
             }
             (_, Target::Stitches { .. } | Target::Pulls { .. }) => {
                 let place = needle_place(pointer, goal);
-                let at = place.unwrap_or(pointer);
-                (at, next_angle + FRAC_PI_2, lift(place.is_some()), 0.0)
+                let (at, angle) = place.map_or((pointer, next_angle), |p| (p.hole, p.line_angle));
+                (at, angle + FRAC_PI_2, lift(place.is_some()), 0.0)
             }
             (
                 _,
@@ -203,6 +242,21 @@ impl Hand {
             ) => (pointer, edge_angle(pointer, goal), lift(is_near(pointer, goal)), 0.0),
         };
         ToolPose { visible: true, at, angle_rad: angle_rad + self.turn_rad, lift_mm, effort }
+    }
+}
+
+/// The place where a press works now, for the ring. `None` when the tool cannot work here.
+fn place_here(pointer: Point, goal: &Goal) -> Option<Point> {
+    match &goal.target {
+        Target::Paths(_) => on_line(pointer, goal).map(|line| line.0),
+        Target::Hits(_) => {
+            let place = hit_place(pointer, goal)?.place;
+            goal.open.iter().find(|open| open.place == place).map(|open| open.target.at)
+        }
+        Target::Stitches { .. } | Target::Pulls { .. } => {
+            needle_place(pointer, goal).map(|needle| needle.hole)
+        }
+        _ => None,
     }
 }
 
@@ -229,9 +283,10 @@ pub fn use_tool(
     ui: Ui,
     focus: Option<Res<InputFocus>>,
     windows: Query<(), With<Window>>,
-    camera: Single<(&Camera, &Transform), With<BenchCamera>>,
+    camera: Single<(&Camera, Ref<Transform>), With<BenchCamera>>,
 ) {
-    let (camera, transform) = *camera;
+    let (camera, transform) = (camera.0, &camera.1);
+    let view_moves = transform.is_changed();
     let hand = &mut *hand;
     let seconds = time.delta_secs();
     held.set_if_neq(HeldTool(goal.0.as_ref().and_then(|g| g.tool.clone())));
@@ -270,7 +325,7 @@ pub fn use_tool(
         hand.stop(&mut desk);
         (hand.step, hand.turn_rad, hand.hit) = (step, 0.0, None);
     }
-    let turn = f32::from(keys.pressed(KeyCode::KeyA)) - f32::from(keys.pressed(KeyCode::KeyD));
+    let turn = f32::from(keys.pressed(KeyCode::KeyQ)) - f32::from(keys.pressed(KeyCode::KeyE));
     if active && !matches!(hand.action, Some(Action::Place(_))) {
         hand.turn_rad += turn * TURN_RAD_PER_S * seconds;
     }
@@ -298,10 +353,20 @@ pub fn use_tool(
                 match (input.button, input.state.is_pressed()) {
                     // A drag that started on the leather continues over a sheet.
                     (MouseButton::Left, true) if ui.takes_mouse() => {
-                        let pointer = aim(hand, &desk);
-                        hand.press(pointer, &mut desk);
+                        // At a different place, `move_camera` moves the leather.
+                        let raw = on_leather(hand.cursor);
+                        let works = raw.zip(desk.goal.as_ref().as_ref());
+                        if works.is_some_and(|(p, goal)| can_work(p, goal, easy)) {
+                            let pointer = aim(hand, &desk);
+                            hand.press(pointer, &mut desk);
+                        } else {
+                            (hand.away, hand.grabs) = (false, !hand.camera_turns);
+                        }
                     }
-                    (MouseButton::Left, false) => hand.release(&mut desk),
+                    (MouseButton::Left, false) => {
+                        hand.grabs = false;
+                        hand.release(&mut desk);
+                    }
                     (MouseButton::Right, pressed) => {
                         hand.camera_turns = pressed && hand.action.is_none() && ui.takes_mouse();
                     }
@@ -311,13 +376,18 @@ pub fn use_tool(
             WindowEvent::WindowFocused(focus) => {
                 hand.away = !focus.focused;
                 if hand.away {
-                    hand.camera_turns = false;
+                    (hand.camera_turns, hand.grabs) = (false, false);
                     hand.stop(&mut desk);
                 }
             }
             WindowEvent::WindowResized(_) => hand.stop(&mut desk),
             _ => {}
         }
+    }
+    // The keys move the leather below a tool that works. The tool stays at the mouse.
+    if view_moves && matches!(hand.action, Some(Action::Follow(_) | Action::Rub(_))) {
+        let pointer = aim(hand, &desk);
+        hand.move_to(pointer, &mut desk);
     }
     // One place in each frame is sufficient for the picture.
     if let Some(Action::Place(drag)) = &mut hand.action {
@@ -346,9 +416,16 @@ pub fn use_tool(
 
     let pointer = aim(hand, &desk);
     let mut next = match (pointer, desk.goal.as_ref()) {
-        (Some(p), Some(goal)) if active && !hand.away => hand.pose(p, goal),
+        (Some(p), Some(goal)) if active && !hand.away => hand.pose(p, goal, &desk.work),
         _ => ToolPose { visible: false, effort: 0.0, ..pose.clone() },
     };
+    let here = pointer.zip(desk.goal.as_ref().as_ref()).filter(|_| active && !hand.away);
+    let here = here.filter(|_| hand.action.is_none()).and_then(|(p, goal)| {
+        place_here(p, goal).filter(|at| goal.next.as_ref().is_none_or(|next| next.at != *at))
+    });
+    if hand.here != here {
+        hand.here = here;
+    }
     next.lift_mm = pose.lift_mm + (next.lift_mm - pose.lift_mm) * ease(LIFT_RATE, seconds);
     if let Some(hit) = &mut hand.hit {
         (next.at, next.lift_mm) = (hit.at, -hit.depth_mm);

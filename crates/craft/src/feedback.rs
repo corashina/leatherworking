@@ -106,7 +106,7 @@ impl ItemWork {
                     let made = log.at_targets(hits.len()).into_iter().flatten();
                     let made: Vec<HitMark> = made.map(|i| log.hits.0[i]).collect();
                     holes(kind, hits, rows, *tool, &made)
-                },
+                }
                 Plan::Pull(rows) => {
                     let made = log.at_targets(plan.count()).into_iter().flatten();
                     let made: Vec<f32> = made.map(|i| log.pulls[i]).collect();

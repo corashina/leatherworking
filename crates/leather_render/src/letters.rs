@@ -35,6 +35,8 @@ pub fn strokes(letter: char) -> Vec<Vec<Vec2>> {
         'X' => "0046 0640",
         'Y' => "062346 2320",
         'Z' => "06460040",
+        // The place of a letter that comes later.
+        ' ' => "",
         // A letter that these stamps do not have.
         _ => "0006464000",
     };

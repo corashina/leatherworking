@@ -3,8 +3,11 @@
 //! The player can start at any place on a line, go in the two directions, stop, and continue at a
 //! different place. The record of a line is a list of parts. Parts that meet become one part.
 
+use std::f32::consts::PI;
+
 use leather_core::{
-    MAX_CUT_ERROR_MM, Point, distance_to_path, nearest_on_path, path_length, point_along,
+    MAX_CUT_ERROR_MM, Point, angle_along, distance_to_path, nearest_on_path, path_length,
+    point_along,
 };
 
 use crate::log::{PathLog, Points, exact, exact_point};
@@ -52,6 +55,14 @@ pub struct Stroke {
     at: Point,
 }
 
+impl Stroke {
+    /// The place of the tool, and the direction of the work.
+    pub fn place(&self, paths: &[PathTarget]) -> (Point, f32) {
+        let angle_rad = angle_along(&paths[self.path].path, self.mm);
+        (self.at, if self.forward { angle_rad } else { angle_rad + PI })
+    }
+}
+
 impl PathLog {
     pub fn is_done(&self, target: &PathTarget) -> bool {
         let length = path_length(&target.path);
@@ -70,8 +81,7 @@ pub fn is_line_done(logs: &[PathLog], paths: &[PathTarget], path: usize) -> bool
 
 /// The parts of a line without work, in mm from its start.
 pub fn gaps(logs: &[PathLog], path: usize, length: f32) -> Vec<(f32, f32)> {
-    let mut done: Vec<_> =
-        logs.iter().filter(|l| l.path == path).map(|l| (l.from, l.mm)).collect();
+    let mut done: Vec<_> = logs.iter().filter(|l| l.path == path).map(|l| (l.from, l.mm)).collect();
     done.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut gaps = Vec::new();
     let mut start = 0.0;
