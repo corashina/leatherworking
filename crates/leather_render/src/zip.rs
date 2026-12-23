@@ -7,6 +7,7 @@ use leather_data::{Job, StepKind};
 
 use crate::arrange::PieceDrawing;
 use crate::fold::mm;
+use crate::garment::SECOND;
 use crate::hardware::{Fitted, Metal, What, block, wire};
 use crate::piece_mesh::Builder;
 
@@ -28,9 +29,14 @@ const TEETH_MM: f32 = 4.6;
 pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
     let mut tapes = Vec::new();
     for drawing in drawn {
-        let Some(piece) = job.piece(&drawing.id) else { continue };
+        // The second piece of a pair has the mirrored shape of the first.
+        let (id, side) = match drawing.id.strip_suffix(SECOND) {
+            Some(id) => (id, -1.0),
+            None => (drawing.id.as_str(), 1.0),
+        };
+        let Some(piece) = job.piece(id) else { continue };
         let is_leather = |p: Vec2| {
-            let p = Point { x: p.x, y: p.y };
+            let p = Point { x: p.x * side, y: p.y };
             polygon_contains(&piece.outline.0, p)
                 && !piece.cutouts.iter().any(|c| polygon_contains(&c.points(), p))
         };
@@ -56,12 +62,30 @@ pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
         }
     }
     tapes.retain(|t| t.len() > 1);
-    close(&mut tapes);
-    if tapes.is_empty() {
-        return Vec::new();
+    // Two tapes that are near to each other are the two halves of one zip.
+    let apart = |a: &[(Vec3, Vec3)], b: &[(Vec3, Vec3)]| {
+        let near = |p: &Vec3| b.iter().map(|q| q.0.distance(*p)).fold(f32::INFINITY, f32::min);
+        near(&a[a.len() / 2].0).min(near(&a[0].0))
+    };
+    let mut zips = Vec::new();
+    while !tapes.is_empty() {
+        let first = tapes.remove(0);
+        let other = (0..tapes.len())
+            .min_by(|a, b| apart(&first, &tapes[*a]).total_cmp(&apart(&first, &tapes[*b])));
+        let mut pair = vec![first];
+        pair.extend(other.map(|other| tapes.remove(other)));
+        close(&mut pair);
+        // A closed zip that goes away from the player has its slider at the far end.
+        let first = &mut pair[0];
+        let along = first[first.len() - 1].0 - first[0].0;
+        if along.z > 0.5 * along.length() {
+            first.reverse();
+        }
+        let slider = pair.len() > 1;
+        let what = What::Zip(Zip { tapes: pair, slider });
+        zips.push(Fitted { what, place: Isometry3d::IDENTITY });
     }
-    let slider = tapes.len() > 1;
-    vec![Fitted { what: What::Zip(Zip { tapes, slider }), place: Isometry3d::IDENTITY }]
+    zips
 }
 
 /// The teeth of the two tapes meet in the middle, where the edges are near to each other.

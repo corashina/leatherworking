@@ -7,6 +7,8 @@ mod closed;
 mod dress;
 mod fold;
 mod form;
+mod garment;
+mod glove;
 mod hair;
 mod hardware;
 mod leathers;

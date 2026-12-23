@@ -5,6 +5,7 @@ use std::f32::consts::PI;
 
 use leather_core::{
     Point, angle_along, distance_to_path, nearest_on_path, path_length, point_along,
+    polygon_contains,
 };
 use leather_data::shape::{bounds, span};
 use leather_data::{Action, HoleTarget, Job, Step};
@@ -40,6 +41,10 @@ pub fn zip_edges(job: &Job<'static>, fitting: &str, pieces: &[String]) -> Option
                 (Some(from), Some(to)) => fold.line.map(|p| to.from_base(from.to_base(point(p)))),
                 _ => continue,
             };
+            // A fold beside this piece, such as the fold of a collar, does not turn it.
+            if !polygon_contains(&outline, line[0].lerp(line[1], 0.5)) {
+                continue;
+            }
             edges.push(PathTarget::new(id, around(&outline, mirrored(at, line), length)));
         }
     }
