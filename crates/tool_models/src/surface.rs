@@ -10,7 +10,7 @@ use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
     MaterialPlugin, StandardMaterial,
 };
-use bevy::prelude::{App, default};
+use bevy::prelude::{AlphaMode, App, default};
 use bevy::reflect::Reflect;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
@@ -313,6 +313,16 @@ impl Surface {
         };
         ExtendedMaterial { base, extension: SurfaceExt { params: self.into(), ..default() } }
     }
+
+    /// The same for a tool in the hand: the player sees the work through it. `point` is the point
+    /// of the tool in the space of the part.
+    pub fn to_clear_material(self, point: Vec3) -> ToolMaterial {
+        let mut material = self.to_material();
+        // It needs no order of the parts, and the samples of a pixel make it even.
+        material.base.alpha_mode = AlphaMode::AlphaToCoverage;
+        material.extension.params.point = point.extend(1.0);
+        material
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, ShaderType, Reflect)]
@@ -333,6 +343,8 @@ pub struct SurfaceParams {
     kind: u32,
     pad_a: u32,
     pad_b: u32,
+    /// xyz: the point of the tool in the space of the part. w: 1 for a tool in the hand.
+    point: Vec4,
 }
 
 impl From<Surface> for SurfaceParams {
@@ -352,6 +364,7 @@ impl From<Surface> for SurfaceParams {
             kind: s.kind as u32,
             pad_a: 0,
             pad_b: 0,
+            point: Vec4::ZERO,
         }
     }
 }
