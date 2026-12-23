@@ -9,6 +9,9 @@
 //! - PressArea: hold until the pressure is high, then move over the surface.
 //! - Press: hold on the fold line until the pressure is high, then move along it.
 //!
+//! With `leather_core::ecs::Ruler`, the tool stays on the straight parts of a line or a row of holes.
+//! See `ruler.rs`.
+//!
 //! Enter goes to the next step. F finishes the row.
 //!
 //! The view (see `camera.rs`):
@@ -27,6 +30,7 @@ mod mark;
 mod place;
 mod pull;
 mod rub;
+mod ruler;
 mod tool;
 
 use bevy::prelude::*;

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, HeldTool};
 use craft::{ItemWork, Target};
 use leather_core::Point;
-use leather_core::ecs::{BenchSet, Example, ToolPose, to_world, world_rotation};
+use leather_core::ecs::{BenchSet, Example, Ruler, RulerPlace, ToolPose, to_world, world_rotation};
 use leather_data::shape::bounds;
 use tool_models::{
     CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
@@ -32,6 +32,10 @@ impl Plugin for ToolsPlugin {
             .add_systems(
                 Update,
                 (clear_example, draw_example).chain().after(fit_tool).in_set(BenchSet::Draw),
+            )
+            .add_systems(
+                Update,
+                draw_ruler.in_set(BenchSet::Draw).run_if(resource_exists::<Drawings>),
             );
     }
 }
@@ -127,9 +131,9 @@ fn letter_model(letter: char) -> Option<char> {
     Some(if letter == 'Ñ' { 'N' } else { letter }).filter(char::is_ascii_uppercase)
 }
 
-/// The models of all tools that the player takes for this item.
+/// The models of all tools that the player takes for this item, and the ruler.
 pub(crate) fn models_for(work: &ItemWork) -> Vec<Model> {
-    let mut models = Vec::new();
+    let mut models = vec![RULER];
     for id in work.all_tools() {
         if id == ToolKind::LetterStamps.id() {
             models.extend(work.initials().chars().filter_map(letter_model).map(Model::Stamp));
@@ -232,6 +236,64 @@ fn put(
         let turned = Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
         *place = turned.with_scale(Vec3::splat(size.0)) * hold(model);
     }
+}
+
+const RULER: Model = Model::Tool(ToolKind::SteelRuler);
+/// Half the width of the ruler, in cm.
+const RULER_HALF: f32 = 1.5;
+/// The ruler is thinner than a real one, so its edge does not hide the line.
+const RULER_FLAT: f32 = 0.5;
+/// How fast the ruler goes to a new place.
+const RULER_RATE: f32 = 18.0;
+/// The ruler comes down from this height, in cm.
+const RULER_DROP: f32 = 1.5;
+
+#[derive(Component)]
+struct OnLeather;
+
+/// The model lies with its long edge at the place.
+fn lay_ruler(place: RulerPlace, top_mm: f32) -> Transform {
+    Transform::from_translation(to_world(place.at, top_mm))
+        .with_rotation(world_rotation(place.angle_rad))
+        .with_scale(Vec3::new(1.0, RULER_FLAT, 1.0))
+        * Transform::from_xyz(0.0, 0.0, -RULER_HALF)
+}
+
+fn draw_ruler(
+    mut commands: Commands,
+    ruler: Res<Ruler>,
+    drawings: Res<Drawings>,
+    time: Res<Time>,
+    mut models: Query<(&mut Transform, &mut Visibility), With<OnLeather>>,
+) {
+    let place = ruler.lies.map(|place| lay_ruler(place, drawings.top_mm(place.at)));
+    let Ok((mut now, mut visibility)) = models.single_mut() else {
+        if let Some(place) = place {
+            commands.spawn((OnLeather, RULER, place, Visibility::Inherited));
+        }
+        return;
+    };
+    let Some(place) = place else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    if *visibility == Visibility::Hidden {
+        *visibility = Visibility::Inherited;
+        *now = place.with_translation(place.translation + Vec3::Y * RULER_DROP);
+    }
+    let part = 1.0 - (-RULER_RATE * time.delta_secs()).exp();
+    let is_there = now.translation.distance(place.translation) < 0.002
+        && now.rotation.angle_between(place.rotation) < 0.002;
+    let next = if is_there {
+        place
+    } else {
+        Transform {
+            translation: now.translation.lerp(place.translation, part),
+            rotation: now.rotation.slerp(place.rotation, part),
+            scale: place.scale,
+        }
+    };
+    now.set_if_neq(next);
 }
 
 /// The see-through tool of `Example`.
@@ -390,6 +452,24 @@ mod tests {
             .find(|g| matches!(g, craft::Gesture::Hit { .. }));
         work.apply(hit.unwrap()).unwrap();
         assert_eq!(letter(&work), Some(Model::Stamp('M')));
+    }
+
+    #[test]
+    fn the_edge_of_the_ruler_is_on_the_line_and_the_ruler_is_to_the_left() {
+        let at = Point { x: 20.0, y: 10.0 };
+        for angle_rad in [0.0, 1.0, 3.0] {
+            let laid = lay_ruler(RulerPlace { at, angle_rad }, 2.0);
+            // The edge of the model that is nearer to the viewer.
+            for along in [-10.0, 0.0, 10.0] {
+                let edge = laid.transform_point(Vec3::new(along, 0.0, RULER_HALF));
+                let (sin, cos) = angle_rad.sin_cos();
+                let mm = along * 10.0;
+                let line = Point { x: at.x + mm * cos, y: at.y + mm * sin };
+                assert!(edge.distance(to_world(line, 2.0)) < 1e-4, "{edge}");
+            }
+            let left = Point { x: at.x - 15.0 * angle_rad.sin(), y: at.y + 15.0 * angle_rad.cos() };
+            assert!(laid.translation.distance(to_world(left, 2.0)) < 1e-4);
+        }
     }
 
     #[test]

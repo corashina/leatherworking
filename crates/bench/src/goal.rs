@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use craft::ecs::Bench;
-use craft::{HitTarget, ItemWork, OpenPlace, PathTarget, Target};
+use craft::{HitTarget, ItemWork, OpenPlace, PathTarget, Straight, Target};
 use leather_core::Point;
 use leather_data::{Sheet, StepKind};
 
@@ -25,6 +25,10 @@ pub struct Goal {
     pub open: Vec<OpenPlace>,
     /// The places on the piece that have a hit.
     pub done: Vec<Point>,
+    /// The straight lines and rows of the piece. A ruler can lie there.
+    pub straights: Vec<Straight>,
+    /// The parts of the lines without work.
+    pub open_lines: Vec<Vec<Point>>,
     pub tool: Option<String>,
     /// The height of the leather's top.
     pub top_mm: f32,
@@ -83,7 +87,9 @@ impl Goal {
             kind: step.action.kind(),
             view,
             piece: piece.id.clone(),
+            straights: target.straights(step.action.kind(), &piece.id),
             target,
+            open_lines: work.open_lines(),
             next: work.next_place(),
             open_spot,
             open,

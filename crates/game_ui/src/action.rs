@@ -81,6 +81,8 @@ pub enum UiAction {
     SetFreeMode(bool),
     /// Stop the work on the bench and make the same item from the beginning. The player said yes.
     StartOver,
+    /// Lay the ruler on the straight lines, or put it away.
+    UseRuler,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.
