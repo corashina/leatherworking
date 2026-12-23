@@ -3,6 +3,7 @@
 import bevy_pbr::{
     render::{
         forward_io::{VertexOutput, FragmentOutput},
+        mesh_view_bindings::view,
         mesh_functions::{get_local_from_world, get_world_from_local},
         pbr_fragment::pbr_input_from_standard_material,
         pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -62,6 +63,26 @@ fn bumpy_normal(p: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, pixel: f
     return normalize(n - t * slope.x - b * slope.y);
 }
 
+// How solid a tool in the hand is at `p`, a place in the world. The part between the camera and the
+// work is almost clear. The point of the tool, and all that is far from the work, stays solid.
+fn solid(p: vec3<f32>, to_world: mat4x4<f32>) -> f32 {
+    let point = (to_world * vec4(surface.point.xyz, 1.0)).xyz;
+    let at = view.clip_from_world * vec4(p, 1.0);
+    let work = view.clip_from_world * vec4(point, 1.0);
+    // Half of the height of the picture at the work, in cm.
+    let half = work.w / view.clip_from_view[1][1];
+    // On the screen. 1 is half of the height of the picture.
+    let aspect = view.clip_from_view[1][1] / view.clip_from_view[0][0];
+    let away = length((at.xy / at.w - work.xy / work.w) * vec2(aspect, 1.0));
+    let window = 1.0 - smoothstep(0.55, 0.95, away);
+    let body = smoothstep(0.10, 0.26, distance(p, point) / half);
+    // From far away, a tool is small and hides nothing.
+    let near = 1.0 - smoothstep(9.0, 16.0, half);
+    // A tool that is smaller than its real size already fits the work, so it hides less.
+    let clear = select(0.72, 0.5, length(to_world[0].xyz) < 0.99);
+    return 1.0 - clear * window * body * near;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     surface = params;
@@ -97,6 +118,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if surface.kind == WOOD {
         pbr.material.reflectance = vec3(max(0.5 - 0.6 * surface.age, 0.1));
     }
+    var alpha_out = 1.0;
+    if surface.point.w > 0.0 { alpha_out = solid(in.world_position.xyz, to_world); }
     // A bent surface inside one pixel shines like a rougher one. This stops flicker on thin edges.
     let bend_x = dpdx(pbr.N);
     let bend_y = dpdy(pbr.N);
@@ -118,5 +141,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
     out.color = main_pass_post_lighting_processing(pbr, out.color);
+    out.color.a = alpha_out;
     return out;
 }

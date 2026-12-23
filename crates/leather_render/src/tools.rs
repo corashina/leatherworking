@@ -5,12 +5,14 @@ use std::f32::consts::FRAC_PI_4;
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
-use craft::ItemWork;
 use craft::ecs::{Bench, HeldTool};
+use craft::{ItemWork, Target};
+use leather_core::Point;
 use leather_core::ecs::{BenchSet, Example, ToolPose, to_world, world_rotation};
+use leather_data::shape::bounds;
 use tool_models::{
     CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
-    PRICKING_PITCH_CM, PRICKING_TEETH, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
+    PRICKING_PITCH_CM, PRICKING_TEETH, SeeThrough, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
     TWO_TOOTH_TEETH, ToolKind, ToolMaterial, ToolPart,
 };
 
@@ -21,17 +23,88 @@ pub struct ToolsPlugin;
 impl Plugin for ToolsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(tool_models::ToolModelsPlugin)
-            .add_systems(Update, (take_tool, hide_cable, draw_tool).chain().in_set(BenchSet::Draw))
             .add_systems(
                 Update,
-                (take_example, clear_example, draw_example).chain().in_set(BenchSet::Draw),
+                (take_tool, hide_cable, take_example, fit_tool, draw_tool)
+                    .chain()
+                    .in_set(BenchSet::Draw),
+            )
+            .add_systems(
+                Update,
+                (clear_example, draw_example).chain().after(fit_tool).in_set(BenchSet::Draw),
             );
     }
 }
 
 /// The model in the hand. There is only one, because all tools together are too much to draw.
 #[derive(Component)]
+#[require(SeeThrough, Fit)]
 struct InHand;
+
+/// The size of the tool in the hand. 1 is its real size.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+struct Fit(f32);
+
+impl Default for Fit {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
+/// A wide tool covers this part of the short side of the work.
+const FIT_PART: f32 = 0.6;
+
+/// The width of a tool that can hide small work, in mm, and its smallest size. A tool that makes a
+/// mark of its own form, such as a chisel or a stamp, always has its real size.
+fn wide(kind: ToolKind) -> Option<(f32, f32)> {
+    Some(match kind {
+        ToolKind::WaterSponge => (90.0, 0.15),
+        ToolKind::SandingStick => (26.0, 0.4),
+        ToolKind::BoneFolder => (22.0, 0.45),
+        ToolKind::GlueBrush => (24.0, 0.4),
+        ToolKind::WoolDauber => (26.0, 0.4),
+        ToolKind::WoodBurnisher => (24.0, 0.5),
+        ToolKind::Mallet => (90.0, 0.3),
+        ToolKind::Splitter => (150.0, 0.2),
+        ToolKind::RevolvingPunch => (60.0, 0.45),
+        ToolKind::SkivingKnife => (45.0, 0.4),
+        ToolKind::RoundKnife => (110.0, 0.45),
+        ToolKind::StrapCutter => (80.0, 0.45),
+        ToolKind::LastingPliers => (60.0, 0.5),
+        _ => return None,
+    })
+}
+
+/// The short side of the area or of the piece in work, in mm.
+fn work_side(work: &ItemWork) -> Option<f32> {
+    let side = |outline: &[Point]| {
+        let (low, high) = bounds(outline);
+        (high.x - low.x).min(high.y - low.y)
+    };
+    match work.target() {
+        Target::Area { outline, .. } | Target::PressArea { outline, .. } => Some(side(&outline)),
+        _ => {
+            let job = work.job();
+            Some(side(job.cut_outline(job.piece(work.active_piece()?)?)))
+        }
+    }
+}
+
+fn fit(model: Model, work: &ItemWork) -> Fit {
+    let Model::Tool(kind) = model else { return Fit::default() };
+    let size = wide(kind).zip(work_side(work));
+    Fit(size.map_or(1.0, |((width, least), side)| (FIT_PART * side / width).clamp(least, 1.0)))
+}
+
+/// A tool in the hand gets the size that fits the work. The tool of the example gets the same size.
+fn fit_tool(bench: Option<Res<Bench>>, mut hand: Query<(Ref<Model>, &mut Fit)>) {
+    let Some(bench) = bench else { return };
+    for (model, mut size) in &mut hand {
+        if bench.is_changed() || model.is_added() {
+            size.set_if_neq(fit(*model, &bench.0));
+        }
+    }
+}
 
 /// `id` is a tool id of `leather_data`. Without a model, there is no tool to see.
 fn model_of(id: &str, work: Option<&ItemWork>) -> Option<Model> {
@@ -120,15 +193,15 @@ fn take_tool(
 fn draw_tool(
     drawings: Res<Drawings>,
     pose: Res<ToolPose>,
-    mut hand: Query<(&Model, &mut Transform, &mut Visibility), With<InHand>>,
+    mut hand: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InHand>>,
 ) {
-    for (model, place, visibility) in &mut hand {
-        put(*model, &pose, &drawings, place, visibility);
+    for (model, size, place, visibility) in &mut hand {
+        put((*model, *size), &pose, &drawings, place, visibility);
     }
 }
 
 fn put(
-    model: Model,
+    (model, size): (Model, Fit),
     pose: &ToolPose,
     drawings: &Drawings,
     mut place: Mut<Transform>,
@@ -141,12 +214,13 @@ fn put(
         // `craft` gives the place on the active piece, but another piece can lie on it.
         let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
         let turned = Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
-        *place = turned * hold(model);
+        *place = turned.with_scale(Vec3::splat(size.0)) * hold(model);
     }
 }
 
 /// The see-through tool of `Example`.
 #[derive(Component)]
+#[require(Fit)]
 struct InExample;
 
 fn take_example(
@@ -223,10 +297,10 @@ fn clear_example(
 fn draw_example(
     drawings: Res<Drawings>,
     example: Res<Example>,
-    mut tool: Query<(&Model, &mut Transform, &mut Visibility), With<InExample>>,
+    mut tool: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InExample>>,
 ) {
-    for (model, place, visibility) in &mut tool {
-        put(*model, &example.pose, &drawings, place, visibility);
+    for (model, size, place, visibility) in &mut tool {
+        put((*model, *size), &example.pose, &drawings, place, visibility);
     }
 }
 
@@ -247,6 +321,35 @@ mod tests {
             }
         }
         assert_eq!(model_of("unknown", None), None);
+    }
+
+    #[test]
+    fn a_wide_tool_fits_the_work_and_a_mark_keeps_its_size() {
+        let at = |item: &str, step: &str| {
+            let mut work = ItemWork::start(item, "veg_tan", "AB").unwrap();
+            while work.step().unwrap().id != step {
+                play_step(&mut work, &Player::PERFECT);
+                work.apply(craft::Gesture::NextStep).unwrap();
+            }
+            work
+        };
+        // The part after the choice of the design has the sponge.
+        let mut wet = at("coaster", "decorate");
+        play_step(&mut wet, &Player::PERFECT);
+        wet.apply(craft::Gesture::NextStep).unwrap();
+        assert_eq!(wet.tool(), Some("water_sponge"));
+        let sponge = fit(Model::Tool(ToolKind::WaterSponge), &wet).0;
+        // The area is 30 mm high, and the real sponge is 90 mm long.
+        assert!((0.15..0.3).contains(&sponge), "{sponge}");
+
+        let dye = |item| fit(Model::Tool(ToolKind::WoolDauber), &at(item, "dye")).0;
+        assert!(dye("key_fob") < 1.0);
+        assert_eq!(dye("satchel"), 1.0, "a large piece needs the real size");
+        for kind in [ToolKind::StitchingChisel4mm, ToolKind::RoundHolePunch, ToolKind::SwivelKnife]
+        {
+            assert_eq!(fit(Model::Tool(kind), &wet), Fit(1.0));
+        }
+        assert_eq!(fit(Model::Stamp('A'), &wet), Fit(1.0));
     }
 
     #[test]
