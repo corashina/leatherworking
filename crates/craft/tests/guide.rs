@@ -33,6 +33,7 @@ fn the_tray_always_has_the_correct_tool() {
             assert!(tray.len() >= 4, "{item}: {tray:?}");
             if let Some(tool) = work.tool() {
                 assert!(tray.contains(&tool), "{item}: {tool} is not in {tray:?}");
+                assert!(tray.iter().all(|tool| work.all_tools().contains(tool)), "{item}");
                 let correct = tray.iter().filter(|t| work.fit(t) == Fit::Correct).count();
                 assert_eq!(correct, 1, "{item}");
             }

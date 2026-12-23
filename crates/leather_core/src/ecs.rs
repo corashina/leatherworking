@@ -12,6 +12,7 @@
 //! Piece +x is world +x. Piece +y is world -z. The bench top is at height 0.
 //! The top of the leather is at the thickness of the piece.
 
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::prelude::*;
 
 use crate::geom::Point;
@@ -75,6 +76,18 @@ pub struct RoomThings(pub Vec<String>);
 #[derive(Resource, Default)]
 pub struct SceneReady(pub bool);
 
+/// How many things for the scene are not ready, for example the tools of a new item.
+/// `leather_render` writes it. `app` covers the window until it is 0.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Preparing(pub usize);
+
+/// A small object with a mesh and a material that the player sees later. `leather_render` draws it
+/// behind the first loading screen, and then removes it. So the browser makes the shader program of
+/// this material at the start. Without this, the game stops when the material first appears.
+#[derive(Component, Clone, Copy, Debug, Default)]
+#[require(Transform, Visibility::Hidden, NoFrustumCulling)]
+pub struct WarmUp;
+
 /// The order of work in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum BenchSet {
@@ -92,6 +105,7 @@ impl Plugin for ContractPlugin {
             .init_resource::<Example>()
             .init_resource::<RoomThings>()
             .init_resource::<SceneReady>()
+            .init_resource::<Preparing>()
             .configure_sets(Update, (BenchSet::Input, BenchSet::Record, BenchSet::Draw).chain());
     }
 }

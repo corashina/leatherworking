@@ -14,15 +14,36 @@
       .message { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; }
       .patch { max-width: 24em; padding: 12px; border-radius: 22px; background: linear-gradient(#5d3522, #47271a); box-shadow: 0 10px 24px #0008, inset 0 1px #fff2; }
       .patch > span { display: block; padding: 20px 40px; border: 2.5px dashed #f6e8cb; border-radius: 14px; text-shadow: 0 1px 2px #0009; }
-      #loading .row { display: block; height: 5px; margin: 14px auto 4px; width: 168px; background: repeating-linear-gradient(90deg, #f6e8cb 0 14px, #0000 14px 22px); animation: sew 2.4s steps(8) infinite; }
-      @keyframes sew { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -5% 0 0); } }
-      @media (prefers-reduced-motion: reduce) { #loading .row { animation: none; } }
-      [hidden], body[data-ready="true"] #loading { display: none; }
+
+      /* The loading screen. Only `opacity` and `transform` change: the browser moves these also while the game is busy. */
+      #loading { z-index: 2; font: min(max(12px, 1.25vw), max(12px, 2.222vh))/1.4 "Bree Serif", Rockwell, "Roboto Slab", Georgia, serif; background: radial-gradient(ellipse at 50% 42%, #6d4129, #3a2015 58%, #1d0f09); opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s 0.25s; cursor: progress; user-select: none; }
+      #loading::before { content: ""; position: absolute; inset: 1.5em; border: 0.16em dashed #f6e8cb66; border-radius: 1.6em; pointer-events: none; }
+      body[data-ready="false"] #loading, body[data-cover]:not([data-cover=""]) #loading { opacity: 1; visibility: visible; transition: opacity 0.14s; }
+      body[data-ready="false"] #loading { transition: none; }
+      #loading-title { margin: 0 0 0.1em; font-size: 2.6em; line-height: 1.15; }
+      #loading-title:empty { display: none; }
+      #loading-text { margin: 0; font-size: 1.25em; color: #e2cba4; }
+      .seam { position: relative; width: 22em; height: 2.6em; margin: 1.1em auto 0; }
+      .holes, .thread, .thread > i { position: absolute; inset: 1.6em 0 auto; height: 0.3em; }
+      .holes, .thread > i { background: repeating-linear-gradient(90deg, #0000 0 0.15em, var(--color) 0.15em 0.95em, #0000 0.95em 1.1em); }
+      .holes { --color: #1a0c0699; }
+      .thread { overflow: hidden; transform: translateX(calc(var(--done) - 100%)); transition: transform 0.35s ease-out; }
+      .thread > i { --color: #f6e8cb; top: 0; transform: translateX(calc(100% - var(--done))); transition: inherit; }
+      .place { position: absolute; inset: 0; transform: translateX(var(--done)); transition: transform 0.35s ease-out; }
+      .needle { position: absolute; left: -0.1em; bottom: 0.8em; width: 0.22em; height: 1.9em; border-radius: 50% 50% 50% 50% / 8% 8% 92% 92%; background: linear-gradient(90deg, #8d8a86, #fbf8f2 45%, #8d8a86); transform-origin: 50% 100%; animation: sew 0.9s ease-in-out infinite alternate; }
+      @keyframes sew { from { transform: rotate(24deg) translateY(-0.55em); } to { transform: rotate(24deg) translateY(0.35em); } }
+      body[data-still="true"] .needle { animation: none; }
+      @media (prefers-reduced-motion: reduce) { .needle { animation: none; } }
+      [hidden] { display: none; }
     </style>
   </head>
   <body data-ready="false">
     <div id="view"><canvas id="game" tabindex="0"></canvas></div>
-    <p id="loading" class="message"><span class="patch"><span><span id="loading-text">Loading the workshop</span><span class="row"></span></span></span></p>
+    <div id="loading" class="message" role="status" style="--done: 0%">
+      <p id="loading-title"></p>
+      <p id="loading-text">Loading the workshop</p>
+      <div class="seam"><div class="holes"></div><div class="thread"><i></i></div><div class="place"><div class="needle"></div></div></div>
+    </div>
     <p id="no-webgpu" class="message" hidden><span class="patch"><span>This game needs WebGPU. Use a current version of Chrome or Edge.</span></span></p>
     <p id="load-error" class="message" hidden><span class="patch"><span>The game did not load. Reload the page.</span></span></p>
     <script type="module">
@@ -46,6 +67,18 @@
 
       const canvas = element("game");
       canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+      // The game writes what the loading screen shows. See crates/app/src/cover.rs. The words stay while it goes away.
+      function showLoading() {
+        const { cover, coverText, percent } = document.body.dataset;
+        if (coverText) {
+          element("loading-title").textContent = cover;
+          element("loading-text").textContent = coverText;
+          element("loading").style.setProperty("--done", `${percent}%`);
+        }
+      }
+      new MutationObserver(showLoading).observe(document.body, { attributeFilter: ["data-cover", "data-cover-text", "data-percent"] });
+      // A click on the loading screen must not take the keyboard from the game.
+      element("loading").addEventListener("mousedown", (event) => event.preventDefault());
       canvas.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
 
       // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.

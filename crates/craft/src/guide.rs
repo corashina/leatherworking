@@ -110,6 +110,17 @@ impl ItemWork {
         })
     }
 
+    /// All tools that the player takes for this item, each one time.
+    pub fn all_tools(&self) -> Vec<&'static str> {
+        let mut all: Vec<_> = units(&self.job())
+            .filter(|(step, _)| !self.is_prepared(&step.id))
+            .filter_map(|(step, part)| parts(step)[part].tool)
+            .collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
     /// The tools to choose from now: the correct one, and other tools of this item.
     /// The list stays the same for many steps. It is in the order of the tool book.
     pub fn tray(&self) -> Vec<&'static str> {

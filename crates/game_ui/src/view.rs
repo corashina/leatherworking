@@ -438,6 +438,8 @@ pub struct Stages {
     /// Stars bring small things into the workshop. This needs the levels, and a room that shows
     /// `RoomThings`.
     pub things: bool,
+    /// A loading screen covers the change to a different scene. See `cover`.
+    pub covers: bool,
 }
 
 impl Catalog {
