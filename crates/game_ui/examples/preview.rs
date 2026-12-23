@@ -201,10 +201,8 @@ fn fill_levels(
             })
             .collect(),
         bubble: Some(Bubble {
-            title: "The next hole".into(),
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),
-            at: Anchor::Work,
-            tool: None,
+            ..default()
         }),
         ..default()
     };

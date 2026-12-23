@@ -5,14 +5,14 @@ use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::enter::{Enter, Way};
-use crate::guide::{Anchor, GuideView, Levels, NextPlace, StepResult, ToolState};
+use crate::guide::{GuideView, Levels, NextPlace, StepResult, ToolState};
 use crate::nav::GoalsOf;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
 use crate::theme::{TextStyle, Theme};
 use crate::widgets::{column, dark_panel, row, star};
-use crate::{Canvas, FreeSpace, MouseOnUi};
+use crate::{Canvas, FreeSpace};
 
 /// The side of the window that a part of the bench screen covers.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,9 +30,8 @@ pub(crate) struct HelpPlace;
 /// The paper with the help of the first play.
 #[derive(Component)]
 pub(crate) struct BubblePlace {
-    pub at: Anchor,
-    /// The place above a tool.
-    pub left: Option<f32>,
+    /// The place above the tool.
+    pub left: f32,
 }
 
 #[derive(Component)]
@@ -50,7 +49,8 @@ const ARROW: Vec2 = Vec2::new(54.0, 40.0);
 /// The score of a step goes away after this many seconds.
 const SCORE_SECONDS: f32 = 6.0;
 const GOALS_SECONDS: f32 = 9.0;
-const PATCH_TOP: f32 = 206.0;
+/// The help paper stands this far above the tool roll, for the pictures of the tools.
+const ABOVE_TOOLS: f32 = 118.0;
 const EDGE: f32 = 16.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
@@ -131,9 +131,6 @@ pub(crate) fn let_mouse_through(
     }
 }
 
-/// The help paper comes back after the mouse button is free for this many seconds.
-const HELP_AGAIN: f32 = 1.2;
-
 type IsMark = (With<NextMark>, Without<BubblePlace>);
 
 /// The next place moves with the camera, so this does not build the screen again.
@@ -146,8 +143,7 @@ pub(crate) fn show_next_place(
     free: Res<FreeSpace>,
     scale: Res<UiScale>,
     settings: Res<Settings>,
-    (mouse, on_ui): (Option<Res<ButtonInput<MouseButton>>>, Res<MouseOnUi>),
-    (time, mut hidden): (Res<Time<Real>>, Local<f32>),
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     mut marks: Query<(Entity, &mut Node, &mut Skin, &mut UiTransform), IsMark>,
     mut bubbles: Query<(&BubblePlace, &ComputedNode, &mut Node), Without<NextMark>>,
 ) {
@@ -156,21 +152,12 @@ pub(crate) fn show_next_place(
     // Before the player takes a tool, the tool is the next thing, not the place.
     let has_tool = guide.fingers || guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
     let is_working = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Left));
-    // During the work, the paper must not lie on the line.
-    *hidden = match is_working && has_tool && !on_ui.0 {
-        true => HELP_AGAIN,
-        false => *hidden - time.delta_secs(),
-    };
     for (bubble, size, mut node) in &mut bubbles {
         let size = size.size() * size.inverse_scale_factor;
         // The help panel tells the same. With large text, there can be too little space.
-        let fits =
-            size.y + EDGE < space.height() && !screens.is_open(Panel::Help) && *hidden <= 0.0;
-        let (left, top) = match fits {
-            true => bubble_at(bubble.at, place.map(|p| p.0), size, space),
-            false => (-2.0 * size.x - 1000.0, 0.0),
-        };
-        let left = bubble.left.filter(|_| fits).unwrap_or(left);
+        let fits = size.y + EDGE < space.height() && !screens.is_open(Panel::Help);
+        let left = if fits { bubble.left } else { -2.0 * size.x - 1000.0 };
+        let top = (space.max.y - size.y - ABOVE_TOOLS).max(space.min.y + EDGE).round();
         if node.left != px(left) || node.top != px(top) {
             (node.left, node.top) = (px(left), px(top));
         }
@@ -208,29 +195,12 @@ pub(crate) fn show_next_place(
     }
 }
 
-/// The left top corner of the help bubble.
-fn bubble_at(anchor: Anchor, place: Option<Vec2>, size: Vec2, space: Rect) -> (f32, f32) {
-    let middle = space.center().x - size.x * 0.5;
-    let (left, top) = match (anchor, place) {
-        (Anchor::Work, Some(at)) => {
-            // Beside the place, on the side with more space.
-            let left = if at.x > space.center().x { at.x - size.x - RING } else { at.x + RING };
-            (left, at.y - size.y * 0.5)
-        }
-        (Anchor::NextStep, _) => (middle, space.min.y + EDGE),
-        (Anchor::Tools | Anchor::Work, _) => (middle, space.max.y - size.y - 118.0),
-    };
-    let low = space.min + EDGE;
-    let high = (space.max - size - EDGE).max(low);
-    (left.clamp(low.x, high.x).round(), top.clamp(low.y, high.y).round())
-}
-
 /// A dark leather patch at the left. It goes away after some seconds.
 fn patch(seconds: f32) -> impl Bundle {
     let place = Node {
         position_type: PositionType::Absolute,
         left: px(20),
-        top: px(PATCH_TOP),
+        top: px(EDGE),
         width: px(262),
         padding: UiRect::axes(px(24), px(20)),
         border_radius: BorderRadius::all(px(16)),
@@ -241,7 +211,7 @@ fn patch(seconds: f32) -> impl Bundle {
     (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
 }
 
-/// The patch stays below the colours and the designs.
+/// The patch is in the top left corner, beside the job. It stays below the colours and the designs.
 pub(crate) fn place_patch(
     parts: Query<Part, Without<ScorePatch>>,
     mut patches: Query<&mut Node, With<ScorePatch>>,
@@ -252,7 +222,7 @@ pub(crate) fn place_patch(
             (place.translation.y + node.size().y * 0.5) * node.inverse_scale_factor
         })
         .fold(0.0, f32::max);
-    let top = px((low + EDGE).max(PATCH_TOP));
+    let top = px(low + EDGE);
     for mut patch in &mut patches {
         if patch.top != top {
             patch.top = top;
@@ -359,18 +329,6 @@ mod tests {
         let (at, way) = mark_at(Vec2::new(550.0, 700.0), true, SPACE);
         assert_eq!(at.y, 560.0 - BORDER);
         assert!((way.unwrap() - std::f32::consts::FRAC_PI_2).abs() < 1e-3, "it points down");
-    }
-
-    #[test]
-    fn a_bubble_stays_in_the_free_space() {
-        let size = Vec2::new(300.0, 120.0);
-        for at in [Vec2::ZERO, Vec2::new(900.0, 500.0), Vec2::new(-90.0, 900.0)] {
-            for anchor in [Anchor::Work, Anchor::Tools, Anchor::NextStep] {
-                let (left, top) = bubble_at(anchor, Some(at), size, SPACE);
-                let bubble = Rect::from_corners(vec2(left, top), vec2(left, top) + size);
-                assert_eq!(SPACE.intersect(bubble), bubble, "{anchor:?} {at}");
-            }
-        }
     }
 
     #[test]

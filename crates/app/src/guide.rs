@@ -6,8 +6,7 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
 use craft::{Change, Fit, ItemWork};
 use game_ui::guide::{
-    Anchor, Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot,
-    ToolState,
+    Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
 };
 use game_ui::view::Stages;
 use game_ui::{Screens, Settings, UiAction};
@@ -290,15 +289,14 @@ fn show_guide(
 
 /// Help that opens by itself: first the tool, then the work, then the next step.
 fn bubble(work: &ItemWork, hand: Option<&str>) -> Bubble {
-    let title = work.step().map_or_else(String::new, |step| name_of(step.action.kind()));
-    let tool = work.tool().filter(|tool| hand != Some(*tool)).and_then(|id| catalog().tool(id));
-    if work.can_go_next() {
-        Bubble { title, text: task(work).into(), at: Anchor::NextStep, tool: None }
-    } else if let Some(tool) = tool {
-        let text = format!("Take this tool: {}. {}", tool.name.to_lowercase(), tool.purpose);
-        Bubble { title, text, at: Anchor::Tools, tool: Some(tool.id.clone()) }
-    } else {
-        Bubble { title, text: task(work).into(), at: Anchor::Work, tool: None }
+    let tool = work.tool().filter(|tool| hand != Some(*tool) && !work.can_go_next());
+    match tool.and_then(|id| catalog().tool(id)) {
+        Some(tool) => Bubble {
+            title: format!("Take the {}", tool.name.to_lowercase()),
+            text: tool.purpose.clone(),
+            tool: Some(tool.id.clone()),
+        },
+        None => Bubble { text: task(work).into(), ..default() },
     }
 }
 

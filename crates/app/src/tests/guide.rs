@@ -1,7 +1,7 @@
 //! Tool choice, step scores and levels in the full game.
 
 use craft::ecs::{HeldTool, Picked};
-use game_ui::guide::{Anchor, GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
+use game_ui::guide::{GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
 use leather_core::ecs::Example;
 
 use super::*;
@@ -196,15 +196,20 @@ fn show_me_moves_a_tool_until_the_player_works() {
 fn help_opens_by_itself_only_the_first_time() {
     let mut app = game_with_levels();
     start(&mut app, "key_fob", "veg_tan");
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    let help = |app: &App| view(app).bubble.clone().unwrap();
+    assert_eq!(
+        (help(&app).tool, &*help(&app).text),
+        (None, "Click in each outline to put its pattern there.")
+    );
     play_to(&mut app, "mark");
-    let bubble = view(&app).bubble.clone().unwrap();
-    assert_eq!((bubble.at, bubble.tool.as_deref()), (Anchor::Tools, Some("scratch_awl")));
-    assert!(bubble.text.starts_with("Take this tool: scratch awl."), "{bubble:?}");
+    let bubble = help(&app);
+    assert_eq!(bubble.tool.as_deref(), Some("scratch_awl"));
+    assert_eq!(bubble.title, "Take the scratch awl");
     take(&mut app, "scratch_awl");
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    let work = help(&app);
+    assert_eq!(work.tool, None);
     command(&mut app, Command::Play { until: None, player: Player::PERFECT });
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::NextStep);
+    assert!(help(&app).tool.is_none() && help(&app).text != work.text, "the step is complete");
 
     finish_item(&mut app, "key_fob", Player::PERFECT);
     start(&mut app, "card_holder", "veg_tan");

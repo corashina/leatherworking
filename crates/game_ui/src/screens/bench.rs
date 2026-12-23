@@ -173,11 +173,21 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
                 }
             }
         }
+        // In the first play, the paper also tells how to use the mouse.
+        let help = guide.bubble.as_ref().filter(|help| help.tool.is_none() && help.text != *job);
+        if let Some(help) = help {
+            let ink = theme.palette.ink;
+            p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, ink, help.text.clone()));
+        }
         // Without a choice of tools, the paper tells the tool.
         if guide.tools.is_empty() && !step.tool.is_empty() {
             p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
         }
-        if let Some(note) = step.note.as_ref().filter(|note| *note != job) {
+        if let Some(note) = step
+            .note
+            .as_ref()
+            .filter(|note| *note != job && help.is_none_or(|help| help.text != **note))
+        {
             p.spawn(theme.text_in(
                 TextStyle::Body,
                 Weight::Strong,
@@ -564,15 +574,13 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
 fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let Some(bubble) = v.guide.bubble.as_ref().filter(|b| !b.text.is_empty()) else { return };
-    // The bubble stands above the tool to take.
+    // It stands above the tool to take. Without a tool, the paper of the job has the text.
     let tools = &v.guide.tools;
     let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
-    let above = index.map(|index| {
-        let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
-        let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
-        let last = (v.canvas.0.x - BUBBLE - EDGE).max(EDGE);
-        (tool, (tool - BUBBLE * 0.5).clamp(EDGE, last))
-    });
+    let Some(index) = index else { return };
+    let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
+    let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
+    let left = (tool - BUBBLE * 0.5).clamp(EDGE, (v.canvas.0.x - BUBBLE - EDGE).max(EDGE));
     let node = Node {
         position_type: PositionType::Absolute,
         // Not visible before `follow` knows the size.
@@ -581,15 +589,10 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
         padding: UiRect::axes(px(20), px(16)),
         ..column(6.0)
     };
-    p.spawn((
-        paper_sheet(node),
-        BubblePlace { at: bubble.at, left: above.map(|(_, left)| left) },
-        (MouseGoesThrough, Pickable::IGNORE),
-    ))
-    .with_children(|p| {
-        p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
-        p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
-        if let Some((tool, left)) = above {
+    p.spawn((paper_sheet(node), BubblePlace { left }, (MouseGoesThrough, Pickable::IGNORE)))
+        .with_children(|p| {
+            p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
+            p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
             let node = Node {
                 position_type: PositionType::Absolute,
                 left: px(tool - left - TOOL_ARROW * 0.5),
@@ -600,8 +603,7 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
             };
             let down = UiTransform::from_rotation(Rot2::degrees(90.0));
             p.spawn((node, Skin::Arrow, down, Pickable::IGNORE));
-        }
-    });
+        });
 }
 
 pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {

@@ -386,7 +386,7 @@ pub fn task(work: &ItemWork) -> &'static str {
         return "This step is complete. Press Next step.";
     }
     match work.target() {
-        Target::Layout { .. } => "Click in each outline to put the patterns on the leather.",
+        Target::Layout { .. } => "Click in each outline to put its pattern there.",
         Target::Paths(_) => {
             "Hold the left button at the ring. Follow the line in the direction of the arrow."
         }
