@@ -138,6 +138,19 @@ fn a_new_design_changes_the_next_parts() {
     assert_eq!(work.tool(), Some("basketweave_stamp"));
 }
 
+/// The lines of a star meet at small angles. Each stroke stays on the line that the player wants.
+#[test]
+fn a_crooked_stroke_stays_on_its_line() {
+    for error_mm in [0.0, 1.0, -1.0] {
+        let mut work = with(ITEM, "star");
+        play_to(&mut work, Work::CutLines);
+        for gesture in gestures(&work, &Player { error_mm, ..Player::PERFECT }) {
+            work.apply(gesture).unwrap();
+        }
+        assert_eq!(work.progress(), 1.0, "{error_mm} mm, open: {:?}", work.open_lines());
+    }
+}
+
 #[test]
 fn a_crooked_line_stays_crooked() {
     let mut work = with(ITEM, "star");

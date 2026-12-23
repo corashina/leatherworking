@@ -55,6 +55,11 @@ pub enum Gesture {
         id: String,
         laid: Laid,
     },
+    /// The next hit or pull is at this place. The number is from `ItemWork::open_places`. Without
+    /// it, the work goes on beside the last place.
+    GoTo {
+        place: usize,
+    },
 }
 
 /// What a gesture did.
@@ -102,7 +107,8 @@ impl Gesture {
             | Self::NextStep
             | Self::Skip
             | Self::Back
-            | Self::Color { .. } => true,
+            | Self::Color { .. }
+            | Self::GoTo { .. } => true,
             Self::Design { laid, .. } => {
                 laid.at.is_finite() && laid.turn_deg.is_finite() && laid.scale.is_finite()
             }

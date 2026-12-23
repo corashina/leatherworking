@@ -27,6 +27,9 @@ pub struct StepLog {
     pub pulls: Vec<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covers: Vec<CoverLog>,
+    /// The target of each hit or pull. Empty: the player worked in the order of the targets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,14 +82,19 @@ impl PlaceLog {
     }
 }
 
-/// The work on one line.
+/// The work on one part of a line. A line has more than one part when the player worked at
+/// different places.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathLog {
     /// Index of the target.
     pub path: usize,
-    /// How far the tool is along the target.
+    /// Where the part starts, along the target.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub from: f32,
+    /// Where the part ends, along the target.
     pub mm: f32,
+    /// The places of the tool, from the start of the part to its end.
     pub points: Points,
 }
 
@@ -137,12 +145,60 @@ impl StepLog {
             && self.pulls.is_empty()
             && self.covers.is_empty()
     }
+
+    /// The number of hits or pulls. A step has only one of them.
+    pub fn count(&self) -> usize {
+        self.hits.0.len().max(self.pulls.len())
+    }
+
+    /// The target of hit or pull `i`.
+    pub fn target_of(&self, i: usize) -> usize {
+        self.order.get(i).copied().unwrap_or(i)
+    }
+
+    /// The targets with a hit or a pull, in the order of the work.
+    pub fn targets(&self) -> impl DoubleEndedIterator<Item = usize> {
+        (0..self.count()).map(|i| self.target_of(i))
+    }
+
+    /// The number of the hit or the pull at each of `all` targets.
+    pub fn at_targets(&self, all: usize) -> Vec<Option<usize>> {
+        let mut found = vec![None; all];
+        for (i, target) in self.targets().enumerate() {
+            if let Some(place) = found.get_mut(target) {
+                *place = Some(i);
+            }
+        }
+        found
+    }
+
+    /// Call it before the record gets a hit or a pull at this target.
+    pub fn next_is(&mut self, target: usize) {
+        if self.order.is_empty() {
+            if target == self.count() {
+                return;
+            }
+            self.order = (0..self.count()).collect();
+        }
+        self.order.push(target);
+    }
+
+    /// Keeps only the first hits or pulls.
+    pub fn keep_first(&mut self, count: usize) {
+        self.hits.0.truncate(count);
+        self.pulls.truncate(count);
+        self.order.truncate(count);
+    }
 }
 
 impl Hits {
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+}
+
+fn is_zero(mm: &f32) -> bool {
+    *mm == 0.0
 }
 
 fn is_first(part: &usize) -> bool {
