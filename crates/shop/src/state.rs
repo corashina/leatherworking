@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use leather_core::Point;
+use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LAST_TIER, ToolLevel};
@@ -31,6 +32,8 @@ pub struct Practice {
 pub struct Details {
     /// The letters that the player stamped.
     pub letters: Option<String>,
+    /// The ids of the colours on the item.
+    pub colors: BTreeMap<ColorUse, String>,
 }
 
 /// A complete item. It stays in the list after the sale, but it is not on the shelf then.
