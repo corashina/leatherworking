@@ -211,8 +211,9 @@ pub(crate) fn on_activate(
 /// Selects the item. A leather that is not possible for it changes to the first good one.
 fn select_level(choice: &mut Choice, catalog: &Catalog, liked: &Liked, id: Id) {
     let wanted = [liked.0.clone(), choice.leather.clone()];
-    if let Some(ready) = catalog.item(&id).map(|item| &item.ready).filter(|ready| !ready.is_empty())
-    {
+    // If nothing is ready, the leather must be one that the shop sells to the player now.
+    let lists = catalog.item(&id).map(|item| [&item.ready, &item.can_buy]);
+    if let Some(ready) = lists.into_iter().flatten().find(|list| !list.is_empty()) {
         let leather = wanted.into_iter().flatten().find(|leather| ready.contains(leather));
         *choice = Choice { item: Some(id), leather: leather.or_else(|| ready.first().cloned()) };
         return;

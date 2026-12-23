@@ -22,7 +22,7 @@ use craft::ecs::Bench;
 use game_ui::view::Notice;
 use game_ui::{Place, Screens, Settings};
 use serde::{Deserialize, Serialize};
-use shop::ecs::{Save, SaveOutput, SaveState};
+use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
 use shop::{Grade, Mode, SaveGame, work_part};
 
 use crate::exercises::{Results, is_exercise};
@@ -119,6 +119,12 @@ pub fn store_grade(save: &mut SaveGame, grade: Option<Grade>) {
 
 pub fn read_grade(save: &SaveGame) -> Option<Grade> {
     save.part(GRADE).and_then(|text| from_json(text).ok()).flatten()
+}
+
+/// The player starts this work again from the beginning.
+pub fn remove_work(save: &mut SaveGame, name: &str) {
+    save.remove_part(name);
+    close_work(save);
 }
 
 /// The work stays in the save, but a restart does not open the bench.
@@ -251,6 +257,7 @@ fn load(
         }
         None => {
             close_work(save);
+            trade.close(save);
             commands.remove_resource::<Bench>();
             screens.go(Place::Choose);
         }
@@ -275,6 +282,11 @@ fn show_problem(
             "The game cannot read your save. It stays in the browser. \
              Nothing new is saved until you start a new game in Settings. {reason}"
         )),
+        SaveState::CannotSave(reason) if reason == OTHER_TAB => Some(
+            "The game is also open in a different tab, so this tab cannot save your work. \
+             Close the other tab, then load this page again."
+                .into(),
+        ),
         SaveState::CannotSave(reason) => {
             Some(format!("The last change is not saved. The game tries again. {reason}"))
         }
