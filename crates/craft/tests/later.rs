@@ -272,6 +272,20 @@ fn a_zip_tape_lies_along_the_edges_of_its_opening() {
     }
 }
 
+/// The fold of the collar is not a fold of the front.
+#[test]
+fn the_front_zip_of_a_jacket_is_only_on_the_front_edge() {
+    let mut work = start("jacket", &catalog().item("jacket").unwrap().leathers[0].leather);
+    while work.step().unwrap().id != "front_zip" {
+        next(&mut work);
+    }
+    next(&mut work);
+    let Target::Paths(lines) = work.target() else { panic!() };
+    let [line] = &lines[..] else { panic!("{} lines", lines.len()) };
+    let (low, high) = leather_data::shape::bounds(&line.path);
+    assert!(high.x - low.x < 1.0 && high.y - low.y > 550.0, "{low:?} {high:?}");
+}
+
 #[test]
 fn a_side_panel_is_clipped_at_the_centre_and_the_ends_first() {
     let mut work = start("satchel", "bridle");

@@ -15,6 +15,7 @@ enum Turn {
     Wrap(Wrap),
     Cone(Cone),
     Press(Press),
+    Meet(Meet),
 }
 
 /// A line on the flat piece where the mesh needs points: `normal` · p = `at`.
@@ -65,6 +66,16 @@ pub struct Press {
     pub reach_mm: f32,
 }
 
+/// The edge at a seam moves to the edge of the other piece. The leather near it follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meet {
+    /// The two ends of the seam.
+    pub line: [Vec2; 2],
+    /// How far each end moves.
+    pub by: [Vec3; 2],
+    pub reach_mm: f32,
+}
+
 const GRID_MM: f32 = 3.0;
 const CONE_STEP_RAD: f32 = 0.013;
 
@@ -90,6 +101,10 @@ impl Form {
         self.0.push((to, Turn::Press(press)));
     }
 
+    pub fn meet(&mut self, to: Isometry3d, meet: Meet) {
+        self.0.push((to, Turn::Meet(meet)));
+    }
+
     /// The new place and turn of a point, and how much the leather bends there, 0..=1.
     pub fn place(&self, p: Vec3) -> (Isometry3d, f32) {
         let mut place = Isometry3d::from_translation(p);
@@ -102,6 +117,7 @@ impl Form {
                 Turn::Wrap(wrap) => wrap.place(at),
                 Turn::Cone(cone) => cone.place(at),
                 Turn::Press(press) => press.place(at),
+                Turn::Meet(meet) => meet.place(at),
             };
             let there = Isometry3d::new(moved.translation, moved.rotation * start.rotation);
             place = to.inverse() * there;
@@ -158,6 +174,12 @@ impl Turn {
                 };
                 let x = rows(Vec2::X, low.x, high.x);
                 x.chain(rows(Vec2::Y, low.y, high.y)).collect()
+            }
+            Turn::Meet(meet) => {
+                let normal = (meet.line[1] - meet.line[0]).normalize_or(Vec2::X).perp();
+                let middle = normal.dot(meet.line[0]);
+                let row = |i: i32| Row { normal, at: middle + meet.reach_mm * i as f32 / 8.0 };
+                (-8..=8).map(row).collect()
             }
         }
     }
@@ -244,6 +266,22 @@ impl Cone {
         let turn = Quat::from_mat3(&(to_cone * from_flat.transpose()));
         let at = along * radius + grain * p.y;
         (Isometry3d::new(at, turn), 0.0)
+    }
+}
+
+fn smooth(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
+}
+
+impl Meet {
+    fn place(&self, p: Vec3) -> (Isometry3d, f32) {
+        let at = Vec2::new(p.x, -p.z);
+        let [from, to] = self.line;
+        let line = to - from;
+        let part = ((at - from).dot(line) / line.length_squared().max(1e-3)).clamp(0.0, 1.0);
+        let away = at.distance(from + line * part) / self.reach_mm;
+        let near = 1.0 - smooth(away.min(1.0));
+        (Isometry3d::from_translation(p + self.by[0].lerp(self.by[1], part) * near), 0.0)
     }
 }
 
