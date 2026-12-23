@@ -45,9 +45,9 @@ fn model_of(id: &str, work: Option<&ItemWork>) -> Option<Model> {
 /// The letter that the next hit makes.
 fn next_letter(work: Option<&ItemWork>) -> Option<char> {
     let work = work?;
-    let stamped = work.piece_view(work.active_piece()?).stamp.map_or(0, |s| s.0.chars().count());
+    let next = work.next_letter()?;
     // There is no model for Ñ. It is an N with a line above it.
-    let letter = work.initials().chars().nth(stamped).map(|c| if c == 'Ñ' { 'N' } else { c });
+    let letter = work.initials().chars().nth(next).map(|c| if c == 'Ñ' { 'N' } else { c });
     letter.filter(char::is_ascii_uppercase)
 }
 

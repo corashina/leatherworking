@@ -4,7 +4,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use craft::{ItemWork, Target};
 use leather_core::{Hole, Point, distance_to_path};
-use leather_data::{Piece, StepKind, shape::inset};
+use leather_data::{Piece, shape::inset};
 
 use bevy::prelude::*;
 
@@ -57,18 +57,14 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         Target::Stitches { .. } => next_stitch(work, active)
             .map(|holes| holes.map(|h| mark(short_line(h.at, h.angle_rad), true)).into())
             .unwrap_or_default(),
-        // The lines go when the piece is cut free.
-        Target::Paths(_) if is_cut_free(work, active) => Vec::new(),
-        Target::Paths(paths) => paths
-            .into_iter()
-            .filter(|p| p.piece == active.id)
-            .map(|p| mark(p.path, false))
-            .collect(),
-        Target::Hits(hits) => {
+        // Only the parts without work, so the player sees what is left.
+        Target::Paths(_) if work.active_piece() == Some(&active.id) => {
+            work.open_lines().into_iter().map(|line| mark(line, false)).collect()
+        }
+        Target::Hits(_) if work.active_piece() == Some(&active.id) => {
             let next = work.next_hit();
-            let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
-            let rest = hits.iter().enumerate().skip(done).filter(|(_, h)| h.piece == active.id);
-            rest.map(|(i, h)| mark(short_line(h.at, h.angle_rad), i == done)).collect()
+            let open = work.open_places().into_iter().map(|open| open.target);
+            open.map(|h| mark(short_line(h.at, h.angle_rad), Some(&h) == next.as_ref())).collect()
         }
         // The next place of a pull: a short line across it, in the direction of the pull.
         Target::Pulls { piece, .. } if piece == active.id => work
@@ -90,12 +86,6 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }
-}
-
-/// True when the player cut all lines of this piece in the current step.
-fn is_cut_free(work: &ItemWork, piece: &Piece) -> bool {
-    let is_cut = work.step().is_some_and(|step| step.action.kind() == StepKind::Cut);
-    is_cut && work.piece_view(&piece.id).cut_free
 }
 
 /// A mark along a slit.

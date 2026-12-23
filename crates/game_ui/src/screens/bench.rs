@@ -627,7 +627,7 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
             let key = format!("help {}", v.step.number);
             scroll_column(p, theme, &key, theme.gap, |p| {
                 if v.help.movement.is_some() {
-                    p.spawn(picture(theme, v.help.movement.as_ref(), percent(100), px(190)));
+                    p.spawn(picture(theme, v.help.movement.as_ref(), percent(100), px(130)));
                 }
                 for (title, text) in [
                     ("What to do", &v.help.what),
@@ -662,11 +662,20 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 /// The keys that work on the bench.
-const KEYS: [(&str, &str); 5] = [
+const KEYS: [(&str, &str); 14] = [
     ("Left button", "Use the tool"),
+    ("Middle button", "Move the view"),
     ("Right button", "Turn the view"),
-    ("Wheel", "Go nearer or farther"),
+    ("Wheel, + and -", "Go nearer or farther"),
+    ("W, A, S, D", "Move the view. The arrow keys do the same"),
+    ("Shift and W, A, S, D", "Turn the view"),
+    ("Space", "Go to the next place"),
+    ("C", "Show the full piece, or go near"),
     ("1 to 9", "Take a tool"),
+    ("Q and E", "Turn the tool"),
+    ("R", "Turn a pattern"),
+    ("F", "Finish the row"),
+    ("Enter", "Next step"),
     ("H", "Show me"),
 ];
 

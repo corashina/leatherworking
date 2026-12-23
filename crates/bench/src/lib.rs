@@ -2,15 +2,21 @@
 //!
 //! The left button uses the tool. How it works depends on `craft::Target`:
 //! - Layout: drag a pattern. The wheel or R turns it.
-//! - Paths: hold and move along the line.
-//! - Hits: hold and release. A longer hold gives more force. A and D turn the tool.
-//! - Stitches and Pulls: hold at the hole or the place, pull away from the line, release.
+//! - Paths: hold and move along the line. It can start at any place, in the two directions.
+//! - Hits: hold and release. A longer hold gives more force. Q and E turn the tool.
+//! - Stitches and Pulls: hold at a hole or a place, pull away from the line, release.
 //! - Edge and Area: hold and rub.
 //! - PressArea: hold until the pressure is high, then move over the surface.
 //! - Press: hold on the fold line until the pressure is high, then move along it.
 //!
 //! Enter goes to the next step. F finishes the row.
-//! The right button turns the camera, and the wheel zooms.
+//!
+//! The view (see `camera.rs`):
+//! - W, A, S, D or the arrow keys move it. With Shift, they turn it.
+//! - The middle button moves it. The left button does the same away from the work.
+//! - The right button turns it. The wheel or + and - zoom.
+//! - A new view shows the work in the free part of the window, `game_ui::FreeSpace`.
+//! - Space goes back to the work. C changes between the full piece and the close-up.
 
 mod camera;
 mod easy;
@@ -26,7 +32,7 @@ mod tool;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use game_ui::screen::Screens;
-use game_ui::{MouseOnUi, Settings};
+use game_ui::{FreeSpace, MouseOnUi, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchSet, MM_TO_WORLD, from_world};
 
@@ -85,6 +91,7 @@ struct Ui<'w> {
     screens: Option<Res<'w, Screens>>,
     mouse: Option<Res<'w, MouseOnUi>>,
     settings: Option<Res<'w, Settings>>,
+    free: Option<Res<'w, FreeSpace>>,
 }
 
 impl Ui<'_> {

@@ -103,8 +103,16 @@ impl ItemWork {
             let mut topics = match &*plan {
                 Plan::Place(_) | Plan::Design { .. } => Vec::new(),
                 Plan::Follow(paths) => lines(&job, kind, paths, log),
-                Plan::Hit { hits, rows, tool } => holes(kind, hits, rows, *tool, &log.hits.0),
-                Plan::Pull(rows) => pulls(self, kind, rows, &log.pulls),
+                Plan::Hit { hits, rows, tool } => {
+                    let made = log.at_targets(hits.len()).into_iter().flatten();
+                    let made: Vec<HitMark> = made.map(|i| log.hits.0[i]).collect();
+                    holes(kind, hits, rows, *tool, &made)
+                }
+                Plan::Pull(rows) => {
+                    let made = log.at_targets(plan.count()).into_iter().flatten();
+                    let made: Vec<f32> = made.map(|i| log.pulls[i]).collect();
+                    pulls(self, kind, rows, &made)
+                }
                 Plan::Cover { .. } => covers(kind, &plan, log),
             };
             topics.sort_by(|a, b| b.loss.total_cmp(&a.loss));
@@ -447,7 +455,7 @@ fn holes(
         topics.push(Topic {
             good: format!("The {thing} have the same angle."),
             bad: format!("{} {thing} are turned, by up to {far:.0} degrees.", of(wrong)),
-            change: "Keep the tool in the direction of the line. Here, A and D turn it.",
+            change: "Keep the tool in the direction of the line. Here, Q and E turn it.",
             ..turn
         });
     } else {

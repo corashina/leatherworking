@@ -363,20 +363,35 @@ fn an_item_that_this_version_cannot_make_is_refused() {
 }
 
 #[test]
-fn the_cut_starts_at_its_start_and_a_lifted_knife_does_not_jump() {
+fn a_cut_starts_anywhere_and_goes_in_the_two_directions() {
     let mut work = start("key_fob", "veg_tan");
     until(&mut work, StepKind::Cut);
     let Target::Paths(paths) = work.target() else { panic!("{:?}", work.target()) };
     let at = |mm: f32| leather_core::point_along(&paths[0].path, mm);
-    work.apply(Gesture::Follow { at: at(60.0) }).unwrap();
-    assert_eq!(work.progress(), 0.0);
-    work.apply(Gesture::Follow { at: at(0.0) }).unwrap();
-    work.apply(Gesture::Follow { at: at(20.0) }).unwrap();
-    work.apply(Gesture::Lift).unwrap();
-    let before = work.progress();
-    assert!(before > 0.05);
-    work.apply(Gesture::Follow { at: at(60.0) }).unwrap();
-    assert_eq!(work.progress(), before);
+    let length = leather_core::path_length(&paths[0].path);
+    let all: f32 = paths.iter().map(|p| leather_core::path_length(&p.path)).sum();
+    let mut drag = |from: f32, to: f32| {
+        let count = (to - from).abs().ceil() as usize;
+        for i in 0..=count {
+            let at = at(from + (to - from) * i as f32 / count as f32);
+            work.apply(Gesture::Follow { at }).unwrap();
+        }
+        work.apply(Gesture::Lift).unwrap();
+        assert_eq!(ItemWork::from_text(&work.to_text()).unwrap(), work);
+        let lines = work.piece_view(&paths[0].piece).cut_so_far;
+        (work.progress() * all, lines.iter().map(|l| leather_core::path_length(l)).collect())
+    };
+    let near = |(mm, lines): (f32, Vec<f32>), worked: &[f32]| {
+        assert!((mm - worked.iter().sum::<f32>()).abs() < 0.5, "{mm} {worked:?}");
+        assert!(lines.iter().zip(worked).all(|(a, b)| (a - b).abs() < 0.5), "{lines:?}");
+        assert_eq!(lines.len(), worked.len());
+    };
+    // In the middle, then a part before it in the other direction, then the space between them.
+    near(drag(60.0, 80.0), &[20.0]);
+    near(drag(40.0, 20.0), &[20.0, 20.0]);
+    near(drag(70.0, 90.0), &[20.0, 30.0]);
+    near(drag(62.0, 38.0), &[70.0]);
+    assert!(length > 95.0);
 }
 
 #[test]
@@ -546,6 +561,114 @@ fn the_player_lays_the_patterns_on_an_own_sheet() {
     assert!(ItemWork::from_text(&work.to_text()).unwrap() == work);
     let old = start("key_fob", "veg_tan").to_text();
     assert!(!old.contains("hide"), "a save without a sheet does not change");
+}
+
+#[test]
+fn a_closed_line_goes_on_over_its_start() {
+    let mut work = start("folding_wallet", "veg_tan");
+    let closed = |work: &ItemWork| {
+        let Target::Paths(paths) = work.target() else { return None };
+        paths.into_iter().find(|p| p.closed && Some(&*p.piece) == work.active_piece())
+    };
+    while closed(&work).is_none() {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    let path = closed(&work).unwrap().path;
+    let length = leather_core::path_length(&path);
+    for forward in [true, false] {
+        let mut work = work.clone();
+        for i in 0..=length as i32 + 1 {
+            let mm = length / 2.0 + if forward { i as f32 } else { -i as f32 };
+            let at = leather_core::point_along(&path, mm.rem_euclid(length));
+            work.apply(Gesture::Follow { at }).unwrap();
+        }
+        assert!(!work.open_lines().iter().any(|line| line[0] == path[0]), "{forward}");
+        assert!(ItemWork::from_text(&work.to_text()).is_ok());
+    }
+}
+
+/// The places of a step in an order without a pattern, but always the same.
+fn mixed(work: &mut ItemWork, tension: f32) {
+    let mut seed = 7;
+    while work.progress() < 1.0 {
+        let open = work.open_places();
+        seed = (seed * 31 + 17) % 1009;
+        let open = &open[seed % open.len()];
+        work.apply(Gesture::GoTo { place: open.place }).unwrap();
+        assert_eq!(work.next_place().as_ref(), Some(&open.target));
+        let HitTarget { at, angle_rad, .. } = open.target;
+        let hits = matches!(work.target(), Target::Hits(_));
+        let hit = Gesture::Hit { at, angle_rad, force: 0.9 };
+        work.apply(if hits { hit } else { Gesture::Pull { tension } }).unwrap();
+        assert_eq!(&ItemWork::from_text(&work.to_text()).unwrap(), work);
+    }
+}
+
+#[test]
+fn holes_and_stitches_in_any_order_give_the_same_item() {
+    let places = |mut stitches: Vec<(Point, Point, f32)>| {
+        stitches.sort_by_key(|s| format!("{s:?}"));
+        stitches
+    };
+    for (item, leather) in [("key_fob", "pull_up"), ("card_holder", "veg_tan")] {
+        let (mut usual, mut other) = (start(item, leather), start(item, leather));
+        while let Some(step) = usual.step() {
+            play_step(&mut usual, &Player::PERFECT);
+            if matches!(other.target(), Target::Hits(_) | Target::Stitches { .. }) {
+                mixed(&mut other, 1.0);
+            } else {
+                play_step(&mut other, &Player::PERFECT);
+            }
+            usual.apply(Gesture::NextStep).unwrap();
+            other.apply(Gesture::NextStep).unwrap();
+            assert_eq!(usual.step_score(&step.id), other.step_score(&step.id), "{}", step.id);
+            for piece in usual.job().pieces() {
+                let (mut a, mut b) = (usual.piece_view(&piece.id), other.piece_view(&piece.id));
+                a.stitches = places(a.stitches);
+                b.stitches = places(b.stitches);
+                a.round_holes.sort_by_key(|s| format!("{s:?}"));
+                b.round_holes.sort_by_key(|s| format!("{s:?}"));
+                assert_eq!(a, b, "{item} {} {}", step.id, piece.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_work_goes_on_in_the_direction_of_the_player() {
+    let mut work = start("card_holder", "veg_tan");
+    until(&mut work, StepKind::Stitch);
+    let pull = |work: &mut ItemWork, place: Option<usize>| {
+        if let Some(place) = place {
+            work.apply(Gesture::GoTo { place }).unwrap();
+        }
+        let next = work.next_place().unwrap();
+        work.apply(Gesture::Pull { tension: 1.0 }).unwrap();
+        next.at
+    };
+    let holes: Vec<Point> = work.open_places().iter().map(|open| open.target.at).collect();
+    // Stitch 9 ends in hole 10. Then the player goes back: stitch 8 ends in its first hole.
+    assert_eq!(pull(&mut work, Some(9)), holes[9]);
+    assert_eq!(pull(&mut work, None), holes[10]);
+    assert_eq!(pull(&mut work, Some(8)), holes[7]);
+    for i in (4..=7).rev() {
+        assert_eq!(pull(&mut work, None), holes[i - 1]);
+    }
+    // A place that is not open.
+    let done = work.apply(Gesture::GoTo { place: 9 });
+    assert_eq!(done, Err(Refused::WrongGesture));
+    // The other stitches of the row come from the last five good ones.
+    work.apply(Gesture::FinishRow).unwrap();
+    assert_eq!(work.progress(), 1.0);
+}
+
+#[test]
+fn a_braid_keeps_its_order() {
+    let mut work = start("rawhide_key_ring", "rawhide");
+    until(&mut work, StepKind::Braid);
+    assert_eq!(work.open_places().len(), 1);
+    assert_eq!(work.apply(Gesture::GoTo { place: 3 }), Err(Refused::WrongGesture));
 }
 
 #[test]
