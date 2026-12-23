@@ -22,6 +22,7 @@ use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::kept::{formed_edge, front_of, views};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
+use crate::piece_mesh::Turned;
 use crate::ring::ring_radius_mm;
 use crate::targets::{TargetMark, target_marks};
 use crate::waste::waste;
@@ -547,6 +548,22 @@ pub(crate) fn stack(
         drawing.place =
             if is_anchor { Isometry3d::IDENTITY } else { base.inverse() * drawing.place };
     }
+    for i in 0..result.len() {
+        if result[i].extra.turned.is_none() {
+            continue;
+        }
+        let Some(core) = core_of(job, &result[i].id) else { continue };
+        let Some(core) = result.iter().find(|d| d.id == core) else { continue };
+        let to = result[i].place.inverse() * core.place;
+        let line = core.view.outline.iter().map(|p| {
+            let at = (to * to_world(*p, 0.0)) / MM_TO_WORLD;
+            Point { x: at.x, y: -at.z }
+        });
+        let core = Some((line.collect(), core.view.thickness_mm));
+        if let Some(turned) = &mut result[i].extra.turned {
+            turned.core = core;
+        }
+    }
     // The player sands, bevels and finishes the edges of all layers together.
     let worked = |e: &&EdgeState| e.sanded + e.beveled + e.finished > 0.0 && e.method != Edge::Fold;
     let edges: Vec<_> = (0..result.len())
@@ -565,6 +582,24 @@ pub(crate) fn stack(
         }
     }
     result
+}
+
+/// The firm inner piece that is on this piece before its edge is turned.
+fn core_of<'a>(job: &Job<'a>, piece: &str) -> Option<&'a str> {
+    let is_turn = |s: &&Step| {
+        matches!(&s.action, Action::FinishEdge { edges, method: Edge::Fold, .. }
+            if edges.iter().any(|e| e.piece == piece))
+    };
+    let last = job.steps().filter(is_turn).last()?;
+    job.steps().take_while(|s| s.id != last.id).find_map(|s| {
+        let Action::Glue { join, .. } = &s.action else { return None };
+        join.iter().any(|id| id == piece).then_some(())?;
+        join.iter().map(String::as_str).filter(|id| *id != piece).find(|id| {
+            job.piece(id).is_some_and(|p| {
+                p.when.core == Some(true) && matches!(p.material, Material::Leather { .. })
+            })
+        })
+    })
 }
 
 fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
@@ -612,7 +647,7 @@ pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, 
     if !view.edge_finish.is_empty() && view.edge_finish.iter().all(folded) {
         view.outline = piece.outline.0.clone();
         view.skived.clear();
-        extra.turned = true;
+        extra.turned = Some(Turned { cut: job.cut_outline(piece).to_vec(), core: None });
     }
     let step = work.step();
     let kind = step.map(|s| s.action.kind());

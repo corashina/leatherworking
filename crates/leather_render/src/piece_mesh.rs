@@ -9,7 +9,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use leather_core::ecs::{MM_TO_WORLD, to_world};
-use leather_core::{Point, signed_area};
+use leather_core::{Point, distance_to_path, polygon_contains, signed_area};
 
 use crate::form::{Form, Row};
 
@@ -91,6 +91,15 @@ impl Builder {
     }
 }
 
+/// The edge of a piece that is turned over.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Turned {
+    /// The outline before the turn. The part outside the finished outline lies below the piece now.
+    pub cut: Vec<Point>,
+    /// The inner strip that the edge goes around: its outline on this piece, and its thickness.
+    pub core: Option<(Vec<Point>, f32)>,
+}
+
 /// The shape of one piece.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Shape<'a> {
@@ -100,7 +109,7 @@ pub struct Shape<'a> {
     pub openings: &'a [Vec<Point>],
     pub thickness_mm: f32,
     /// The edge is turned over: it is round, and its side is the grain.
-    pub turned: bool,
+    pub turned: Option<&'a Turned>,
     pub form: Option<&'a Form>,
 }
 
@@ -127,30 +136,36 @@ pub fn piece_mesh(shape: &Shape) -> Mesh {
         }
     }
     let thickness_mm = shape.thickness_mm;
-    let turned = shape.turned;
-    let round = if turned { thickness_mm / 2.0 } else { ROUND_MM.min(thickness_mm / 2.0) };
+    let strip = shape.turned.map(|turned| Strip::new(turned, &loops, shape));
+    let round = if strip.is_some() { thickness_mm / 2.0 } else { ROUND_MM.min(thickness_mm / 2.0) };
     let miters: Vec<Vec<Vec2>> = loops.iter().map(|points| miters(points).1).collect();
+    let (out, back_mm) = strip.as_ref().map_or((0.0, 0.0), |s| (s.out_mm, s.back_mm));
     for (i, points) in loops.iter().enumerate() {
         // Only the outer edge can be turned.
-        let round = if i == 0 { round } else { round.min(ROUND_MM) };
-        add_side(&mut mesh, points, thickness_mm, round, turned && i == 0);
+        match strip.as_ref().filter(|_| i == 0) {
+            Some(strip) => add_turned_side(&mut mesh, points, thickness_mm, round, strip),
+            None => {
+                add_side(&mut mesh, points, [back_mm, thickness_mm], round.min(ROUND_MM));
+            }
+        }
     }
 
     let moved = |inset: f32| -> Vec<Vec<Vec2>> {
         let rings = loops.iter().zip(&miters);
-        let inset = |i: usize| if i == 0 { inset } else { inset.min(ROUND_MM) };
+        let inset = |i: usize| if i == 0 { inset } else { inset.clamp(0.0, ROUND_MM) };
         rings
             .enumerate()
             .map(|(i, (p, m))| p.iter().zip(m).map(|(p, m)| *p - *m * inset(i)).collect())
             .collect()
     };
-    let bottom_inset = if turned { round } else { 0.0 };
+    // The back lies a little inside the round of a turned edge.
+    let back_inset = if strip.is_some() { round * 0.2 - out } else { 0.0 };
     for (mut points, height, normal, zone) in [
-        (moved(round), thickness_mm, Vec3::Y, TOP),
-        (moved(bottom_inset), 0.0, Vec3::NEG_Y, BOTTOM),
+        (moved(round - out), thickness_mm, Vec3::Y, TOP),
+        (moved(back_inset), back_mm, Vec3::NEG_Y, BOTTOM),
     ] {
-        if turned && zone == BOTTOM {
-            // The openings of a turned piece stay sharp at the bottom.
+        if zone == BOTTOM {
+            // The openings stay sharp at the back.
             points.iter_mut().zip(&loops).skip(1).for_each(|(p, l)| p.clone_from(l));
         }
         let (points, faces) = fill(&points, shape.form);
@@ -186,48 +201,201 @@ fn miters(points: &[Vec2]) -> (Vec<Vec2>, Vec<Vec2>) {
     (out, miter)
 }
 
-/// The side along one closed line.
-fn add_side(mesh: &mut Builder, points: &[Vec2], thickness_mm: f32, round: f32, turned: bool) {
+/// The normal at the two ends of each side. A small turn is smooth, a corner is sharp.
+fn side_normals(out: &[Vec2], miter: &[Vec2], i: usize) -> [Vec2; 2] {
+    let n = out.len();
+    let normal = |corner: usize, before: usize, after: usize| {
+        if out[before].dot(out[after]) > 0.85 { miter[corner] } else { out[i] }
+    };
+    let j = (i + 1) % n;
+    [normal(i, (i + n - 1) % n, i), normal(j, i, j)]
+}
+
+/// The side along one closed line, from the first height to the second height.
+fn add_side(mesh: &mut Builder, points: &[Vec2], heights: [f32; 2], round: f32) {
+    let (out, miter) = miters(points);
+    let rows = plain_rows(heights, round, 0.0);
+    for i in 0..points.len() {
+        add_plain_side(mesh, points, &miter, side_normals(&out, &miter, i), i, &rows);
+    }
+}
+
+/// From the bottom to the top: inset, height, tilt of the normal.
+fn plain_rows([low, high]: [f32; 2], round: f32, out_mm: f32) -> Vec<[f32; 3]> {
+    let top = [0.0, FRAC_PI_4, FRAC_PI_4 * 2.0]
+        .map(|a: f32| [round * (1.0 - a.cos()) - out_mm, high - round * (1.0 - a.sin()), a]);
+    [[-out_mm, low, 0.0]].into_iter().chain(top).collect()
+}
+
+fn add_plain_side(
+    mesh: &mut Builder,
+    points: &[Vec2],
+    miter: &[Vec2],
+    normals: [Vec2; 2],
+    i: usize,
+    rows: &[[f32; 3]],
+) {
+    let ends = [(i, normals[0]), ((i + 1) % points.len(), normals[1])];
+    let mut last: Option<[u32; 2]> = None;
+    for [inset, height, tilt] in rows {
+        let row = ends.map(|(corner, flat)| {
+            let p = points[corner] - miter[corner] * *inset;
+            let at = to_world(Point { x: p.x, y: p.y }, *height);
+            mesh.add(at, tilted(flat, *tilt), p.to_array(), [*height, SIDE])
+        });
+        if let Some(below) = last {
+            mesh.quad(below[0], below[1], row[1], row[0]);
+        }
+        last = Some(row);
+    }
+}
+
+fn tilted(flat: Vec2, tilt: f32) -> Vec3 {
+    Vec3::new(flat.x * tilt.cos(), tilt.sin(), -flat.y * tilt.cos())
+}
+
+/// The part of the leather that lies below the piece, after the edge is turned over.
+struct Strip {
+    /// `true` for each side that is turned. The other sides are cut edges.
+    sides: Vec<bool>,
+    /// The direction from each point of the outline to the inner side of the strip.
+    inward: Vec<Vec2>,
+    /// How far the strip goes into the piece, for each point of the outline.
+    wide_mm: Vec<f32>,
+    /// The bottom of the strip, for each point of the outline.
+    low_mm: Vec<f32>,
+    /// The height of the back of the piece.
+    back_mm: f32,
+    /// The leather goes around the inner strip, so the item is a little larger.
+    out_mm: f32,
+}
+
+impl Strip {
+    fn new(turned: &Turned, loops: &[Vec<Vec2>], shape: &Shape) -> Self {
+        /// Two outlines nearer than this are the same: this side is not turned.
+        const LEAST_MM: f32 = 1.2;
+        /// A round corner has less leather, but its strip has the same width.
+        const NEAR_MM: f32 = 12.0;
+        let points = &loops[0];
+        let n = points.len();
+        let point = |p: Vec2| Point { x: p.x, y: p.y };
+        let away = |p: Vec2, line: &[Point]| match line {
+            [first, .., last] => {
+                distance_to_path(point(p), line).min(distance_to_path(point(p), &[*last, *first]))
+            }
+            _ => 0.0,
+        };
+        let middle: Vec<Vec2> = (0..n).map(|i| (points[i] + points[(i + 1) % n]) / 2.0).collect();
+        let cut_away: Vec<f32> = middle.iter().map(|p| away(*p, &turned.cut)).collect();
+        let sides: Vec<bool> = cut_away.iter().map(|mm| *mm > LEAST_MM).collect();
+        let (out, miter) = miters(points);
+        let inward: Vec<Vec2> = (0..n)
+            .map(|i| match (sides[(i + n - 1) % n], sides[i]) {
+                // At a cut edge, the end of the strip lies along this edge.
+                (true, false) => -out[(i + n - 1) % n],
+                (false, true) => -out[i],
+                _ => -miter[i],
+            })
+            .collect();
+        let turned_sides: Vec<[Point; 2]> = (0..n)
+            .filter(|i| sides[*i])
+            .map(|i| [points[i], points[(i + 1) % n]].map(point))
+            .collect();
+        // The strip has a corner where two sides come together, and it stops before an opening.
+        let has_space = |i: usize, mm: f32| {
+            let p = points[i] + inward[i] * mm;
+            (polygon_contains(shape.outline, point(p)) || away(p, shape.outline) < 0.05)
+                && turned_sides
+                    .iter()
+                    .all(|side| distance_to_path(point(p), side) > mm * 0.93 - 1e-3)
+                && shape.openings.iter().all(|o| away(p, o) > 1.0 && !polygon_contains(o, point(p)))
+        };
+        let wide = |i: usize| {
+            let near = |k: &usize| {
+                middle[*k].distance(points[i]) < NEAR_MM || *k == i || (*k + 1) % n == i
+            };
+            let all = (0..n).filter(near).map(|k| cut_away[k]).fold(0.0, f32::max);
+            (0..=16).map(|part| all * (1.0 - part as f32 / 16.0)).find(|mm| has_space(i, *mm))
+        };
+        let wide_mm = (0..n).map(|i| wide(i).unwrap_or(0.0)).collect();
+        let thin = 0.3 * shape.thickness_mm.min(1.2);
+        let low = |p: &Vec2| match &turned.core {
+            None => 0.0,
+            Some((line, mm)) if polygon_contains(line, point(*p)) || away(*p, line) < 3.0 => {
+                -mm - thin
+            }
+            Some(_) => -thin,
+        };
+        Self {
+            sides,
+            inward,
+            wide_mm,
+            low_mm: points.iter().map(low).collect(),
+            back_mm: if turned.core.is_some() { 0.0 } else { thin },
+            out_mm: if turned.core.is_some() { 0.25 } else { 0.0 },
+        }
+    }
+}
+
+/// The round side of a turned edge, and the strip below the piece. All of it is the grain side.
+fn add_turned_side(mesh: &mut Builder, points: &[Vec2], high: f32, round: f32, strip: &Strip) {
     let n = points.len();
     let (out, miter) = miters(points);
-    // From the bottom to the top: inset, height, tilt of the normal.
-    let mut rows = vec![(0.0, 0.0, 0.0)];
-    if turned {
-        let angle = |i: i32| FRAC_PI_4 * i as f32 / 2.0;
-        rows = (-4..=4)
-            .map(angle)
-            .map(|a| (round * (1.0 - a.cos()), round * (1.0 + a.sin()), a))
-            .collect();
-    } else {
-        rows.extend(
-            [0.0, FRAC_PI_4, FRAC_PI_4 * 2.0]
-                .map(|a: f32| (round * (1.0 - a.cos()), thickness_mm - round * (1.0 - a.sin()), a)),
-        );
-    }
+    let angle = |i: i32| FRAC_PI_4 * i as f32 / 2.0;
+    let plain = plain_rows([strip.back_mm, high], round, strip.out_mm);
     for i in 0..n {
-        let j = (i + 1) % n;
-        // A small turn is smooth, a corner is sharp.
-        let normal = |corner: usize, before: usize, after: usize| {
-            if out[before].dot(out[after]) > 0.85 { miter[corner] } else { out[i] }
-        };
-        let ends = [(i, normal(i, (i + n - 1) % n, i)), (j, normal(j, i, j))];
+        let normals = side_normals(&out, &miter, i);
+        if !strip.sides[i] {
+            add_plain_side(mesh, points, &miter, normals, i, &plain);
+            continue;
+        }
+        let ends = [(i, normals[0]), ((i + 1) % n, normals[1])];
         let mut last: Option<[u32; 2]> = None;
-        for (inset, height, tilt) in &rows {
+        // The lower round, and then the upper round.
+        for (is_top, a) in
+            (-4..=0).map(|k| (false, angle(k))).chain((0..=4).map(|k| (true, angle(k))))
+        {
             let row = ends.map(|(corner, flat)| {
-                let p = points[corner] - miter[corner] * *inset;
-                let world = Vec3::new(flat.x * tilt.cos(), tilt.sin(), -flat.y * tilt.cos());
-                let at = to_world(Point { x: p.x, y: p.y }, *height);
-                // The grain continues over a turned edge.
-                let over = if turned { round * (FRAC_PI_4 * 2.0 - tilt) - inset } else { 0.0 };
-                let place = p + miter[corner] * over;
-                let zone = if turned { TOP } else { SIDE };
-                mesh.add(at, world, place.to_array(), [if turned { 0.0 } else { *height }, zone])
+                let low = strip.low_mm[corner];
+                let inset = round * (1.0 - a.cos()) - strip.out_mm;
+                let height = if is_top {
+                    high - round * (1.0 - a.sin())
+                } else {
+                    low + round * (1.0 + a.sin())
+                };
+                let p = points[corner] - miter[corner] * inset;
+                let at = to_world(Point { x: p.x, y: p.y }, height);
+                // The grain continues over the edge.
+                let straight = if is_top { 0.0 } else { (high - low - 2.0 * round).max(0.0) };
+                let along = round * (FRAC_PI_4 * 2.0 - a) + straight - round + strip.out_mm;
+                let place = points[corner] + miter[corner] * along;
+                mesh.add(at, tilted(flat, a), place.to_array(), [0.0, TOP])
             });
             if let Some(below) = last {
                 mesh.quad(below[0], below[1], row[1], row[0]);
             }
             last = Some(row);
         }
+        // The strip looks down. Its cut edge is thin.
+        let mut add = |inset: fn(f32, f32) -> f32, is_low: bool, normal: Vec3, zone: f32| {
+            ends.map(|(corner, _)| {
+                let first = round - strip.out_mm;
+                let mm = inset(first, strip.wide_mm[corner]);
+                let way = if mm > first { strip.inward[corner] } else { -miter[corner] };
+                let p = points[corner] + way * mm;
+                let height = if is_low { strip.low_mm[corner] } else { strip.back_mm };
+                let at = to_world(Point { x: p.x, y: p.y }, height);
+                mesh.add(at, normal, p.to_array(), [0.0, zone])
+            })
+        };
+        let inward = -out[i];
+        let cut = Vec3::new(inward.x, 0.0, -inward.y);
+        let near = add(|first, _| first, true, Vec3::NEG_Y, TOP);
+        let far = add(f32::max, true, Vec3::NEG_Y, TOP);
+        let edge = add(f32::max, true, cut, SIDE);
+        let back = add(f32::max, false, cut, SIDE);
+        mesh.quad(far[0], far[1], near[1], near[0]);
+        mesh.quad(back[0], back[1], edge[1], edge[0]);
     }
 }
 
@@ -513,6 +681,41 @@ mod tests {
         assert!(count < 60_000, "{count} points");
     }
 
+    fn wider(outline: &[Point], mm: f32) -> Vec<Point> {
+        let sign = |v: f32| if v < 0.0 { v - mm } else { v + mm };
+        outline.iter().map(|p| Point { x: sign(p.x), y: sign(p.y) }).collect()
+    }
+
+    #[test]
+    fn a_turned_edge_has_a_strip_below_the_piece() {
+        let outline = [(-50.0, -20.0), (50.0, -20.0), (50.0, 20.0), (-50.0, 20.0)]
+            .map(|(x, y)| Point { x, y });
+        // The left side is a cut edge.
+        let mut cut = wider(&outline, 8.0);
+        cut.iter_mut().for_each(|p| p.x = p.x.max(-50.0));
+        for (core, low) in [(None, 0.0), (Some((outline.to_vec(), 1.5)), -1.8)] {
+            let turned = Turned { cut: cut.clone(), core };
+            let mesh = piece_mesh(&Shape {
+                outline: &outline,
+                thickness_mm: 1.0,
+                turned: Some(&turned),
+                ..default()
+            });
+            let bottom = |t: &&[Vec3; 3]| t.iter().all(|p| (p.y * 10.0 - low).abs() < 1e-3);
+            let faces = corners(&mesh);
+            let mut sum = 0.0;
+            for face in faces.iter().filter(bottom) {
+                let area = (face[1] - face[0]).cross(face[2] - face[0]).y / 2.0 * 100.0;
+                assert!(area < 0.0, "{area}: the strip looks up {face:?}");
+                sum -= area;
+            }
+            // The round of the edge is not flat.
+            let round = if turned.core.is_some() { 0.25 } else { 0.5 };
+            let expected = (100.0 - round) * (40.0 - 2.0 * round) - 92.0 * 24.0;
+            assert!((sum - expected).abs() < expected * 0.01, "{sum} is not {expected}");
+        }
+    }
+
     fn circle(x: f32, y: f32, r: f32) -> Vec<Point> {
         let at = |i: i32| (i as f32 / 20.0 * std::f32::consts::TAU).sin_cos();
         (0..20).map(at).map(|(s, c)| Point { x: x + r * c, y: y + r * s }).collect()
@@ -533,18 +736,19 @@ mod tests {
         // The two sides of a closed loop touch, so their lines are not different.
         let mut form = Form::default();
         form.bend(Bend::sample(false));
+        let edge = Turned { cut: wider(&outline, 8.0), core: None };
         for form in [None, Some(&form)] {
             for turned in [false, true] {
                 let shape = Shape {
                     outline: &outline,
                     openings: &openings,
                     thickness_mm: 2.0,
-                    turned,
+                    turned: turned.then_some(&edge),
                     form,
                 };
                 let mesh = piece_mesh(&shape);
-                // On a bent turned edge, the gaps are too small to see.
-                if !turned || form.is_none() {
+                // The strip of a turned edge hides the edge of the back.
+                if !turned {
                     assert_closed(&mesh);
                 }
                 assert!(positions(&mesh).iter().all(|p| p.is_finite()));

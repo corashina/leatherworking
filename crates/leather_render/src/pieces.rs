@@ -154,7 +154,7 @@ pub(crate) fn shape(piece: &PieceDrawing) -> Mesh {
         outline: &piece.view.outline,
         openings: &piece.extra.openings,
         thickness_mm: piece.view.thickness_mm,
-        turned: piece.extra.turned,
+        turned: piece.extra.turned.as_ref(),
         form: Some(&piece.extra.form).filter(|f| !f.is_flat()),
     })
 }

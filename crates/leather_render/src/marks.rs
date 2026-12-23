@@ -14,6 +14,7 @@ use leather_data::{Edge, StepKind, shape::bounds};
 
 use crate::form::Form;
 use crate::letters::strokes;
+use crate::piece_mesh::Turned;
 use crate::thread::slit_end;
 
 const BUBBLE_MM: f32 = 5.0;
@@ -46,8 +47,8 @@ pub struct Extra {
     pub joined_edges: Vec<EdgeState>,
     /// Windows, slots and round holes: the table is visible through them.
     pub openings: Vec<Vec<Point>>,
-    /// All edges are turned over.
-    pub turned: bool,
+    /// The edges are turned over.
+    pub turned: Option<Turned>,
     /// The form of the piece, when it is not flat.
     pub form: Form,
 }
