@@ -24,12 +24,25 @@ fn value(p: vec2<f32>, seed: u32) -> f32 {
     return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 
+// Smooth noise, 0 to 1, for large shapes. `value` makes square shapes, and they show from far away.
+fn soft(p: vec2<f32>, seed: u32) -> f32 {
+    let c = vec2<i32>(floor(p));
+    let f = fract(p);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let a = dot(hash2(c, seed) * 2.0 - 1.0, f);
+    let b = dot(hash2(c + vec2<i32>(1, 0), seed) * 2.0 - 1.0, f - vec2<f32>(1.0, 0.0));
+    let d = dot(hash2(c + vec2<i32>(0, 1), seed) * 2.0 - 1.0, f - vec2<f32>(0.0, 1.0));
+    let e = dot(hash2(c + vec2<i32>(1, 1), seed) * 2.0 - 1.0, f - 1.0);
+    // The number gives the same contrast as `value`.
+    return clamp(0.5 + 1.28 * mix(mix(a, b, u.x), mix(d, e, u.x), u.y), 0.0, 1.0);
+}
+
 fn fbm(p_in: vec2<f32>, seed: u32) -> f32 {
     var p = p_in;
     var sum = 0.0;
     var size = 0.5;
     for (var i = 0u; i < 4u; i++) {
-        sum += size * value(p, seed + i);
+        sum += size * soft(p, seed + i);
         p = mat2x2<f32>(1.6, 1.2, -1.2, 1.6) * p + 17.3;
         size *= 0.5;
     }
