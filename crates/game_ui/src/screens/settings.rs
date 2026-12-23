@@ -14,21 +14,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn(sheet(theme, 620.0, auto())).with_children(|p| {
         panel_top(p, v, "Settings", Panel::Settings);
         scroll_column(p, theme, "settings", theme.gap * 1.25, |p| {
-            let sizes = TEXT_SIZES
-                .map(|size| (format!("{size} %"), now.text_size == size, SetTo::TextSize(size)));
-            choices(p, v, "Text size", "", &sizes);
-            volume(p, v, "Tool sounds", now.sound, |s, value| s.sound = value);
-            volume(p, v, "Music", now.music, |s, value| s.music = value);
-            let on_off = |now: bool, set: fn(bool) -> SetTo| {
-                [("Off", false), ("On", true)].map(|(name, on)| (name.into(), now == on, set(on)))
-            };
-            let easy = on_off(now.easy_mouse, SetTo::EasyMouse);
-            choices(p, v, "Easy mouse", "Tools move slower and find the line sooner.", &easy);
-            let less = on_off(now.less_motion, SetTo::LessMotion);
-            choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
             let shown = if now.initials.is_empty() { "None" } else { &now.initials };
             let name = format!("Initials: {shown}");
-            let about = "Select up to three letters. You stamp them into your next item.";
+            let about = "Select up to three letters. You stamp them into your items.";
             setting(p, v, &name, about, |p| {
                 p.spawn(wrapped_row(4.0)).with_children(|p| {
                     for letter in LETTERS.chars() {
@@ -39,6 +27,24 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                         .insert(Do::Set(SetTo::NoInitials));
                 });
             });
+            let sizes = TEXT_SIZES
+                .map(|size| (format!("{size} %"), now.text_size == size, SetTo::TextSize(size)));
+            choices(p, v, "Text size", "", &sizes);
+            volume(p, v, "Tool sounds", now.sound, |s, value| s.sound = value);
+            volume(p, v, "Music", now.music, |s, value| s.music = value);
+            let on_off = |now: bool, set: fn(bool) -> SetTo| {
+                [("Off", false), ("On", true)].map(|(name, on)| (name.into(), now == on, set(on)))
+            };
+            let easy = on_off(now.easy_mouse, SetTo::EasyMouse);
+            choices(
+                p,
+                v,
+                "Easy mouse",
+                "The tools stay nearer to the lines, the edges and the rings.",
+                &easy,
+            );
+            let less = on_off(now.less_motion, SetTo::LessMotion);
+            choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
             setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {
                 p.spawn(row(8.0)).with_children(|p| {
                     let normal = ButtonLook::Normal;

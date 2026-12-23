@@ -775,14 +775,14 @@ fn sheet(work: &ItemWork, job: &Job) -> Drawings {
             on_sheet(Point { x: p.x + at.x, y: p.y + at.y })
         };
         let line = closed(job.cut_outline(piece).iter().map(place).collect());
-        targets.push(TargetMark { line, height_mm: thickness_mm, strong: true });
+        targets.push(TargetMark { line, height_mm: thickness_mm, strong: true, pattern: true });
     }
     for placed in &sheet.pieces {
         let waits = !work.patterns().any(|(id, _, _)| id == placed.piece);
         let Some(piece) = job.piece(&placed.piece).filter(|_| waits) else { continue };
         let place = |p: &Point| on_sheet(placed.to_sheet(*p));
         let line = closed(job.cut_outline(piece).iter().map(place).collect());
-        targets.push(TargetMark { line, height_mm: thickness_mm, strong: false });
+        targets.push(TargetMark { line, height_mm: thickness_mm, strong: false, pattern: true });
     }
     let mut extra = Extra::default();
     if let Some(hide) = work.hide() {
