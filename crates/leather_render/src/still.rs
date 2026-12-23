@@ -30,6 +30,7 @@ impl Plugin for StillPlugin {
 #[require(Transform, Visibility)]
 pub struct StillItem(pub Drawings);
 
+#[expect(clippy::too_many_arguments, reason = "the drawing needs many stores")]
 fn draw(
     mut commands: Commands,
     shared: Option<Res<Shared>>,
