@@ -14,6 +14,8 @@ pub enum Way {
     Pop,
     /// It comes down from above.
     Drop,
+    /// It jumps up a little two times, because the player needs it.
+    Hop,
     /// The number in the text counts from 0 to this one.
     Count(u32),
     /// The stitches of `Skin::Row` appear from left to right, until this one.
@@ -38,7 +40,7 @@ impl Enter {
         match self.way {
             Way::Pop => 0.42,
             Way::Drop => 0.24,
-            Way::Count(_) | Way::Sew(_) => 0.7,
+            Way::Hop | Way::Count(_) | Way::Sew(_) => 0.7,
         }
     }
 }
@@ -52,6 +54,11 @@ fn slow_down(t: f32) -> f32 {
 fn pop(t: f32) -> f32 {
     let u = t - 1.0;
     1.0 + 2.7 * u.powi(3) + 1.7 * u.powi(2)
+}
+
+/// Two jumps from 0 to 1 and back. The second one is lower.
+fn hop(t: f32) -> f32 {
+    (t * std::f32::consts::TAU).sin().abs() * (1.0 - 0.6 * t)
 }
 
 type Moving<'a> =
@@ -71,6 +78,7 @@ pub(crate) fn play(
         match enter.way {
             Way::Pop => place.scale = Vec2::splat(pop(t).max(0.0)),
             Way::Drop => place.translation = Val2::px(0.0, -34.0 * (1.0 - slow_down(t))),
+            Way::Hop => place.translation = Val2::px(0.0, -14.0 * hop(t)),
             Way::Count(to) => {
                 if let Some(mut text) = text {
                     text.0 = ((to as f32 * slow_down(t)).round() as u32).to_string();
@@ -100,6 +108,7 @@ mod tests {
     fn each_movement_ends_in_its_place() {
         assert!((pop(1.0) - 1.0).abs() < 1e-6 && (slow_down(1.0) - 1.0).abs() < 1e-6);
         assert!(pop(0.0).abs() < 1e-6 && slow_down(0.0).abs() < 1e-6);
+        assert!(hop(0.0).abs() < 1e-6 && hop(1.0).abs() < 1e-6 && hop(0.25) > 0.8);
         assert!(pop(0.7) > 1.0, "a star is too large for a moment");
     }
 }

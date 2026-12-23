@@ -590,6 +590,61 @@ fn the_help_for_a_tool_does_not_stop_the_mouse() {
     assert!(place.y < free(&app).min.y, "{place}");
 }
 
+/// How far the picture of a tool is above its place now.
+fn highest_jump(app: &mut App) -> f32 {
+    let window = window(app);
+    let press = |state| MouseButtonInput { button: MouseButton::Left, state, window };
+    app.world_mut().write_message(press(ButtonState::Pressed));
+    let mut highest = 0.0_f32;
+    for _ in 0..8 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let mut places = app.world_mut().query::<&UiTransform>();
+        for place in places.iter(app.world()) {
+            if let Val::Px(y) = place.translation.y {
+                highest = highest.max(-y);
+            }
+        }
+    }
+    app.world_mut().write_message(press(ButtonState::Released));
+    highest
+}
+
+#[test]
+fn the_tools_move_when_the_player_works_without_a_tool() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    for _ in 0..12 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    assert!(highest_jump(&mut app) > 5.0);
+    app.world_mut().resource_mut::<guide::GuideView>().tools[0].state = guide::ToolState::InHand;
+    for _ in 0..20 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(highest_jump(&mut app) < 1.0);
+}
+
+#[test]
+fn the_score_does_not_cover_the_job() {
+    for size in [Vec2::new(1280.0, 720.0), Vec2::new(640.0, 360.0)] {
+        let mut app = on_the_bench();
+        let window = window(&mut app);
+        app.world_mut().get_mut::<Window>(window).unwrap().resolution.set(size.x, size.y);
+        app.world_mut().resource_mut::<StepView>().name = "Mark the leather".into();
+        let result = guide::StepResult { count: 1, name: "Cut it".into(), score: 90, ..default() };
+        app.insert_resource(result);
+        settle(&mut app);
+        let score = middle_of(&mut app, "Cut it");
+        let job = middle_of(&mut app, "Mark the leather");
+        let is_beside = score.x < 0.25 * size.x && job.x > 0.3 * size.x;
+        assert!(is_beside || score.y > job.y + 30.0, "{size}: {score} {job}");
+    }
+}
+
 #[test]
 fn the_free_space_is_between_the_parts_of_the_bench() {
     let mut app = game();

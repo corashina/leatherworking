@@ -4,7 +4,7 @@
 use super::*;
 use crate::action::{DesignChange, UiAction};
 use crate::enter::{Enter, Way};
-use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough};
+use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough, ToolPictures};
 use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{card, color_choice, list_choice, picture, rivet};
@@ -397,7 +397,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         Skin::Seam,
     ));
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets + TOOL_ABOVE) };
-    p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+    p.spawn((row, ToolPictures, Pickable::IGNORE)).with_children(|p| {
         for tool in tools {
             stand(p, v, tool, wide, pockets);
         }
@@ -548,9 +548,9 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
             font.font_size = FontSize::Rem(0.87 * size);
             p.spawn((text, font, color, Pickable::IGNORE));
-            // A click on the picture takes the tool too. With a tool in the hand, the mouse goes
-            // through the pictures to the leather behind.
-            let is_working = v.guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
+            // A click on the picture takes the tool too. During the work, the mouse goes through the
+            // pictures to the leather behind.
+            let is_working = v.guide.has_tool();
             if let Some(cutout) = v.cutouts.tools.get(&tool.id).filter(|_| !is_working) {
                 let (size, below) = tool_size(cutout, wide);
                 p.spawn(Node {

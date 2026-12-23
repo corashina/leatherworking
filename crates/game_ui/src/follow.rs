@@ -5,14 +5,14 @@ use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::enter::{Enter, Way};
-use crate::guide::{GuideView, Levels, NextPlace, StepResult, ToolState};
+use crate::guide::{GuideView, Levels, NextPlace, StepResult};
 use crate::nav::GoalsOf;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
 use crate::theme::{TextStyle, Theme};
 use crate::widgets::{column, dark_panel, row, star};
-use crate::{Canvas, FreeSpace};
+use crate::{Canvas, FreeSpace, MouseOnUi};
 
 /// The side of the window that a part of the bench screen covers.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +52,8 @@ const GOALS_SECONDS: f32 = 9.0;
 /// The help paper stands this far above the tool roll, for the pictures of the tools.
 const ABOVE_TOOLS: f32 = 118.0;
 const EDGE: f32 = 16.0;
+const PATCH: f32 = 262.0;
+const PATCH_LEFT: f32 = 20.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
 
@@ -114,6 +116,27 @@ fn mark_at(at: Vec2, in_view: bool, space: Rect) -> (Vec2, Option<f32>) {
     (border, Some(way.y.atan2(way.x)))
 }
 
+/// The pictures of all tools in the tool roll.
+#[derive(Component)]
+pub(crate) struct ToolPictures;
+
+/// The player presses on the leather without a tool, so the tools move.
+pub(crate) fn call_for_a_tool(
+    mut commands: Commands,
+    screens: Res<Screens>,
+    guide: Res<GuideView>,
+    on_ui: Res<MouseOnUi>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    tools: Query<Entity, With<ToolPictures>>,
+) {
+    let is_press = mouse.is_some_and(|mouse| mouse.just_pressed(MouseButton::Left));
+    if is_press && !on_ui.0 && screens.bench_is_active() && !guide.has_tool() {
+        for tools in &tools {
+            commands.entity(tools).insert(Enter::new(Way::Hop, 0.0));
+        }
+    }
+}
+
 /// The mouse goes through this part and all parts in it to the leather.
 #[derive(Component)]
 pub(crate) struct MouseGoesThrough;
@@ -150,7 +173,7 @@ pub(crate) fn show_next_place(
     let space = on_canvas(&free, &scale);
     let place = next.0.map(|place| (place.at / scale.0, place.in_view));
     // Before the player takes a tool, the tool is the next thing, not the place.
-    let has_tool = guide.fingers || guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
+    let has_tool = guide.has_tool();
     let is_working = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Left));
     for (bubble, size, mut node) in &mut bubbles {
         let size = size.size() * size.inverse_scale_factor;
@@ -199,9 +222,9 @@ pub(crate) fn show_next_place(
 fn patch(seconds: f32) -> impl Bundle {
     let place = Node {
         position_type: PositionType::Absolute,
-        left: px(20),
+        left: px(PATCH_LEFT),
         top: px(EDGE),
-        width: px(262),
+        width: px(PATCH),
         padding: UiRect::axes(px(24), px(20)),
         border_radius: BorderRadius::all(px(16)),
         ..column(2.0)
@@ -211,17 +234,25 @@ fn patch(seconds: f32) -> impl Bundle {
     (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
 }
 
-/// The patch is in the top left corner, beside the job. It stays below the colours and the designs.
+/// The patch is in the top left corner, beside the job. It stays below the colours and the designs,
+/// and in a small window below the job.
 pub(crate) fn place_patch(
     parts: Query<Part, Without<ScorePatch>>,
     mut patches: Query<&mut Node, With<ScorePatch>>,
 ) {
-    let left = parts.iter().filter(|(side, ..)| **side == Covers::Left);
-    let low = left
-        .map(|(_, node, place)| {
-            (place.translation.y + node.size().y * 0.5) * node.inverse_scale_factor
-        })
-        .fold(0.0, f32::max);
+    let mut low = 0.0_f32;
+    for (side, node, place) in &parts {
+        let middle = place.translation * node.inverse_scale_factor;
+        let half = node.size() * node.inverse_scale_factor * 0.5;
+        let is_above = match side {
+            Covers::Left => true,
+            Covers::Top => middle.x - half.x < PATCH_LEFT + PATCH,
+            Covers::Right | Covers::Bottom => false,
+        };
+        if is_above {
+            low = low.max(middle.y + half.y);
+        }
+    }
     let top = px(low + EDGE);
     for mut patch in &mut patches {
         if patch.top != top {

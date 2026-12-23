@@ -129,6 +129,13 @@ pub struct ToolSlot {
     pub state: ToolState,
 }
 
+impl GuideView {
+    /// The player can work: the tool is in the hand, or no tool is necessary.
+    pub fn has_tool(&self) -> bool {
+        self.fingers || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolState {
     #[default]
