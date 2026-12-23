@@ -348,6 +348,7 @@ fn job_of(kind: StepKind) -> &'static str {
         StepKind::Braid => "Braid the strands with the same force.",
         StepKind::TurnOut => "Turn the item, and push out its corners.",
         StepKind::LastShape => "Give the leather the shape of the last.",
+        StepKind::Decorate => "Select a design, and put it in the damp leather.",
     }
 }
 

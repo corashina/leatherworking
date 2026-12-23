@@ -36,6 +36,7 @@ pub enum Unit {
     Stitches,
     Pulls,
     Percent,
+    Designs,
 }
 
 impl Unit {
@@ -52,6 +53,7 @@ impl Unit {
             Self::Stitches => "stitches",
             Self::Pulls => "pulls",
             Self::Percent => "%",
+            Self::Designs => "designs",
         }
     }
 }
@@ -104,6 +106,7 @@ impl ItemWork {
                 count(log.pulls.len(), plan.rows().iter().sum(), unit)
             }
             Plan::Cover { .. } => share(100.0, Unit::Percent),
+            Plan::Design { .. } => count(log.places.len(), 1, Unit::Designs),
         })
     }
 

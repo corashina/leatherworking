@@ -228,9 +228,8 @@ fn choices(p: &mut ChildSpawnerCommands, v: &Views) {
     let step = &v.step;
     // The help has the same place.
     let help = v.screens.is_open(Panel::Help);
-    let nothing = step.letters.is_none()
-        && step.colors.colors.is_empty()
-        && step.designs.designs.is_empty();
+    let nothing =
+        step.letters.is_none() && step.colors.colors.is_empty() && step.designs.designs.is_empty();
     if help || nothing {
         return;
     }
@@ -628,11 +627,12 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 /// The keys that work on the bench.
-const KEYS: [(&str, &str); 4] = [
+const KEYS: [(&str, &str); 5] = [
     ("Left button", "Use the tool"),
     ("Right button", "Turn the view"),
     ("Wheel", "Go nearer or farther"),
     ("1 to 9", "Take a tool"),
+    ("H", "Show me"),
 ];
 
 fn lines(
