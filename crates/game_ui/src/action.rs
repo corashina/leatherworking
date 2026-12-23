@@ -77,6 +77,8 @@ pub enum UiAction {
     ChangeDesign(DesignChange),
     /// Buy all that the selected item needs. These are the `offers` of `ToBuy`.
     BuyAll(Vec<Id>),
+    /// Lay the ruler on the straight lines, or put it away.
+    UseRuler,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

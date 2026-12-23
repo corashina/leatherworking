@@ -158,6 +158,19 @@ fn fill_roll(app: &mut App) {
 }
 
 #[test]
+fn the_ruler_has_its_own_pocket_beside_nine_tools() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    app.world_mut().resource_mut::<guide::GuideView>().ruler =
+        Some(guide::ToolSlot { id: "steel_ruler".into(), name: "Ruler".into(), ..default() });
+    settle(&mut app);
+    click(&mut app, "tool steel_ruler");
+    click(&mut app, "tool 9");
+    let sent = &app.world().resource::<Sent>().0;
+    assert_eq!(sent[..], [UiAction::UseRuler, UiAction::TakeTool("9".into())]);
+}
+
+#[test]
 fn the_player_selects_and_starts_with_the_mouse() {
     let mut app = game();
     click(&mut app, "Start work");

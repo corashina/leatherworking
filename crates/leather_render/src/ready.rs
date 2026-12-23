@@ -119,8 +119,8 @@ mod tests {
             .insert_resource(Bench(work))
             .add_systems(Update, (want_tools, count).chain());
         app.update();
-        // The set of letter stamps is two models here, one for each letter.
-        assert_eq!(app.world().resource::<Preparing>(), &Preparing(tools + 1));
+        // The set of letter stamps is two models here, one for each letter. The ruler is one more.
+        assert_eq!(app.world().resource::<Preparing>(), &Preparing(tools + 2));
         let models = models_for(&app.world().resource::<Bench>().0);
         assert!(models.contains(&Model::Stamp('A')) && models.contains(&Model::Stamp('B')));
     }

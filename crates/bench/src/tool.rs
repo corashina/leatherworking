@@ -9,7 +9,7 @@ use bevy::window::WindowEvent;
 use craft::ecs::{Bench, CraftInput, HeldTool, Picked, WrongTool};
 use craft::{Change, Gesture, ItemWork, Target};
 use leather_core::Point;
-use leather_core::ecs::{BenchCamera, ToolPose};
+use leather_core::ecs::{BenchCamera, Ruler, ToolPose, from_world};
 use leather_data::StepKind;
 
 use crate::camera::wheel_lines;
@@ -20,6 +20,7 @@ use crate::hit::{HitPlace, REACH_MM, force, hit_place};
 use crate::place::{DesignDrag, Drag, put_others_aside};
 use crate::pull::{Pull, needle_place};
 use crate::rub::{Rub, can_start, edge_angle, is_near};
+use crate::ruler::{Guide, corner};
 use crate::{Ui, ease, screen_to_leather};
 
 const TURN_RAD_PER_S: f32 = 1.0;
@@ -46,6 +47,8 @@ pub struct Hand {
     pub here: Option<Point>,
     /// The player holds the left button away from the work, so the mouse moves the leather.
     pub grabs: bool,
+    /// The ruler. It does nothing when the player does not use it.
+    guide: Guide,
 }
 
 /// True when a press at this place uses the tool. A press at a different place moves the leather.
@@ -171,6 +174,21 @@ impl Hand {
             (Some(Action::Design(drag)), Some(p)) => drag.move_to(p),
             _ => {}
         }
+    }
+
+    /// Moves the ruler and the tool. `p` is the place of the mouse. `to`: the tool goes there when it
+    /// is not on the ruler.
+    fn follow_ruler(&mut self, p: Option<Point>, to: Option<Point>, desk: &mut Desk, eye: Point) {
+        let old = self.guide.line();
+        if let Some(goal) = desk.goal.as_ref() {
+            self.guide.put(p, goal, true, eye);
+        }
+        if let (Some(p), Some(Action::Follow(stroke))) = (p, &mut self.action) {
+            for place in corner(old, self.guide.line(), p) {
+                stroke.move_to(place, desk);
+            }
+        }
+        self.move_to(p.and_then(|p| self.guide.on_line(p)).or(to), desk);
     }
 
     fn release(&mut self, desk: &mut Desk) {
@@ -306,6 +324,7 @@ pub fn use_tool(
     ui: Ui,
     focus: Option<Res<InputFocus>>,
     windows: Query<(), With<Window>>,
+    mut ruler: ResMut<Ruler>,
     camera: Single<(&Camera, Ref<Transform>), With<BenchCamera>>,
 ) {
     let (camera, transform) = (camera.0, &camera.1);
@@ -325,6 +344,7 @@ pub fn use_tool(
             }
         }
         *hand = Hand { cursor: hand.cursor, ..default() };
+        ruler.set_if_neq(Ruler { on: ruler.on, ..default() });
         pose.set_if_neq(ToolPose { visible: false, effort: 0.0, ..pose.clone() });
         return;
     };
@@ -340,6 +360,10 @@ pub fn use_tool(
         let goal = desk.goal.as_ref().as_ref().filter(|_| easy && !pulls);
         Some(goal.map_or(pointer, |goal| steady(pointer, goal)))
     };
+    let eye = from_world(transform.translation);
+    if !ruler.on {
+        hand.guide = Guide::default();
+    }
 
     let active = ui.bench_is_active();
     if !active || !is_correct {
@@ -368,7 +392,11 @@ pub fn use_tool(
             WindowEvent::CursorMoved(moved) => {
                 hand.cursor = Some(moved.position);
                 let pointer = aim(hand, &desk);
-                hand.move_to(pointer, &mut desk);
+                if ruler.on && matches!(hand.action, Some(Action::Follow(_))) {
+                    hand.follow_ruler(on_leather(hand.cursor), pointer, &mut desk, eye);
+                } else {
+                    hand.move_to(pointer, &mut desk);
+                }
             }
             WindowEvent::CursorLeft(_) if hand.action.is_none() => hand.cursor = None,
             WindowEvent::MouseWheel(wheel) => match &mut hand.action {
@@ -389,7 +417,11 @@ pub fn use_tool(
                                 wrong.write(WrongTool);
                             }
                         } else if works {
-                            let pointer = aim(hand, &desk);
+                            let mut pointer = aim(hand, &desk);
+                            if let Some(goal) = desk.goal.as_ref().as_ref().filter(|_| ruler.on) {
+                                hand.guide.put(raw, goal, false, eye);
+                                pointer = raw.and_then(|p| hand.guide.on_line(p)).or(pointer);
+                            }
                             hand.press(pointer, &mut desk);
                         } else {
                             (hand.away, hand.grabs) = (false, !hand.camera_turns);
@@ -419,7 +451,11 @@ pub fn use_tool(
     // The keys move the leather below a tool that works. The tool stays at the mouse.
     if view_moves && matches!(hand.action, Some(Action::Follow(_) | Action::Rub(_))) {
         let pointer = aim(hand, &desk);
-        hand.move_to(pointer, &mut desk);
+        if ruler.on && matches!(hand.action, Some(Action::Follow(_))) {
+            hand.follow_ruler(on_leather(hand.cursor), pointer, &mut desk, eye);
+        } else {
+            hand.move_to(pointer, &mut desk);
+        }
     }
     // One place in each frame is sufficient for the picture.
     hand.send_place(&mut desk);
@@ -444,9 +480,20 @@ pub fn use_tool(
         hand.cursor = hand.cursor.filter(in_window);
     }
 
-    let pointer = aim(hand, &desk);
+    let mut pointer = aim(hand, &desk);
     // On a button or a sheet, the tool hides unless a drag is still in progress.
     let shows = active && !hand.away && (hand.action.is_some() || ui.takes_mouse());
+    let mut place = None;
+    if let Some(goal) = desk.goal.as_ref().as_ref().filter(|_| ruler.on) {
+        let raw = on_leather(hand.cursor).filter(|_| shows);
+        if hand.action.is_none() {
+            hand.guide.put(raw, goal, false, eye);
+        }
+        pointer = raw.and_then(|p| hand.guide.on_line(p)).or(pointer);
+        place = hand.guide.place(goal);
+    }
+    let guides = hand.action.is_some() && hand.guide.line().is_some();
+    ruler.set_if_neq(Ruler { on: ruler.on, lies: place, guides });
     let mut next = match (pointer, desk.goal.as_ref()) {
         (Some(p), Some(goal)) if shows => hand.pose(p, goal, &desk.work),
         _ => ToolPose { visible: false, effort: 0.0, ..pose.clone() },
