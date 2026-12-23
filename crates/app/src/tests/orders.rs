@@ -13,12 +13,14 @@ fn slips(app: &App) -> &[OrderView] {
 
 /// Refuses orders until one is `wanted`. Gives its id.
 fn find(app: &mut App, wanted: impl Fn(&shop::Order) -> bool) -> String {
-    for _ in 0..300 {
+    for count in 0..300 {
         if let Some(order) = save(app).shop().orders().iter().find(|order| wanted(order)) {
             return order.id.to_string();
         }
-        let first = slips(app)[0].id.clone();
-        app.world_mut().write_message(UiAction::RefuseOrder(first));
+        // Each of them in turn: two open orders are never for the same item.
+        let slips = slips(app);
+        let old = slips[count % slips.len()].id.clone();
+        app.world_mut().write_message(UiAction::RefuseOrder(old));
         app.update();
         app.update();
     }

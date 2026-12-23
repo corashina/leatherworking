@@ -76,6 +76,26 @@ pub struct StepView {
     pub can_finish_row: bool,
     /// One line, for example why a tool does not work now.
     pub note: Option<String>,
+    /// The colours that the player can select now. Empty when there is no choice.
+    pub colors: ColorChoice,
+}
+
+/// One colour for the thread, the dye, the edge paint or the metal.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ColorChoice {
+    /// For example `Thread colour`.
+    pub title: String,
+    pub colors: Vec<Swatch>,
+    /// The `id` of the current colour.
+    pub selected: Id,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Swatch {
+    pub id: Id,
+    pub name: String,
+    /// `None`: there is no one colour to show, so the name is on the button.
+    pub color: Option<[u8; 3]>,
 }
 
 /// Steps that follow each other and have one name, for example `Glue`.

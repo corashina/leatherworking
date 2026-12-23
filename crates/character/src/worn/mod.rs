@@ -12,7 +12,7 @@ mod wardrobe;
 
 use bevy::prelude::*;
 use craft::ItemWork;
-use leather_render::{Drawings, Finished, Fitted, PieceDrawing, arrange, finished};
+use leather_render::{Drawings, Finished, Fitted, PieceDrawing, Tint, arrange, finished};
 
 use crate::data::BodyData;
 use crate::figure::Figure;
@@ -48,6 +48,7 @@ pub struct Worn {
     pub thread: Shell,
     pub solid: Vec<(Solid, Shell)>,
     pub firm: Vec<Firm>,
+    pub tint: Tint,
 }
 
 /// A part that keeps its shape, for example a buckle or a bag.
@@ -84,15 +85,17 @@ pub struct MadeItem {
     pieces: Vec<PieceDrawing>,
     /// All other items in their closed form.
     closed: Finished,
+    tint: Tint,
 }
 
 impl MadeItem {
     pub fn new(work: &ItemWork) -> Self {
         let item = work.item().to_string();
+        let tint = Tint::of(work);
         if FOLLOWS_BODY.contains(&&*item) {
-            return Self { pieces: arrange(work).pieces, closed: default(), item };
+            return Self { pieces: arrange(work).pieces, closed: default(), item, tint };
         }
-        Self { pieces: vec![], closed: finished(work), item }
+        Self { pieces: vec![], closed: finished(work), item, tint }
     }
 
     /// The leather of clothes.
@@ -100,13 +103,21 @@ impl MadeItem {
         &self.pieces
     }
 
+    /// Gives the selected colours to the threads and the metal.
+    pub(crate) fn paint(&self, worn: &mut Worn) {
+        worn.tint = self.tint;
+        worn.firm.iter_mut().for_each(|part| part.drawings.tint = self.tint);
+    }
+
     /// `over` has the leather clothes that a bag lies on. `None` when the item has no form.
     pub(crate) fn on(&self, data: &BodyData, figure: &Figure, over: &[&Shell]) -> Option<Worn> {
-        match self.item.as_str() {
+        let mut worn = match self.item.as_str() {
             "belt" => band::belt(data, figure, &self.pieces),
             "watch_strap" => band::watch(data, figure, &self.pieces, over),
             _ => carry::on(&self.item, &self.closed, data, figure, over),
-        }
+        }?;
+        self.paint(&mut worn);
+        Some(worn)
     }
 }
 

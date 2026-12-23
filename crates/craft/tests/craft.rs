@@ -1,7 +1,7 @@
 use craft::robot::{Player, finish, play_step};
 use craft::*;
 use leather_core::{Point, polygon_contains};
-use leather_data::{Action, StepKind, catalog};
+use leather_data::{Action, ColorUse, StepKind, catalog};
 
 const ITEMS: [&str; 3] = ["key_fob", "card_holder", "folding_wallet"];
 const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
@@ -201,6 +201,42 @@ fn text_round_trip_in_the_middle_of_each_step() {
             assert_eq!(copy.part_scores(), work.part_scores());
         }
     }
+}
+
+#[test]
+fn a_colour_stays_after_the_first_work_with_it() {
+    let color = |what, id: &str| Gesture::Color { what, id: id.into() };
+    let mut work = start("dog_collar", "veg_tan");
+    assert!(!work.to_text().contains("colors"), "an old save has no colours");
+    let refused = Err(Refused::WrongGesture);
+    assert_eq!(work.apply(color(ColorUse::Dye, "black")), refused, "this is not the dye step");
+    until(&mut work, StepKind::Dye);
+    assert_eq!(work.open_color(), Some(ColorUse::Dye));
+    assert_eq!(work.apply(color(ColorUse::Thread, "red")), refused);
+    assert_eq!(work.apply(color(ColorUse::Dye, "gold")), refused);
+    let before = work.clone();
+    work.apply(color(ColorUse::Dye, "black")).unwrap();
+    assert!(!work.has_same_past(&before), "all pieces need a new picture");
+    assert_eq!(
+        (work.color(ColorUse::Dye), work.color_for(ColorUse::Dye).id.as_str()),
+        (None, "black")
+    );
+    play_step(&mut work, &Player::PERFECT);
+    assert_eq!(work.apply(color(ColorUse::Dye, "red")), refused, "the leather has its colour");
+    finish(&mut work, &Player::PERFECT);
+    let copy = ItemWork::from_text(&work.to_text()).unwrap();
+    let colors = ColorUse::ALL.map(|what| copy.color(what));
+    assert_eq!(colors, [Some("black"), Some("natural"), None, Some("usual")]);
+}
+
+#[test]
+fn a_skipped_dye_gives_no_colour() {
+    let mut work = start("key_fob", "veg_tan");
+    until(&mut work, StepKind::Dye);
+    work.apply(Gesture::Color { what: ColorUse::Dye, id: "red".into() }).unwrap();
+    work.apply(Gesture::Skip).unwrap();
+    finish(&mut work, &Player::PERFECT);
+    assert_eq!(work.color(ColorUse::Dye), None);
 }
 
 #[test]
