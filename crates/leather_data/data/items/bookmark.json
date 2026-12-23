@@ -169,6 +169,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [0, 0], "area_mm": [28, 110]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Keep the design in the centre, below the letters.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body"], "coats": 2},
       "tools": ["wool_dauber"],

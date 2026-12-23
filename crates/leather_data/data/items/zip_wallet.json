@@ -358,6 +358,14 @@
       "when": {"stamp": true}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "outer", "at": [0, 72], "area_mm": [120, 66]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This is the front of the closed wallet.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {
         "do": "dye",

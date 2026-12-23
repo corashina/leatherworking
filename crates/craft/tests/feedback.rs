@@ -1,6 +1,6 @@
 //! The exercises, and the feedback after them.
 
-use craft::robot::{Player, finish, gestures, play_step};
+use craft::robot::{Player, Style, finish, gestures, play_step};
 use craft::{Change, Feedback, Gesture, ItemWork, MarkKind, Refused};
 use leather_core::Point;
 use leather_data::{StepKind, catalog};
@@ -180,5 +180,31 @@ fn items_get_short_sentences() {
     }
     for kind in StepKind::ALL {
         assert!(kinds.contains(&kind), "no item in this test has {kind:?}");
+    }
+}
+
+#[test]
+fn the_feedback_reads_a_carved_design() {
+    for (design, player, bad) in [
+        ("heart", Player::PERFECT, None),
+        ("basket", Player::PERFECT, None),
+        ("heart", Player { error_mm: 0.8, tension: 1.0 }, Some("side to side")),
+    ] {
+        let mut work = ItemWork::start("coaster", "veg_tan", "AB").unwrap();
+        let style = Style { design: Some(design.into()), ..Default::default() };
+        while let Some(step) = work.step() {
+            style.select(&mut work);
+            let is_design = step.action.kind() == StepKind::Decorate;
+            play_step(&mut work, if is_design { &player } else { &Player::PERFECT });
+            work.apply(Gesture::NextStep).unwrap();
+        }
+        let feedback = work.feedback();
+        match bad {
+            None => {
+                assert!(feedback.change.is_empty(), "{design}: {:?}", feedback.change);
+                assert!(feedback.good.iter().any(|f| f.kind == StepKind::Decorate));
+            }
+            Some(text) => assert!(first(&feedback).contains(text), "{}", first(&feedback)),
+        }
     }
 }

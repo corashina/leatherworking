@@ -39,6 +39,7 @@ pub fn progress(plan: &Plan, log: &StepLog) -> f32 {
     let part = |done: usize, all: usize| if all == 0 { 1.0 } else { done as f32 / all as f32 };
     let part = match plan {
         Plan::Place(pieces) => part(log.places.len(), pieces.len()),
+        Plan::Design { .. } => part(log.places.len(), 1),
         Plan::Follow(paths) => {
             let all: f32 = paths.iter().map(|p| path_length(&p.path)).sum();
             let done = |l: &PathLog| {
@@ -83,6 +84,7 @@ pub fn first_open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
             (0..paths.len()).find(open).map(|i| paths[i].piece.clone())
         }
         Plan::Hit { hits, .. } => hits.get(log.hits.0.len()).map(|h| h.piece.clone()),
+        Plan::Design { piece, .. } => log.places.is_empty().then(|| piece.clone()),
         Plan::Pull(rows) => plan.row_of(log.pulls.len()).map(|row| rows[row.0].piece.clone()),
         Plan::Cover { targets, coats } => {
             let full = |i| log.covers.iter().filter(|l| l.target == i && l.full).count();
@@ -94,6 +96,7 @@ pub fn first_open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
 pub fn last_piece(plan: &Plan) -> Option<String> {
     match plan {
         Plan::Place(pieces) => pieces.last().cloned(),
+        Plan::Design { piece, .. } => Some(piece.clone()),
         Plan::Follow(paths) => paths.last().map(|p| p.piece.clone()),
         Plan::Hit { hits, .. } => hits.last().map(|h| h.piece.clone()),
         Plan::Pull(rows) => rows.last().map(|r| r.piece.clone()),
@@ -105,7 +108,7 @@ pub fn last_piece(plan: &Plan) -> Option<String> {
 pub fn remove_last_piece(plan: &Plan, log: &mut StepLog) {
     log.places.pop();
     match plan {
-        Plan::Place(_) => {}
+        Plan::Place(_) | Plan::Design { .. } => {}
         Plan::Follow(paths) => {
             if let Some(piece) = log.paths.last().map(|l| paths[l.path].piece.clone()) {
                 log.paths.retain(|l| paths[l.path].piece != piece);

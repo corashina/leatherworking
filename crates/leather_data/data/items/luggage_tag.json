@@ -322,6 +322,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "back", "at": [6, -16], "area_mm": [84, 16]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The design goes below the letters.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["front", "back", "strap"], "coats": 2},
       "tools": ["wool_dauber"],

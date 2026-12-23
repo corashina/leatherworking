@@ -427,7 +427,11 @@ fn next_place_is_where_the_work_continues() {
         while let Some(step) = work.step() {
             let next = work.next_place();
             match work.target() {
-                Target::Layout { .. } | Target::Edge(_) | Target::Area { .. } => {
+                Target::Layout { .. }
+                | Target::Design { .. }
+                | Target::Ground { .. }
+                | Target::Edge(_)
+                | Target::Area { .. } => {
                     assert_eq!(next, None);
                 }
                 Target::Press { .. } | Target::PressArea { .. } => assert_eq!(next, None),
@@ -542,4 +546,24 @@ fn the_player_lays_the_patterns_on_an_own_sheet() {
     assert!(ItemWork::from_text(&work.to_text()).unwrap() == work);
     let old = start("key_fob", "veg_tan").to_text();
     assert!(!old.contains("hide"), "a save without a sheet does not change");
+}
+
+#[test]
+fn each_coat_of_dye_covers_the_full_piece() {
+    let mut work = ItemWork::start("satchel", "veg_tan", "AB").unwrap();
+    while work.step().unwrap().action.kind() != StepKind::Dye {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    play_step(&mut work, &Player::PERFECT);
+    let view = work.piece_view("back");
+    let dabs = |low: f32| {
+        view.dabs
+            .iter()
+            .filter(|d| d.0 == StepKind::Dye && (low..low + 20.0).contains(&d.1.y))
+            .count()
+    };
+    // The flap is the last part that gets the dye.
+    let (middle, flap) = (dabs(-10.0), dabs(230.0));
+    assert!(flap as f32 > 0.8 * middle as f32, "{flap} dabs on the flap, {middle} in the middle");
 }
