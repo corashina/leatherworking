@@ -18,9 +18,11 @@ pub mod screen;
 pub mod shape;
 mod stage;
 mod surface;
+pub mod worn;
 
 pub use draw::{BodySize, Character, CharacterPlugin, WornPlace};
 pub use look::{Look, SLIDERS, Slider};
 pub use places::Place;
 pub use screen::{CharacterScreenPlugin, PlayerLook};
 pub use stage::STAGE_LAYER;
+pub use worn::{OnShelf, Wardrobe};

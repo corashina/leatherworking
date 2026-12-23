@@ -10,6 +10,7 @@ use game_ui::{MouseOnUi, Place, Screens, Settings};
 
 use crate::draw::{BodySize, Character};
 use crate::screen::{Cover, PANEL_PX, PlayerLook};
+use crate::worn::{Wardrobe, WornItems};
 
 /// Put this layer on a worn item, so the camera of the character screen shows it.
 pub const STAGE_LAYER: usize = 5;
@@ -91,7 +92,7 @@ pub(crate) fn open_and_close(
     screens: Res<Screens>,
     table: Option<Single<(Entity, &mut Visibility), With<Turntable>>>,
     camera: Option<Single<Entity, With<StageCamera>>>,
-    look: Res<PlayerLook>,
+    (look, wardrobe): (Res<PlayerLook>, Res<Wardrobe>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -128,13 +129,14 @@ pub(crate) fn open_and_close(
         let wanted = if open { Visibility::Inherited } else { Visibility::Hidden };
         table.1.set_if_neq(wanted);
     } else if open {
-        spawn_table(&mut commands, &look, &mut meshes, &mut materials);
+        spawn_table(&mut commands, &look, &wardrobe, &mut meshes, &mut materials);
     }
 }
 
 fn spawn_table(
     commands: &mut Commands,
     look: &PlayerLook,
+    wardrobe: &Wardrobe,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
 ) {
@@ -145,7 +147,7 @@ fn spawn_table(
         ..default()
     };
     commands.spawn((Turntable, Transform::default(), Visibility::default())).with_children(|p| {
-        p.spawn((Character(look.0.clone()), layer.clone()));
+        p.spawn((Character(look.0.clone()), wardrobe.worn_items(&look.0), layer.clone()));
         p.spawn((
             Mesh3d(meshes.add(Cylinder::new(48.0, 3.0))),
             MeshMaterial3d(materials.add(wood)),
@@ -172,12 +174,22 @@ fn spawn_table(
     light(3_000.0, Color::srgb(1.0, 0.86, 0.70), Vec3::new(2.0, 4.0, -6.0), false);
 }
 
-pub(crate) fn follow_look(look: Res<PlayerLook>, mut characters: Query<&mut Character>) {
-    if look.is_changed() {
-        for mut character in &mut characters {
-            if character.0 != look.0 {
-                character.0 = look.0.clone();
-            }
+pub(crate) fn follow_look(
+    mut commands: Commands,
+    look: Res<PlayerLook>,
+    wardrobe: Res<Wardrobe>,
+    mut characters: Query<(Entity, &mut Character, Option<&WornItems>)>,
+) {
+    if !look.is_changed() && !wardrobe.is_changed() {
+        return;
+    }
+    let items = wardrobe.worn_items(&look.0);
+    for (entity, mut character, worn) in &mut characters {
+        if character.0 != look.0 {
+            character.0 = look.0.clone();
+        }
+        if worn != Some(&items) {
+            commands.entity(entity).insert(items.clone());
         }
     }
 }

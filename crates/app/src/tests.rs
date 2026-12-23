@@ -1,6 +1,7 @@
 //! Plays the full game with its real plugins, but without a window or a graphics card.
 
 mod trade;
+mod wear;
 
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;

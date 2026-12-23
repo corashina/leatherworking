@@ -13,6 +13,7 @@ mod tests;
 mod tool_help;
 mod trade;
 mod views;
+mod wear;
 
 use bevy::asset::AssetMetaCheck;
 use bevy::camera::visibility::RenderLayers;
@@ -65,6 +66,7 @@ impl Plugin for GamePlugin {
                 flow::FlowPlugin,
                 save::SavePlugin,
                 views::ViewsPlugin,
+                wear::WearPlugin,
                 trade::TradePlugin,
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
