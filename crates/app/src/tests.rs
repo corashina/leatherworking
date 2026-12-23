@@ -250,6 +250,7 @@ fn the_buttons_of_the_bench_change_the_step() {
     assert!(!view.can_go_next && !view.can_go_back && !view.can_skip);
     act(&mut app, UiAction::NextStep);
     assert!(app.world().resource::<StepView>().note.is_some(), "the step is not complete");
+    assert!(app.world().resource::<StepView>().task.contains("pattern"), "it says what to do");
     command(&mut app, Command::Play { until: None, player: Player::PERFECT });
     let view = app.world().resource::<StepView>();
     assert!(view.can_go_next && view.note.is_none());

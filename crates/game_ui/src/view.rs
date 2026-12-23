@@ -69,6 +69,8 @@ pub struct StepView {
     /// For example `Punch the holes`.
     pub name: String,
     pub tool: String,
+    /// What to do now with the mouse, in one line.
+    pub task: String,
     pub can_skip: bool,
     pub can_go_back: bool,
     /// The step is complete.
