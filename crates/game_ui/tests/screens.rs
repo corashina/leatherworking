@@ -594,6 +594,10 @@ fn the_free_space_is_between_the_parts_of_the_bench() {
     let menu = control(&mut app, "Menu").unwrap();
     assert!(free.max.y < middle(&mut app, tool).y && free.max.x < middle(&mut app, menu).x);
     assert!(free.min.y > 0.0 && free.width() > 0.6 * full.width(), "{free:?} of {full:?}");
+    // A click on the picture of a tool takes it, so the work must not lie there.
+    let top =
+        middle(&mut app, tool).y - app.world().get::<ComputedNode>(tool).unwrap().size().y / 2.0;
+    assert!(free.max.y <= top + 1.0, "{free:?}, a click takes a tool from {top}");
 }
 
 #[test]

@@ -52,6 +52,8 @@ const SCORE_SECONDS: f32 = 6.0;
 const GOALS_SECONDS: f32 = 9.0;
 const PATCH_TOP: f32 = 206.0;
 const EDGE: f32 = 16.0;
+/// The space for the arrow between the help paper and its tool.
+const ABOVE_TOOL: f32 = 40.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
 
@@ -218,7 +220,7 @@ fn bubble_at(anchor: Anchor, place: Option<Vec2>, size: Vec2, space: Rect) -> (f
             (left, at.y - size.y * 0.5)
         }
         (Anchor::NextStep, _) => (middle, space.min.y + EDGE),
-        (Anchor::Tools | Anchor::Work, _) => (middle, space.max.y - size.y - 118.0),
+        (Anchor::Tools | Anchor::Work, _) => (middle, space.max.y - size.y - ABOVE_TOOL),
     };
     let low = space.min + EDGE;
     let high = (space.max - size - EDGE).max(low);

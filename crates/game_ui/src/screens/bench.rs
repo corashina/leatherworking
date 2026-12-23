@@ -375,7 +375,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         height: px(height),
         ..default()
     };
-    p.spawn((bottom(roll), Covers::Bottom, Skin::leather(Hide::Dark), shadow(8.0))).with_child((
+    p.spawn((bottom(roll), Skin::leather(Hide::Dark), shadow(8.0))).with_child((
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
@@ -386,8 +386,9 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         },
         Skin::Seam,
     ));
+    // A click on a tool takes it, so the work stays above the tools and not only above the roll.
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets + TOOL_ABOVE) };
-    p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+    p.spawn((row, Covers::Bottom, Pickable::IGNORE)).with_children(|p| {
         for tool in tools {
             stand(p, v, tool, wide, pockets);
         }
