@@ -1064,13 +1064,15 @@ fn loss_of_focus_stops_the_cut_and_hides_the_tool() {
     g.point(point_along(&line, 10.0));
     g.frames(60);
     assert!(g.pose().visible && g.pose().effort > 0.0);
-    let count = g.actions().len();
     g.lose_focus();
     g.point(point_along(&line, 20.0));
     g.frames(3);
     assert!(!g.pose().visible);
     assert_eq!(g.pose().effort, 0.0);
-    assert_eq!(g.actions().len(), count);
+    // The tool stops where the mouse was before.
+    let count = g.actions().len();
+    let Some(Gesture::Follow { at }) = g.actions().pop() else { panic!() };
+    assert!(at.distance(point_along(&line, 10.0)) < 0.1);
     assert_eq!(g.sent().last(), Some(&Gesture::Lift));
     // The player comes back with a new press.
     g.release();
