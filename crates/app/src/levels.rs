@@ -13,12 +13,13 @@ use game_ui::view::{Catalog, Stages};
 use game_ui::{Place, Screens};
 use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
-use shop::SaveGame;
 use shop::ecs::{Save, ShopCatalog};
+use shop::{Mode, SaveGame};
 
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::save::{self, Made};
+use crate::trade::{OnBench, orders_line};
 use crate::views::{ITEMS, LEATHERS};
 
 /// A level has this many stars.
@@ -257,6 +258,11 @@ fn tier_now(progress: &Progress, unlock: Unlock, stages: &Stages, save: &SaveGam
     if stages.shop { save.shop().open_tier() } else { open_tier(progress, unlock) }
 }
 
+/// `false` for an exercise and for practice in the shop. They give no stars.
+pub fn is_level(work: &ItemWork, stages: &Stages, on_bench: &OnBench) -> bool {
+    !is_exercise(work) && !(stages.shop && on_bench.mode == Mode::Practice)
+}
+
 /// Gives the stars after the last step.
 #[expect(clippy::too_many_arguments, reason = "the result needs the work, the save and the rules")]
 fn finish(
@@ -264,14 +270,15 @@ fn finish(
     bench: Option<Res<Bench>>,
     shop: Res<ShopCatalog>,
     stages: Res<Stages>,
+    on_bench: Res<OnBench>,
     screens: Res<Screens>,
     mut save: ResMut<Save>,
     mut progress: ResMut<Progress>,
     mut result: ResMut<LevelResult>,
 ) {
     let finished = outputs.read().any(|output| matches!(output.0, Ok(Change::ItemDone)));
-    let Some(work) = bench.as_ref().map(|b| &b.0).filter(|work| finished && !is_exercise(work))
-    else {
+    let is_level = |work: &&ItemWork| finished && is_level(work, &stages, &on_bench);
+    let Some(work) = bench.as_ref().map(|b| &b.0).filter(is_level) else {
         // An item from the shelf has no new stars.
         if screens.is_changed() && !matches!(screens.place(), Place::Result | Place::Photo) {
             result.set_if_neq(LevelResult::default());
@@ -290,7 +297,6 @@ fn finish(
     };
     let now = [true, quality >= GOOD_QUALITY, special];
 
-    // With the shop, its tier is already new here.
     let before = open_tier(&progress, unlock);
     let old = progress.items.get(item).copied();
     let record = progress.items.entry(item.into()).or_default();
@@ -301,6 +307,8 @@ fn finish(
     progress.store(&mut save.0);
 
     let open = tier_now(&progress, unlock, &stages, &save.0);
+    // The tier of the shop is already new here.
+    let before = if stages.shop { on_bench.opened.map_or(open, |tier| tier - 1) } else { before };
     let is_new = |id: &&&str| (before + 1..=open).contains(&tier(id));
     let name = |id: &&str| catalog().item(id).map(|item| item.name.clone());
     *result = LevelResult {
@@ -309,6 +317,7 @@ fn finish(
         new_stars,
         best_before: old.map(|old| old.best),
         opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
+        news: on_bench.opened.and_then(orders_line).map(String::from),
         next: next_level(&progress, open),
     };
 }

@@ -10,6 +10,17 @@ use crate::action::UiAction;
 
 pub type Id = String;
 
+/// The tools and the leather that the player must buy before the work can start.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToBuy {
+    /// The list in words, and the coins that are missing.
+    pub text: String,
+    pub price: u32,
+    /// For `UiAction::BuyAll`.
+    pub offers: Vec<Id>,
+    pub can_pay: bool,
+}
+
 /// The items and leathers that the player can select.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Catalog {
@@ -19,6 +30,8 @@ pub struct Catalog {
     pub on_bench: Option<(Id, Id)>,
     /// The item of the selected order, and one line about the order.
     pub order: Option<(Id, String)>,
+    /// What the selected item still needs from the shop.
+    pub to_buy: Option<ToBuy>,
 }
 
 #[derive(Clone, Debug, Default)]

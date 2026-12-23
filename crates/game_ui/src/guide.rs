@@ -188,6 +188,8 @@ pub struct LevelResult {
     pub best_before: Option<u8>,
     /// What is open now, for example `Folding wallet`.
     pub opened: Vec<String>,
+    /// What else is new, in one line. For example that customers order items now.
+    pub news: Option<String>,
     /// The next level on the path.
     pub next: Option<Id>,
 }

@@ -2,6 +2,7 @@
 //! one to the next. A paper tag at the right shows the selected level.
 
 use super::*;
+use crate::UiAction;
 use crate::guide::{LevelGroup, LevelView, Star};
 use crate::view::CannotStart;
 use crate::widgets::{card, picture, star};
@@ -465,6 +466,8 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
         Err(CannotStart::NoLeather) => Some("Select a leather.".into()),
         Err(CannotStart::Reason(reason)) => Some(reason.clone()),
     };
+    let to_buy = v.catalog.to_buy.as_ref().filter(|_| check.is_err());
+    let line = to_buy.map(|buy| buy.text.clone()).or(line);
     p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
         if let Some(line) = line {
             p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.ink, line));
@@ -481,10 +484,18 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
                 practice.insert(bevy::ui::InteractionDisabled);
             }
         }
-        let label = if continues { "Continue work" } else { "Start work" };
-        let mut start = button(p, theme, ButtonLook::Main, label);
-        start.insert(Do::Start).entry::<Node>().and_modify(|mut node| node.min_height = px(56));
-        if check.is_err() {
+        let label = match to_buy {
+            Some(buy) => format!("Buy for {} coins", buy.price),
+            None if continues => "Continue work".into(),
+            None => "Start work".into(),
+        };
+        let mut start = button(p, theme, ButtonLook::Main, &label);
+        start.insert(match to_buy {
+            Some(buy) => Do::Send(UiAction::BuyAll(buy.offers.clone())),
+            None => Do::Start,
+        });
+        start.entry::<Node>().and_modify(|mut node| node.min_height = px(56));
+        if check.is_err() && !to_buy.is_some_and(|buy| buy.can_pay) {
             start.insert(bevy::ui::InteractionDisabled);
         }
     });

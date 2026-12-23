@@ -268,3 +268,54 @@ fn with_the_shop_the_same_item_two_times_opens_the_next_group() {
     go(&mut app, Place::Choose);
     assert_eq!(second(&app), (false, 2));
 }
+
+#[test]
+fn one_button_buys_all_that_a_level_needs() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    sell(&mut app);
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert_eq!(notice(&app), "", "the result has the news");
+    let result = app.world().resource::<LevelResult>();
+    assert!(result.opened.contains(&"Card holder".to_string()), "{result:?}");
+    assert!(result.news.as_ref().unwrap().contains("Customers"));
+    sell(&mut app);
+
+    go(&mut app, Place::Choose);
+    let choice = Choice { item: Some("card_holder".into()), leather: Some("veg_tan/scrap".into()) };
+    app.insert_resource(choice);
+    settle(&mut app);
+    let to_buy = |app: &App| app.world().resource::<Catalog>().to_buy.clone();
+    let list = to_buy(&app).unwrap();
+    assert!(
+        list.text.starts_with("You need: ") && list.text.contains("stitching chisel"),
+        "{list:?}"
+    );
+    let before = super::trade::coins(&app);
+    assert_eq!(list.can_pay, list.price <= before);
+    assert!(list.can_pay, "two key fobs are enough: {list:?}, {before} coins");
+    act(&mut app, UiAction::BuyAll(list.offers));
+    settle(&mut app);
+    assert_eq!(super::trade::coins(&app), before - list.price);
+    assert_eq!(to_buy(&app), None);
+    let ready = app.world().resource::<Catalog>().item("card_holder").unwrap().ready.clone();
+    assert!(!ready.is_empty());
+
+    // The third key fob opens nothing new.
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert!(app.world().resource::<LevelResult>().opened.is_empty());
+}
+
+#[test]
+fn practice_gives_no_stars() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    act(&mut app, UiAction::StartPractice { item: "key_fob".into(), leather: "veg_tan".into() });
+    play_to(&mut app, "end");
+    assert_eq!(app.world().resource::<LevelResult>().id, None);
+    go(&mut app, Place::Choose);
+    assert_eq!(levels(&app).groups[0].levels[0].earned(), 0);
+}

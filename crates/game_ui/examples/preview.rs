@@ -167,6 +167,7 @@ fn fill_levels(
         new_stars: 2,
         best_before: Some(79),
         opened: vec!["Folding wallet".into(), "Belt".into()],
+        news: Some("Customers now order items from you.".into()),
         next: Some("folding_wallet".into()),
     };
     let tools = [

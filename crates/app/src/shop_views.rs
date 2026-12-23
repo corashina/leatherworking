@@ -167,6 +167,9 @@ fn choice_view(
         .collect();
     view.order = order_line(shop, catalog);
     view.on_bench = job.map(|job| (job.item.clone(), job_leather(job, on_bench)));
+    let is_on_bench = job.is_some_and(|job| Some(job.item.as_str()) == item);
+    view.to_buy =
+        item.filter(|_| !is_on_bench).and_then(|item| trade::to_buy(shop, catalog, item, leather));
     view
 }
 

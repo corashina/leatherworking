@@ -15,10 +15,10 @@ use leather_core::ecs::{BenchCamera, BenchSet, to_world};
 use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
-use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
-use crate::levels::{Progress, Special, special};
+use crate::levels::{Progress, Special, is_level, special};
 use crate::show_me::ShowMe;
+use crate::trade::OnBench;
 use crate::views::task;
 
 const KEYS: [KeyCode; craft::TRAY] = [
@@ -89,6 +89,7 @@ fn take_tool(
     keys: Res<ButtonInput<KeyCode>>,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
+    (stages, on_bench): (Res<Stages>, Res<OnBench>),
     mut picked: ResMut<Picked>,
     mut tries: ResMut<Tries>,
     mut progress: ResMut<Progress>,
@@ -114,7 +115,7 @@ fn take_tool(
             picked.tool = None;
             let steps = work.own_steps();
             let is_first = steps.first().map(|s| &s.id) == work.step().map(|s| &s.id);
-            if is_first && work.progress() == 0.0 {
+            if is_first && work.progress() == 0.0 && is_level(work, &stages, &on_bench) {
                 progress.bypass_change_detection().start(work);
             }
         }
@@ -135,7 +136,7 @@ fn take_tool(
         if !tries.wrong.contains(&tool) {
             tries.wrong.push(tool.clone());
         }
-        if let Some(step) = work.step().filter(|_| !is_exercise(work)) {
+        if let Some(step) = work.step().filter(|_| is_level(work, &stages, &on_bench)) {
             tries.lost_star |= progress.bypass_change_detection().add_wrong_tool(work, &step.id);
             progress.store(&mut save.0);
         }
