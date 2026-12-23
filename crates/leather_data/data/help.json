@@ -39,6 +39,14 @@
     "mistake": "The mark is weak or double.",
     "too_early": "Cut the piece first. Then you know where its centre is."
   },
+  "decorate": {
+    "name": "Carve and stamp",
+    "what": "Select a design and put it on the leather. Then make its lines and marks.",
+    "why": "Damp veg-tan keeps each mark, so the item becomes your own.",
+    "motion": "hit",
+    "mistake": "A line leaves the drawing, or the ground has gaps.",
+    "too_early": "Cut the piece first. Then you know where its centre is."
+  },
   "dye": {
     "name": "Dye and finish",
     "what": "Move the dauber in small, even strokes. Let it dry.",

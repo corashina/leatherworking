@@ -196,6 +196,14 @@
       "when": {"leather": ["veg_tan"]}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [20, 5], "area_mm": [26, 60]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The leather gets damp again for the shape. The marks stay.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body", "welt", "belt_loop"], "coats": 2},
       "tools": ["wool_dauber"],

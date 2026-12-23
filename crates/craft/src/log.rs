@@ -2,6 +2,7 @@
 //! Lengths are kept in steps of 0.01 mm, so the text gives back exactly the same work.
 
 use leather_core::Point;
+use leather_data::Laid;
 use serde::{Deserialize, Serialize};
 
 /// No coordinate is larger than this.
@@ -46,6 +47,24 @@ pub struct PlaceLog {
     pub piece: String,
     pub at: Point,
     pub turn_deg: f32,
+    /// The size of a design, 0..=1. A pattern of the layout does not write it.
+    #[serde(default = "full_size", skip_serializing_if = "is_full_size")]
+    pub scale: f32,
+}
+
+impl PlaceLog {
+    /// The place of a design. Then `piece` is the id of the design.
+    pub fn laid(&self) -> Laid {
+        Laid { at: self.at, turn_deg: self.turn_deg, scale: self.scale }
+    }
+}
+
+fn full_size() -> f32 {
+    1.0
+}
+
+fn is_full_size(scale: &f32) -> bool {
+    *scale == 1.0
 }
 
 /// The work on one line.

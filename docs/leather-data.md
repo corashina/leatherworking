@@ -16,6 +16,8 @@ job.cut_strokes(piece);          // the outline as single pulls of the knife
 job.holes(seam, line);           // exact place and direction of each hole
 job.tools();                     // tools for this item in this leather
 job.sheet();                     // smallest sheet, and the place of each pattern on it
+DESIGNS;                          // the designs to carve or stamp, in `src/design.rs`
+job.space(&step.action);          // the free place for a design, from a `decorate` step
 job.color_use(&step.action);     // the dye, thread, edge paint or metal that the player selects
 catalog().colors_for(ColorUse::Thread); // the colours to select, the usual one is first
 catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
@@ -69,7 +71,10 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 
 ## Leather changes the work
 
-`when` limits a piece, seam, fold, fitting or step to some leathers: `edge`, `tan`, `core`, `stamp`, `leather`.
+`when` limits a piece, seam, fold, fitting or step to some leathers: `edge`, `tan`, `core`, `stamp`, `carve`, `leather`.
+
+A `decorate` step gives a free area of one piece. `check` finds an area that is too near to other work. Use
+`"when": {"carve": true}`, because only veg-tan keeps the lines. `turn_deg` is 180 on a flap that folds over.
 Chrome-tanned leather gets no bevel. The check refuses it.
 Hardware with `lengths` comes in more than one post length. `Job::grip_mm` gives the leather thickness, and `Hardware::length_for` gives the length.
 Soft leather has `core: true`: it gets a thin veg-tan layer inside.

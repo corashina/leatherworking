@@ -55,4 +55,16 @@ pub enum UiAction {
     NewGame,
     /// Use this colour in the current step. This is the `id` of a `Swatch`.
     SelectColor(Id),
+    /// Put this design on the leather. This is the `id` of a `DesignView`.
+    SelectDesign(Id),
+    ChangeDesign(DesignChange),
+}
+
+/// A change of the design on the leather. The player moves it with the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesignChange {
+    Smaller,
+    Larger,
+    TurnLeft,
+    TurnRight,
 }

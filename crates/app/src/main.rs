@@ -1,5 +1,6 @@
 //! Joins the crates and starts the game.
 
+mod designs;
 mod flow;
 mod own_sheet;
 mod photos;

@@ -284,6 +284,9 @@ pub struct When {
     /// True: the leather can be stamped (`yes` or `weak`). False: it cannot.
     #[serde(default)]
     pub stamp: Option<bool>,
+    /// True: the leather keeps a carved design (`stamp` of the leather is `yes`).
+    #[serde(default)]
+    pub carve: Option<bool>,
     /// One of these leathers.
     #[serde(default)]
     pub leather: Vec<String>,
@@ -617,7 +620,7 @@ pub enum Action {
         width_mm: f32,
         to_mm: f32,
     },
-    /// Wet the leather and press letters or a pattern into it.
+    /// Wet the leather and press letters into it.
     Stamp {
         piece: String,
         at: [f32; 2],
@@ -713,6 +716,16 @@ pub enum Action {
     LastShape {
         pieces: Vec<String>,
     },
+    /// Carve or stamp a design. The player selects it, and its place in this area. The tools of the
+    /// step are only the sponge, the mallet and the stone. `Design::tools` gives the others.
+    Decorate {
+        piece: String,
+        at: [f32; 2],
+        area_mm: [f32; 2],
+        /// Which way is up, counter-clockwise in quarter turns.
+        #[serde(default)]
+        turn_deg: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -720,8 +733,6 @@ pub enum Action {
 pub enum StampWhat {
     /// One to three letters. The player selects them.
     Initials,
-    /// A pattern of the later stamp tools.
-    Pattern,
 }
 
 /// The kind of an action. It is the key of the help text.
@@ -752,10 +763,11 @@ pub enum StepKind {
     Braid,
     TurnOut,
     LastShape,
+    Decorate,
 }
 
 impl StepKind {
-    pub const ALL: [StepKind; 24] = {
+    pub const ALL: [StepKind; 25] = {
         use StepKind::*;
         [
             ChooseLeather,
@@ -782,6 +794,7 @@ impl StepKind {
             Braid,
             TurnOut,
             LastShape,
+            Decorate,
         ]
     };
 }
@@ -813,6 +826,7 @@ impl Action {
             Action::Braid { .. } => StepKind::Braid,
             Action::TurnOut { .. } => StepKind::TurnOut,
             Action::LastShape { .. } => StepKind::LastShape,
+            Action::Decorate { .. } => StepKind::Decorate,
         }
     }
 }

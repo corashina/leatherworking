@@ -403,7 +403,11 @@ fn next_place_is_where_the_work_continues() {
         while let Some(step) = work.step() {
             let next = work.next_place();
             match work.target() {
-                Target::Layout { .. } | Target::Edge(_) | Target::Area { .. } => {
+                Target::Layout { .. }
+                | Target::Design { .. }
+                | Target::Ground { .. }
+                | Target::Edge(_)
+                | Target::Area { .. } => {
                     assert_eq!(next, None);
                 }
                 Target::Press { .. } | Target::PressArea { .. } => assert_eq!(next, None),

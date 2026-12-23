@@ -139,7 +139,10 @@ fn each_part_has_a_tool_from_the_item_data_and_a_text() {
     for (item, leather) in all_jobs() {
         for step in catalog().job(item, leather).unwrap().steps() {
             for part in parts_of(step) {
-                assert!(part.tool.is_none_or(|t| step.tools.iter().any(|s| s == t)));
+                assert!(
+                    step.action.kind() == StepKind::Decorate
+                        || part.tool.is_none_or(|t| step.tools.iter().any(|s| s == t))
+                );
                 assert_eq!(part.text().is_some(), part.count > 1, "{item} {}", step.id);
                 assert!(part.work != Work::Glue || part.tool == Some("glue_brush"));
             }

@@ -270,6 +270,14 @@
       "when": {"stamp": true}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [0, -68], "area_mm": [170, 66]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The flap shows the design.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body", "facing", "front"], "coats": 2},
       "tools": ["wool_dauber"],

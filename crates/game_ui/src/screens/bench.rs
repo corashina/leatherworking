@@ -1,9 +1,11 @@
 //! The bench screen: the name of the step, the tool and the Help button. Also the help panel.
 
 use super::*;
-use crate::action::UiAction;
-use crate::view::ColorChoice;
-use crate::widgets::{FocusKey, color_choice, column, list_choice, picture, row, wrapped_row};
+use crate::action::{DesignChange, UiAction};
+use crate::view::{ColorChoice, DesignChoice};
+use crate::widgets::{
+    FocusKey, card, color_choice, column, list_choice, picture, row, wrapped_row,
+};
 
 /// The distance between the sheets and the edge of the window.
 const EDGE: f32 = 24.0;
@@ -39,6 +41,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         }
         if !step.colors.colors.is_empty() {
             colors(p, theme, &step.colors);
+        }
+        if !step.designs.designs.is_empty() {
+            designs(p, theme, &step.designs);
         }
     });
     p.spawn((
@@ -109,6 +114,42 @@ fn colors(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &ColorChoice) {
                     None => list_choice(p, theme, key, &swatch.name, current),
                 }
                 .insert(Do::Send(UiAction::SelectColor(swatch.id.clone())));
+            }
+        });
+    });
+}
+
+/// The pictures of the designs, with the name of the current one and its buttons.
+fn designs(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &DesignChoice) {
+    let current = choice.designs.iter().find(|d| Some(&d.id) == choice.selected.as_ref());
+    let name = current.map_or("no design yet".into(), |d| d.name.to_lowercase());
+    p.spawn(Node { margin: UiRect::top(px(8)), ..column(8.0) }).with_children(|p| {
+        p.spawn(theme.soft_text(TextStyle::Body, format!("Design: {name}")));
+        p.spawn(wrapped_row(8.0)).with_children(|p| {
+            for design in &choice.designs {
+                let node = Node { padding: UiRect::all(px(4)), flex_shrink: 0.0, ..default() };
+                let is_current = Some(&design.id) == choice.selected.as_ref();
+                card(p, theme, &design.name, is_current, node, |p| {
+                    p.spawn(picture(theme, design.picture.as_ref(), px(80), px(60)));
+                })
+                .insert((
+                    FocusKey(format!("Design {}", design.name)),
+                    Do::Send(UiAction::SelectDesign(design.id.clone())),
+                ));
+            }
+        });
+        p.spawn(wrapped_row(8.0)).with_children(|p| {
+            use DesignChange::*;
+            for (can, label, change) in [
+                (choice.can_be_smaller, "Smaller", Smaller),
+                (choice.can_be_larger, "Larger", Larger),
+                (choice.can_turn, "Turn left", TurnLeft),
+                (choice.can_turn, "Turn right", TurnRight),
+            ] {
+                if can {
+                    button(p, theme, ButtonLook::Normal, label)
+                        .insert(Do::Send(UiAction::ChangeDesign(change)));
+                }
             }
         });
     });

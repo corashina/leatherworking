@@ -1,5 +1,5 @@
 use leather_data::shape::bounds;
-use leather_data::{Item, Job, Material};
+use leather_data::{DESIGNS, Item, Job, Material, StepKind};
 
 use crate::catalog::{Facts, ItemFacts, LeatherNeeds, SizeMm};
 
@@ -44,8 +44,12 @@ fn pieces(job: &Job) -> Vec<SizeMm> {
 
 /// The tools of all optional steps, or of all other steps. Each tool is in the list one time.
 fn tools(job: &Job, optional: bool) -> Vec<String> {
-    let steps = job.steps().filter(|step| step.optional == optional);
-    let mut tools: Vec<_> = steps.flat_map(|step| step.tools.iter().cloned()).collect();
+    let steps = || job.steps().filter(|step| step.optional == optional);
+    let mut tools: Vec<_> = steps().flat_map(|step| step.tools.iter().cloned()).collect();
+    // The player selects the design at the bench, so its tools are not in the step.
+    if steps().any(|step| step.action.kind() == StepKind::Decorate) {
+        tools.extend(DESIGNS.iter().flat_map(|design| design.tools()).map(String::from));
+    }
     tools.sort();
     tools.dedup();
     tools

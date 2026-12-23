@@ -10,6 +10,7 @@ use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, 
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
+use crate::designs::{self, DesignPictures};
 use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
 use crate::save::{Made, read_made};
@@ -82,6 +83,7 @@ impl Plugin for ViewsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scores>()
             .init_resource::<Pictures>()
+            .init_resource::<DesignPictures>()
             .insert_resource(tool_book())
             .add_systems(Startup, add_book_pictures)
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
@@ -267,6 +269,7 @@ fn show_step(
     bench: Option<Res<Bench>>,
     trade: Trade,
     save: Res<Save>,
+    pictures: Option<Res<DesignPictures>>,
     mut outputs: MessageReader<CraftOutput>,
     mut view: ResMut<StepView>,
     mut note: Local<Option<String>>,
@@ -285,14 +288,14 @@ fn show_step(
         return;
     };
     if bench.is_changed() || new_note {
-        let mut new = step_view(&bench.0, note.clone());
+        let mut new = step_view(&bench.0, note.clone(), pictures.as_deref());
         trade.name_step(&save.0, &bench.0, &mut new);
         view.set_if_neq(new);
     }
 }
 
 /// Empty when the item is finished.
-fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
+fn step_view(work: &ItemWork, note: Option<String>, pictures: Option<&DesignPictures>) -> StepView {
     let Some(step) = work.step() else { return default() };
     let (data, job) = (catalog(), work.job());
     let tool = work.tool().and_then(|id| data.tool(id));
@@ -311,6 +314,7 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_finish_row: work.can_finish_row(),
         note: note.or_else(part),
         colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
+        designs: designs::choice(work, pictures),
     }
 }
 
@@ -335,6 +339,9 @@ fn mouse_help(target: &Target) -> &'static str {
         Target::Layout { .. } => {
             "Mouse: press on the sheet and drag a pattern. The wheel or R turns it."
         }
+        Target::Design { .. } => {
+            "Mouse: drag the design to its place. The wheel turns it while you drag."
+        }
         Target::Paths(_) => "Mouse: hold the left button at the ring and follow the line.",
         Target::Hits(_) => {
             "Mouse: hold the left button at the ring for half a second, then release it. \
@@ -345,6 +352,9 @@ fn mouse_help(target: &Target) -> &'static str {
         }
         Target::Edge(_) | Target::Area { .. } => {
             "Mouse: hold the left button and rub, until all of it is done."
+        }
+        Target::Ground { .. } => {
+            "Mouse: hold the left button and move over the ground, beside the picture."
         }
         Target::PressArea { .. } => "Mouse: hold the left button and press on all of the area.",
         Target::Press { .. } => {

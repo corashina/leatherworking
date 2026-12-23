@@ -9,6 +9,7 @@
 //! All lengths are in mm. Gestures and targets are in the space of `ItemWork::active_piece`:
 //! its centre is 0,0, +y is up and the grain side is up. Only `Place` uses the space of the hide.
 
+mod carve;
 mod check;
 mod cover;
 mod follow;
@@ -26,6 +27,7 @@ mod target;
 mod view;
 mod work;
 
+pub use carve::{Carving, GROUND_REACH_MM};
 pub use gesture::*;
 pub use hide::*;
 pub use parts::{Part, Work, parts as parts_of};

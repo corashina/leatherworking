@@ -613,6 +613,14 @@
       "note": "Cut the straps with one width. Make the long slot with the oblong punch, at the fold."
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "back", "at": [0, 90], "area_mm": [150, 60], "turn_deg": 180},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The flap shows the design. It is upside down on the flat leather.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {
         "do": "dye",

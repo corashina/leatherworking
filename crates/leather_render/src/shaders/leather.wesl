@@ -168,11 +168,42 @@ struct Marks {
     inside: f32,
     press: f32,
     line: f32,
+    // Pressed by the tools of a design.
+    carved: f32,
     // Near the line of a fold.
     fold: f32,
     // Distance to the nearest edge with work on it, then its state: finish, sanded, bevelled, finished.
     edge_away: f32,
     edge: vec4<f32>,
+}
+
+// The mark of one hit with a pattern stamp, 0 to 1. `q` is in the space of the stamp, in mm.
+fn stamp_print(q: vec2<f32>, tool: u32) -> f32 {
+    let a = abs(q);
+    if tool == 0u {
+        // A basketweave stamp: two bars at the ends, and lines along the strap between them.
+        let bars = (1.0 - smoothstep(0.35, 0.65, abs(a.x - 5.55))) * (1.0 - smoothstep(3.2, 3.5, a.y));
+        let between = 1.0 - smoothstep(4.0, 4.5, a.x);
+        let curve = 0.35 * (q.x * q.x) / 16.0;
+        let rim = 1.0 - smoothstep(0.30, 0.60, abs(a.y - 3.15 + curve));
+        let lines = 1.0 - smoothstep(0.12, 0.36, abs(a.y - 1.05 + curve * 0.4));
+        return max(bars, between * max(rim, lines * 0.6));
+    }
+    if tool == 1u {
+        // A veiner: a curved line with short rays on its inner side.
+        let c = vec2<f32>(q.x / 6.3, (q.y - 3.0) / 6.0);
+        let round = length(c);
+        let lower = 1.0 - smoothstep(2.7, 3.0, q.y);
+        let arc = 1.0 - smoothstep(0.045, 0.095, abs(round - 0.95));
+        let turn = atan2(c.y, c.x) * 5.4;
+        let ray = 1.0 - smoothstep(0.10, 0.26, abs(fract(turn) - 0.5));
+        let inner = smoothstep(0.60, 0.72, round) * (1.0 - smoothstep(0.92, 0.95, round));
+        return lower * max(arc, ray * inner * 0.7);
+    }
+    // A background stamp: a small oval with points.
+    let away = length(q / vec2<f32>(2.1, 1.35));
+    let pits = 0.72 + 0.28 * sin(q.x * 7.0) * sin(q.y * 7.0);
+    return (1.0 - smoothstep(0.82, 1.0, away)) * pits;
 }
 
 fn line_distance(p: vec2<f32>, ends: vec4<f32>) -> f32 {
@@ -190,6 +221,11 @@ fn work_marks(p: vec2<f32>) -> Marks {
     let cell = marks[2u + 2u * u32(c.y * marks[0].x + c.x)];
     let first = u32(cell.x);
     let end = first + 2u * u32(cell.y);
+    // The nearest pressed line of a design: the distance, and the place on its right side.
+    var bevel_away = 100.0;
+    var bevel_right = 0.0;
+    var ground = 0.0;
+    var print = 0.0;
     for (var i = first; i < end; i += 2u) {
         let mark = marks[i];
         let more = marks[i + 1u];
@@ -240,6 +276,30 @@ fn work_marks(p: vec2<f32>) -> Marks {
             out.height = min(out.height, -0.25 * exp(-d * d / 0.8));
             out.press = max(out.press, 0.6 * exp(-d * d / 0.5));
             out.fold = max(out.fold, exp(-d * d / 2.0));
+        } else if kind == 6u {
+            // A cut of the swivel knife: narrow and dark.
+            let d = line_distance(p, mark);
+            out.height = min(out.height, -0.34 * exp(-d * d / 0.03));
+            out.inside = max(out.inside, 0.62 * (1.0 - smoothstep(0.04, 0.17, d)));
+        } else if kind == 7u {
+            let d = line_distance(p, mark);
+            let along = mark.zw - mark.xy;
+            let to = p - mark.xy;
+            let right = (to.x * along.y - to.y * along.x) / max(length(along), 0.001);
+            // At a corner, two lines are equally near. The line with the longer side is correct.
+            let equal = abs(d - bevel_away) < 0.0005;
+            if (equal && abs(right) > abs(bevel_right)) || (!equal && d < bevel_away) {
+                bevel_away = d;
+                bevel_right = right;
+            }
+        } else if kind == 8u {
+            ground = max(ground, 1.0 - smoothstep(mark.z - 0.7, mark.z, distance(p, mark.xy)));
+        } else if kind == 9u {
+            let d = p - mark.xy;
+            let c = cos(mark.z);
+            let s = sin(mark.z);
+            let q = vec2<f32>(c * d.x + s * d.y, -s * d.x + c * d.y);
+            print = max(print, stamp_print(q, u32(more.y)) * mark.w);
         } else {
             let d = line_distance(p, mark);
             if d < out.edge_away {
@@ -248,6 +308,15 @@ fn work_marks(p: vec2<f32>) -> Marks {
             }
         }
     }
+    // The ground stays beside the picture, also when the stamp touched a line.
+    if bevel_right < 0.0 { ground *= smoothstep(1.3, 1.5, bevel_away); }
+    let bevel = select(0.0, 1.0 - smoothstep(0.0, 2.8, bevel_away), bevel_right >= 0.0);
+    let pits = 0.5 + 0.5 * sin(p.x * 6.3 + sin(p.y * 2.1)) * sin(p.y * 6.3 + sin(p.x * 1.7));
+    out.height = min(out.height, -0.36 * bevel);
+    out.height = min(out.height, -ground * (0.24 + 0.10 * pits));
+    out.height = min(out.height, -0.30 * print);
+    out.carved = max(max(bevel * bevel, ground * (0.70 + 0.30 * pits)), print);
+    out.press = max(out.press, out.carved);
     out.height -= out.line * 0.05;
     // The beveler removes the corner.
     out.height -= 0.30 * out.edge.z * (1.0 - smoothstep(0.0, 0.75, out.edge_away));
@@ -422,6 +491,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             color *= mix(vec3<f32>(1.0), vec3<f32>(0.42, 0.33, 0.27), g0.pore);
         }
         color = stained(color, on);
+        // More dye stays in the low places, so the design is easy to see.
+        color *= mix(vec3<f32>(1.0), vec3<f32>(0.66, 0.60, 0.56), m0.carved * min(on.dye * 1.6, 1.0) * params.dye);
         // The skived part is thin, with open fibres.
         let skived = smoothstep(0.02, 0.25, on.skived);
         color = mix(color, base * vec3<f32>(1.28, 1.20, 1.10) * (0.88 + 0.24 * worn), skived * 0.75);
