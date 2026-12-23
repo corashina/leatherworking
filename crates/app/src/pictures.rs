@@ -7,7 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 
-const FILES: [(&str, &[u8]); 47] = [
+const FILES: [(&str, &[u8]); 46] = [
     ("key_fob", include_bytes!("../pictures/key_fob.png")),
     ("card_holder", include_bytes!("../pictures/card_holder.png")),
     ("folding_wallet", include_bytes!("../pictures/folding_wallet.png")),
@@ -53,7 +53,6 @@ const FILES: [(&str, &[u8]); 47] = [
     ("shell_cordovan", include_bytes!("../pictures/shell_cordovan.png")),
     ("patent", include_bytes!("../pictures/patent.png")),
     ("hair_on_cowhide", include_bytes!("../pictures/hair_on_cowhide.png")),
-    ("sole_leather", include_bytes!("../pictures/sole_leather.png")),
     ("rawhide", include_bytes!("../pictures/rawhide.png")),
 ];
 

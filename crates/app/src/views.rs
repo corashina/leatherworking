@@ -43,7 +43,7 @@ pub const ITEMS: [&str; 24] = [
     "satchel",
     "backpack",
 ];
-pub const LEATHERS: [&str; 23] = [
+pub const LEATHERS: [&str; 22] = [
     "veg_tan",
     "pull_up",
     "carpincho",
@@ -65,7 +65,6 @@ pub const LEATHERS: [&str; 23] = [
     "shell_cordovan",
     "patent",
     "hair_on_cowhide",
-    "sole_leather",
     "rawhide",
 ];
 
