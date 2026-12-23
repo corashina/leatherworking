@@ -511,7 +511,7 @@ mod tests {
         flap.place.translation.y -= 0.2;
         // The half with the larger x goes up, over the half with the smaller x.
         let to_fold = Isometry3d::from_xyz(-20.0, 0.0, 0.0);
-        flap.extra.form.bend(Bend::new(to_fold, TAU / 2.0, 3.0, 1.5, -1.0, false));
+        flap.extra.form.bend(Bend::new(to_fold, TAU / 2.0, 3.0, 1.5, -1.0, None));
         let cover = &coats(&Drawings { pieces: vec![low, flap], ..default() })[0].covers[0];
         let covered = |x| polygon_contains(cover, Point { x, y: 20.0 });
         assert!(covered(10.0) != covered(30.0), "{cover:?}");

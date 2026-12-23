@@ -22,6 +22,7 @@ use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::kept::{formed_edge, front_of, views};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
+use crate::ring::ring_radius_mm;
 use crate::targets::{TargetMark, target_marks};
 use crate::waste::waste;
 use crate::zip::zips;
@@ -73,7 +74,7 @@ impl Drawings {
                 let [x, z, y] = catalog().hardware(id).map_or([0.0; 3], |h| h.size_mm);
                 let size = Vec3::new(x, y, z) * MM_TO_WORLD;
                 // A part in a fold starts at its bar. The other parts have their centre at 0,0,0.
-                let (low, high) = if id == "split_ring_25" || !hangs_in_fold(id) {
+                let (low, high) = if ring_radius_mm(id).is_some() || !hangs_in_fold(id) {
                     (Vec3::new(-0.5, 0.0, -0.5), Vec3::new(0.5, 1.0, 0.5))
                 } else {
                     (Vec3::new(0.0, -0.5, -0.5), Vec3::new(1.0, 0.5, 0.5))
@@ -829,7 +830,7 @@ mod tests {
 
     #[test]
     fn a_folded_key_fob_has_its_ring_and_two_caps_for_each_rivet() {
-        let is_ring = |f: &Fitted| f.is("split_ring_25");
+        let is_ring = |f: &Fitted| f.is("split_ring_32");
         let rivets = |drawings: &Drawings| -> Vec<Isometry3d> {
             drawings.fitted.iter().filter(|f| f.is("rivet_8")).map(|f| f.place).collect()
         };

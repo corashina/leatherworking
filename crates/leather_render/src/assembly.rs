@@ -333,7 +333,7 @@ fn stand_panel(
         let line = Isometry3d::new(Vec3::new(0.0, thickness_mm / 2.0, -y), turn);
         for drawing in added.iter_mut() {
             let to_fold = line.inverse() * mm(drawing.place);
-            let bend = Bend::new(to_fold, FRAC_PI_2, FLANGE_RADIUS_MM, thickness_mm, -1.0, false);
+            let bend = Bend::new(to_fold, FRAC_PI_2, FLANGE_RADIUS_MM, thickness_mm, -1.0, None);
             drawing.extra.form.bend(bend);
         }
     }

@@ -43,8 +43,8 @@
       "material": {"main": "outer"},
       "outline": {"rect": [130, 26, 4]},
       "holes": [
-        {"id": "ring_l", "at": [-14, 0], "mm": 3},
-        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "ring_l", "at": [-22, 0], "mm": 3},
+        {"id": "ring_r", "at": [22, 0], "mm": 3},
         {"id": "end_l", "at": [-55, 0], "mm": 3},
         {"id": "end_r", "at": [55, 0], "mm": 3}
       ],
@@ -58,8 +58,8 @@
       "material": {"leather": {"id": "veg_tan", "mm": 1.5}},
       "outline": {"rect": [130, 26, 4]},
       "holes": [
-        {"id": "ring_l", "at": [-14, 0], "mm": 3},
-        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "ring_l", "at": [-22, 0], "mm": 3},
+        {"id": "ring_r", "at": [22, 0], "mm": 3},
         {"id": "end_l", "at": [-55, 0], "mm": 3},
         {"id": "end_r", "at": [55, 0], "mm": 3}
       ],
@@ -83,8 +83,8 @@
         [-73, -7.828]
       ],
       "holes": [
-        {"id": "ring_l", "at": [-14, 0], "mm": 3},
-        {"id": "ring_r", "at": [14, 0], "mm": 3},
+        {"id": "ring_l", "at": [-22, 0], "mm": 3},
+        {"id": "ring_r", "at": [22, 0], "mm": 3},
         {"id": "end_l", "at": [-55, 0], "mm": 3},
         {"id": "end_r", "at": [55, 0], "mm": 3}
       ],
@@ -96,16 +96,16 @@
       "id": "patch",
       "name": "Letter patch",
       "material": {"leather": {"id": "veg_tan", "mm": 1}},
-      "outline": {"rect": [26, 12, 2]},
+      "outline": {"rect": [24, 12, 2]},
       "ready_cut": true,
-      "place": {"at": [35, 0], "layer": 2},
+      "place": {"at": [38.5, 0], "layer": 2},
       "when": {"stamp": false}
     }
   ],
   "seams": [],
-  "folds": [{"id": "loop", "piece": "strap", "line": [[0, -13], [0, 13]], "angle_deg": -180, "radius_mm": 3}],
+  "folds": [{"id": "loop", "piece": "strap", "line": [[0, -13], [0, 13]], "angle_deg": -180, "radius_mm": 4}],
   "fittings": [
-    {"id": "ring", "hardware": "split_ring_25", "on": "strap", "at": [0, 0]},
+    {"id": "ring", "hardware": "split_ring_32", "on": "strap", "at": [0, 0]},
     {
       "id": "rivet_ring",
       "hardware": "rivet_8",
@@ -172,7 +172,7 @@
     },
     {
       "id": "stamp",
-      "action": {"do": "stamp", "piece": "strap", "at": [35, 0], "area_mm": [22, 8], "what": "initials"},
+      "action": {"do": "stamp", "piece": "strap", "at": [38.5, 0], "area_mm": [22, 8], "what": "initials"},
       "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
       "optional": true,
       "note": "Put the letters between the two rivet holes.",

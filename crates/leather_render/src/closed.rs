@@ -15,7 +15,7 @@ use crate::bend::Bend;
 use crate::fold::{fold_space, mm};
 use crate::form::{Cone, Stand, Wrap};
 use crate::hardware::{Fitted, What};
-use crate::ring::{RADIUS_MM, WIRE_MM};
+use crate::ring::{WIRE_MM, ring_radius_mm};
 
 /// A strand of a braid is this much longer than the braid. `craft` uses the same number.
 const LONGER: f32 = 1.6;
@@ -75,8 +75,10 @@ pub fn braid(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mu
     }
     // The wire of the ring goes through the loop at the start.
     for ring in fitted.iter_mut() {
-        if matches!(&ring.what, What::Hardware(id) if id == "split_ring_25") {
-            let wire = Vec3::NEG_X * (RADIUS_MM + WIRE_MM / 2.0);
+        if let What::Hardware(id) = &ring.what
+            && let Some(radius_mm) = ring_radius_mm(id)
+        {
+            let wire = Vec3::NEG_X * (radius_mm + WIRE_MM / 2.0);
             ring.place = crate::fold::world(base * Isometry3d::from_translation(wire));
         }
     }
@@ -293,7 +295,7 @@ pub fn box_sides(work: &ItemWork, job: &Job, group: &mut [PieceDrawing]) {
         }
         for (to_fold, keep) in &sides {
             let to_fold = *to_fold * place;
-            let bend = Bend::new(to_fold, FRAC_PI_2, CORNER_MM, thick, *keep, false);
+            let bend = Bend::new(to_fold, FRAC_PI_2, CORNER_MM, thick, *keep, None);
             let moves = |p: &Point| bend.across(Vec2::new(p.x, p.y)) * keep < 0.0;
             if drawing.view.outline.iter().any(moves) {
                 drawing.extra.form.bend(bend);

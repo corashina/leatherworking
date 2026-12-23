@@ -12,7 +12,7 @@ use leather_data::catalog;
 
 use crate::arrange::Drawings;
 use crate::piece_mesh::Builder;
-use crate::ring::ring_mesh;
+use crate::ring::{ring_mesh, ring_radius_mm};
 use crate::zip::{Zip, zip_meshes};
 
 /// A part at its place on the bench, in world units.
@@ -146,7 +146,10 @@ fn model(id: &str) -> Vec<(Mesh, Metal)> {
     let size = catalog().hardware(id).map_or([20.0, 20.0, 3.0], |h| h.size_mm);
     let [wide, long, high] = size;
     match id {
-        "split_ring_25" => vec![(ring_mesh(), Metal::Steel)],
+        "split_ring_25" | "split_ring_32" => {
+            let radius_mm = ring_radius_mm(id).unwrap_or_default();
+            vec![(ring_mesh(radius_mm), Metal::Steel)]
+        }
         _ if id.contains("belt_buckle") => vec![(buckle(long, wide, high, false), Metal::Brass)],
         _ if id.contains("roller_buckle") => vec![(buckle(long, wide, high, true), Metal::Brass)],
         "watch_buckle_18" => vec![(buckle(wide, long, high, false), Metal::Steel)],

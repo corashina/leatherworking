@@ -1,5 +1,12 @@
 [
   {
+    "id": "split_ring_32",
+    "name": "Split key ring, 32 mm",
+    "size_mm": [32, 32, 3],
+    "hole_mm": 0,
+    "purpose": "It holds keys on a wide strap."
+  },
+  {
     "id": "split_ring_25",
     "name": "Split key ring, 25 mm",
     "size_mm": [25, 25, 3],

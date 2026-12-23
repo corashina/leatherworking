@@ -429,7 +429,7 @@ fn sleeve(job: &Job, group: &mut [PieceDrawing]) -> Option<()> {
         drawing.place = world(new * to_sleeve);
         for to_fold in to_folds.iter().filter(|_| is_upper) {
             let to_fold = *to_fold * to_sleeve;
-            drawing.extra.form.bend(Bend::new(to_fold, PI, SLEEVE_RADIUS_MM, thick, -1.0, false));
+            drawing.extra.form.bend(Bend::new(to_fold, PI, SLEEVE_RADIUS_MM, thick, -1.0, None));
         }
     }
     Some(())

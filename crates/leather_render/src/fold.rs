@@ -10,12 +10,14 @@ use leather_data::{Action, Fitting, Fold, Job, shape::bounds};
 
 use crate::arrange::{PieceDrawing, is_done};
 use crate::assembly::line_piece;
-use crate::bend::Bend;
+use crate::bend::{Bend, NECK_MM};
 use crate::hardware::{Fitted, hangs_in_fold};
-use crate::ring::{RADIUS_MM, WIRE_MM};
+use crate::ring::{WIRE_MM, ring_radius_mm};
 
 /// The radius where a flap starts to hang down.
 const HANG_MM: f32 = 25.0;
+/// A loop with a split ring is longer, because the wire is deep in it.
+const RING_NECK_MM: f32 = 8.0;
 /// The space between a closed flap and the front, on each side of the middle.
 const FLAP_GAP_MM: f32 = 0.3;
 
@@ -166,7 +168,9 @@ pub fn fold_group(
         let bend_from = |to_fold| {
             let angle = fold.angle_deg.abs().to_radians() - lean.map_or(0.0, |l| l.1);
             let closed = !is_flap(fold) && (closed || !hanging.is_empty());
-            Bend::new(to_fold, angle, radius_mm, thickness_mm, keep, closed)
+            let has_ring = hanging.iter().any(|f| ring_radius_mm(&f.hardware).is_some());
+            let neck_mm = closed.then_some(if has_ring { RING_NECK_MM } else { NECK_MM });
+            Bend::new(to_fold, angle, radius_mm, thickness_mm, keep, neck_mm)
         };
         let on_bench = bend_from(*to_fold);
         for drawing in group.iter_mut() {
@@ -175,7 +179,7 @@ pub fn fold_group(
             if let Some((down_mm, lean)) = lean {
                 let to_line = Isometry3d::from_translation(Vec3::X * keep * down_mm);
                 let to_line = to_line * *to_fold * mm(drawing.place);
-                let hang = Bend::new(to_line, lean, HANG_MM, thickness_mm, keep, false);
+                let hang = Bend::new(to_line, lean, HANG_MM, thickness_mm, keep, None);
                 let moves = |p: &Point| hang.across(Vec2::new(p.x, p.y)) * keep < 0.0;
                 if drawing.view.outline.iter().any(moves) {
                     drawing.extra.form.bend(hang);
@@ -188,8 +192,8 @@ pub fn fold_group(
             drawing.view.dabs.retain(|d| d.0 != leather_data::StepKind::Fold);
         }
         for fitting in hanging {
-            let mut place = if fitting.hardware == "split_ring_25" {
-                ring_place(fold, thickness_mm, keep)
+            let mut place = if let Some(ring_mm) = ring_radius_mm(&fitting.hardware) {
+                ring_place(fold, ring_mm, thickness_mm, keep)
             } else {
                 hang_place(fold, thickness_mm, keep)
             };
@@ -198,7 +202,7 @@ pub fn fold_group(
             for (fold, to_fold, thickness_mm, side) in &bends[i + 1..] {
                 let keep = if *side < 0.0 { -1.0 } else { 1.0 };
                 let angle = fold.angle_deg.abs().to_radians();
-                let next = Bend::new(*to_fold, angle, fold.radius_mm, *thickness_mm, keep, false);
+                let next = Bend::new(*to_fold, angle, fold.radius_mm, *thickness_mm, keep, None);
                 let moved = next.place(place.translation.into()).0;
                 place = Isometry3d::new(moved.translation, moved.rotation * place.rotation);
             }
@@ -294,13 +298,19 @@ pub fn fold_space(fold: &Fold, thickness_mm: f32) -> Isometry3d {
 }
 
 /// The wire goes through the loop. The far side of the ring lies down on the bench.
-fn ring_place(fold: &Fold, thickness_mm: f32, keep: f32) -> Isometry3d {
-    let wire = Vec3::Y * (thickness_mm / 2.0 + fold.radius_mm);
+fn ring_place(fold: &Fold, ring_mm: f32, thickness_mm: f32, keep: f32) -> Isometry3d {
+    // The wire is round, so it touches the loop at the two edges of the strap. In the middle of
+    // the strap it is deeper in the loop.
+    let [a, b] = fold.line.map(Vec2::from);
+    let half = (a.distance(b) / 2.0).min(ring_mm * 0.95);
+    let round = ring_mm - (ring_mm * ring_mm - half * half).sqrt();
+    let at_edges = (thickness_mm + WIRE_MM) / 2.0 + 0.2;
+    let wire = Vec3::Y * (thickness_mm / 2.0 + fold.radius_mm).max(at_edges + round);
     let outside = fold.radius_mm + thickness_mm;
-    let down = ((outside - WIRE_MM) / (2.0 * RADIUS_MM)).clamp(0.0, 0.8).asin();
+    let down = ((outside - WIRE_MM) / (2.0 * ring_mm)).clamp(0.0, 0.8).asin();
     let stands = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
     Isometry3d::new(wire, Quat::from_rotation_z(-keep * down))
-        * Isometry3d::new(Vec3::NEG_Y * RADIUS_MM, stands)
+        * Isometry3d::new(Vec3::NEG_Y * ring_mm, stands)
 }
 
 /// The hardware on the leather: the caps of the rivets and snaps, and the parts without holes.

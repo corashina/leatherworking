@@ -98,7 +98,7 @@ fn strip(job: &Job, drawing: &mut PieceDrawing, hand: &Wrap) {
     let lean = (space / (2.0 * wide)).clamp(0.0, 1.0).acos();
     let turn = Quat::from_mat3(&Mat3::from_cols(Vec3::NEG_Z, Vec3::Y, Vec3::X));
     let to_fold = Isometry3d::new(Vec3::Y * thick / 2.0, turn).inverse();
-    drawing.extra.form.bend(Bend::new(to_fold, 2.0 * lean, 0.2, thick, -1.0, false));
+    drawing.extra.form.bend(Bend::new(to_fold, 2.0 * lean, 0.2, thick, -1.0, None));
     let upright = Isometry3d::from_rotation(Quat::from_rotation_x(-lean));
 
     let (length, own) = (path_length(&on_hand), path_length(&on_strip));

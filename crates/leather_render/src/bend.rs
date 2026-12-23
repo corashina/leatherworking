@@ -10,7 +10,7 @@ use bevy::prelude::*;
 /// The leather turns by this angle at most from one row of points to the next.
 const STEP_RAD: f32 = 0.12;
 /// The radius where the two sides come together again, behind a loop.
-const NECK_MM: f32 = 4.0;
+pub const NECK_MM: f32 = 4.0;
 
 /// A bend for one piece. Its points are in mm in the space of the piece: x right, y up.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,23 +25,24 @@ pub struct Bend {
 
 impl Bend {
     /// `keep`: this side of the fold stays in its place, -1.0 or 1.0 on x.
-    /// `closed`: the two sides touch behind a loop, for example at a rivet.
+    /// `neck_mm`: the two sides touch behind a loop, for example at a rivet. This is the radius
+    /// where they come together again.
     pub fn new(
         to_fold: Isometry3d,
         angle_rad: f32,
         radius_mm: f32,
         thickness_mm: f32,
         keep: f32,
-        closed: bool,
+        neck_mm: Option<f32>,
     ) -> Self {
         let half = thickness_mm / 2.0;
         let radius = radius_mm + half;
         let mut arcs = vec![(radius * angle_rad / 2.0, angle_rad / 2.0)];
-        if closed && (angle_rad / 2.0 - FRAC_PI_2).abs() < 0.01 {
-            let more = ((half + NECK_MM) / (radius + NECK_MM)).clamp(-1.0, 1.0).acos();
+        if let Some(neck_mm) = neck_mm.filter(|_| (angle_rad / 2.0 - FRAC_PI_2).abs() < 0.01) {
+            let more = ((half + neck_mm) / (radius + neck_mm)).clamp(-1.0, 1.0).acos();
             arcs = vec![
                 (radius * (angle_rad / 2.0 + more), angle_rad / 2.0 + more),
-                (NECK_MM * more, -more),
+                (neck_mm * more, -more),
             ];
         }
         let mut bend = Self { to_fold, back: Isometry3d::IDENTITY, arcs };
@@ -133,7 +134,7 @@ impl Bend {
     pub fn sample(closed: bool) -> Self {
         let over = Quat::from_rotation_x(std::f32::consts::PI);
         let to_fold = Isometry3d::new(Vec3::Y, over);
-        Self::new(to_fold, std::f32::consts::PI, 3.0, 2.0, -1.0, closed)
+        Self::new(to_fold, std::f32::consts::PI, 3.0, 2.0, -1.0, closed.then_some(NECK_MM))
     }
 }
 
@@ -165,7 +166,7 @@ mod tests {
     #[test]
     fn a_mirrored_bend_gives_the_mirrored_place() {
         let line = Quat::from_rotation_y(0.4) * Quat::from_rotation_x(std::f32::consts::PI);
-        let bend = Bend::new(Isometry3d::new(Vec3::Y, line), 2.0, 3.0, 2.0, -1.0, false);
+        let bend = Bend::new(Isometry3d::new(Vec3::Y, line), 2.0, 3.0, 2.0, -1.0, None);
         let side = Vec3::new(-1.0, 1.0, 1.0);
         for p in [Vec3::new(2.0, 1.0, 5.0), Vec3::new(30.0, 0.0, -9.0)] {
             let first = Vec3::from(bend.place(p).0.translation);

@@ -503,7 +503,7 @@ mod tests {
         {
             let turned = Isometry3d::from_rotation(Quat::from_rotation_y(turn));
             let to_fold = turned * Isometry3d::from_xyz(-x, 0.0, y);
-            form.bend(Bend::new(to_fold, 3.0, 3.0, 1.5, -1.0, false));
+            form.bend(Bend::new(to_fold, 3.0, 3.0, 1.5, -1.0, None));
         }
         let shape = Shape { outline: &outline, thickness_mm: 1.5, form: Some(&form), ..default() };
         let mesh = piece_mesh(&shape);

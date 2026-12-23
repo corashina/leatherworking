@@ -67,7 +67,7 @@ fn sheet(leather: &Leather, view: &str) -> PieceDrawing {
             Quat::from_rotation_x(std::f32::consts::PI),
         );
         let radius = 3.0 + 14.0 * leather.firmness;
-        extra.form.bend(Bend::new(to_fold, 1.9, radius, thickness_mm, -1.0, false));
+        extra.form.bend(Bend::new(to_fold, 1.9, radius, thickness_mm, -1.0, None));
     }
     if view == "work" {
         extra.wet = vec![(p(-22.0, 2.0), 13.0)];
