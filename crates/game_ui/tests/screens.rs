@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::ui_widgets::{Slider, SliderValue};
-use bevy::window::{CursorMoved, PrimaryWindow, WindowEvent};
+use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon, WindowEvent};
 use bevy::winit::WinitPlugin;
 use game_ui::scroll::ScrollKey;
 use game_ui::view::*;
@@ -523,6 +523,39 @@ fn a_pocket_gives_its_tool() {
     fill_roll(&mut app);
     click(&mut app, "tool 2");
     assert_eq!(app.world().resource::<Sent>().0, [UiAction::TakeTool("2".into())]);
+}
+
+/// The middle of the picture of "Tool 2", above its label.
+fn picture_of_tool_2(app: &mut App) -> Vec2 {
+    let cutout = guide::Cutout { size: Vec2::new(40.0, 200.0), ..default() };
+    app.world_mut().resource_mut::<guide::Cutouts>().tools.insert("2".into(), cutout);
+    fill_roll(app);
+    let label = control(app, "tool 2").unwrap();
+    middle(app, label) - Vec2::new(0.0, 90.0)
+}
+
+#[test]
+fn a_click_on_the_picture_takes_the_tool() {
+    let mut app = on_the_bench();
+    let picture = picture_of_tool_2(&mut app);
+    move_mouse(&mut app, picture);
+    assert!(app.world().resource::<MouseOnUi>().0);
+    let window = window(&mut app);
+    let hand = CursorIcon::from(SystemCursorIcon::Pointer);
+    assert_eq!(app.world().get::<CursorIcon>(window), Some(&hand));
+    mouse_button(&mut app, ButtonState::Pressed);
+    mouse_button(&mut app, ButtonState::Released);
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::TakeTool("2".into())]);
+}
+
+#[test]
+fn the_pictures_of_the_tools_do_not_stop_the_work() {
+    let mut app = on_the_bench();
+    let picture = picture_of_tool_2(&mut app);
+    app.world_mut().resource_mut::<guide::GuideView>().tools[0].state = guide::ToolState::InHand;
+    settle(&mut app);
+    move_mouse(&mut app, picture);
+    assert!(!app.world().resource::<MouseOnUi>().0);
 }
 
 #[test]

@@ -125,7 +125,7 @@ impl Plugin for GameUiPlugin {
                     scroll::show_first,
                     widgets::move_slider_parts,
                     widgets::paint_buttons,
-                    widgets::paint_focus,
+                    (widgets::paint_focus, widgets::show_hand).chain(),
                     enter::play,
                     skin::dress,
                 )
