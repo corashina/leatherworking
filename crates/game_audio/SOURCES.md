@@ -11,8 +11,10 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 
 | Recording | Author | Licence | Used in |
 |---|---|---|---|
-| [paper scrape 1.wav](https://freesound.org/s/82383/) | gynation | CC0 1.0 | knife_cut, knife_out, ui_open, ui_close |
-| [Leather.wav](https://freesound.org/s/127555/) | romulofs | CC0 1.0 | knife_cut, knife_in, chisel_pull, needle_in, thread_pull, thread_tight, thread_too_tight, awl_scratch, divider_line, skive, bevel, sand, burnish, edge_paint, bone_rub, dauber, leather_press, fold_creak, leather_place, leather_slide, tool_up, pony_close, round_knife_cut, rotary_cut, strap_cut, shears_cut, groove, pen_line, wheel_marks, french_skive, split_pull, awl_push, punch_squeeze, snap_close, strand_pull, strand_tight, fid_in, model_rub, lining_smooth, wet_dip, wet_press, clip_on, turn_out, last_stretch, coins_out, coins_none, sheet_unroll, sheet_away, shelf_place |
+| [Zipper Unzip 3 (Slow) .wav](https://freesound.org/s/51176/) | RutgerMuller | CC0 1.0 | thread_pull, wax_thread |
+| [paper scrape 1.wav](https://freesound.org/s/82383/) | gynation | CC0 1.0 | knife_out, ui_open, ui_close |
+| [Leather.wav](https://freesound.org/s/127555/) | romulofs | CC0 1.0 | knife_in, chisel_pull, needle_in, thread_tight, thread_too_tight, skive, sand, burnish, bone_rub, dauber, leather_press, fold_creak, leather_place, leather_slide, tool_up, pony_close, round_knife_cut, rotary_cut, strap_cut, shears_cut, groove, wheel_marks, french_skive, split_pull, awl_push, punch_squeeze, snap_close, strand_tight, fid_in, model_rub, lining_smooth, wet_dip, wet_press, clip_on, turn_out, last_stretch, coins_out, coins_none, sheet_unroll, sheet_away, shelf_place |
+| [Yogamat.7.wav](https://freesound.org/s/128331/) | Plexant | CC0 1.0 | wax_thread, strand_pull |
 | [Knock_1.wav](https://freesound.org/s/144943/) | Adam_N | CC0 1.0 | tool_down, tool_up, strand_tight, clip_on, coins_in, coins_out, ui_press, shelf_place |
 | [Knock_2b.wav](https://freesound.org/s/144948/) | Adam_N | CC0 1.0 | tool_down, tool_up, clip_on, coins_out, sheet_away, ui_press, shelf_place |
 | [Squelch_4.wav](https://freesound.org/s/148972/) | Adam_N | CC0 1.0 | sponge_wet |
@@ -22,16 +24,17 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 | [Sanding_a_Piece_Of_Wood.wav](https://freesound.org/s/204948/) | CapsLok | CC0 1.0 | sand |
 | [ScissorsCutting.wav](https://freesound.org/s/236007/) | Sclolex | CC0 1.0 | thread_snip |
 | [Scissors.wav](https://freesound.org/s/240473/) | Godowan | CC0 1.0 | thread_snip |
+| [chisels-on-wood.aiff](https://freesound.org/s/256953/) | Simsym23 | CC0 1.0 | bevel |
 | [creak7.wav](https://freesound.org/s/264155/) | Reitanna | CC0 1.0 | thread_tight, thread_too_tight, fold_creak, strand_tight, last_stretch |
-| [creak6.wav](https://freesound.org/s/264156/) | Reitanna | CC0 1.0 | chisel_pull, thread_too_tight, leather_press, fold_creak, pony_close, split_pull, fid_in, turn_out, last_stretch |
-| [Cutting Paper.wav](https://freesound.org/s/272442/) | ryanharding95 | CC0 1.0 | skive, round_knife_cut, french_skive, split_pull |
+| [creak6.wav](https://freesound.org/s/264156/) | Reitanna | CC0 1.0 | chisel_pull, thread_too_tight, leather_press, fold_creak, pony_close, strap_cut, split_pull, fid_in, turn_out, last_stretch |
+| [Cutting Paper.wav](https://freesound.org/s/272442/) | ryanharding95 | CC0 1.0 | skive, strap_cut, groove, french_skive, split_pull |
 | [Scissors Snip Multiple Times](https://freesound.org/s/274778/) | jbeetle | CC0 1.0 | shears_cut |
 | [tissue-in-bucket-01.aif](https://freesound.org/s/280243/) | toefur | CC0 1.0 | sponge_wet, wet_press |
 | [metal-fork-scrape-02.wav](https://freesound.org/s/319527/) | Vehicle | CC0 1.0 | chisel_hit_tilted, stamp_hit_tilted, rivet_bent |
 | [Hammer and anvil](https://freesound.org/s/321889/) | Duasun | CC0 1.0 | rivet_hit, rivet_set, snap_set |
-| [Glass Slide 5](https://freesound.org/s/323419/) | Sethroph | CC0 1.0 | bone_rub |
-| [Rubber squeeze 8.wav](https://freesound.org/s/330247/) | Adam_N | CC0 1.0 | wax_thread, strand_pull, model_rub, wet_press |
-| [cardboard being cut.wav](https://freesound.org/s/334226/) | jradcoolness | CC0 1.0 | knife_cut, bevel, rotary_cut, strap_cut |
+| [PEN SIGNATURE SIGNING 2.wav](https://freesound.org/s/326961/) | ListenTonyBoy | CC0 1.0 | divider_line |
+| [Rubber squeeze 8.wav](https://freesound.org/s/330247/) | Adam_N | CC0 1.0 | model_rub, wet_press |
+| [cardboard being cut.wav](https://freesound.org/s/334226/) | jradcoolness | CC0 1.0 | knife_cut, round_knife_cut, rotary_cut |
 | [coins - in cloth 07.wav](https://freesound.org/s/336577/) | Anthousai | CC0 1.0 | coins_none |
 | [hammer v3.wav](https://freesound.org/s/337814/) | blukotek | CC0 1.0 | pony_close, shelf_place |
 | [hammer v2.wav](https://freesound.org/s/337815/) | blukotek | CC0 1.0 | chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, stamp_hit, hole_punch_hit, rivet_hit, rivet_set, pricking_hit, big_punch_hit, carve_hit, snap_set |
@@ -43,14 +46,16 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 | [Coin on coins_09.wav](https://freesound.org/s/349283/) | Adam_N | CC0 1.0 | rivet_bent, coins_in, coins_out |
 | [scissors_single.aif](https://freesound.org/s/352504/) | joseph.larralde | CC0 1.0 | thread_snip |
 | [Small Zipper](https://freesound.org/s/352849/) | Kinoton | CC0 1.0 | zip_run |
-| [writing_pencil_2.aif](https://freesound.org/s/365891/) | rui_aires | CC0 1.0 | awl_scratch, divider_line, groove, pen_line, ui_press |
-| [Rubbing.wav](https://freesound.org/s/377536/) | 13FPanska_Machacova_Petra | CC0 1.0 | thread_pull, thread_tight, burnish, dauber, strap_cut, wax_thread, strand_pull, lining_smooth |
+| [writing_pencil_2.aif](https://freesound.org/s/365891/) | rui_aires | CC0 1.0 | ui_press |
+| [writing_pen.aif](https://freesound.org/s/365893/) | rui_aires | CC0 1.0 | awl_scratch |
+| [Marker Circle.WAV](https://freesound.org/s/371330/) | TubbsMedia | CC0 1.0 | pen_line |
+| [Rubbing.wav](https://freesound.org/s/377536/) | 13FPanska_Machacova_Petra | CC0 1.0 | thread_tight, burnish, bone_rub, dauber, lining_smooth |
 | [A paper bag filled with tea 3](https://freesound.org/s/377636/) | fthgurdy | CC0 1.0 | turn_out |
 | [Rubber Hammer](https://freesound.org/s/378698/) | 13FPanská_Tolar_David | CC0 1.0 | knife_out, chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, chisel_hit_tilted, chisel_place, thread_tight, ruler_place, stamp_hit, stamp_hit_tilted, hole_punch_hit, rivet_hit, rivet_set, rivet_bent, leather_place, tool_down, tool_up, weight_place, pricking_hit, awl_push, punch_squeeze, big_punch_hit, carve_hit, snap_set, snap_close, hammer_tap |
-| [Cepillo1.wav](https://freesound.org/s/389247/) | DJames619 | CC0 1.0 | glue_brush |
+| [Cepillo1.wav](https://freesound.org/s/389247/) | DJames619 | CC0 1.0 | edge_paint, glue_brush |
 | [thump- cloth](https://freesound.org/s/389999/) | morganveilleux | CC0 1.0 | chisel_hit_tilted, ruler_place, leather_press, leather_place, hammer_tap, turn_out, coins_none, sheet_unroll, sheet_away, ui_page, ui_open, ui_close, shelf_place |
 | [water splash- small](https://freesound.org/s/390005/) | morganveilleux | CC0 1.0 | wet_dip |
-| [MartilloCincel.wav](https://freesound.org/s/391914/) | Trancox | CC0 1.0 | knife_in, knife_out, chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, chisel_hit_tilted, chisel_place, chisel_pull, stamp_hit, stamp_hit_tilted, hole_punch_hit, rivet_hit, rivet_set, rivet_bent, tool_down, tool_up, rotary_cut, wheel_marks, pricking_hit, punch_squeeze, carve_hit, snap_set, hammer_tap, clip_on, zip_run, pliers_grip |
+| [MartilloCincel.wav](https://freesound.org/s/391914/) | Trancox | CC0 1.0 | knife_in, knife_out, chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, chisel_hit_tilted, chisel_place, chisel_pull, stamp_hit, stamp_hit_tilted, hole_punch_hit, rivet_hit, rivet_set, rivet_bent, tool_down, tool_up, round_knife_cut, rotary_cut, wheel_marks, pricking_hit, punch_squeeze, carve_hit, snap_set, hammer_tap, clip_on, zip_run, pliers_grip |
 | [14.Scissors.wav](https://freesound.org/s/408561/) | miguelab1998 | CC0 1.0 | thread_snip |
 | [sand paper.wav](https://freesound.org/s/420061/) | 14FPanskaPavlik_Filip | CC0 1.0 | sand |
 
