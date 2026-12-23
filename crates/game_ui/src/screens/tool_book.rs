@@ -2,18 +2,17 @@
 
 use super::*;
 use crate::nav::OpenPage;
-use crate::widgets::{column, picture, row};
+use crate::widgets::picture;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let page = &*v.open_page;
     let entries = if page.leathers { &v.book.leathers } else { &v.book.tools };
-    p.spawn(sheet(theme, 1100.0, percent(92))).with_children(|p| {
-        panel_top(p, v, "Tool book", Panel::ToolBook);
+    panel(p, v, "Tool book", Panel::ToolBook, (1100.0, percent(94)), |p| {
         p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
             for (name, leathers) in [("Tools", false), ("Leathers", true)] {
                 let look =
-                    if page.leathers == leathers { ButtonLook::Main } else { ButtonLook::Normal };
+                    if page.leathers == leathers { ButtonLook::Chosen } else { ButtonLook::Normal };
                 button(p, theme, look, name).insert(Do::ShowPage(OpenPage { leathers, index: 0 }));
             }
         });
@@ -33,8 +32,11 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                             group = &entry.group;
                             p.spawn(theme.text(TextStyle::Name, group));
                         }
-                        let look =
-                            if index == page.index { ButtonLook::Main } else { ButtonLook::Normal };
+                        let look = if index == page.index {
+                            ButtonLook::Chosen
+                        } else {
+                            ButtonLook::Normal
+                        };
                         button(p, theme, look, &entry.name)
                             .insert(Do::ShowPage(OpenPage { index, ..page.clone() }));
                     }

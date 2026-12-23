@@ -3,22 +3,39 @@
 
 use bevy::prelude::*;
 
+/// The colours of the materials. `Skin` uses them.
+pub const DARK: Color = Color::srgb(0.310, 0.176, 0.110);
+pub const TAN: Color = Color::srgb(0.800, 0.565, 0.345);
+pub const RED: Color = Color::srgb(0.580, 0.176, 0.098);
+pub const PAPER: Color = Color::srgb(0.937, 0.871, 0.725);
+pub const INK: Color = Color::srgb(0.165, 0.094, 0.055);
+pub const CREAM: Color = Color::srgb(0.965, 0.914, 0.808);
+pub const GOLD: Color = Color::srgb(1.0, 0.851, 0.541);
+pub const WOOD: Color = Color::srgb(0.420, 0.290, 0.205);
+pub const BLACK: Color = Color::srgb(0.055, 0.027, 0.016);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
-    /// The background of screens and panels.
+    /// The colour of paper.
     pub sheet: Color,
-    /// Text and strong lines.
+    /// Text on paper and on tan leather.
     pub ink: Color,
-    /// Text that is less important.
+    /// Text on paper that is less important.
     pub soft_ink: Color,
-    /// Thin lines between things.
+    /// Thin lines between things on paper.
     pub line: Color,
     /// Marks a mistake or the part to practise. Always use it with a word or a shape.
     pub mark: Color,
-    /// The background of a button under the mouse.
+    /// An empty picture, and the way of a scroll bar.
     pub hover: Color,
     /// Covers the screen below a panel.
     pub shade: Color,
+    /// Text on dark or red leather.
+    pub cream: Color,
+    /// Text on dark leather that is less important.
+    pub soft_cream: Color,
+    /// A number that the player earned, on dark leather.
+    pub gold: Color,
 }
 
 /// Text sizes in rem. 1 rem is 16 px at a text size of 100 %.
@@ -36,12 +53,12 @@ pub enum TextStyle {
 impl TextStyle {
     pub fn rem(self) -> f32 {
         match self {
-            Self::Figure => 6.0,
-            Self::Title => 2.25,
-            Self::Heading => 1.5,
-            Self::Name => 1.25,
-            Self::Body => 1.0625,
-            Self::Small => 0.9375,
+            Self::Figure => 5.0,
+            Self::Title => 2.0,
+            Self::Heading => 1.4,
+            Self::Name => 1.125,
+            Self::Body => 1.125,
+            Self::Small => 1.0,
         }
     }
 
@@ -82,23 +99,26 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// White pattern paper: white sheets, black lines and a red pencil.
-    pub fn pattern_paper(fonts: &mut Assets<Font>) -> Self {
+    /// Stitched leather, paper tags and brass.
+    pub fn leather_and_brass(fonts: &mut Assets<Font>) -> Self {
         let mut add = |bytes: &[u8]| fonts.add(Font::from_bytes(bytes.to_vec()));
         Self {
             palette: Palette {
-                sheet: Color::srgb_u8(247, 248, 246),
-                ink: Color::srgb_u8(27, 34, 38),
-                soft_ink: Color::srgb_u8(78, 90, 98),
-                line: Color::srgb_u8(172, 182, 188),
-                mark: Color::srgb_u8(194, 42, 34),
-                hover: Color::srgb_u8(217, 228, 234),
-                shade: Color::srgba_u8(20, 24, 26, 150),
+                sheet: PAPER,
+                ink: INK,
+                soft_ink: Color::srgb_u8(92, 62, 40),
+                line: Color::srgb_u8(186, 156, 112),
+                mark: RED,
+                hover: Color::srgb_u8(214, 190, 146),
+                shade: Color::srgba_u8(16, 8, 4, 165),
+                cream: CREAM,
+                soft_cream: Color::srgb_u8(214, 190, 156),
+                gold: GOLD,
             },
-            regular: add(include_bytes!("../assets/fonts/aileron-regular.ttf")),
-            strong: add(include_bytes!("../assets/fonts/aileron-semibold.ttf")),
-            bold: add(include_bytes!("../assets/fonts/aileron-bold.ttf")),
-            radius: 2.0,
+            regular: add(include_bytes!("../assets/fonts/alegreya-sans-medium.ttf")),
+            strong: add(include_bytes!("../assets/fonts/alegreya-sans-bold.ttf")),
+            bold: add(include_bytes!("../assets/fonts/bree-serif.ttf")),
+            radius: 8.0,
             gap: 16.0,
             stroke: 2.0,
             button_height: 44.0,
@@ -127,6 +147,27 @@ impl Theme {
         self.text_in(style, style.weight(), self.palette.soft_ink, text)
     }
 
+    /// Text on dark or red leather, or on the 3D scene.
+    pub fn light_text(&self, style: TextStyle, text: impl Into<String>) -> LightText {
+        self.light_text_in(style, style.weight(), self.palette.cream, text)
+    }
+
+    /// Text on dark leather that is less important.
+    pub fn soft_light_text(&self, style: TextStyle, text: impl Into<String>) -> LightText {
+        self.light_text_in(style, style.weight(), self.palette.soft_cream, text)
+    }
+
+    pub fn light_text_in(
+        &self,
+        style: TextStyle,
+        weight: Weight,
+        color: Color,
+        text: impl Into<String>,
+    ) -> LightText {
+        let shadow = TextShadow { offset: Vec2::new(0.0, 1.5), color: BLACK.with_alpha(0.8) };
+        (self.text_in(style, weight, color, text), shadow)
+    }
+
     pub fn text_in(
         &self,
         style: TextStyle,
@@ -146,6 +187,8 @@ impl Theme {
     }
 }
 
+pub type LightText = ((Text, TextFont, TextColor), TextShadow);
+
 /// How much larger than `DESIGN_SIZE` the screens must be.
 pub fn scale_for(window: Vec2) -> f32 {
     (window / DESIGN_SIZE).min_element().clamp(0.75, 4.0)
@@ -163,14 +206,16 @@ mod tests {
 
     #[test]
     fn text_has_enough_contrast() {
-        let p = Theme::pattern_paper(&mut Assets::default()).palette;
+        let p = Theme::leather_and_brass(&mut Assets::default()).palette;
         for (name, text, back) in [
-            ("ink", p.ink, p.sheet),
-            ("ink on hover", p.ink, p.hover),
-            ("soft ink", p.soft_ink, p.sheet),
-            ("soft ink on hover", p.soft_ink, p.hover),
-            ("mark", p.mark, p.sheet),
-            ("sheet on ink", p.sheet, p.ink),
+            ("ink on paper", p.ink, p.sheet),
+            ("soft ink on paper", p.soft_ink, p.sheet),
+            ("mark on paper", p.mark, p.sheet),
+            ("ink on tan", p.ink, TAN),
+            ("cream on dark", p.cream, DARK),
+            ("soft cream on dark", p.soft_cream, DARK),
+            ("gold on dark", p.gold, DARK),
+            ("cream on red", p.cream, RED),
         ] {
             assert!(contrast(text, back) >= 4.5, "{name}: {}", contrast(text, back));
         }

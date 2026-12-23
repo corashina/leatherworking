@@ -6,13 +6,12 @@ use super::*;
 use crate::action::UiAction;
 use crate::nav::{Question, SetTo};
 use crate::settings::{LETTERS, TEXT_SIZES};
-use crate::widgets::{column, list_choice, row, slider, wrapped_row};
+use crate::widgets::{list_choice, slider};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let now = &*v.settings;
-    p.spawn(sheet(theme, 620.0, auto())).with_children(|p| {
-        panel_top(p, v, "Settings", Panel::Settings);
+    panel(p, v, "Settings", Panel::Settings, (680.0, auto()), |p| {
         scroll_column(p, theme, "settings", theme.gap * 1.25, |p| {
             let shown = if now.initials.is_empty() { "None" } else { &now.initials };
             let name = format!("Initials: {shown}");
@@ -43,6 +42,11 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 "The tools stay nearer to the lines, the edges and the rings.",
                 &easy,
             );
+            if v.stages.levels {
+                let help = on_off(now.first_help, SetTo::FirstHelp);
+                let about = "Help opens by itself at each new kind of step.";
+                choices(p, v, "First-time help", about, &help);
+            }
             let less = on_off(now.less_motion, SetTo::LessMotion);
             choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
             setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {

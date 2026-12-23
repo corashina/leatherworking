@@ -1,11 +1,11 @@
-//! The sheet of the photo mode.
+//! The panel of the photo mode.
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, SliderValue, ValueChange};
-use game_ui::screens::SIDE;
+use game_ui::screens::{EDGE, SIDE};
 use game_ui::scroll::scroll_column;
-use game_ui::widgets::{ButtonLook, button, column, row, slider};
+use game_ui::widgets::{ButtonLook, button, column, dark_panel, paper_sheet, row, slider};
 use game_ui::{Do, Place, ScreenRoot, TextStyle, Theme};
 
 use crate::photo::{PhotoLook, SaveNow};
@@ -79,40 +79,44 @@ pub(crate) fn build(
     let Some((root, _)) = roots.iter().find(|(_, r)| here(r) && r.is_added()) else { return };
     let theme = &*theme;
     commands.entity(root).with_children(|p| {
-        p.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(0),
-                top: px(0),
-                bottom: px(0),
-                width: px(SIDE),
-                max_width: percent(50),
-                border: UiRect::left(px(theme.stroke)),
-                padding: UiRect::axes(px(34), px(28)),
-                ..column(theme.gap)
-            },
-            BorderColor::all(theme.palette.ink),
-            BackgroundColor(theme.palette.sheet),
-        ))
+        p.spawn(dark_panel(Node {
+            position_type: PositionType::Absolute,
+            right: px(EDGE),
+            top: px(EDGE),
+            bottom: px(EDGE),
+            width: px(SIDE - EDGE),
+            max_width: percent(50),
+            padding: UiRect::axes(px(30), px(26)),
+            ..column(theme.gap)
+        }))
         .with_children(|p| {
-            p.spawn(theme.text(TextStyle::Title, "Photo"));
-            p.spawn(theme.soft_text(
+            p.spawn(theme.light_text(TextStyle::Title, "Photo"));
+            p.spawn(theme.soft_light_text(
                 TextStyle::Body,
                 "Drag to turn the view. Use the wheel to go nearer. Click the item to focus there.",
             ));
-            scroll_column(p, theme, "photo", theme.gap, |p| {
-                for control in Control::ALL {
-                    p.spawn(Node { flex_shrink: 0.0, ..column(0.0) }).with_children(|p| {
-                        p.spawn(theme.text(TextStyle::Name, control.name()));
-                        let (low, high) = control.ends();
-                        p.spawn(row(12.0)).with_children(|p| {
-                            p.spawn(theme.soft_text(TextStyle::Small, low));
-                            p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..default() })
-                                .with_children(|p| add_slider(p, theme, control, &look));
-                            p.spawn(theme.soft_text(TextStyle::Small, high));
+            let sheet = Node {
+                min_height: px(0),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                padding: UiRect::axes(px(22), px(18)),
+                ..column(0.0)
+            };
+            p.spawn(paper_sheet(sheet)).with_children(|p| {
+                scroll_column(p, theme, "photo", theme.gap, |p| {
+                    for control in Control::ALL {
+                        p.spawn(Node { flex_shrink: 0.0, ..column(0.0) }).with_children(|p| {
+                            p.spawn(theme.text(TextStyle::Name, control.name()));
+                            let (low, high) = control.ends();
+                            p.spawn(row(12.0)).with_children(|p| {
+                                p.spawn(theme.soft_text(TextStyle::Small, low));
+                                p.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..default() })
+                                    .with_children(|p| add_slider(p, theme, control, &look));
+                                p.spawn(theme.soft_text(TextStyle::Small, high));
+                            });
                         });
-                    });
-                }
+                    }
+                });
             });
             p.spawn(Node { flex_wrap: FlexWrap::Wrap, flex_shrink: 0.0, ..row(10.0) })
                 .with_children(|p| {

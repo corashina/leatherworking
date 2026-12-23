@@ -24,6 +24,8 @@ pub struct Settings {
     pub less_motion: bool,
     /// The letters that the player stamps into an item. 0 to 3 capital letters.
     pub initials: String,
+    /// Help opens by itself in the first item and at each new kind of step.
+    pub first_help: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             easy_mouse: false,
             less_motion: false,
             initials: "AB".into(),
+            first_help: true,
         }
     }
 }

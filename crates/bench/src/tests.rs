@@ -1400,3 +1400,34 @@ fn the_camera_is_still_while_a_tool_works() {
     b.frames(10);
     assert_eq!(b.camera(), start);
 }
+
+#[test]
+fn the_player_must_take_the_correct_tool() {
+    #[derive(Resource, Default)]
+    struct Wrong(usize);
+    let mut game = Game::at("key_fob", "veg_tan", StepKind::Mark);
+    game.0.init_resource::<Wrong>().add_systems(
+        Last,
+        |mut new: MessageReader<craft::ecs::WrongTool>, mut wrong: ResMut<Wrong>| {
+            wrong.0 += new.read().count();
+        },
+    );
+    let take = |game: &mut Game, tool: Option<&str>| {
+        *game.0.world_mut().resource_mut::<craft::ecs::Picked>() =
+            craft::ecs::Picked { on: true, tool: tool.map(Into::into) };
+        game.frames(1);
+    };
+    let line = game.line();
+    let before = game.actions().len();
+    for (n, tool) in [None, Some("craft_knife")].into_iter().enumerate() {
+        take(&mut game, tool);
+        assert_eq!(game.tool(), tool);
+        game.drag(&line, 6.0);
+        assert_eq!(game.actions().len(), before, "{tool:?}");
+        assert_eq!(game.0.world().resource::<Wrong>().0, n + 1);
+    }
+    take(&mut game, Some("scratch_awl"));
+    game.drag(&line, 6.0);
+    assert!(game.work().progress() > 0.5);
+    assert_eq!(game.0.world().resource::<Wrong>().0, 2);
+}

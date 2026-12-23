@@ -10,11 +10,12 @@ use shop::*;
 
 /// Refuses orders until the list has one that `wanted` accepts.
 fn find_order(shop: &mut Shop, c: &Catalog, wanted: impl Fn(&Order) -> bool) -> Order {
-    for _ in 0..2000 {
+    for count in 0..2000 {
         if let Some(order) = shop.orders().iter().find(|order| wanted(order)) {
             return order.clone();
         }
-        let order = shop.orders()[0].id;
+        // Each of them in turn: two open orders are never for the same item.
+        let order = shop.orders()[count % shop.orders().len()].id;
         shop.act(c, ShopAction::RefuseOrder { order }).unwrap();
     }
     panic!("this order never comes");
@@ -81,6 +82,7 @@ fn orders_are_for_open_items_and_one_can_always_start() {
                                 Wish::Letters(_) => needs.letters,
                                 Wish::Part(part) => needs.parts.contains(part),
                                 Wish::Color(what, _) => needs.colors.contains(what),
+                                Wish::Design(id) => needs.designs.contains(id),
                                 Wish::Leather(_) | Wish::Grade(_) => true,
                             };
                             assert!(possible, "{order:?} in {leather}");
@@ -133,7 +135,7 @@ fn a_customer_pays_more_for_each_wish_and_never_less_than_the_shop() {
             let expected = match wish {
                 Wish::Leather(leather) => leather == "veg_tan",
                 // The letters are not the letters of this customer. The leather is standard.
-                Wish::Letters(_) | Wish::Grade(_) | Wish::Color(..) => false,
+                Wish::Letters(_) | Wish::Grade(_) | Wish::Color(..) | Wish::Design(_) => false,
                 Wish::Part(_) => true,
             };
             assert_eq!(*met, expected, "{wish:?}");
@@ -191,6 +193,39 @@ fn a_colour_counts_only_on_the_correct_work() {
 }
 
 #[test]
+fn a_customer_pays_for_the_correct_design() {
+    let c = catalog();
+    let wants_design = |order: &Order| order.item == "coaster" && order.design().is_some();
+    let price = |design: Option<&str>| {
+        let mut save = SaveGame::new(&c, 4);
+        let designs = design.map(String::from).into_iter().collect();
+        let details = Details { designs, ..Details::default() };
+        let made = save.add_old_item(&c, "coaster", "veg_tan", parts(80), details, "".into());
+        let mut shop = save.shop().clone();
+        let order = find_order(&mut shop, &c, wants_design);
+        (order.design().unwrap().to_owned(), shop.order_offer(&c, order.id, made).unwrap().price)
+    };
+    let (wanted, none) = price(None);
+    assert!(price(Some(&wanted)).1 > none);
+    let other = leather_data::DESIGNS.iter().find(|design| design.id != wanted).unwrap();
+    assert_eq!(price(Some(other.id)).1, none);
+}
+
+#[test]
+fn only_leather_that_keeps_a_design_has_designs() {
+    let c = catalog();
+    let coaster = &c.facts().items["coaster"].leathers;
+    assert!(coaster["veg_tan"].designs.contains(&"star".to_owned()));
+    for (item, facts) in &c.facts().items {
+        for (leather, needs) in &facts.leathers {
+            let leather = leather_data::catalog().leather(leather).unwrap();
+            let can_carve = leather.stamp == leather_data::Stamp::Yes;
+            assert!(needs.designs.is_empty() || can_carve, "{item} in {}", leather.id);
+        }
+    }
+}
+
+#[test]
 fn a_delivery_pays_once_and_a_new_order_comes() {
     let c = catalog();
     let mut save = SaveGame::new(&c, 4);
@@ -243,8 +278,14 @@ fn skill_changes_the_price_more_than_all_wishes() {
     let c = catalog();
     let o = &c.prices().orders;
     // An order has three wishes or less.
-    let mut bonuses =
-        [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus, o.color_bonus];
+    let mut bonuses = [
+        o.leather_bonus,
+        o.letters_bonus,
+        o.grade_bonus,
+        o.part_bonus,
+        o.color_bonus,
+        o.design_bonus,
+    ];
     bonuses.sort_by(|a, b| b.total_cmp(a));
     let most: f32 = 1.0 + bonuses[..3].iter().sum::<f32>();
     let curve = &c.prices().quality_factor;

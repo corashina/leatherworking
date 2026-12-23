@@ -10,6 +10,7 @@
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `color <id>` | Selects a colour for the thread, dye, paint or metal of this step |
+//! | `design <id>` | Selects a design to carve or stamp |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
 //! | `go <choose, shelf, shop, photo, character, exercises or orders>` | Leaves the bench. `photo` needs a finished item |
