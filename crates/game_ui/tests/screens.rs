@@ -216,6 +216,39 @@ fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
 }
 
 #[test]
+fn a_slow_click_on_a_level_is_not_lost() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    click(&mut app, "Wallet");
+    app.world_mut().resource_mut::<Sent>().0.clear();
+    let fob = control(&mut app, "Key fob").unwrap();
+    let place = middle(&mut app, fob);
+    move_mouse(&mut app, place);
+    mouse_button(&mut app, ButtonState::Pressed);
+    // The tag changes after a short rest, but not below the finger.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    settle(&mut app);
+    mouse_button(&mut app, ButtonState::Released);
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
+
+#[test]
+fn the_levels_do_not_hide_the_workshop() {
+    let mut app = game();
+    let above = Vec2::new(400.0, 200.0);
+    move_mouse(&mut app, above);
+    assert!(app.world().resource::<MouseOnUi>().0, "without a room, the leather is high");
+    app.world_mut().resource_mut::<Stages>().room_scene = true;
+    settle(&mut app);
+    move_mouse(&mut app, above);
+    assert!(!app.world().resource::<MouseOnUi>().0);
+    rest_on(&mut app, "Key fob");
+    click(&mut app, "Veg-tan");
+    click(&mut app, "Start work");
+    assert_eq!(app.world().resource::<Sent>().0.len(), 1, "the buttons still work");
+}
+
+#[test]
 fn a_locked_item_does_not_start() {
     let mut app = game();
     click(&mut app, "Wallet");

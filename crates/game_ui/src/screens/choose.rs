@@ -18,26 +18,34 @@ const STARS: f32 = 26.0;
 const TURN: f32 = 30.0;
 /// The space between the leather and its content.
 const INSIDE: f32 = 30.0;
+const INSIDE_TOP: f32 = 22.0;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    p.spawn(Node { width: percent(100), height: percent(100), ..default() }).with_children(|p| {
-        p.spawn(Node {
+    let full = Node { width: percent(100), height: percent(100), ..default() };
+    p.spawn((full, Pickable::IGNORE)).with_children(|p| {
+        let left = Node {
             flex_grow: 1.0,
             flex_basis: px(0),
             min_width: px(0),
             height: percent(100),
             ..column(12.0)
-        })
-        .with_children(|p| {
+        };
+        p.spawn((left, Pickable::IGNORE)).with_children(|p| {
             place_buttons(p, theme, &v.stages, Place::Choose);
-            let node = Node {
+            let mut node = Node {
                 flex_grow: 1.0,
                 min_height: px(0),
                 margin: UiRect { left: px(EDGE), right: px(0), top: px(0), bottom: px(EDGE) },
-                padding: UiRect::axes(px(INSIDE), px(22)),
+                padding: UiRect::axes(px(INSIDE), px(INSIDE_TOP)),
                 ..column(0.0)
             };
+            if v.stages.room_scene {
+                // The leather lies low, so the workshop shows above it.
+                node.flex_grow = 0.0;
+                node.height = px(Path::new(v).low_panel());
+                node.margin.top = auto();
+            }
             p.spawn(dark_panel(node)).with_children(|p| levels(p, v));
         });
         p.spawn(Node {
@@ -115,6 +123,11 @@ impl Path {
             TURN + (column as f32 + 0.5) * self.cell - PATCH * 0.5,
             row as f32 * self.row() + low,
         )
+    }
+
+    /// One group, and the name of the next one with its goal.
+    fn low_panel(&self) -> f32 {
+        2.0 * (INSIDE_TOP + self.heading) + self.row() + 6.0
     }
 
     fn width(&self) -> f32 {
