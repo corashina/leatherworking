@@ -162,7 +162,9 @@ impl ItemWork {
             let before = work.progress();
             match gesture {
                 // One of these shows all.
-                Gesture::Hit { .. } | Gesture::Pull { .. } => return vec![gesture],
+                Gesture::Hit { .. } | Gesture::Pull { .. } | Gesture::Design { .. } => {
+                    return vec![gesture];
+                }
                 Gesture::Place { ref piece, .. } => {
                     if !self.current().places.iter().any(|place| place.piece == *piece) {
                         return vec![gesture];

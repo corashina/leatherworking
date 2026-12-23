@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput};
-use craft::{Gesture, ItemWork};
+use craft::{Gesture, ItemWork, Target};
 use game_ui::view::Stages;
 use game_ui::{Screens, UiAction};
 use leather_core::ecs::{BenchSet, Example, ToolPose, to_world};
@@ -110,6 +110,15 @@ impl Movement {
                 let to = Point { x: at.x - half.x, y: at.y - half.y };
                 let from = Point { x: half.x + 55.0, y: half.y + 55.0 };
                 Self::Place { outline, from, to }
+            }
+            // The free space for the design comes from below. The player selects the picture.
+            Gesture::Design { laid, .. } => {
+                let Target::Design { space, .. } = work.target() else { return None };
+                let [x, y] = space.size_mm.map(|mm| mm / 2.0);
+                let outline = [(-x, -y), (x, -y), (x, y), (-x, y)];
+                let outline = outline.map(|(x, y)| Point { x, y }).into();
+                let from = Point { x: laid.at.x, y: laid.at.y - 2.0 * y - 40.0 };
+                Self::Place { outline, from, to: laid.at }
             }
             first => {
                 let is_line = matches!(first, Gesture::Follow { .. });
