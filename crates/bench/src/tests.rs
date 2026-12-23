@@ -1948,6 +1948,31 @@ fn one_stroke_goes_around_all_corners_with_the_ruler() {
 }
 
 #[test]
+fn a_line_has_no_step_where_the_ruler_ends() {
+    let mut g = Game::cut();
+    g.use_ruler();
+    let line = g.line();
+    let ends: Vec<Point> = g.straights().iter().flat_map(|side| [side.from, side.to]).collect();
+    // The hand is 4 mm beside the line.
+    let length = path_length(&line);
+    let beside = |mm: f32| {
+        let (sin, cos) = angle_along(&line, mm).sin_cos();
+        shifted(point_along(&line, mm), 4.0 * sin, -4.0 * cos)
+    };
+    let path: Vec<Point> = (0..=(length as usize)).map(|mm| beside(mm as f32)).collect();
+    g.drag(&path, 1.0);
+    let mut near_end = 0;
+    for gesture in g.actions() {
+        let Gesture::Follow { at } = gesture else { continue };
+        if ends.iter().any(|end| end.distance(at) < 2.0) {
+            near_end += 1;
+            assert!(distance_to_path(at, &line) < 0.7, "{at:?}");
+        }
+    }
+    assert!(near_end > 8, "{near_end}");
+}
+
+#[test]
 fn the_ruler_lies_on_the_line_near_the_mouse_and_stays_there() {
     let mut g = Game::cut();
     assert_eq!(*g.ruler(), Ruler::default());

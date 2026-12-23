@@ -21,6 +21,8 @@ const MISS_MM: f32 = 10.0;
 const CHANGE_MM: f32 = 1.0;
 /// Two straight lines meet in a corner when the way along the line between them is not longer.
 const CORNER_MM: f32 = 15.0;
+/// This far from the end of the ruler, the tool follows only the mouse.
+const FREE_MM: f32 = 15.0;
 /// The tool comes from a curve when the end of the straight line is this near.
 const CURVE_MM: f32 = 3.0;
 /// The part of the ruler that guides a tool, from its middle to one end.
@@ -90,9 +92,9 @@ impl Guide {
         });
     }
 
-    /// The place on the ruler for the mouse. `None`: there is no ruler here.
-    pub fn on_line(&self, p: Point) -> Option<Point> {
-        self.line.map(|line| line.nearest(p))
+    /// The place of the tool for the mouse. `None`: there is no ruler here.
+    pub fn on_line(&self, p: Point, goal: &Goal) -> Option<Point> {
+        self.line.map(|line| line.nearest(p)).or_else(|| beside_ruler(p, goal))
     }
 
     pub fn line(&self) -> Option<Straight> {
@@ -107,6 +109,15 @@ impl Guide {
         let at = line.at(middle_mm);
         Some(RulerPlace { at: Point { x: at.x - space * sin, y: at.y + space * cos }, angle_rad })
     }
+}
+
+/// The tool leaves the ruler slowly. Without this, the line has a step at the start of a curve.
+fn beside_ruler(p: Point, goal: &Goal) -> Option<Point> {
+    let hits = goal.paths().filter_map(|path| nearest_on_path(p, &path.path));
+    let hit = hits.min_by(|a, b| a.distance_mm.total_cmp(&b.distance_mm))?;
+    let ends = goal.straights.iter().flat_map(|line| [line.from, line.to]);
+    let away = ends.map(|end| end.distance(hit.at)).fold(f32::INFINITY, f32::min);
+    (hit.distance_mm <= LINE_REACH_MM && away < FREE_MM).then(|| hit.at.lerp(p, away / FREE_MM))
 }
 
 /// The places that the tool goes through when the ruler moves from `old` to `new` while the tool

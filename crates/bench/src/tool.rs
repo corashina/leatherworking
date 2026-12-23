@@ -180,10 +180,11 @@ impl Hand {
     /// is not on the ruler.
     fn follow_ruler(&mut self, p: Option<Point>, to: Option<Point>, desk: &mut Desk, eye: Point) {
         let old = self.guide.line();
-        let mut way = Vec::new();
+        let (mut way, mut to) = (Vec::new(), to);
         if let Some(goal) = desk.goal.as_ref() {
             self.guide.put(p, goal, true, eye);
             way = p.map_or(way, |p| corner(old, self.guide.line(), p, goal));
+            to = p.and_then(|p| self.guide.on_line(p, goal)).or(to);
         }
         if let Some(Action::Follow(stroke)) = &mut self.action {
             for place in way {
@@ -194,7 +195,7 @@ impl Hand {
                 stroke.move_to(place, desk);
             }
         }
-        self.move_to(p.and_then(|p| self.guide.on_line(p)).or(to), desk);
+        self.move_to(to, desk);
     }
 
     fn release(&mut self, desk: &mut Desk) {
@@ -426,7 +427,7 @@ pub fn use_tool(
                             let mut pointer = aim(hand, &desk);
                             if let Some(goal) = desk.goal.as_ref().as_ref().filter(|_| ruler.on) {
                                 hand.guide.put(raw, goal, false, eye);
-                                pointer = raw.and_then(|p| hand.guide.on_line(p)).or(pointer);
+                                pointer = raw.and_then(|p| hand.guide.on_line(p, goal)).or(pointer);
                             }
                             hand.press(pointer, &mut desk);
                         } else {
@@ -495,7 +496,7 @@ pub fn use_tool(
         if hand.action.is_none() {
             hand.guide.put(raw, goal, false, eye);
         }
-        pointer = raw.and_then(|p| hand.guide.on_line(p)).or(pointer);
+        pointer = raw.and_then(|p| hand.guide.on_line(p, goal)).or(pointer);
         place = hand.guide.place(goal);
     }
     let guides = hand.action.is_some() && hand.guide.line().is_some();
