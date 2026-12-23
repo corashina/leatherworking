@@ -379,16 +379,16 @@ pub fn use_tool(
             WindowEvent::MouseButtonInput(input) => {
                 match (input.button, input.state.is_pressed()) {
                     // A drag that started on the leather continues over a sheet.
-                    (MouseButton::Left, true) if ui.takes_mouse() && !is_correct => {
-                        if !hand.camera_turns && on_leather(hand.cursor).is_some() {
-                            wrong.write(WrongTool);
-                        }
-                    }
                     (MouseButton::Left, true) if ui.takes_mouse() => {
                         // At a different place, `move_camera` moves the leather.
                         let raw = on_leather(hand.cursor);
                         let works = raw.zip(desk.goal.as_ref().as_ref());
-                        if works.is_some_and(|(p, goal)| can_work(p, goal, easy)) {
+                        let works = works.is_some_and(|(p, goal)| can_work(p, goal, easy));
+                        if works && !is_correct {
+                            if !hand.camera_turns {
+                                wrong.write(WrongTool);
+                            }
+                        } else if works {
                             let pointer = aim(hand, &desk);
                             hand.press(pointer, &mut desk);
                         } else {
@@ -445,11 +445,13 @@ pub fn use_tool(
     }
 
     let pointer = aim(hand, &desk);
+    // On a button or a sheet, the tool hides unless a drag is still in progress.
+    let shows = active && !hand.away && (hand.action.is_some() || ui.takes_mouse());
     let mut next = match (pointer, desk.goal.as_ref()) {
-        (Some(p), Some(goal)) if active && !hand.away => hand.pose(p, goal, &desk.work),
+        (Some(p), Some(goal)) if shows => hand.pose(p, goal, &desk.work),
         _ => ToolPose { visible: false, effort: 0.0, ..pose.clone() },
     };
-    let here = pointer.zip(desk.goal.as_ref().as_ref()).filter(|_| active && !hand.away);
+    let here = pointer.zip(desk.goal.as_ref().as_ref()).filter(|_| shows);
     let here = here.filter(|_| hand.action.is_none()).and_then(|(p, goal)| {
         place_here(p, goal).filter(|at| goal.next.as_ref().is_none_or(|next| next.at != *at))
     });

@@ -99,13 +99,18 @@ function hand(game) {
     await page.keyboard.up(name);
     await game.settle();
   };
+  /** Takes the correct tool for this step. */
+  const take = async () => {
+    await game.act(`tool ${(await game.state()).tool}`);
+    await frames(2);
+  };
   const rises = async (name, work) => {
     const before = await progress();
     await work();
     const after = await progress();
     check(name, after > before, `${before} ${after}`);
   };
-  return { aim, drag, hit, key, rises };
+  return { aim, drag, hit, key, rises, take };
 }
 
 /** Clicks a place on the screen of 1280 x 720. */
@@ -242,10 +247,11 @@ const cases = {
   /** Works at different places of a line, and moves the view with the keys. */
   async controls(context) {
     const game = await open(context);
-    const { aim, drag, key, rises } = hand(game);
+    const { aim, drag, key, rises, take } = hand(game);
     await game.act("start card_holder carpincho");
     await game.act("play");
     await game.act("next");
+    await take();
     await game.settle();
     await game.shot("8-line");
     const [line] = await aim();
@@ -273,10 +279,11 @@ const cases = {
   /** Makes holes and a stitch at different places of a seam. */
   async places(context) {
     const game = await open(context);
-    const { aim, drag, hit, rises } = hand(game);
+    const { aim, drag, hit, rises, take } = hand(game);
     await game.act("start card_holder veg_tan");
     await game.act("play_to punch_rim");
     await game.settle();
+    await take();
     const holes = await aim();
     for (const i of [Math.floor(holes.length / 2), 1]) {
       await rises(`hit ${i} of ${holes.length}`, () => hit(holes[i][0]));
@@ -284,6 +291,7 @@ const cases = {
     await game.shot("9-holes");
     await game.act("play_to stitch_rim");
     await game.settle();
+    await take();
     await rises("a stitch", async () => drag((await aim())[0], 3));
     await game.shot("9-stitch");
     game.noErrors();
