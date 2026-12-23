@@ -87,7 +87,7 @@ pub fn place_of(item: &str) -> Option<WornAt> {
 }
 
 /// The places in the order of the list for the player.
-pub(crate) const PLACES: [(WornAt, &str); 9] = [
+pub(crate) const PLACES: [(WornAt, &str); 10] = [
     (WornAt::UpperBody, "Upper body"),
     (WornAt::Waist, "Waist"),
     (WornAt::OnBelt, "On the belt"),
@@ -97,6 +97,7 @@ pub(crate) const PLACES: [(WornAt, &str); 9] = [
     (WornAt::Hands, "Hands"),
     (WornAt::InHand, "In the hand"),
     (WornAt::Feet, "Feet"),
+    (WornAt::Head, "Head"),
 ];
 
 #[cfg(test)]

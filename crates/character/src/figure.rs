@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use bevy::math::{Vec2, Vec3};
 use bevy::utils::default;
+use leather_data::WornAt;
 
 use crate::beard::{Growth, Layers};
 use crate::clothes::{BASE, Cloth, Over, Piece, pieces};
@@ -13,7 +14,7 @@ use crate::look::{Hair, Look, Shoes};
 use crate::shape::shape;
 use crate::surface::{Surface, normals};
 use crate::worn::garment::{self, Garment};
-use crate::worn::{MadeItem, Shell, Worn};
+use crate::worn::{MadeItem, Shell, Worn, place_of};
 
 /// What a part is made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -186,9 +187,10 @@ impl Maker {
         let has = |id: &str| items.iter().any(|item| item.item == id);
         let over = Over {
             belt: has("belt"),
-            garment: has("vest") || has("jacket"),
+            garment: has("vest") || has("jacket") || has("apron"),
             boots: has("ankle_boots"),
             gloves: has("gloves"),
+            hat: items.iter().any(|item| place_of(&item.item) == Some(WornAt::Head)),
         };
         let mut figure = self.figure_below(look, over);
         if over.boots {
@@ -293,6 +295,11 @@ impl Maker {
         let afro = if look.hair == Hair::Afro { Growth::Afro } else { Growth::None };
         let layers = [Growth::Beard(look.facial_hair), afro];
         parts.extend(self.layers(layers, &points));
+        if over.hat {
+            let brim = brim_height(&parts);
+            let is_hair = |p: &&mut Part| matches!(p.material, Material::Hair(_) | Material::Afro);
+            parts.iter_mut().filter(is_hair).for_each(|hair| put_below(hair, brim));
+        }
         let bones = (0..self.data.bones.len()).map(|b| self.data.bone_head(&points, b)).collect();
         let hip = parts
             .iter()
@@ -395,6 +402,27 @@ impl Default for Maker {
 
 fn middle(points: &[Vec3]) -> Vec3 {
     points.iter().sum::<Vec3>() / points.len() as f32
+}
+
+/// The height of the brim of a hat: above the eyebrows.
+pub(crate) fn brim_height(parts: &[Part]) -> f32 {
+    /// The hat goes down over the head by this distance.
+    const DEEP_CM: f32 = 8.6;
+    let head = parts.iter().filter(|p| p.material == Material::Head).flat_map(|p| &p.positions);
+    head.map(|p| p.y).fold(f32::MIN, f32::max) - DEEP_CM
+}
+
+/// A hat is lower at the back than at the front, by this angle.
+pub(crate) const HAT_LEAN_RAD: f32 = 0.07;
+
+/// Removes the hair above the brim of a hat. The hair that touches the brim becomes flat there.
+fn put_below(hair: &mut Part, brim: f32) {
+    let height = |p: Vec3| brim + p.z * HAT_LEAN_RAD - 0.1;
+    let is_low =
+        |t: &&[u32; 3]| t.iter().map(|&i| hair.positions[i as usize]).any(|p| p.y < height(p));
+    let kept = hair.triangles.as_chunks::<3>().0.iter().filter(is_low);
+    hair.triangles = kept.flatten().copied().collect();
+    hair.positions.iter_mut().for_each(|p| p.y = p.y.min(height(*p)));
 }
 
 /// The head is empty. A dark plate behind the lips closes the mouth.
