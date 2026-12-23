@@ -6,11 +6,11 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::ui_widgets::{ControlOrientation, ScrollArea, ScrollIntoView, Scrollbar, ScrollbarThumb};
 
-use crate::theme::Theme;
+use crate::theme::{BLACK, Theme};
 
 /// The space for the line around a control with the focus. Without it, the column cuts the line.
 const FOCUS_SPACE: f32 = 6.0;
-const BAR_WIDTH: f32 = 6.0;
+const BAR_WIDTH: f32 = 7.0;
 
 /// The column keeps its place when a screen is built again. Each column has a different key.
 #[derive(Component, Clone, Debug, PartialEq, Eq, Hash)]
@@ -57,19 +57,45 @@ pub fn scroll_column(
                     position_type: PositionType::Absolute,
                     top: px(FOCUS_SPACE),
                     bottom: px(FOCUS_SPACE),
-                    right: px(-BAR_WIDTH),
+                    right: px(-BAR_WIDTH - 5.0),
                     width: px(BAR_WIDTH),
                     ..default()
                 },
-                BackgroundColor(theme.palette.hover),
+                BackgroundColor(BLACK.with_alpha(0.12)),
                 Scrollbar::new(area, ControlOrientation::Vertical, 30.0),
                 Visibility::Hidden,
             ))
             .with_child((
-                ScrollbarThumb { border_radius: BorderRadius::all(px(theme.radius)), ..default() },
-                BackgroundColor(theme.palette.soft_ink),
+                ScrollbarThumb { border_radius: BorderRadius::MAX, ..default() },
+                BackgroundColor(theme.palette.line.with_alpha(0.75)),
             ));
         });
+}
+
+/// When its column opens for the first time, the column scrolls to this control.
+#[derive(Component)]
+pub(crate) struct ShowFirst;
+
+/// The columns that are open for the first time wait here for their layout.
+pub(crate) fn show_first(
+    mut commands: Commands,
+    new: Query<Entity, With<ShowFirst>>,
+    parents: Query<&ChildOf>,
+    keys: Query<&ScrollKey>,
+    sizes: Query<&ComputedNode>,
+    mut shown: Local<Vec<ScrollKey>>,
+) {
+    for entity in &new {
+        if sizes.get(entity).is_ok_and(|node| node.size().y <= 0.0) {
+            continue;
+        }
+        commands.entity(entity).remove::<ShowFirst>();
+        let key = parents.iter_ancestors(entity).find_map(|parent| keys.get(parent).ok());
+        if let Some(key) = key.filter(|key| !shown.contains(key)) {
+            shown.push(key.clone());
+            commands.trigger(ScrollIntoView { entity });
+        }
+    }
 }
 
 pub(crate) fn keep_scroll(

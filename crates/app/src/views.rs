@@ -5,15 +5,17 @@ use craft::ecs::{Bench, CraftOutput};
 use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
+use game_ui::guide::Cutouts;
 use game_ui::view::*;
 use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
+use crate::cutouts::add_cutouts;
 use crate::designs::{self, DesignPictures};
 use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
-use crate::pictures::{Pictures, read_png};
+use crate::pictures::Pictures;
 use crate::save::{Made, read_made};
 use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
@@ -96,7 +98,7 @@ impl Plugin for ViewsPlugin {
             .init_resource::<Pictures>()
             .init_resource::<DesignPictures>()
             .insert_resource(tool_book())
-            .add_systems(Startup, add_book_pictures)
+            .add_systems(Startup, (add_cutouts, add_book_pictures).chain())
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
             .add_systems(
                 Update,
@@ -143,13 +145,9 @@ fn show_catalog(
     }
 }
 
-fn add_book_pictures(
-    pictures: Res<Pictures>,
-    mut images: ResMut<Assets<Image>>,
-    mut book: ResMut<ToolBook>,
-) {
+fn add_book_pictures(pictures: Res<Pictures>, cutouts: Res<Cutouts>, mut book: ResMut<ToolBook>) {
     for page in &mut book.tools {
-        page.picture = tool_models::picture(&page.id).map(|png| images.add(read_png(png)));
+        page.picture = cutouts.tools.get(&page.id).map(|cutout| cutout.image.clone());
     }
     for page in &mut book.leathers {
         page.picture = pictures.get(&page.id);
@@ -180,11 +178,35 @@ pub fn catalog_view(leather: &str) -> Catalog {
             .map(|l| LeatherView {
                 id: l.id.clone(),
                 name: l.name.clone(),
-                facts: format!("Stamp: {}. Edge: {}.", stamp_name(l.stamp), edge_names(&l.edges)),
+                facts: leather_facts(l.stamp, &l.edges),
                 ..default()
             })
             .collect(),
         ..default()
+    }
+}
+
+/// Two short sentences for the choice of a leather. The tool book has all facts.
+fn leather_facts(stamp: Stamp, edges: &[Edge]) -> String {
+    let letters = match stamp {
+        Stamp::Yes => "Letters and pictures show clearly.",
+        Stamp::Weak => "Letters and pictures are faint.",
+        Stamp::No => "It does not keep letters or pictures.",
+    };
+    let name = |edge: &Edge| match edge {
+        Edge::Burnish => "polished",
+        Edge::Paint => "painted",
+        Edge::Fold => "folded",
+        Edge::Raw => "natural",
+        Edge::Bind => "bound",
+    };
+    let names: Vec<_> = edges.iter().map(name).collect();
+    match names.split_last() {
+        Some((last, [])) => format!("{letters} Its edge is {last}."),
+        Some((last, others)) => {
+            format!("{letters} Its edge can be {} or {last}.", others.join(", "))
+        }
+        None => letters.into(),
     }
 }
 
@@ -357,7 +379,7 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 }
 
 /// What the player does now. `mouse_help` has more details.
-fn task(work: &ItemWork) -> &'static str {
+pub fn task(work: &ItemWork) -> &'static str {
     // The player can still move a design that is selected.
     let has_design = matches!(work.target(), Target::Design { .. });
     if work.can_go_next() && !has_design {
@@ -513,7 +535,7 @@ fn part_views(scores: &PartScores, feedback: &Feedback) -> Vec<PartView> {
             "Assembly",
             |scores| scores.assembly,
             "The pieces fit well.",
-            "Cover the full glue area and press on the line.",
+            "Work slowly, and use the same force everywhere.",
         ),
         part(
             "Surface",

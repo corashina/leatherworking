@@ -9,7 +9,7 @@
   "orders": {
     "open": 3, "grade": "select", "part_score": 75,
     "leather_bonus": 0.2, "letters_bonus": 0.2, "grade_bonus": 0.15, "part_bonus": 0.15,
-    "color_bonus": 0.15
+    "color_bonus": 0.15, "design_bonus": 0.2
   },
   "tool_levels": {
     "basic": { "cost_factor": 1, "help_points": 0 },

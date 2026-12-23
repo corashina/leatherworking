@@ -61,7 +61,7 @@ impl Plugin for ToolModelsPlugin {
 
 /// Put it on a tool in the hand, together with its `Model`: the player sees the work through it.
 #[derive(Component, Default)]
-pub struct Clear;
+pub struct SeeThrough;
 
 /// A moving part of a tool. It is on a child of the tool. Change `value`, and the part moves.
 #[derive(Component, Clone, Debug)]
@@ -99,7 +99,7 @@ struct Drawn {
     name: &'static str,
     mesh: Handle<Mesh>,
     material: Handle<ToolMaterial>,
-    /// The material for a tool that is `Clear`.
+    /// The material for a tool that is `SeeThrough`.
     clear: Handle<ToolMaterial>,
 }
 
@@ -108,7 +108,7 @@ struct Built(Model);
 
 /// A model that is new or has changed.
 type ToBuild = Or<(Changed<Model>, Without<Built>)>;
-type Asked<'a> = (Entity, &'a Model, Option<&'a Built>, Has<Clear>);
+type Asked<'a> = (Entity, &'a Model, Option<&'a Built>, Has<SeeThrough>);
 
 fn add_parts(
     mut commands: Commands,

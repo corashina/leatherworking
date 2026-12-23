@@ -1,17 +1,19 @@
 //! The tool in the player's hand.
 
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
 
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use craft::ecs::{Bench, HeldTool};
 use craft::{ItemWork, Target};
 use leather_core::Point;
-use leather_core::ecs::{BenchSet, ToolPose, to_world, world_rotation};
+use leather_core::ecs::{BenchSet, Example, ToolPose, to_world, world_rotation};
 use leather_data::shape::bounds;
 use tool_models::{
-    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Clear, Model,
-    PRICKING_PITCH_CM, PRICKING_TEETH, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
-    TWO_TOOTH_TEETH, ToolKind, ToolPart,
+    CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
+    PRICKING_PITCH_CM, PRICKING_TEETH, SeeThrough, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
+    TWO_TOOTH_TEETH, ToolKind, ToolMaterial, ToolPart,
 };
 
 use crate::arrange::Drawings;
@@ -20,16 +22,23 @@ pub struct ToolsPlugin;
 
 impl Plugin for ToolsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(tool_models::ToolModelsPlugin).add_systems(
-            Update,
-            (take_tool, fit_tool, hide_cable, draw_tool).chain().in_set(BenchSet::Draw),
-        );
+        app.add_plugins(tool_models::ToolModelsPlugin)
+            .add_systems(
+                Update,
+                (take_tool, hide_cable, take_example, fit_tool, draw_tool)
+                    .chain()
+                    .in_set(BenchSet::Draw),
+            )
+            .add_systems(
+                Update,
+                (clear_example, draw_example).chain().after(fit_tool).in_set(BenchSet::Draw),
+            );
     }
 }
 
 /// The model in the hand. There is only one, because all tools together are too much to draw.
 #[derive(Component)]
-#[require(Clear, Fit)]
+#[require(SeeThrough, Fit)]
 struct InHand;
 
 /// The size of the tool in the hand. 1 is its real size.
@@ -87,8 +96,8 @@ fn fit(model: Model, work: &ItemWork) -> Fit {
     Fit(size.map_or(1.0, |((width, least), side)| (FIT_PART * side / width).clamp(least, 1.0)))
 }
 
-/// A tool in the hand gets the size that fits the work.
-fn fit_tool(bench: Option<Res<Bench>>, mut hand: Query<(Ref<Model>, &mut Fit), With<InHand>>) {
+/// A tool in the hand gets the size that fits the work. The tool of the example gets the same size.
+fn fit_tool(bench: Option<Res<Bench>>, mut hand: Query<(Ref<Model>, &mut Fit)>) {
     let Some(bench) = bench else { return };
     for (model, mut size) in &mut hand {
         if bench.is_changed() || model.is_added() {
@@ -186,17 +195,112 @@ fn draw_tool(
     pose: Res<ToolPose>,
     mut hand: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InHand>>,
 ) {
+    for (model, size, place, visibility) in &mut hand {
+        put((*model, *size), &pose, &drawings, place, visibility);
+    }
+}
+
+fn put(
+    (model, size): (Model, Fit),
+    pose: &ToolPose,
+    drawings: &Drawings,
+    mut place: Mut<Transform>,
+    mut visibility: Mut<Visibility>,
+) {
     let finite = pose.at.is_finite() && pose.lift_mm.is_finite() && pose.angle_rad.is_finite();
     let show = pose.visible && finite;
-    for (model, size, mut place, mut visibility) in &mut hand {
-        visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
-        if show {
-            // `craft` gives the place on the active piece, but another piece can lie on it.
-            let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
-            let turned =
-                Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
-            *place = turned.with_scale(Vec3::splat(size.0)) * hold(*model);
+    visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+    if show {
+        // `craft` gives the place on the active piece, but another piece can lie on it.
+        let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
+        let turned = Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
+        *place = turned.with_scale(Vec3::splat(size.0)) * hold(model);
+    }
+}
+
+/// The see-through tool of `Example`.
+#[derive(Component)]
+#[require(Fit)]
+struct InExample;
+
+fn take_example(
+    mut commands: Commands,
+    example: Res<Example>,
+    bench: Option<Res<Bench>>,
+    old: Query<(Entity, &Model), With<InExample>>,
+) {
+    if !example.is_changed() {
+        return;
+    }
+    let work = bench.as_ref().map(|b| &b.0);
+    let model = example.tool.as_deref().and_then(|id| model_of(id, work));
+    let now = old.iter().next();
+    if now.map(|(_, m)| *m) == model {
+        return;
+    }
+    if let Some((old, _)) = now {
+        commands.entity(old).despawn();
+    }
+    if let Some(model) = model {
+        commands.spawn((InExample, model, Visibility::Hidden));
+    }
+}
+
+/// What the see-through tools use again.
+#[derive(Default)]
+struct Clear {
+    material: Option<Handle<StandardMaterial>>,
+    /// The meshes of the tools without their colours. The colours have no transparency: their last
+    /// number is a different value.
+    meshes: HashMap<AssetId<Mesh>, Handle<Mesh>>,
+}
+
+/// The parts of a new example get a clear material and no shadow.
+fn clear_example(
+    mut commands: Commands,
+    examples: Query<Entity, With<InExample>>,
+    children: Query<&Children>,
+    parts: Query<&Mesh3d, With<MeshMaterial3d<ToolMaterial>>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut clear: Local<Clear>,
+) {
+    for example in &examples {
+        for part in children.iter_descendants(example) {
+            let Ok(mesh) = parts.get(part) else { continue };
+            let shape = clear.meshes.entry(mesh.id()).or_insert_with(|| {
+                let shape = meshes.get(mesh.id()).cloned();
+                meshes.add(
+                    shape.expect("the mesh exists").with_removed_attribute(Mesh::ATTRIBUTE_COLOR),
+                )
+            });
+            let shape = Mesh3d(shape.clone());
+            let material = clear.material.get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: Color::srgba(1.0, 0.72, 0.3, 0.38),
+                    emissive: LinearRgba::rgb(0.25, 0.13, 0.03),
+                    alpha_mode: AlphaMode::Blend,
+                    perceptual_roughness: 0.6,
+                    ..default()
+                })
+            });
+            commands.entity(part).remove::<MeshMaterial3d<ToolMaterial>>().insert((
+                shape,
+                MeshMaterial3d(material.clone()),
+                NotShadowCaster,
+                NotShadowReceiver,
+            ));
         }
+    }
+}
+
+fn draw_example(
+    drawings: Res<Drawings>,
+    example: Res<Example>,
+    mut tool: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InExample>>,
+) {
+    for (model, size, place, visibility) in &mut tool {
+        put((*model, *size), &example.pose, &drawings, place, visibility);
     }
 }
 

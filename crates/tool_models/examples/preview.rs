@@ -4,7 +4,8 @@
 //!
 //! Options: `--out <folder>`, `--size <width>x<height>`, `--only <view>,<view>`,
 //! `--joints low` or `--joints high` (all moving parts at one end of their range).
-//! Views: `rest` (on the bench), `work` (as in use) and all views of the model.
+//! Views: `rest` (on the bench), `flat` (the same from above), `work` (as in use) and all views of the model.
+//! `--cutout`: no bench and no shadow on it. The background is transparent.
 //! `all` as the model name takes all tools. `table` puts the tools of stage 1 together on the bench.
 //! `later` does this with the tools of the later stages.
 
@@ -45,6 +46,7 @@ struct Plan {
     wait: u32,
     taken: Arc<AtomicU32>,
     size: UVec2,
+    cutout: bool,
 }
 
 #[derive(Resource)]
@@ -61,6 +63,7 @@ fn main() {
     let mut models = Vec::new();
     let mut table = false;
     let mut later = false;
+    let mut cutout = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().expect("this option needs a value");
@@ -81,6 +84,7 @@ fn main() {
             }
             "table" => table = true,
             "later" => later = true,
+            "--cutout" => cutout = true,
             "all" => models.extend(ToolKind::ALL.map(Model::Tool)),
             id => models.push(Model::from_id(id).unwrap_or_else(|| panic!("no model {id}"))),
         }
@@ -103,6 +107,8 @@ fn main() {
         let wide = (half.x * 2.1).max(half.z * 2.6 * aspect).max(half.y * 2.7 * aspect);
         let middle = Vec3::new(0.0, half.y, 0.0);
         add("rest", tool.rest(), middle, Vec3::new(-0.25, 1.0, 0.75), wide * 1.1);
+        let wide = (half.x * 2.0).max(half.z * 2.0 * aspect) * 1.08;
+        add("flat", tool.rest(), middle, Vec3::new(0.0, 1.0, 0.001), wide);
         let (low, high) = tool.bounds(Quat::IDENTITY);
         let work = Transform::from_xyz(0.0, -low.y, 0.0);
         let (half, middle) = ((high - low) / 2.0, (high + low) / 2.0);
@@ -139,7 +145,8 @@ fn main() {
 
     let compiling = Compiling::default();
     let mut app = App::new();
-    app.insert_resource(ClearColor(Color::srgb(0.17, 0.135, 0.105)))
+    let background = if cutout { Color::NONE } else { Color::srgb(0.17, 0.135, 0.105) };
+    app.insert_resource(ClearColor(background))
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -151,7 +158,7 @@ fn main() {
         )
         .add_plugins(ScheduleRunnerPlugin::default())
         .add_plugins(ToolModelsPlugin)
-        .insert_resource(Plan { shots, next: 0, wait: 0, taken: Arc::default(), size })
+        .insert_resource(Plan { shots, next: 0, wait: 0, taken: Arc::default(), size, cutout })
         .insert_resource(joints)
         .insert_resource(compiling.clone())
         .add_systems(Startup, studio)
@@ -434,9 +441,9 @@ fn take_pictures(
         let on_floor =
             [Model::Bench, Model::Tool(ToolKind::StitchingHorse)].contains(&shot.models[0].0);
         for mut seen in &mut backdrop {
-            *seen = see(eye.y > 0.0 && !on_floor);
+            *seen = see(eye.y > 0.0 && !on_floor && !plan.cutout);
         }
-        **floor = see(on_floor);
+        **floor = see(on_floor && !plan.cutout);
         commands.entity(*sun).insert(
             CascadeShadowConfigBuilder {
                 num_cascades: 2,
@@ -457,14 +464,21 @@ fn take_pictures(
     if plan.wait < enough || compiling.0.load(Ordering::Relaxed) {
         return;
     }
-    let (file, taken) = (shot.file.clone(), plan.taken.clone());
+    let (file, taken, cutout) = (shot.file.clone(), plan.taken.clone(), plan.cutout);
     commands.spawn(Screenshot::image(target.0.clone())).observe(
         move |captured: On<ScreenshotCaptured>| {
             match captured.image.clone().try_into_dynamic() {
-                Ok(image) => match image.to_rgb8().save(&file) {
-                    Ok(()) => println!("{}", file.display()),
-                    Err(error) => eprintln!("cannot save {}: {error}", file.display()),
-                },
+                Ok(image) => {
+                    let saved = if cutout {
+                        image.to_rgba8().save(&file)
+                    } else {
+                        image.to_rgb8().save(&file)
+                    };
+                    match saved {
+                        Ok(()) => println!("{}", file.display()),
+                        Err(error) => eprintln!("cannot save {}: {error}", file.display()),
+                    }
+                }
                 Err(error) => eprintln!("cannot read the picture: {error}"),
             }
             taken.fetch_add(1, Ordering::Relaxed);

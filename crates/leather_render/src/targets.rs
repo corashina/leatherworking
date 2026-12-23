@@ -4,7 +4,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use craft::{ItemWork, Target};
 use leather_core::{Hole, Point, distance_to_path};
-use leather_data::{Piece, shape::inset};
+use leather_data::{Piece, StepKind, shape::inset};
 
 use bevy::prelude::*;
 
@@ -57,6 +57,8 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         Target::Stitches { .. } => next_stitch(work, active)
             .map(|holes| holes.map(|h| mark(short_line(h.at, h.angle_rad), true)).into())
             .unwrap_or_default(),
+        // The lines go when the piece is cut free.
+        Target::Paths(_) if is_cut_free(work, active) => Vec::new(),
         Target::Paths(paths) => paths
             .into_iter()
             .filter(|p| p.piece == active.id)
@@ -88,6 +90,12 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }
+}
+
+/// True when the player cut all lines of this piece in the current step.
+fn is_cut_free(work: &ItemWork, piece: &Piece) -> bool {
+    let is_cut = work.step().is_some_and(|step| step.action.kind() == StepKind::Cut);
+    is_cut && work.piece_view(&piece.id).cut_free
 }
 
 /// A mark along a slit.

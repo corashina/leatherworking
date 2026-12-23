@@ -57,6 +57,14 @@ pub struct ToolPose {
     pub effort: f32,
 }
 
+/// A see-through tool that shows the player what to do. `app` writes it, `leather_render` draws it.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Example {
+    /// A tool id of `leather_data`. `None`: there is no tool to draw.
+    pub tool: Option<String>,
+    pub pose: ToolPose,
+}
+
 /// `leather_render` sets this to true when the scene is on the screen.
 /// `app` shows it to tests as `data-ready`.
 #[derive(Resource, Default)]
@@ -76,6 +84,7 @@ pub struct ContractPlugin;
 impl Plugin for ContractPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ToolPose>()
+            .init_resource::<Example>()
             .init_resource::<SceneReady>()
             .configure_sets(Update, (BenchSet::Input, BenchSet::Record, BenchSet::Draw).chain());
     }

@@ -1,5 +1,6 @@
 //! Draws the sample and items in different steps without a window, and saves pictures.
 //! `cargo run -p leather_render --example shots -- [folder] [states] [width] [views]`
+//! The view `cutout` is the view `card` without the bench. Its background is transparent.
 //! `states` and `views` are lists with commas, or `all`: `/tmp/shots whole,stitched 1600 near,low`.
 
 use std::path::Path;
@@ -16,7 +17,7 @@ use craft::{Gesture, ItemWork, PieceView};
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, ToolPose};
 use leather_core::{BenchEvent, PieceRecord, PieceSpec, Point, angle_along};
 use leather_render::{
-    Drawings, Extra, LampLight, LampPlace, LeatherLook, LeatherRenderPlugin, PieceDrawing,
+    Drawings, Extra, LampLight, LampPlace, LeatherLook, LeatherRenderPlugin, PieceDrawing, Table,
 };
 
 #[derive(Resource, Default)]
@@ -105,11 +106,12 @@ fn main() {
             ];
         }
         let mut views = views.to_vec();
-        if args.get(4).is_some_and(|list| list.contains("card")) {
+        if args.get(4).is_some_and(|list| list.contains("card") || list == "cutout") {
             // The drawings of a new item come in the next frame.
             app.update();
             app.update();
-            views.push(card_view(app.world().resource::<Drawings>()));
+            let (name, from, to) = card_view(app.world().resource::<Drawings>());
+            views.extend([(name, from, to), ("cutout", from, to)]);
             lift_lamp(app.world_mut(), &mut lamp);
         }
         for (view, from, to) in views {
@@ -118,6 +120,8 @@ fn main() {
             }
             *app.world_mut().get_mut::<Transform>(camera).unwrap() =
                 Transform::from_translation(from).looking_at(to, Vec3::Y);
+            let cutout = view == "cutout";
+            hide_bench(app.world_mut(), cutout);
             for _ in 0..600 {
                 app.update();
                 if app.world().resource::<SceneReady>().0 {
@@ -131,11 +135,29 @@ fn main() {
             }
             let path = Path::new(&folder).join(format!("{state}-{view}.png"));
             let before = app.world().resource::<Saved>().0;
-            app.world_mut().spawn(Screenshot::image(target.clone())).observe(save_to_disk(path));
+            let mut screenshot = app.world_mut().spawn(Screenshot::image(target.clone()));
+            if cutout {
+                screenshot.observe(move |captured: On<ScreenshotCaptured>| {
+                    let image = captured.image.clone().try_into_dynamic().expect("a picture");
+                    image.to_rgba8().save(&path).expect("the file of the picture");
+                });
+            } else {
+                screenshot.observe(save_to_disk(path));
+            }
             while app.world().resource::<Saved>().0 == before {
                 app.update();
             }
         }
+    }
+}
+
+fn hide_bench(world: &mut World, hide: bool) {
+    let mut tables = world.query_filtered::<&mut Visibility, With<Table>>();
+    for mut table in tables.iter_mut(world) {
+        *table = if hide { Visibility::Hidden } else { Visibility::Inherited };
+    }
+    if hide {
+        world.insert_resource(ClearColor(Color::NONE));
     }
 }
 

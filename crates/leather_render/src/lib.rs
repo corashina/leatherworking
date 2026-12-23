@@ -31,7 +31,6 @@ mod targets;
 mod thread;
 mod tint;
 mod tools;
-mod waste;
 mod zip;
 
 use bevy::prelude::*;
@@ -46,7 +45,7 @@ pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
 pub use notes::{Note, number_places};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 pub use pieces::{flat_meshes, leather_material, thread_material};
-pub use scene::{LampLight, LampPlace, WindowLight};
+pub use scene::{LampLight, LampPlace, Table, WindowLight};
 pub use still::StillItem;
 pub use thread::stitch_mesh;
 pub use tint::{MetalTint, Tint};

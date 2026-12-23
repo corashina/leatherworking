@@ -136,7 +136,7 @@ impl Trade<'_> {
         if let Some(name) = self.customer_name(save, work) {
             view.item.push_str(&format!(" for {name}"));
         }
-        if let Some(line) = self.color_line(save, work) {
+        if let Some(line) = self.wish_line(save, work) {
             view.note =
                 Some(view.note.take().map_or(line.clone(), |note| format!("{note} {line}")));
         }

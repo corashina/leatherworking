@@ -3,81 +3,65 @@
 use super::*;
 use crate::action::UiAction;
 use crate::nav::{ShopPage, ShopTab};
-use crate::widgets::{FocusKey, bar, column, list_choice, picture, row};
+use crate::widgets::{coins, list_choice, picture};
 
 /// The width of one column with prices.
-const PRICE_WIDTH: f32 = 134.0;
+const PRICE_WIDTH: f32 = 132.0;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    p.spawn((full_screen(), BackgroundColor(theme.palette.sheet))).with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            min_width: px(0),
-            padding: UiRect { left: px(48), right: px(36), top: px(32), bottom: px(32) },
-            ..column(theme.gap)
-        })
-        .with_children(|p| {
-            p.spawn(Node {
-                justify_content: JustifyContent::SpaceBetween,
-                flex_shrink: 0.0,
-                ..wrapped_row(theme.gap)
-            })
+    let tabs = |p: &mut ChildSpawnerCommands| {
+        p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+            for (name, tab) in [
+                ("Tools", ShopTab::Tools),
+                ("Leathers", ShopTab::Leathers),
+                ("Sell", ShopTab::Sell),
+            ] {
+                list_choice(p, theme, "tab", name, v.shop_page.tab == tab)
+                    .insert(Do::ShowGoods(ShopPage { tab, index: 0 }));
+            }
+            coins(p, theme, v.shop.coins);
+        });
+    };
+    page(p, v, Place::Shop, "Shop", tabs, |p| {
+        p.spawn(Node { flex_grow: 1.0, min_height: px(0), column_gap: px(theme.gap), ..default() })
             .with_children(|p| {
-                p.spawn(theme.text(TextStyle::Title, "Shop"));
-                place_buttons(p, theme, &v.stages, Place::Shop);
-            });
-            p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
-                for (name, tab) in [
-                    ("Tools", ShopTab::Tools),
-                    ("Leathers", ShopTab::Leathers),
-                    ("Sell", ShopTab::Sell),
-                ] {
-                    list_choice(p, theme, "tab", name, v.shop_page.tab == tab)
-                        .insert(Do::ShowGoods(ShopPage { tab, index: 0 }));
+                let paper = Node {
+                    flex_grow: 1.0,
+                    min_width: px(0),
+                    padding: UiRect::axes(px(24), px(20)),
+                    column_gap: px(theme.gap * 2.0),
+                    ..default()
+                };
+                p.spawn(paper_sheet(paper)).with_children(|p| match v.shop_page.tab {
+                    ShopTab::Tools => goods(p, v, &v.shop.tools),
+                    ShopTab::Leathers => goods(p, v, &v.shop.leathers),
+                    ShopTab::Sell => sell(p, v),
+                });
+                if v.shop.next.is_some() || v.shop.scrap.is_some() {
+                    let paper = Node {
+                        width: px(250),
+                        flex_shrink: 0.0,
+                        padding: UiRect::axes(px(22), px(20)),
+                        ..column(0.0)
+                    };
+                    p.spawn(paper_sheet(paper)).with_children(|p| side(p, v));
                 }
             });
-            p.spawn(Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme.gap * 2.0),
-                ..default()
-            })
-            .with_children(|p| match v.shop_page.tab {
-                ShopTab::Tools => goods(p, v, &v.shop.tools),
-                ShopTab::Leathers => goods(p, v, &v.shop.leathers),
-                ShopTab::Sell => sell(p, v),
-            });
-        });
-        p.spawn((
-            Node {
-                width: px(300),
-                height: percent(100),
-                flex_shrink: 0.0,
-                border: UiRect::left(px(theme.stroke)),
-                padding: UiRect::axes(px(28), px(28)),
-                ..column(0.0)
-            },
-            BorderColor::all(theme.palette.ink),
-        ))
-        .with_children(|p| side(p, v));
     });
 }
 
-/// The coins, the next tier and the free scrap.
+/// The next tier and the free scrap.
 fn side(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let shop = &v.shop;
     scroll_column(p, theme, "shop side", theme.gap * 1.5, |p| {
-        p.spawn(Node { flex_shrink: 0.0, ..column(0.0) }).with_children(|p| {
-            p.spawn(theme.soft_text(TextStyle::Body, "Coins"));
-            p.spawn(theme.text(TextStyle::Title, shop.coins.to_string()));
-        });
         if let Some(next) = &shop.next {
             p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
                 p.spawn(theme.text(TextStyle::Name, "Next items"));
                 p.spawn(theme.text(TextStyle::Body, next.text.clone()));
-                bar(p, theme, (100 * next.done.min(next.needed) / next.needed.max(1)) as u8, false);
+                let node = Node { width: percent(100), height: px(18), ..default() };
+                p.spawn((node, Skin::row(next.done, next.needed, 12, Ground::Paper)));
                 let line = format!("{} of {}", next.done, next.needed);
                 p.spawn(theme.soft_text(TextStyle::Small, line));
             });

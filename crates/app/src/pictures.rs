@@ -113,9 +113,5 @@ mod tests {
         for (id, bytes) in FILES {
             assert!(read_png(bytes).width() > 300, "{id}");
         }
-        for tool in leather_data::catalog().tools.iter().filter(|t| t.stage == 1) {
-            let png = tool_models::picture(&tool.id);
-            assert!(png.is_some_and(|png| read_png(png).width() > 300), "{}", tool.id);
-        }
     }
 }

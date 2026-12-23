@@ -289,6 +289,11 @@ impl ItemWork {
         self.log.last().expect("the log is never empty")
     }
 
+    /// The number of the current part of a step, from 0. See `units`.
+    pub(crate) fn current_unit(&self) -> usize {
+        self.log.len() - 1
+    }
+
     fn current_mut(&mut self) -> &mut StepLog {
         self.log.last_mut().expect("the log is never empty")
     }
@@ -718,6 +723,11 @@ impl ItemWork {
     /// `None` until the step is complete, and when the player skipped it.
     pub fn step_score(&self, step_id: &str) -> Option<u8> {
         self.scores_of(|step| step.id == step_id).first().map(|(_, score)| *score)
+    }
+
+    /// The id and the score of each complete step, in order. A skipped step is not in it.
+    pub fn step_scores(&self) -> Vec<(&'static str, u8)> {
+        self.scores().into_iter().map(|(step, score)| (step.id.as_str(), score)).collect()
     }
 
     /// `None` for a part that the item does not use, or that has no complete step yet.

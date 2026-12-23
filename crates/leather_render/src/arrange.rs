@@ -28,7 +28,6 @@ use crate::ring::ring_radius_mm;
 use crate::shaped::{close, edge_laces, plait};
 use crate::targets::{TargetMark, target_marks};
 use crate::tint::Tint;
-use crate::waste::waste;
 use crate::zip::zips;
 
 /// Uncut leather around the pattern.
@@ -306,21 +305,14 @@ pub fn arrange(work: &ItemWork) -> Drawings {
         let down = (part.place.rotation * Vec3::Y).y < -0.5;
         part.place.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
     });
-    let space = Space::of(&drawn);
-    let table_mm = caps.fold(space.bottom.min(0.0), f32::min);
+    let Space { low, high, bottom } = Space::of(&drawn);
+    let table_mm = caps.fold(bottom.min(0.0), f32::min);
     let on_centre = Drawings { pieces: stack, ..default() };
     let targets = target_marks(work, active, &on_centre);
-    let count = drawn.len();
-    add_waste(work, &job, &mut drawn);
-    let Space { low, high, .. } = space.with(Space::of(&drawn[count..]));
     let notes = notes(work, &drawn);
     let tint = Tint::of(work);
     let mut result = Drawings { pieces: drawn, targets, notes, fitted, table_mm, tint };
-    let sides = others.into_iter().map(|(mut drawn, fitted)| {
-        add_waste(work, &job, &mut drawn);
-        (drawn, fitted)
-    });
-    put_aside(&mut result, sides.collect(), low.x, high.x);
+    put_aside(&mut result, others, low.x, high.x);
     result
 }
 
@@ -385,28 +377,6 @@ impl Space {
             }
         })
     }
-
-    fn with(self, other: Self) -> Self {
-        Self {
-            low: self.low.min(other.low),
-            high: self.high.max(other.high),
-            bottom: self.bottom.min(other.bottom),
-        }
-    }
-}
-
-/// Puts the waste next to each piece that the player cut free in this step.
-fn add_waste(work: &ItemWork, job: &Job, drawn: &mut Vec<PieceDrawing>) {
-    let Some(Action::Cut { pieces }) = work.step().map(|s| &s.action) else { return };
-    let mut parts = Vec::new();
-    for drawing in drawn.iter().filter(|d| pieces.contains(&d.id) && d.view.cut_free) {
-        let windows = job.piece(&drawing.id).map_or(0, |p| p.cutouts.len());
-        parts.extend(waste(
-            drawing,
-            &drawing.extra.openings[..windows.min(drawing.extra.openings.len())],
-        ));
-    }
-    drawn.extend(parts);
 }
 
 /// True after the player completed the step.
@@ -948,18 +918,16 @@ mod tests {
     }
 
     #[test]
-    fn openings_and_waste_follow_the_cut() {
+    fn only_the_piece_stays_after_the_cut() {
         let mut work = before("luggage_tag", "veg_tan", "cut");
+        let front = |work: &ItemWork| arrange(work).pieces.into_iter().find(|p| p.id == "front");
         assert_eq!(arrange(&work).pieces.len(), 3);
+        assert!(!arrange(&work).targets.is_empty());
         play_step(&mut work, &Player::PERFECT);
+        assert_eq!(front(&work).unwrap().extra.openings.len(), 2);
         let drawings = arrange(&work);
-        let front = drawings.pieces.iter().find(|p| p.id == "front").unwrap();
-        assert_eq!(front.extra.openings.len(), 2);
-        let waste = drawings.pieces.iter().filter(|p| p.id.contains("waste")).count();
-        // Three frames in two halves, one window and three slots.
-        assert_eq!(waste, 10);
-        work.apply(Gesture::NextStep).unwrap();
-        assert!(arrange(&work).pieces.iter().all(|p| !p.id.contains("waste")));
+        assert_eq!(drawings.pieces.len(), 3, "the unused leather is gone");
+        assert!(drawings.targets.is_empty(), "a line that is cut has no more use");
     }
 
     #[test]

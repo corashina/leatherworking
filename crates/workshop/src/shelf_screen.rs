@@ -1,4 +1,4 @@
-//! The paper parts of the shelf: the title, a label for each item, and the pages.
+//! The parts in front of the shelf: the tabs, the title, a label for each item, and the pages.
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::picking::events::PointerClick;
@@ -6,15 +6,16 @@ use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
-use game_ui::screens::place_buttons;
+use game_ui::screens::{EDGE, place_buttons};
 use game_ui::view::{Shelf, ShelfItem, Stages};
-use game_ui::widgets::{ButtonLook, FocusKey, button, card, column, picture, row};
+use game_ui::widgets::{
+    ButtonLook, FocusKey, button, card, column, dark_panel, paper_sheet, picture, row,
+};
 use game_ui::{Do, Place, ScreenRoot, TextStyle, Theme, UiAction};
 use leather_core::ecs::BenchCamera;
 
 use crate::shelf::{ON_PAGE, Page, ShelfModels, Under, pages, place_of};
 
-const EDGE: f32 = 24.0;
 /// The paper of a photo. The picture on it has the shape of `SMALL_PHOTO`.
 const PRINT: Vec2 = Vec2::new(188.0, 132.0);
 const LABEL: f32 = 216.0;
@@ -55,29 +56,22 @@ pub(crate) fn build(
     }
     *unreadable = bad;
     let theme = &*theme;
-    let sheet = BackgroundColor(theme.palette.sheet);
     commands.entity(root).despawn_children().with_children(|p| {
-        p.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                right: px(0),
-                top: px(0),
-                padding: UiRect::axes(px(EDGE), px(14)),
-                border: UiRect::bottom(px(theme.stroke)),
-                justify_content: JustifyContent::SpaceBetween,
-                flex_wrap: FlexWrap::Wrap,
-                ..row(theme.gap)
-            },
-            BorderColor::all(theme.palette.ink),
-            sheet,
-        ))
-        .with_children(|p| {
-            p.spawn(theme.text(TextStyle::Title, "Your shelf"));
+        let top = Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::FlexStart,
+            column_gap: px(theme.gap),
+            ..default()
+        };
+        p.spawn((top, Pickable::IGNORE)).with_children(|p| {
+            place_buttons(p, theme, &stages, Place::Shelf);
             if last > 0 {
                 page_buttons(p, theme, page.0, shelf.items.len());
             }
-            place_buttons(p, theme, &stages, Place::Shelf);
         });
         if shelf.items.is_empty() {
             empty(p, theme);
@@ -97,18 +91,15 @@ pub(crate) fn build(
 }
 
 fn empty(p: &mut ChildSpawnerCommands, theme: &Theme) {
-    p.spawn((
-        Node {
-            margin: UiRect::all(auto()),
-            padding: UiRect::axes(px(34), px(28)),
-            align_items: AlignItems::Center,
-            ..column(theme.gap)
-        },
-        BackgroundColor(theme.palette.sheet),
-    ))
+    p.spawn(dark_panel(Node {
+        margin: UiRect::all(auto()),
+        padding: UiRect::axes(px(44), px(36)),
+        align_items: AlignItems::Center,
+        ..column(theme.gap)
+    }))
     .with_children(|p| {
-        p.spawn(theme.text(TextStyle::Heading, "The shelf is empty"));
-        p.spawn(theme.soft_text(TextStyle::Body, "Your finished items go here."));
+        p.spawn(theme.light_text(TextStyle::Heading, "The shelf is empty"));
+        p.spawn(theme.soft_light_text(TextStyle::Body, "Your finished items go here."));
         button(p, theme, ButtonLook::Main, "Make an item").insert(Do::Go(Place::Choose));
     });
 }
@@ -133,8 +124,12 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
             ..default()
         };
         p.spawn((Area(place), space, Pickable::IGNORE, Hovered::default())).with_children(|p| {
-            p.spawn((paper, BackgroundColor(theme.palette.sheet), Pickable::IGNORE))
-                .with_child(picture(theme, item.picture.as_ref(), percent(100), percent(100)));
+            p.spawn((paper_sheet(paper), Pickable::IGNORE)).with_child(picture(
+                theme,
+                item.picture.as_ref(),
+                percent(100),
+                percent(100),
+            ));
         });
     } else {
         let open = open.clone();
@@ -171,9 +166,15 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
 }
 
 fn page_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, items: usize) {
-    p.spawn(row(theme.gap)).with_children(|p| {
+    let node = Node {
+        flex_shrink: 0.0,
+        margin: UiRect { right: px(EDGE), top: px(12), ..default() },
+        padding: UiRect::axes(px(22), px(14)),
+        ..row(theme.gap)
+    };
+    p.spawn(dark_panel(node)).with_children(|p| {
         let (first, last) = (page * ON_PAGE + 1, ((page + 1) * ON_PAGE).min(items));
-        p.spawn(theme.text(TextStyle::Body, format!("{first} to {last} of {items}")));
+        p.spawn(theme.light_text(TextStyle::Body, format!("{first} to {last} of {items}")));
         let mut turn = |name: &str, to: usize| {
             button(p, theme, ButtonLook::Normal, name)
                 .observe(move |_: On<Activate>, mut page: ResMut<Page>| page.0 = to);

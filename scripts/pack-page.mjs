@@ -32,7 +32,7 @@ const start = `${marker}
           for (let read = await reader.read(); !read.done; read = await reader.read()) {
             chunks.push(read.value);
             here += read.value.length;
-            document.getElementById("loading").textContent = \`Loading \${Math.min(99, Math.round((100 * here) / ${packed.length}))}%\`;
+            document.getElementById("loading-text").textContent = \`Loading the workshop: \${Math.min(99, Math.round((100 * here) / ${packed.length}))}%\`;
           }
           return new Blob(chunks);
         };
