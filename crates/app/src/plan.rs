@@ -80,14 +80,17 @@ fn show_plan(
         Some(shop) => {
             add_shop(&mut new, &job, shop, &catalog.0, &now, &mut images);
         }
-        // Nothing is for sale, so the page shows the smallest sheet of the shop.
+        // Nothing is for sale, so the page shows the cheapest sheets of the shop.
         None => {
             new.ready = true;
             let (item, leather) = (&job.item.id, &job.leather.id);
             let best = trade::cheapest(&catalog.0, item, leather, Grade::Standard);
-            if let Some(best) = best.filter(|best| best.count == 1) {
+            if let Some(best) = best {
                 let size = catalog.0.prices().sheets[best.size];
-                let title = format!("You need a sheet of {}", units.size(size));
+                let title = match best.count {
+                    1 => format!("You need a sheet of {}", units.size(size)),
+                    count => format!("You need {count} sheets of {}", units.size(size)),
+                };
                 new.check = Some(own_sheet(&job, units, size, &[], None, title, &mut images));
             }
         }
@@ -294,7 +297,7 @@ fn own_place(
     Some((sheet.size_mm, sheet.used.clone(), Some(places)))
 }
 
-/// The answer without a choice: this sheet holds all pieces.
+/// The answer without a choice: this sheet holds all pieces, or some new sheets of this size do.
 fn own_sheet(
     job: &Job,
     units: Units,
@@ -305,13 +308,25 @@ fn own_sheet(
     images: &mut Assets<Image>,
 ) -> SheetCheck {
     let amount = job.amount();
+    let places_known = places.is_some();
     let places = places.map(|places| vec![places]);
     let (picture, numbers) = to_scale(job, &amount, size, used, places, units);
-    let part = (amount.pieces_mm2() / (size[0] * size[1]) * 100.0).round();
+    let pieces: Vec<SizeMm> = amount
+        .cuttings
+        .iter()
+        .flat_map(|cut| std::iter::repeat_n(cut.size_mm, cut.count))
+        .collect();
+    let count = if places_known { 1 } else { pack(&pieces, size).map_or(1, |sheets| sheets.len()) };
+    let area = size[0] * size[1] * count as f32;
+    let part = (amount.pieces_mm2() / area * 100.0).round();
+    let text = match count {
+        1 => format!("The sheet is {}. The pieces use {part}% of it.", units.size(size)),
+        _ => format!("The pieces use {part}% of the sheets."),
+    };
     SheetCheck {
         fits: true,
         title,
-        text: format!("The sheet is {}. The pieces use {part}% of it.", units.size(size)),
+        text,
         picture_size: picture.size().as_vec2(),
         picture: images.add(picture),
         numbers,

@@ -147,6 +147,9 @@ fn without_the_shop_the_page_shows_the_sizes_only() {
     open_plan(&mut app, "tote", "veg_tan");
     let page = plan(&app);
     assert!(page.ready && page.sheets.is_empty() && !page.pieces.is_empty(), "{page:?}");
+    open_plan(&mut app, "jacket", "lambskin_nappa");
+    let check = plan(&app).check.as_ref().unwrap();
+    assert!(check.fits && check.title.contains(" sheets of 90 x 60 cm"), "{check:?}");
 }
 
 #[test]
