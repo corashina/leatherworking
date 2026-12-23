@@ -15,6 +15,8 @@ struct SurfaceParams {
     kind: u32,
     pad_a: u32,
     pad_b: u32,
+    // The point of the tool in the space of the part. w: 1 when the player sees the work through it.
+    point: vec4<f32>,
 }
 
 // Each entry point sets this first.

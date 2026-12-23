@@ -3210,6 +3210,7 @@ dependencies = [
 name = "leather_render"
 version = "0.1.0"
 dependencies = [
+ "bench",
  "bevy",
  "craft",
  "leather_core",
