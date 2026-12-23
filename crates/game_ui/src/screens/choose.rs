@@ -14,7 +14,7 @@ const CELL: f32 = 126.0;
 /// Each second patch is lower by this distance.
 const WAVE: f32 = 22.0;
 const STARS: f32 = 26.0;
-/// The space below the line with the next thing of the workshop.
+/// The space below the top line.
 const LINE_SPACE: f32 = 8.0;
 /// The thread at the end of a row needs this space beside the patches.
 const TURN: f32 = 30.0;
@@ -45,12 +45,14 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             if v.stages.room_scene {
                 // The leather lies low, so the workshop shows above it.
                 node.flex_grow = 0.0;
-                let line = v.levels.next_thing().map_or(0.0, |_| Path::new(v).line + LINE_SPACE);
+                let line = if v.stages.levels { Path::new(v).line + LINE_SPACE } else { 0.0 };
                 node.height = px(Path::new(v).low_panel() + line);
                 node.margin.top = auto();
             }
             p.spawn(dark_panel(node)).with_children(|p| {
-                next_thing(p, v);
+                if v.stages.levels {
+                    top_line(p, v);
+                }
                 levels(p, v);
             });
         });
@@ -99,7 +101,7 @@ struct Path {
     cell: f32,
     name: f32,
     heading: f32,
-    /// The line with the next thing of the workshop.
+    /// The top line.
     line: f32,
 }
 
@@ -114,7 +116,7 @@ impl Path {
             // Large text needs two lines for a name.
             name: (if grow > 1.0 { 46.0 } else { 26.0 } * grow).round(),
             heading: (44.0 * grow).round(),
-            line: (30.0 * grow).round(),
+            line: (46.0 * grow).round(),
         }
     }
 
@@ -173,22 +175,46 @@ fn levels(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
+/// The mode at the right, and what the player gets for more stars at the left.
+fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let node = Node {
+        min_height: px(Path::new(v).line),
+        margin: UiRect::bottom(px(LINE_SPACE)),
+        flex_shrink: 0.0,
+        justify_content: JustifyContent::SpaceBetween,
+        ..row(12.0)
+    };
+    p.spawn(node).with_children(|p| {
+        if v.stages.free {
+            let text = Node { flex_shrink: 1.0, ..wrapped_row(12.0) };
+            p.spawn(text).with_children(|p| {
+                p.spawn(theme.light_text(TextStyle::Name, "Free mode"));
+                let line = "All levels, leathers and tools are open. You need no coins.";
+                p.spawn(theme.light_text(TextStyle::Body, line));
+            });
+        } else {
+            next_thing(p, v);
+        }
+        let label = if v.stages.free { "Back to my game" } else { "Free mode" };
+        p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..default() })
+            .with_children(|p| {
+                button(p, theme, ButtonLook::Normal, label)
+                    .insert(Do::Send(UiAction::SetFreeMode(!v.stages.free)));
+            });
+    });
+}
+
 /// How many stars are missing for the next thing of the workshop.
 fn next_thing(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let Some(thing) = v.levels.next_thing() else { return };
     let earned = v.levels.earned();
-    let node = Node {
-        min_height: px(Path::new(v).line),
-        margin: UiRect::bottom(px(LINE_SPACE)),
-        flex_shrink: 0.0,
-        ..wrapped_row(12.0)
-    };
-    p.spawn(node).with_children(|p| {
+    p.spawn(Node { flex_shrink: 1.0, ..wrapped_row(12.0) }).with_children(|p| {
         p.spawn(star(26.0, true, Ground::Dark));
         p.spawn(theme.light_text(TextStyle::Name, format!("{earned} of {} stars", thing.stars)));
-        let bar = Node { width: px(180), height: px(18), ..default() };
-        p.spawn((bar, Skin::row(earned, thing.stars, 14, Ground::Dark)));
+        let bar = Node { width: px(110), height: px(18), ..default() };
+        p.spawn((bar, Skin::row(earned, thing.stars, 9, Ground::Dark)));
         p.spawn(theme.light_text(TextStyle::Body, missing_stars(thing, earned)));
     });
 }

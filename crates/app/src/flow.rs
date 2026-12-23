@@ -11,7 +11,7 @@ use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
 use shop::Mode;
-use shop::ecs::{Save, SaveInput, ShopCatalog};
+use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
@@ -207,6 +207,7 @@ fn act(
     mut actions: MessageReader<UiAction>,
     mut gestures: MessageWriter<CraftInput>,
     mut saves: MessageWriter<SaveInput>,
+    mut loaded: MessageWriter<SaveOutput>,
     bench: Option<Res<Bench>>,
     mut game: Game,
 ) {
@@ -286,6 +287,13 @@ fn act(
             UiAction::MakeOrder(id) => {
                 let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
                 game.show_error(result);
+            }
+            // The names of the parts for the open work are different in the two modes.
+            UiAction::SetFreeMode(free) => {
+                if bench.is_none() {
+                    save::store_mode(&mut game.save.0, *free);
+                    loaded.write(SaveOutput::Loaded);
+                }
             }
             UiAction::PutBackOrder => game.trade.put_back_order(&mut game.save.0),
             UiAction::RefuseOrder(id) => {

@@ -1,6 +1,7 @@
 //! Plays the full game with its real plugins, but without a window or a graphics card.
 
 mod exercises;
+mod free;
 mod guide;
 mod orders;
 mod progress;

@@ -1,5 +1,5 @@
 //! Stars bring small things into the workshop. The list of things needs no place in the save: the
-//! number of stars gives it.
+//! number of stars gives it. In free mode the workshop has all things.
 
 use bevy::prelude::*;
 use game_ui::guide::Thing;
@@ -34,7 +34,11 @@ pub fn new(before: usize, now: usize) -> Vec<String> {
 
 pub fn show(progress: Res<Progress>, stages: Res<Stages>, mut room: ResMut<RoomThings>) {
     if progress.is_changed() || stages.is_changed() {
-        let stars = if stages.things { progress.stars() } else { 0 };
+        let stars = match (stages.things, stages.free) {
+            (false, _) => 0,
+            (true, false) => progress.stars(),
+            (true, true) => usize::MAX,
+        };
         let has = THINGS.iter().filter(|(needed, ..)| *needed <= stars);
         room.set_if_neq(RoomThings(has.map(|(_, id, _)| (*id).into()).collect()));
     }

@@ -112,6 +112,9 @@ impl Trade<'_> {
 
     /// The points of help from the tools in the current step.
     pub fn help_points(&self, save: &SaveGame, work: &ItemWork) -> f32 {
+        if self.stages.free && !is_exercise(work) {
+            return crate::tool_help::best_points(work, &self.catalog.0);
+        }
         if !self.has(work) {
             return 0.0;
         }
@@ -338,7 +341,9 @@ impl Trade<'_> {
 
     /// Nothing is on the bench after a load. The grade is for the unfinished item of the shop.
     pub fn close(&mut self, save: &SaveGame) {
-        *self.on_bench = OnBench { grade: save::read_grade(save), ..default() };
+        // Without the shop, a leather has no grade.
+        let grade = save::read_grade(save).filter(|_| self.is_open());
+        *self.on_bench = OnBench { grade, ..default() };
     }
 
     /// Reads which job the open work belongs to. False: the shop does not know this work.
