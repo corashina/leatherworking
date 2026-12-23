@@ -74,6 +74,17 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
             .map(|next| mark(short_line(next.at, next.angle_rad + FRAC_PI_2), true))
             .into_iter()
             .collect(),
+        Target::Design { piece, .. } if piece == active.id => {
+            let drawn = work.drawing().unwrap_or_default();
+            let stamps =
+                drawn.stamps.into_iter().map(|s| mark(short_line(s.at, s.angle_rad), true));
+            drawn.cuts.into_iter().map(|cut| mark(cut.path, true)).chain(stamps).collect()
+        }
+        Target::Ground { piece, ground } if piece == active.id => {
+            let mut outline = ground.outline;
+            outline.extend(outline.first().copied());
+            vec![mark(outline, false)]
+        }
         Target::Press { piece, line } if piece == active.id => vec![mark(line.to_vec(), false)],
         _ => Vec::new(),
     }

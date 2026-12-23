@@ -1,8 +1,10 @@
 //! Cover an edge, a surface or a fold line: glue, dye, sand, finish, press.
 
 use leather_core::{Point, distance_to_path, path_length, point_along, polygon_contains};
+use leather_data::Ground;
 use leather_data::shape::bounds;
 
+use crate::carve::GROUND_REACH_MM;
 use crate::log::{CoverLog, Dab, exact, exact_point};
 use crate::plan::{CoverTarget, Shape, surface_reach_mm};
 
@@ -35,7 +37,11 @@ pub struct Quality {
 impl CoverTarget {
     /// The radius of the tool.
     pub fn reach_mm(&self) -> f32 {
-        if self.shape.is_surface() { surface_reach_mm(&self.path) } else { 5.0 }
+        match self.shape {
+            Shape::Ground => GROUND_REACH_MM,
+            _ if self.shape.is_surface() => surface_reach_mm(&self.path),
+            _ => 5.0,
+        }
     }
 
     /// The distance between two tested places.
@@ -45,6 +51,9 @@ impl CoverTarget {
 
     /// How far the tool is from the target.
     pub fn distance(&self, p: Point) -> f32 {
+        if let Some(ground) = &self.ground {
+            return if ground.contains(p) { 0.0 } else { ground.distance_to_lines(p) };
+        }
         if !self.shape.is_surface() {
             return distance_to_path(p, &self.path);
         }
@@ -57,10 +66,12 @@ impl CoverTarget {
 
     /// Adds one coat position to the record.
     pub fn dab(&self, log: &mut CoverLog, at: Point, pressure: f32) {
+        let at = self.ground.as_ref().map_or(at, |ground| ground.guide(at));
+        let apart = if self.shape == Shape::Ground { 0.75 } else { 0.5 } * self.reach_mm();
         let new = Dab { at: exact_point(at), pressure: exact(pressure.clamp(0.0, 1.0)) };
         match log.dabs.0.last_mut() {
             // The tool did not move much: keep the higher pressure.
-            Some(last) if last.at.distance(new.at) < self.reach_mm() / 2.0 - 0.02 => {
+            Some(last) if last.at.distance(new.at) < apart - 0.02 => {
                 if new.pressure <= last.pressure {
                     return;
                 }
@@ -69,6 +80,22 @@ impl CoverTarget {
             _ => log.dabs.0.push(new),
         }
         log.full = self.is_full(log);
+    }
+
+    /// True when this coat needs a dab here. Only for a tool that rubs. With `even`, a place that
+    /// only the side of the tool touched also needs one.
+    pub fn fills_gap(&self, log: &CoverLog, at: Point, even: bool) -> bool {
+        if self.shape.is_press() || self.shape == Shape::Ground {
+            return false;
+        }
+        let reach = self.reach_mm();
+        let dabs = || log.dabs.0.iter().filter(|d| d.pressure >= MIN_PRESSURE);
+        if even && !dabs().any(|d| d.at.is_within(0.45 * reach, at)) {
+            return true;
+        }
+        let is_open =
+            |p: &Point| at.is_within(reach, *p) && !dabs().any(|d| d.at.is_within(reach, *p));
+        self.samples().iter().any(is_open)
     }
 
     /// The same as `covered(log) >= FULL`, but it stops early. It runs for each dab.
@@ -104,7 +131,12 @@ impl CoverTarget {
                     x: low.x + (high.x - low.x) * (i as f32 + 0.5) / columns as f32,
                     y: low.y + (high.y - low.y) * (j as f32 + 0.5) / rows as f32,
                 };
-                if polygon_contains(&self.path, p) {
+                // The stamp cannot go into a very narrow place.
+                const NARROW_MM: f32 = 0.7;
+                let is_open =
+                    |ground: &Ground| ground.contains(p) && ground.distance_to_lines(p) > NARROW_MM;
+                let is_free = self.ground.as_ref().is_none_or(is_open);
+                if is_free && polygon_contains(&self.path, p) {
                     samples.push(p);
                 }
             }

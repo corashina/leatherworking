@@ -2,12 +2,12 @@
 //! the right. Also the help panel at the left. The middle stays free for the work.
 
 use super::*;
-use crate::action::UiAction;
+use crate::action::{DesignChange, UiAction};
 use crate::enter::{Enter, Way};
 use crate::follow::{BubblePlace, Covers, HelpPlace};
 use crate::guide::{ToolSlot, ToolState};
-use crate::view::ColorChoice;
-use crate::widgets::{color_choice, list_choice, picture, rivet};
+use crate::view::{ColorChoice, DesignChoice};
+use crate::widgets::{card, color_choice, list_choice, picture, rivet};
 
 const BOARD: f32 = 540.0;
 /// The width of the colours and the letters.
@@ -222,13 +222,16 @@ fn amount(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
-/// The colours and the letters of this step, on a small paper at the left.
+/// The letters, the colours and the designs of this step, on a small paper at the left.
 fn choices(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let step = &v.step;
     // The help has the same place.
     let help = v.screens.is_open(Panel::Help);
-    if help || step.letters.is_none() && step.colors.colors.is_empty() {
+    let nothing = step.letters.is_none()
+        && step.colors.colors.is_empty()
+        && step.designs.designs.is_empty();
+    if help || nothing {
         return;
     }
     let node = Node {
@@ -250,6 +253,9 @@ fn choices(p: &mut ChildSpawnerCommands, v: &Views) {
         if !step.colors.colors.is_empty() {
             colors(p, theme, &step.colors);
         }
+        if !step.designs.designs.is_empty() {
+            designs(p, theme, &step.designs);
+        }
     });
 }
 
@@ -270,6 +276,40 @@ fn colors(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &ColorChoice) {
                 None => list_choice(p, theme, key, &swatch.name, current),
             }
             .insert(Do::Send(UiAction::SelectColor(swatch.id.clone())));
+        }
+    });
+}
+
+/// The pictures of the designs, with the name of the current one and its buttons.
+fn designs(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &DesignChoice) {
+    let current = choice.designs.iter().find(|d| Some(&d.id) == choice.selected.as_ref());
+    let name = current.map_or("select one".into(), |d| d.name.to_lowercase());
+    p.spawn(theme.text(TextStyle::Name, format!("Design: {name}")));
+    p.spawn(wrapped_row(8.0)).with_children(|p| {
+        for design in &choice.designs {
+            let node = Node { padding: UiRect::all(px(5)), flex_shrink: 0.0, ..default() };
+            let is_current = Some(&design.id) == choice.selected.as_ref();
+            card(p, theme, &design.name, is_current, node, |p| {
+                p.spawn(picture(theme, design.picture.as_ref(), px(60), px(45)));
+            })
+            .insert((
+                FocusKey(format!("Design {}", design.name)),
+                Do::Send(UiAction::SelectDesign(design.id.clone())),
+            ));
+        }
+    });
+    p.spawn(wrapped_row(8.0)).with_children(|p| {
+        use DesignChange::*;
+        for (can, label, change) in [
+            (choice.can_be_smaller, "Smaller", Smaller),
+            (choice.can_be_larger, "Larger", Larger),
+            (choice.can_turn, "Turn left", TurnLeft),
+            (choice.can_turn, "Turn right", TurnRight),
+        ] {
+            if can {
+                button(p, theme, ButtonLook::Normal, label)
+                    .insert(Do::Send(UiAction::ChangeDesign(change)));
+            }
         }
     });
 }

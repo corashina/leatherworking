@@ -17,7 +17,7 @@ use crate::easy::steady;
 use crate::follow::{Stroke, blade};
 use crate::goal::{CurrentGoal, Goal};
 use crate::hit::{force, hit_place};
-use crate::place::{Drag, put_others_aside};
+use crate::place::{DesignDrag, Drag, put_others_aside};
 use crate::pull::{Pull, needle_place};
 use crate::rub::{Rub, edge_angle, is_near};
 use crate::{Ui, ease, screen_to_leather};
@@ -47,6 +47,7 @@ pub struct Hand {
 /// What the tool does while the player holds the left button.
 enum Action {
     Place(Drag),
+    Design(DesignDrag),
     Follow(Stroke),
     Hit { at: Point, held_s: f32 },
     Pull(Pull),
@@ -103,6 +104,9 @@ impl Hand {
         let Some(goal) = desk.goal.as_ref().as_ref() else { return };
         self.action = match &goal.target {
             Target::Layout { .. } => pointer.and_then(|p| Drag::new(p, desk)).map(Action::Place),
+            Target::Design { .. } => {
+                pointer.and_then(|p| DesignDrag::new(p, goal)).map(Action::Design)
+            }
             Target::Paths(_) => Some(Action::Follow(Stroke::default())),
             Target::Hits(_) => {
                 pointer.and_then(|p| hit_place(p, goal)).map(|at| Action::Hit { at, held_s: 0.0 })
@@ -112,6 +116,7 @@ impl Hand {
             }
             Target::Edge(_)
             | Target::Area { .. }
+            | Target::Ground { .. }
             | Target::Press { .. }
             | Target::PressArea { .. } => Some(Action::Rub(Rub::default())),
         };
@@ -127,6 +132,7 @@ impl Hand {
             (Some(Action::Rub(rub)), _) => rub.move_to(pointer, desk),
             (Some(Action::Pull(pull)), Some(p)) => pull.move_to(p),
             (Some(Action::Place(drag)), Some(p)) => drag.move_to(p),
+            (Some(Action::Design(drag)), Some(p)) => drag.move_to(p),
             _ => {}
         }
     }
@@ -154,11 +160,22 @@ impl Hand {
 
     /// Lifts the tool without a hit or a stitch. All other work stays.
     fn stop(&mut self, desk: &mut Desk) {
-        if let Some(Action::Place(drag)) = &mut self.action {
-            drag.release(desk);
+        match &mut self.action {
+            Some(Action::Place(drag)) => drag.release(desk),
+            Some(Action::Design(drag)) => drag.send(desk),
+            _ => {}
         }
         if self.action.take().is_some() {
             desk.send(Gesture::Lift);
+        }
+    }
+
+    /// The new place of the pattern or the design that the player drags.
+    fn send_place(&mut self, desk: &mut Desk) {
+        match &mut self.action {
+            Some(Action::Place(drag)) => drag.send(desk),
+            Some(Action::Design(drag)) => drag.send(desk),
+            _ => {}
         }
     }
 
@@ -180,7 +197,7 @@ impl Hand {
                 (pointer, edge_angle(pointer, goal), 0.0, rub.pressure(goal))
             }
             (Some(Action::Place(drag)), _) => (pointer, drag.turn_rad(), READY_MM, 1.0),
-            (_, Target::Layout { .. }) => (pointer, 0.0, READY_MM, 0.0),
+            (_, Target::Layout { .. } | Target::Design { .. }) => (pointer, 0.0, READY_MM, 0.0),
             (_, Target::Paths(_)) => {
                 let (at, angle) = blade(pointer, false, goal);
                 (at, angle, READY_MM, 0.0)
@@ -198,6 +215,7 @@ impl Hand {
                 _,
                 Target::Edge(_)
                 | Target::Area { .. }
+                | Target::Ground { .. }
                 | Target::Press { .. }
                 | Target::PressArea { .. },
             ) => (pointer, edge_angle(pointer, goal), lift(is_near(pointer, goal)), 0.0),
@@ -210,7 +228,7 @@ impl Hand {
 fn hit_depth_mm(goal: &Goal) -> f32 {
     match goal.kind {
         StepKind::PunchSeam | StepKind::PunchRound => goal.top_mm,
-        StepKind::Stamp => goal.top_mm * 0.3,
+        StepKind::Stamp | StepKind::Decorate => goal.top_mm * 0.3,
         _ => 0.0,
     }
 }
@@ -276,13 +294,14 @@ pub fn use_tool(
         (hand.step, hand.turn_rad, hand.hit) = (step, 0.0, None);
     }
     let turn = f32::from(keys.pressed(KeyCode::KeyA)) - f32::from(keys.pressed(KeyCode::KeyD));
-    if active && !matches!(hand.action, Some(Action::Place(_))) {
+    if active && !matches!(hand.action, Some(Action::Place(_) | Action::Design(_))) {
         hand.turn_rad += turn * TURN_RAD_PER_S * seconds;
     }
     match &mut hand.action {
         Some(Action::Hit { held_s, .. }) => *held_s += seconds,
         Some(Action::Rub(rub)) => rub.hold(seconds, &mut desk),
         Some(Action::Place(drag)) if keys.just_pressed(KeyCode::KeyR) => drag.turn(90.0),
+        Some(Action::Design(drag)) if keys.just_pressed(KeyCode::KeyR) => drag.turn_lines(1.0),
         _ => {}
     }
 
@@ -294,11 +313,11 @@ pub fn use_tool(
                 hand.move_to(pointer, &mut desk);
             }
             WindowEvent::CursorLeft(_) if hand.action.is_none() => hand.cursor = None,
-            WindowEvent::MouseWheel(wheel) => {
-                if let Some(Action::Place(drag)) = &mut hand.action {
-                    drag.turn_lines(wheel_lines(wheel));
-                }
-            }
+            WindowEvent::MouseWheel(wheel) => match &mut hand.action {
+                Some(Action::Place(drag)) => drag.turn_lines(wheel_lines(wheel)),
+                Some(Action::Design(drag)) => drag.turn_lines(wheel_lines(wheel)),
+                _ => {}
+            },
             WindowEvent::MouseButtonInput(input) => {
                 match (input.button, input.state.is_pressed()) {
                     // A drag that started on the leather continues over a sheet.
@@ -330,9 +349,7 @@ pub fn use_tool(
         }
     }
     // One place in each frame is sufficient for the picture.
-    if let Some(Action::Place(drag)) = &mut hand.action {
-        drag.send(&mut desk);
-    }
+    hand.send_place(&mut desk);
 
     // Enter on a button of the interface is for that button.
     let on_button = focus.and_then(|f| f.get()).is_some_and(|entity| !windows.contains(entity));

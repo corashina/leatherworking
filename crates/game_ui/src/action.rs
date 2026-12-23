@@ -72,4 +72,16 @@ pub enum UiAction {
     TakeTool(Id),
     /// Show exactly what to do now: the tool, and its movement on the leather. A second one stops it.
     ShowMe,
+    /// Put this design on the leather. This is the `id` of a `DesignView`.
+    SelectDesign(Id),
+    ChangeDesign(DesignChange),
+}
+
+/// A change of the design on the leather. The player moves it with the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesignChange {
+    Smaller,
+    Larger,
+    TurnLeft,
+    TurnRight,
 }

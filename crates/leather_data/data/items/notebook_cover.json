@@ -242,6 +242,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [80, 8], "area_mm": [110, 110]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This is the front of the closed cover.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body", "flap_l", "flap_r", "loop"], "coats": 2},
       "tools": ["wool_dauber"],

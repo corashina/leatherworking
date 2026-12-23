@@ -263,6 +263,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "pocket", "at": [-47, -8], "area_mm": [150, 100]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The large pocket shows the design.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {
         "do": "dye",

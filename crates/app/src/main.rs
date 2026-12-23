@@ -2,6 +2,7 @@
 
 mod aim;
 mod cutouts;
+mod designs;
 mod exercises;
 mod flow;
 mod guide;

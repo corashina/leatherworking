@@ -14,6 +14,7 @@ use character::PlayerLook;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::robot::Player;
 use craft::{Gesture, ItemWork};
+use game_ui::action::DesignChange;
 use game_ui::view::{Catalog, Choice, HelpView, Notice, ResultView, Shelf, Stages, StepView};
 use game_ui::{Place, Screens, Settings, UiAction};
 use leather_data::ColorUse;
@@ -312,6 +313,41 @@ fn the_player_selects_the_colours() {
 }
 
 #[test]
+fn the_player_selects_a_design_and_changes_it() {
+    let mut app = game();
+    start(&mut app, "notebook_cover", "veg_tan");
+    play_to(&mut app, "decorate");
+    let choice = |app: &App| app.world().resource::<StepView>().designs.clone();
+    let first = choice(&app);
+    assert_eq!((first.designs.len(), first.selected), (leather_data::DESIGNS.len(), None));
+    assert!(first.designs.iter().all(|d| !d.name.is_empty()));
+    assert!(!first.can_turn && !app.world().resource::<StepView>().can_go_next);
+    act(&mut app, UiAction::SelectDesign("house".into()));
+    act(&mut app, UiAction::ChangeDesign(DesignChange::Larger));
+    assert_eq!(choice(&app).selected, None);
+
+    act(&mut app, UiAction::SelectDesign("star".into()));
+    let selected = choice(&app);
+    assert_eq!(selected.selected.as_deref(), Some("star"));
+    assert!(selected.can_be_smaller && !selected.can_be_larger && selected.can_turn);
+    act(&mut app, UiAction::ChangeDesign(DesignChange::Smaller));
+    act(&mut app, UiAction::ChangeDesign(DesignChange::TurnRight));
+    assert!(choice(&app).can_be_larger);
+    // A new design keeps the size and the turn, but a pattern does not turn.
+    act(&mut app, UiAction::SelectDesign("heart".into()));
+    let craft::Target::Design { laid: Some((id, laid)), .. } = work(&app).target() else {
+        panic!()
+    };
+    assert_eq!((id.as_str(), laid.turn_deg), ("heart", 345.0));
+    assert!(laid.scale < 1.0);
+    act(&mut app, UiAction::SelectDesign("basket".into()));
+    assert!(!choice(&app).can_turn);
+    play_to(&mut app, "dye");
+    assert_eq!(work(&app).decorations(), ["basket"]);
+    assert!(choice(&app).designs.is_empty());
+}
+
+#[test]
 fn the_robot_does_not_play_to_a_step_that_does_not_come() {
     let mut app = game();
     start(&mut app, "key_fob", "veg_tan");
@@ -392,6 +428,17 @@ fn a_save_that_the_browser_cannot_read_does_not_stop_the_game() {
     assert_eq!(notice(&app), "", "the player closed the line");
     start(&mut app, "key_fob", "veg_tan");
     assert_eq!(place(&app), Place::Bench);
+}
+
+#[test]
+fn a_new_game_removes_the_line_about_a_wrong_file() {
+    let mut app = game();
+    app.world_mut().write_message(SaveOutput::ImportFailed("not a save".into()));
+    settle(&mut app);
+    assert_eq!(notice(&app), "not a save");
+    app.world_mut().write_message(SaveOutput::Loaded);
+    settle(&mut app);
+    assert_eq!(notice(&app), "");
 }
 
 #[test]
