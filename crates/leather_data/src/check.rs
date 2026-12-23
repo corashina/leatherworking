@@ -22,7 +22,8 @@ pub fn problems(c: &Catalog) -> Vec<String> {
     ids("leather", c.leathers.iter().map(|x| &x.id), &mut out);
     ids("tool", c.tools.iter().map(|x| &x.id), &mut out);
     ids("hardware", c.hardware.iter().map(|x| &x.id), &mut out);
-    ids("item", c.items.iter().map(|x| &x.id), &mut out);
+    let exercises = || c.exercises.iter().map(|x| &x.item);
+    ids("item", c.items.iter().chain(exercises()).map(|x| &x.id), &mut out);
     for kind in StepKind::ALL {
         match c.help.get(&kind) {
             None => out.push(format!("help: {kind:?} is missing")),
@@ -67,9 +68,12 @@ pub fn problems(c: &Catalog) -> Vec<String> {
             ));
         }
     }
-    for item in &c.items {
+    for item in c.items.iter().chain(exercises()) {
         let mut own = Vec::new();
         check_item(c, item, &mut own);
+        if let Some(exercise) = c.exercise(&item.id) {
+            check_exercise(exercise, &mut own);
+        }
         own.sort();
         own.dedup();
         out.extend(own.into_iter().map(|p| format!("{}: {p}", item.id)));
@@ -122,6 +126,8 @@ fn check_item(c: &Catalog, item: &Item, out: &mut Vec<String>) {
         match named.remove(l.id.as_str()) {
             Some(1) => {}
             Some(_) => out.push(format!("leather {} is named more than one time", l.id)),
+            // The game selects the scrap.
+            None if c.exercise(&item.id).is_some() => {}
             None => out.push(format!("leather {} is not named", l.id)),
         }
     }
@@ -150,6 +156,17 @@ fn check_item(c: &Catalog, item: &Item, out: &mut Vec<String>) {
             check_job(c, &job, &mut own);
             out.extend(own.into_iter().map(|p| format!("[{}] {p}", suits.leather)));
         }
+    }
+}
+
+/// The player does the last steps.
+fn check_exercise(exercise: &Exercise, out: &mut Vec<String>) {
+    language("goal", &exercise.goal, out);
+    let steps = &exercise.item.steps;
+    let first = steps.len().saturating_sub(exercise.practise.len());
+    let last = steps[first..].iter().map(|s| &s.id);
+    if exercise.practise.is_empty() || !last.eq(&exercise.practise) {
+        out.push("`practise` must name the last steps".into());
     }
 }
 
@@ -412,6 +429,13 @@ impl<'a, 'b> Walk<'a, 'b> {
             }
             self.step(step);
         }
+        if steps.first().is_none_or(|s| s.action.kind() != StepKind::ChooseLeather) {
+            self.out.push("the first step must be choose_leather".into());
+        }
+        // An exercise stops after its technique.
+        if self.c.exercise(&self.job.item.id).is_some() {
+            return;
+        }
         let mut missing = Vec::new();
         let mut all = |what: &str, done: &BTreeSet<&str>, ids: Vec<&str>| {
             missing.extend(
@@ -439,9 +463,6 @@ impl<'a, 'b> Walk<'a, 'b> {
         let edge = self.job.suits.edge;
         if edge != Edge::Raw && !self.methods.contains(format!("{edge:?}").as_str()) {
             self.out.push(format!("no step finishes an edge with {edge:?}"));
-        }
-        if steps.first().is_none_or(|s| s.action.kind() != StepKind::ChooseLeather) {
-            self.out.push("the first step must be choose_leather".into());
         }
     }
 
@@ -872,6 +893,14 @@ mod tests {
             let found = problems(&catalog);
             assert!(found.iter().any(|p| p.contains(expected)), "{expected}: {found:?}");
         }
+    }
+
+    #[test]
+    fn an_exercise_practises_its_last_steps() {
+        let mut catalog = Catalog::load().unwrap();
+        catalog.exercises[0].practise = vec!["mark".into()];
+        let found = problems(&catalog);
+        assert_eq!(found, ["practice_straight_cut: `practise` must name the last steps"]);
     }
 
     #[test]

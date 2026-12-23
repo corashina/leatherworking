@@ -1,0 +1,72 @@
+{
+  "practise": ["sand", "bevel", "burnish"],
+  "goal": "The two layers look like one, and the edge is smooth.",
+  "item": {
+    "id": "practice_edge",
+    "name": "Smooth edge",
+    "tier": 6,
+    "stage": 3,
+    "about": "Sand, bevel and burnish the edge of two layers.",
+    "new_skill": "Finish an edge in the correct order.",
+    "minutes": 3,
+    "size_mm": [90, 50, 4],
+    "worn_at": "not_worn",
+    "leathers": [{"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [90, 50]},
+        "place": {"at": [0, 0], "layer": 0}
+      },
+      {
+        "id": "back",
+        "name": "Second layer",
+        "material": {"main": "outer"},
+        "outline": {"rect": [90, 50]},
+        "place": {"at": [0, 0], "layer": -1}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap", "back"]}, "tools": []},
+      {
+        "id": "mark",
+        "action": {"do": "mark", "pieces": ["scrap", "back"]},
+        "tools": ["scratch_awl", "steel_ruler"]
+      },
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap", "back"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "glue",
+        "action": {"do": "glue", "join": ["scrap", "back"], "edges": [{"piece": "back"}], "width_mm": 6, "wait_min": 10},
+        "tools": ["glue_brush"]
+      },
+      {
+        "id": "sand",
+        "action": {"do": "sand", "edges": [{"piece": "scrap", "from": [45, 25], "to": [-45, 25]}]},
+        "tools": ["sanding_stick"]
+      },
+      {
+        "id": "bevel",
+        "action": {"do": "bevel", "edges": [{"piece": "scrap", "from": [45, 25], "to": [-45, 25]}]},
+        "tools": ["edge_beveler"]
+      },
+      {
+        "id": "burnish",
+        "action": {
+          "do": "finish_edge",
+          "edges": [{"piece": "scrap", "from": [45, 25], "to": [-45, 25]}],
+          "method": "burnish",
+          "coats": 1
+        },
+        "tools": ["wood_burnisher", "water_sponge"]
+      }
+    ]
+  }
+}

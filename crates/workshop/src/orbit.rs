@@ -30,6 +30,8 @@ pub(crate) struct View {
 }
 
 const FIRST: View = View { yaw: 0.4, pitch: 0.42, zoom: 1.0 };
+/// From here, the player sees all marks of an exercise.
+const ABOVE: View = View { yaw: 0.0, pitch: 1.15, zoom: 1.0 };
 
 #[derive(Resource)]
 pub(crate) struct Orbit {
@@ -105,6 +107,9 @@ pub(crate) fn turn(
     {
         orbit.centre = (low + high) / 2.0;
         orbit.radius = ((high - low).length() / 2.0).max(1.0);
+        if orbit.now.is_none() && !drawings.notes.is_empty() {
+            orbit.wanted = ABOVE;
+        }
     }
     let either = [MouseButton::Left, MouseButton::Right];
     orbit.clicked = None;

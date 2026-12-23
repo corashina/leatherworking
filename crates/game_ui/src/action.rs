@@ -53,4 +53,6 @@ pub enum UiAction {
     ImportSave,
     /// The player said yes: the current game is lost.
     NewGame,
+    /// Start an exercise on a scrap of leather. The bench is open now.
+    StartExercise(Id),
 }

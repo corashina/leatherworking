@@ -440,7 +440,9 @@ fn large_text_keeps_the_buttons_in_their_row() {
         let node = app.world().get::<ComputedNode>(entity).unwrap();
         app.world().get::<UiGlobalTransform>(entity).unwrap().translation.x + node.size().x * 0.5
     };
-    for place in [Place::Choose, Place::Bench, Place::Result, Place::Shelf, Place::Shop] {
+    let places =
+        [Place::Choose, Place::Bench, Place::Result, Place::Shelf, Place::Shop, Place::Exercises];
+    for place in places {
         app.world_mut().resource_mut::<Screens>().go(place);
         settle(&mut app);
         let mut buttons = app.world_mut().query::<(Entity, &FocusKey, &ChildOf)>();
@@ -462,4 +464,27 @@ fn the_player_can_continue_the_item_on_the_bench() {
     }
     let started = UiAction::Start { item: "fob".into(), leather: "veg".into() };
     assert_eq!(app.world().resource::<Sent>().0, [started]);
+}
+
+#[test]
+fn an_exercise_starts_and_can_be_done_again() {
+    let mut app = game();
+    let view = ExerciseView { id: "holes".into(), name: "Even holes".into(), ..default() };
+    app.world_mut().resource_mut::<Exercises>().0 = vec![view];
+    for key in ["Exercises", "exercise holes"] {
+        click(&mut app, key);
+    }
+    assert!(screens(&app).bench_is_active());
+    *app.world_mut().resource_mut::<ResultView>() =
+        ResultView { exercise: Some(ExerciseResult::default()), ..default() };
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    assert!(control(&mut app, "Put on shelf").is_none(), "an exercise does not go on the shelf");
+    click(&mut app, "Again");
+    let sent = [UiAction::StartExercise("holes".into()), UiAction::MakeAgain];
+    assert_eq!(app.world().resource::<Sent>().0, sent);
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    click(&mut app, "Other exercises");
+    assert_eq!(screens(&app).place(), Place::Exercises);
 }

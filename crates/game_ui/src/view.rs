@@ -150,6 +150,44 @@ pub struct ResultView {
     pub practice: bool,
     /// `None` when the 3D item itself is behind the screen.
     pub picture: Option<Handle<Image>>,
+    /// Only after an exercise. Then the screen shows this and not the parts.
+    pub exercise: Option<ExerciseResult>,
+}
+
+/// What an exercise shows. The marks on the leather have the numbers of `changes`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExerciseResult {
+    /// What was good.
+    pub good: Option<String>,
+    /// The good part has a mark on the leather.
+    pub good_is_marked: bool,
+    /// The most important change is first.
+    pub changes: Vec<ChangeView>,
+    /// The best quality before this time. `None` after the first time.
+    pub best_before: Option<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangeView {
+    /// What the leather shows.
+    pub text: String,
+    /// What to do the next time.
+    pub change: String,
+}
+
+/// The exercises that the player can select.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Exercises(pub Vec<ExerciseView>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExerciseView {
+    pub id: Id,
+    pub name: String,
+    /// What a good result looks like.
+    pub goal: String,
+    pub picture: Option<Handle<Image>>,
+    /// The best quality until now, 0..=100.
+    pub best: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

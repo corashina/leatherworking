@@ -1,5 +1,6 @@
 //! A test player. It uses only the public targets, so it can also play through the real plugins.
-//! It stops the program with a message when the work does not continue. Do not use it in the game.
+//! It stops the program with a message when the work does not continue. The game uses it only for the
+//! steps that an exercise prepares. The tests play all exercises.
 
 use leather_core::{
     Point, angle_along, distance_to_path, path_length, point_along, polygon_contains,

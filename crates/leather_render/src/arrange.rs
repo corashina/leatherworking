@@ -22,6 +22,7 @@ use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::kept::{formed_edge, front_of, views};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
+use crate::notes::{Note, notes};
 use crate::piece_mesh::Turned;
 use crate::ring::ring_radius_mm;
 use crate::targets::{TargetMark, target_marks};
@@ -56,6 +57,8 @@ pub struct PieceDrawing {
 pub struct Drawings {
     pub pieces: Vec<PieceDrawing>,
     pub targets: Vec<TargetMark>,
+    /// After an exercise: what was good and what to change.
+    pub notes: Vec<Note>,
     /// The rings, buckles, rivets and all other parts that the player does not make.
     pub fitted: Vec<Fitted>,
     /// The top of the bench is here: 0 or less.
@@ -292,7 +295,8 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     let count = drawn.len();
     add_waste(work, &job, &mut drawn);
     let Space { low, high, .. } = space.with(Space::of(&drawn[count..]));
-    let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
+    let notes = notes(work, &drawn);
+    let mut result = Drawings { pieces: drawn, targets, notes, fitted, table_mm };
     let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)

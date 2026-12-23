@@ -1,0 +1,41 @@
+{
+  "practise": ["stamp"],
+  "goal": "The letters are straight, in one line and equally deep.",
+  "item": {
+    "id": "practice_letters",
+    "name": "Stamp letters",
+    "tier": 6,
+    "stage": 3,
+    "about": "Stamp your initials on damp leather.",
+    "new_skill": "Hold a stamp straight and hit it one time.",
+    "minutes": 1,
+    "size_mm": [90, 50, 2],
+    "worn_at": "not_worn",
+    "leathers": [{"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [90, 50]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "stamp",
+        "action": {"do": "stamp", "piece": "scrap", "at": [0, 0], "area_mm": [22, 8], "what": "initials"},
+        "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"]
+      }
+    ]
+  }
+}
