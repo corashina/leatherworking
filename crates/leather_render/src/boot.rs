@@ -4,10 +4,11 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
-use leather_core::{Point, path_length, point_along};
+use leather_core::{Point, nearest_on_path, path_length, point_along};
 use leather_data::{Job, Piece, shape::bounds};
 
 use crate::arrange::PieceDrawing;
+use crate::assembly::line_piece;
 use crate::fold::{mm, world};
 use crate::form::{Skin, mirrored};
 use crate::garment::{add_second, trim, v};
@@ -46,6 +47,8 @@ const LACED_MM: f32 = 9.0;
 const HEEL_FRONT: f32 = -68.0;
 const FLAT_FROM: f32 = 25.0;
 const EDGE_MM: f32 = 12.0;
+/// A hole nearer to the seam than this is a hole of the seam.
+const NEAR_SEAM_MM: f32 = 2.0;
 /// Half of the distance between the two boots.
 const ASIDE_MM: f32 = 72.0;
 /// The part of the row for the shape.
@@ -146,8 +149,9 @@ impl Last {
         let mut ring = vec![Point { x: self.width(back + 4.0).0, y: back }];
         let mut z = back;
         loop {
-            // Small steps where the back is round.
-            z += if z < back + 16.0 { 0.8 } else { STEP_MM };
+            // Small steps where the back and the toe are round.
+            let is_round = z < back + 16.0 || z > HALF_INSOLE_MM as f32 - 20.0;
+            z += if is_round { 0.8 } else { STEP_MM };
             let half = self.half(z, height);
             if z > 142.0 || (half <= 0.1 && z > back + 30.0) {
                 break;
@@ -164,10 +168,15 @@ impl Last {
         Vec3::new(self.width(z).0 + x * side, up, z)
     }
 
-    /// The height of the foot at a place from above.
-    fn height(&self, x: f32, z: f32) -> f32 {
-        let part = (x.abs() / self.width(z).1.max(0.1)).clamp(0.0, 1.0);
-        on_line(&TOP, z).max(0.0) * (1.0 - part.powf(ROUND)).powf(1.0 / ROUND)
+    /// The height of the front of the foot. `out`: the part of the way from its top to the sole.
+    /// It is exactly 0.0 at the sole, also where the toe is round.
+    fn front_height(&self, z: f32, out: f32) -> f32 {
+        let down = |out: f32| (1.0 - out.powf(ROUND)).max(0.0).powf(1.0 / ROUND);
+        // The top line has the same round end. Without it, the line stays high up to the toe.
+        let toe = TOP[TOP.len() - 1][0];
+        let z = z.min(toe - 3.0);
+        let on_top = ((z - FRONT_TOP) / (toe - FRONT_TOP)).max(0.0);
+        on_line(&TOP, z) / down(on_top) * down(out)
     }
 
     /// The side piece goes from the back seam to the laces. `side`: 1.0 for the outer side.
@@ -250,7 +259,7 @@ impl Last {
                 // The part behind the centre goes back below the tongue.
                 let behind = (p.y - FRONT_AT).max(0.0);
                 let z = z - behind * 0.8;
-                self.place(x, self.height(x, z) - below, z, 1.0)
+                self.place(x, self.front_height(z, out) - below, z, 1.0)
             },
         )
     }
@@ -292,13 +301,31 @@ pub fn close_boots(job: &Job, others: &mut Vec<Vec<&Piece>>, group: &mut Vec<Pie
         .iter()
         .filter_map(|id| job.seam(id))
         .flat_map(|seam| &seam.lines)
-        .filter_map(|line| Some((vec![crate::assembly::line_piece(line).into()], job.line(line)?)))
+        .filter_map(|line| Some((vec![line_piece(line).into()], job.line(line)?)))
         .collect();
     group.iter_mut().for_each(|drawing| trim(drawing, &joins, EDGE_MM));
 
-    // The side pieces show their seams with the front piece. The front piece does not show them again.
+    // The side pieces show their seams with the front piece. The front piece does not show them
+    // again, and it does not show the part behind them.
+    let on_vamp = |seam: &str| -> Option<Vec<Point>> {
+        let line = &job.seam(seam)?.lines[0];
+        let find = |id: &str| group.iter().find(|d| d.id == id).map(|d| mm(d.place));
+        let to_vamp = find("vamp")?.inverse() * find(line_piece(line))?;
+        let moved = |p: &Point| {
+            let at = to_vamp * Vec3::new(p.x, 0.0, -p.y);
+            Point { x: at.x, y: -at.z }
+        };
+        Some(job.line(line)?.iter().map(moved).collect())
+    };
+    let joins: Vec<_> = ["join_out", "join_in"].iter().filter_map(|id| on_vamp(id)).collect();
     if let Some(vamp) = group.iter_mut().find(|d| d.id == "vamp") {
-        let below_side = |p: &Point| p.x.abs() > 30.0 && p.y > -10.0;
+        let below_side = |p: &Point| {
+            let on_side = joins.iter().filter(|line| line[0].x * p.x > 0.0);
+            let near = on_side.filter_map(|line| nearest_on_path(*p, line));
+            let near = near.min_by(|a, b| a.distance_mm.total_cmp(&b.distance_mm));
+            near.is_some_and(|hit| hit.distance_mm < NEAR_SEAM_MM || p.y > hit.at.y)
+                && p.x.abs() > 30.0
+        };
         vamp.view.holes.retain(|hole| !below_side(&hole.at));
         vamp.view.stitches.retain(|(a, b, _)| !below_side(a) && !below_side(b));
         vamp.view.lines.retain(|(_, line)| !line.iter().any(below_side));
@@ -435,7 +462,24 @@ mod tests {
     use leather_core::ecs::MM_TO_WORLD;
     use leather_data::catalog;
 
+    use super::*;
     use crate::finished;
+    use crate::form::Form;
+
+    #[test]
+    fn the_front_piece_goes_down_to_the_sole_at_the_toe() {
+        let job = catalog().job("ankle_boots", "pull_up").unwrap();
+        let last = Last::of(&job).unwrap();
+        let outline = &job.piece("vamp").unwrap().outline.0;
+        let mut form = Form::default();
+        form.skin(Isometry3d::IDENTITY, last.vamp(outline));
+        // The part of the outline in front of the side pieces.
+        for p in outline.iter().filter(|p| p.y < -20.0) {
+            let at = form.place(Vec3::new(p.x, 0.0, -p.y)).0.translation;
+            let above = at.y - last.ground(at.z) - last.sole;
+            assert!((-6.0..3.0).contains(&above), "{above} mm above the sole at {p:?}");
+        }
+    }
 
     #[test]
     fn a_pair_of_boots_has_the_size_of_two_feet() {
