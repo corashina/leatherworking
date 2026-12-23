@@ -1,6 +1,6 @@
 // The surfaces of the later leathers. All lengths are in mm.
 // `leathers.rs` gives the numbers of each leather. `look.rs` has the same list of kinds.
-import leather_render::shaders::noise::{hash2, value, fbm, visible};
+import leather_render::shaders::noise::{hash2, value, soft, fbm, visible};
 
 const PEBBLE: u32 = 1u;
 const FINE: u32 = 2u;
@@ -165,7 +165,7 @@ fn fine_grain(at: Place) -> Surface {
     out.height -= hole * 0.012;
     // Long soft lines from the neck of the animal.
     let line = value(vec2<f32>(q.x * 0.06, q.y * 0.42), s + 70u);
-    let there = smoothstep(0.50, 0.80, value(at.p * 0.06 + 5.0, s + 71u));
+    let there = smoothstep(0.50, 0.80, soft(at.p * 0.06 + 5.0, s + 71u));
     let neck = there * (1.0 - smoothstep(0.0, 0.10, abs(line - 0.5)));
     out.height -= neck * 0.007;
     out.deep = clamp(hole * 0.75 + (1.0 - cell) * 0.10 * place * seen + (1.0 - slow) * 0.05 * place * wide_seen + neck * 0.05, 0.0, 1.0);
@@ -327,7 +327,7 @@ fn shell(at: Place) -> Surface {
 fn patent(at: Place) -> Surface {
     let s = at.seed;
     var out: Surface;
-    out.height = (value(at.p * 0.10, s + 60u) - 0.5) * 0.12 + (value(at.p * 0.27, s + 61u) - 0.5) * 0.035 + (value(at.p * 0.8, s + 64u) - 0.5) * 0.0034;
+    out.height = (soft(at.p * 0.10, s + 60u) - 0.5) * 0.12 + (soft(at.p * 0.27, s + 61u) - 0.5) * 0.035 + (soft(at.p * 0.8, s + 64u) - 0.5) * 0.0034 * visible(0.9, at.pixel);
     // A few grains of dust below the coating.
     let c = vec2<i32>(floor(at.p / 7.0));
     let h = hash2(c, s + 65u);

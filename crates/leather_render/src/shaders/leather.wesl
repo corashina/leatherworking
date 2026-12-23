@@ -4,7 +4,7 @@ import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
-import leather_render::shaders::noise::{hash2, value, fbm, visible};
+import leather_render::shaders::noise::{hash2, value, soft, fbm, visible};
 import leather_render::shaders::edge::cut_side;
 import leather_render::shaders::surfaces::{Place, surface, drops, NAP, HAIR, SHELL, PATENT, RAWHIDE};
 
@@ -117,7 +117,7 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     // A stronger warp would pull the pores into dashes.
     let turn = mat2x2<f32>(0.906, 0.423, -0.423, 0.906);
     let q = turn * (p + slow * 1.5 + mid * 0.42);
-    let strength = 0.6 + 0.8 * value(p * 0.23, s + 7u);
+    let strength = 0.6 + 0.8 * soft(p * 0.23, s + 7u);
 
     var out: Grain;
     out.tone = 1.0;
@@ -130,7 +130,7 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     let tiny = value(q * vec2<f32>(5.2, 6.4), s + 5u) + value(turn * q * 9.0, s + 6u) * 0.6 - 0.8;
     out.height += tiny * 0.0048 * strength * visible(0.15, pixel);
 
-    let share = params.pores * (0.45 + 0.7 * value(p * 0.21, s + 13u));
+    let share = params.pores * (0.45 + 0.7 * soft(p * 0.21, s + 13u));
     let large = pores(q, vec2<f32>(0.36, 0.44), 0.043, share, s + 11u) * visible(0.11, pixel);
     let small = pores(q + 3.7, vec2<f32>(0.27, 0.31), 0.030, share, s + 14u) * visible(0.08, pixel);
     out.pore = max(large, small * 0.6);
@@ -143,7 +143,7 @@ fn grain(p: vec2<f32>, pixel: f32) -> Grain {
     }
 
     // A few long wrinkles, almost parallel, in some places only.
-    let place = smoothstep(0.52, 0.80, value(p * 0.075 + 5.0, s + 17u));
+    let place = smoothstep(0.52, 0.80, soft(p * 0.075 + 5.0, s + 17u));
     let w = value(vec2<f32>(q.x * 0.07, q.y * 0.55 + mid.x * 0.12), s + 18u);
     out.wrinkle = place * (1.0 - smoothstep(0.0, 0.085, abs(w - 0.5))) * visible(0.25, pixel);
     out.height -= out.wrinkle * 0.009;
@@ -388,7 +388,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             dark = 0.30 * exp(-d * d / 0.03);
         }
 
-        let worn = value(p * 0.31, params.seed + 23u);
+        let worn = soft(p * 0.31, params.seed + 23u);
         var color = base * (1.0 - g0.wrinkle * 0.05) * (1.0 + g0.scar * 0.09);
         color *= 1.0 + (value(p * 3.1, params.seed + 24u) - 0.5) * 0.06 * visible(0.3, pixel);
         if params.surface == 0u {
@@ -405,14 +405,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.76, 0.68, 0.60), max(m0.press * 0.75, dark));
         color = mix(color, vec3<f32>(0.80, 0.69, 0.58) * color, m0.line);
         // Wax and oil move away from a bend, so the leather becomes light there.
-        let handled = smoothstep(0.50, 0.78, fbm(p * 0.075 + 17.0, params.seed + 26u)) * 0.30;
+        // Hands and use move it too: large clouds with soft sides.
+        let cloud = p + (vec2<f32>(soft(p * 0.05, params.seed + 30u), soft(p * 0.05 + 21.0, params.seed + 31u)) - 0.5) * 11.0;
+        let hand = fbm(cloud * vec2<f32>(0.026, 0.036) + 17.0, params.seed + 26u);
+        let handled = pow(smoothstep(0.36, 0.86, hand), 1.6) * 0.34;
         let uneven = 0.75 + 0.5 * (fbm(p * 0.6, params.seed + 27u) - 0.5);
         let bend = select(0.0, in.uv_b.x, zone < 0.5);
         let light = params.wax * clamp(max(max(bend, m0.fold), handled + m0.line * 0.5) * uneven, 0.0, 1.0);
         color = mix(color, color * vec3<f32>(3.6, 3.0, 2.4), light);
         if params.nap > 0.0 {
             // The short fibres lie in different directions, as after a hand moved over them.
-            let brushed = fbm(p * vec2<f32>(0.10, 0.17) + 5.0, params.seed + 28u) - 0.5;
+            let stroke = p + (vec2<f32>(soft(p * 0.03, params.seed + 32u), soft(p * 0.03 + 21.0, params.seed + 33u)) - 0.5) * 8.0;
+            let brushed = fbm(mat2x2<f32>(0.93, 0.37, -0.37, 0.93) * stroke * vec2<f32>(0.055, 0.12) + 5.0, params.seed + 28u) - 0.5;
             let fuzz = value(p * vec2<f32>(5.0, 8.0), params.seed + 29u) - 0.5;
             color *= 1.0 + brushed * 0.42 + fuzz * 0.14 * visible(0.15, pixel);
             color *= mix(vec3<f32>(1.0), vec3<f32>(0.42, 0.33, 0.27), g0.pore);
@@ -455,7 +459,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.material.perceptual_roughness = shine;
         pbr.material.base_color = vec4<f32>(color, 1.0);
         pbr.material.reflectance = vec3<f32>(mix(shows, 0.55, on.glue) * (1.0 - inside) * (1.0 - 0.55 * params.nap));
-        pbr.N = normalize(n - (x_axis * slope.x + y_axis * slope.y) * 1.25);
+        // A little shorter than 1. If not, a place that faces the camera can become a black dot.
+        pbr.N = 0.9999 * normalize(n - (x_axis * slope.x + y_axis * slope.y) * 1.25);
         let open = (1.0 - g0.wrinkle * 0.08) * (1.0 - g0.pore * 0.5) * (1.0 - inside * 0.9);
         pbr.diffuse_occlusion = vec3<f32>(open);
         pbr.specular_occlusion = open;
