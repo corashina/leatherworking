@@ -465,7 +465,7 @@ fn in_the_shop(tab: nav::ShopTab) -> App {
     };
     app.insert_resource(ShopView { coins: 30, tools: vec![awl, locked], ..default() });
     let item = |id: &str, offer| ShelfItem { id: id.into(), offer, ..default() };
-    app.insert_resource(Shelf { items: vec![item("1", None), item("2", Some(34))] });
+    app.insert_resource(Shelf { items: vec![item("1", None), item("2", Some(34))], ..default() });
     app.insert_resource(nav::ShopPage { tab, index: 0 });
     app.world_mut().resource_mut::<Screens>().go(Place::Shop);
     settle(&mut app);
@@ -487,6 +487,26 @@ fn the_player_sells_an_item_from_the_shelf() {
     assert!(control(&mut app, "sell 1").is_none());
     click(&mut app, "Sell");
     assert_eq!(app.world().resource::<Sent>().0, [UiAction::SellItem("2".into())]);
+}
+
+#[test]
+fn a_button_on_the_shelf_opens_the_list_of_sold_items() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Screens>().go(Place::Shelf);
+    settle(&mut app);
+    assert!(control(&mut app, "Sold items").is_none(), "nothing is sold");
+    let fob = SoldItem { name: "Sold key fob".into(), price: 34, ..default() };
+    app.insert_resource(Shelf { sold: vec![fob], ..default() });
+    settle(&mut app);
+    let shows = |app: &mut App| {
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).any(|text| text.0 == "Sold key fob")
+    };
+    assert!(!shows(&mut app), "a sold item is not on the shelf");
+    click(&mut app, "Sold items");
+    assert!(screens(&app).is_open(Panel::Sold) && shows(&mut app));
+    click(&mut app, "Close");
+    assert!(screens(&app).panels().is_empty() && !shows(&mut app));
 }
 
 #[test]

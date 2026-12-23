@@ -6,7 +6,7 @@ use craft::ecs::Bench;
 use game_ui::view::*;
 use leather_data::catalog as data;
 use shop::ecs::{Save, ShopCatalog};
-use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel};
+use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel, customers};
 
 use crate::flow::FlowSet;
 use crate::orders::{order_line, show_order_offer, show_orders};
@@ -386,11 +386,12 @@ fn stock_line(shop: &Shop, catalog: &shop::Catalog, leather: &str) -> Option<Str
     (!have.is_empty()).then(|| format!("You have: {}.", have.join(", ")))
 }
 
-/// The newest item is first. A sold item stays only when it has a photo.
+/// The newest item is first. A sold item without a photo shows the picture of its kind.
 fn show_shelf(
     known: Res<Known>,
     save: Res<Save>,
     catalog: Res<ShopCatalog>,
+    pictures: Res<Pictures>,
     mut photos: ResMut<Photos>,
     mut images: ResMut<Assets<Image>>,
     mut view: ResMut<Shelf>,
@@ -399,22 +400,31 @@ fn show_shelf(
     let is_new = known.is_changed() || photos.is_changed();
     let Some(shop) = known.0.as_ref().filter(|_| is_new) else { return };
     let photos = photos.bypass_change_detection();
-    let shown = shop.made().iter().rev().filter(|made| {
-        made.sold_for.is_none() || save.0.part(&shop::photo_part(made.id)).is_some()
-    });
-    view.items = shown
-        .map(|made| ShelfItem {
-            id: made.id.to_string(),
-            name: trade::item_name(&made.item),
-            leather: data()
-                .leather(&made.leather)
-                .map_or_else(|| made.leather.clone(), |l| l.name.to_lowercase()),
-            quality: made.quality,
-            picture: photos.get(&save.0, made.id, &mut images),
-            sold: made.sold_for.is_some(),
-            offer: shop.offer(&catalog.0, made.id).ok(),
-        })
-        .collect();
+    let mut shelf = Shelf::default();
+    for made in shop.made().iter().rev() {
+        let name = trade::item_name(&made.item);
+        let leather = data()
+            .leather(&made.leather)
+            .map_or_else(|| made.leather.clone(), |l| l.name.to_lowercase());
+        let quality = made.quality;
+        let picture = photos.get(&save.0, made.id, &mut images);
+        if let Some(price) = made.sold_for {
+            let customer = made.customer.as_ref().and_then(|id| customers().get(id));
+            shelf.sold.push(SoldItem {
+                name,
+                leather,
+                quality,
+                picture: picture.or_else(|| pictures.get(&made.item)),
+                price,
+                buyer: customer.map_or_else(|| "the shop".into(), |c| c.name.clone()),
+            });
+        } else {
+            let offer = shop.offer(&catalog.0, made.id).ok();
+            let id = made.id.to_string();
+            shelf.items.push(ShelfItem { id, name, leather, quality, picture, offer });
+        }
+    }
+    *view = shelf;
 }
 
 /// `views` fills the other parts of the result.
