@@ -67,7 +67,7 @@ impl Drawings {
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
         let parts = self.fitted.iter().flat_map(|part| match &part.what {
-            What::Zip(zip) => zip.tapes.iter().flatten().map(|(at, _)| *at * MM_TO_WORLD).collect(),
+            What::Zip(zip) => zip.tapes.iter().flatten().map(|at| at.teeth * MM_TO_WORLD).collect(),
             What::Clip | What::Lace(_) => Vec::new(),
             // The nails are in the heel.
             What::Hardware(id) if id == "heel_nails" => Vec::new(),
@@ -92,9 +92,8 @@ impl Drawings {
         for part in &mut self.fitted {
             if let What::Zip(zip) = &mut part.what {
                 let place = mm(to);
-                for (at, out) in zip.tapes.iter_mut().flatten() {
-                    *at = place * *at;
-                    *out = to.rotation * *out;
+                for at in zip.tapes.iter_mut().flatten() {
+                    *at = at.moved(place);
                 }
             } else {
                 part.place = to * part.place;
@@ -280,7 +279,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     // Some rivets have a cap below the leather.
     let caps = fitted.iter().map(|part| {
         if let What::Zip(zip) = &part.what {
-            let low = zip.tapes.iter().flatten().map(|(at, _)| at.y - 1.6);
+            let low = zip.tapes.iter().flatten().map(|at| at.teeth.y - 1.6);
             return low.fold(0.0, f32::min);
         }
         let down = (part.place.rotation * Vec3::Y).y < -0.5;

@@ -256,7 +256,14 @@ fn flap_lean(job: &Job, fold: &Fold) -> Option<(f32, f32)> {
     };
     let front = job.piece(front)?;
     let folds = job.folds().filter(|f| f.piece == *pocket).map(|f| f.line[0][1].abs());
-    let deep = 2.0 * folds.fold(0.0, f32::max) + 3.0 * job.thickness_mm(front);
+    // The lining of the flap lies between the flap and the pocket. The flap also bends at the edge
+    // of the pocket, so the lining needs its space two times.
+    let lining = job.steps().find_map(|s| match &s.action {
+        Action::AddLining { piece, lining, .. } if *piece == fold.piece => job.piece(lining),
+        _ => None,
+    });
+    let layers = 3.0 * job.thickness_mm(front) + 2.0 * lining.map_or(0.0, |l| job.thickness_mm(l));
+    let deep = 2.0 * folds.fold(0.0, f32::max) + layers + 4.0 * FLAP_GAP_MM;
     let lines = job.seams().filter(|s| s.lines.iter().any(|l| line_piece(l) == pocket));
     let on_front = lines
         .flat_map(|s| &s.lines)
@@ -264,8 +271,14 @@ fn flap_lean(job: &Job, fold: &Fold) -> Option<(f32, f32)> {
         .filter_map(|l| job.line(l))
         .flatten();
     let top = on_front.map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+    // The pocket goes up above the end of its seam.
+    let face = joins().find(|(panel, to)| *panel == pocket && **to != front.id)?.1;
+    let seams = job.seams().flat_map(|s| &s.lines).filter(|l| line_piece(l) == face);
+    let ends = seams.filter_map(|l| job.line(l)).flatten();
+    let end = ends.map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+    let over = bounds(&job.piece(face)?.outline.0).1.y - end;
     let (_, high) = bounds(&front.outline.0);
-    let down = Vec2::new(deep, (high.y - top).max(1.0));
+    let down = Vec2::new(deep, (high.y - top - over).max(1.0));
     Some((down.length() + fold.radius_mm, down.x.atan2(down.y)))
 }
 
@@ -401,5 +414,49 @@ fn caps(job: &Job, group: &[PieceDrawing], fitting: &Fitting, caps: &mut Vec<Fit
             Quat::from_rotation_arc(Vec3::Y, up)
         };
         add(world(Isometry3d::new(end.unwrap_or(start), turn)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use craft::robot::{Player, finish};
+
+    use super::*;
+    use crate::finished;
+
+    /// The space between the pocket and the flap in front of it, at each place of the pocket edge.
+    fn space_behind_flap(leather: &str) -> Vec<f32> {
+        let mut work = ItemWork::start("satchel", leather, "AB").unwrap();
+        finish(&mut work, &Player::PERFECT);
+        let done = finished(&work).item;
+        let on = |id: &str, places: &[Point]| -> Vec<Vec3> {
+            let piece = done.pieces.iter().find(|p| p.id == id).unwrap();
+            let sides = [0.0, piece.view.thickness_mm];
+            let place = |p| mm(piece.place) * Vec3::from(piece.extra.form.place(p).0.translation);
+            places
+                .iter()
+                .flat_map(|p| sides.map(|mm| Vec3::new(p.x, mm, -p.y)))
+                .map(place)
+                .collect()
+        };
+        let line = |y: f32| (-13..=13).map(move |i| Point { x: i as f32 * 10.0, y });
+        let flap: Vec<Point> = (200..510).flat_map(|i| line(i as f32 / 2.0)).collect();
+        let flap = [on("back", &flap), on("back_lining", &flap)].concat();
+        let edge: Vec<Point> = (0..12).flat_map(|i| line(85.0 - i as f32 * 4.0)).collect();
+        let space = |p: &Vec3| {
+            let near = flap.iter().filter(|q| (q.y - p.y).abs() < 0.6 && (q.x - p.x).abs() < 6.0);
+            near.map(|q| q.z - p.z).fold(f32::INFINITY, f32::min)
+        };
+        on("pocket", &edge).iter().map(space).filter(|space| space.is_finite()).collect()
+    }
+
+    #[test]
+    fn the_pocket_does_not_come_through_the_flap() {
+        for leather in ["veg_tan", "pull_up", "water_buffalo"] {
+            let spaces = space_behind_flap(leather);
+            assert!(!spaces.is_empty());
+            let least = spaces.into_iter().fold(f32::INFINITY, f32::min);
+            assert!((0.3..2.5).contains(&least), "{leather}: {least} mm");
+        }
     }
 }

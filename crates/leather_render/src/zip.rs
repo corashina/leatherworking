@@ -14,10 +14,32 @@ use crate::piece_mesh::Builder;
 /// The tapes lie on the leather. All places are on the bench, in mm.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Zip {
-    /// One line for each tape: the teeth, and the direction from the teeth to the leather.
-    pub tapes: Vec<Vec<(Vec3, Vec3)>>,
+    pub tapes: Vec<Vec<TapeAt>>,
     /// The slider is at the end of the first tape, when the zip is complete.
     pub slider: bool,
+}
+
+/// A place on the tape. It goes from the teeth to the edge of the leather, and then lies on the
+/// inner side of the leather.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TapeAt {
+    pub teeth: Vec3,
+    /// The direction from the teeth to the leather.
+    pub out: Vec3,
+    pub edge: Vec3,
+    /// The direction from the edge into the leather.
+    pub inward: Vec3,
+}
+
+impl TapeAt {
+    pub fn moved(&self, place: Isometry3d) -> Self {
+        Self {
+            teeth: place * self.teeth,
+            out: place.rotation * self.out,
+            edge: place * self.edge,
+            inward: place.rotation * self.inward,
+        }
+    }
 }
 
 const TAPE_MM: f32 = 14.0;
@@ -56,16 +78,19 @@ pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
             let tape = (0..line.len()).map(|i| {
                 let in_leather = side(i) * sign;
                 let teeth = place(v(i) - in_leather * TEETH_MM);
-                (teeth, (place(v(i)) - teeth).normalize_or(Vec3::X))
+                let edge = place(v(i));
+                let inner = place(v(i) + in_leather * (TAPE_MM - TEETH_MM));
+                let out = (edge - teeth).normalize_or(Vec3::X);
+                TapeAt { teeth, out, edge, inward: (inner - edge).normalize_or(out) }
             });
             tapes.push(tape.collect::<Vec<_>>());
         }
     }
     tapes.retain(|t| t.len() > 1);
     // Two tapes that are near to each other are the two halves of one zip.
-    let apart = |a: &[(Vec3, Vec3)], b: &[(Vec3, Vec3)]| {
-        let near = |p: &Vec3| b.iter().map(|q| q.0.distance(*p)).fold(f32::INFINITY, f32::min);
-        near(&a[a.len() / 2].0).min(near(&a[0].0))
+    let apart = |a: &[TapeAt], b: &[TapeAt]| {
+        let near = |p: Vec3| b.iter().map(|q| q.teeth.distance(p)).fold(f32::INFINITY, f32::min);
+        near(a[a.len() / 2].teeth).min(near(a[0].teeth))
     };
     let mut zips = Vec::new();
     while !tapes.is_empty() {
@@ -77,7 +102,7 @@ pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
         close(&mut pair);
         // A closed zip that goes away from the player has its slider at the far end.
         let first = &mut pair[0];
-        let along = first[first.len() - 1].0 - first[0].0;
+        let along = first[first.len() - 1].teeth - first[0].teeth;
         if along.z > 0.5 * along.length() {
             first.reverse();
         }
@@ -89,24 +114,23 @@ pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
 }
 
 /// The teeth of the two tapes meet in the middle, where the edges are near to each other.
-fn close(tapes: &mut [Vec<(Vec3, Vec3)>]) {
+fn close(tapes: &mut [Vec<TapeAt>]) {
     /// The slider can pull edges together from this distance.
     const NEAR_MM: f32 = 40.0;
     let [first, second] = tapes else { return };
-    let to_middle = |tape: &[(Vec3, Vec3)], other: &[(Vec3, Vec3)]| -> Vec<(Vec3, Vec3)> {
+    let to_middle = |tape: &[TapeAt], other: &[TapeAt]| -> Vec<TapeAt> {
         let near = |p: Vec3| {
-            let places = other.iter().map(|q| q.0);
+            let places = other.iter().map(|q| q.teeth);
             places.min_by(|a, b| a.distance(p).total_cmp(&b.distance(p))).unwrap_or(p)
         };
-        let moved = |(teeth, out): &(Vec3, Vec3)| {
-            let meets = near(*teeth);
-            if meets.distance(*teeth) > NEAR_MM {
-                return (*teeth, *out);
+        let moved = |at: &TapeAt| {
+            let meets = near(at.teeth);
+            if meets.distance(at.teeth) > NEAR_MM {
+                return *at;
             }
-            let middle = teeth.midpoint(meets);
-            let leather = *teeth + *out * TEETH_MM;
-            let out = (leather - middle).normalize_or(*out);
-            (middle + out * 0.4, out)
+            let middle = at.teeth.midpoint(meets);
+            let out = (at.edge - middle).normalize_or(at.out);
+            TapeAt { teeth: middle + out * 0.4, out, ..*at }
         };
         tape.iter().map(moved).collect()
     };
@@ -114,12 +138,18 @@ fn close(tapes: &mut [Vec<(Vec3, Vec3)>]) {
     let [a, b] = [&*first, &*second].map(|tape| {
         let mut parts = Vec::new();
         for pair in tape.windows(2) {
-            let count = (pair[0].0.distance(pair[1].0) / 4.0).ceil().max(1.0) as usize;
+            let (from, to) = (pair[0], pair[1]);
+            let count = (from.teeth.distance(to.teeth) / 4.0).ceil().max(1.0) as usize;
             parts.extend((0..count).map(|i| {
                 let part = i as f32 / count as f32;
                 // At the end of a zip in a window, the two directions can be opposite.
-                let out = pair[0].1.lerp(pair[1].1, part).normalize_or(pair[0].1);
-                (pair[0].0.lerp(pair[1].0, part), out)
+                let turn = |a: Vec3, b: Vec3| a.lerp(b, part).normalize_or(a);
+                TapeAt {
+                    teeth: from.teeth.lerp(to.teeth, part),
+                    out: turn(from.out, to.out),
+                    edge: from.edge.lerp(to.edge, part),
+                    inward: turn(from.inward, to.inward),
+                }
             }));
         }
         parts.extend(tape.last());
@@ -135,14 +165,12 @@ pub fn zip_meshes(zip: &Zip) -> Vec<(Mesh, Metal)> {
         add_tape(&mut tape, line);
         add_teeth(&mut teeth, line, side % 2 == 1);
     }
-    if let (true, Some([.., (before, _), (end, out)])) =
-        (zip.slider, zip.tapes.first().map(|t| &t[..]))
-    {
-        let ahead = (*end - *before).normalize_or(Vec3::X);
-        let up = out.cross(ahead).normalize_or(Vec3::Y);
+    if let (true, Some([.., before, end])) = (zip.slider, zip.tapes.first().map(|t| &t[..])) {
+        let ahead = (end.teeth - before.teeth).normalize_or(Vec3::X);
+        let up = end.out.cross(ahead).normalize_or(Vec3::Y);
         let up = if up.y < 0.0 { -up } else { up };
         let turn = Quat::from_mat3(&Mat3::from_cols(ahead, up, ahead.cross(up)));
-        let place = Isometry3d::new(*end - ahead * 8.0, turn);
+        let place = Isometry3d::new(end.teeth - ahead * 8.0, turn);
         block(
             &mut teeth,
             place * Isometry3d::from_translation(Vec3::Y * 2.0),
@@ -166,49 +194,59 @@ pub fn zip_meshes(zip: &Zip) -> Vec<(Mesh, Metal)> {
     vec![(tape.build(), Metal::Cloth), (teeth.build(), Metal::Brass)]
 }
 
-fn add_tape(mesh: &mut Builder, line: &[(Vec3, Vec3)]) {
+fn add_tape(mesh: &mut Builder, line: &[TapeAt]) {
+    /// Some cloth always lies on the leather, because the seam holds it.
+    const ON_LEATHER_MM: f32 = 3.0;
     let n = line.len();
     if n < 2 {
         return;
     }
-    let ahead =
-        |i: usize| (line[(i + 1).min(n - 1)].0 - line[i.saturating_sub(1)].0).normalize_or(Vec3::X);
-    // The two faces of the cloth.
-    for face in [1.0, -1.0] {
+    let ahead = |i: usize| {
+        let (from, to) = (line[i.saturating_sub(1)], line[(i + 1).min(n - 1)]);
+        (to.edge - from.edge).normalize_or((to.teeth - from.teeth).normalize_or(Vec3::X))
+    };
+    // From the teeth to the edge, and from the edge into the leather.
+    let free = |at: &TapeAt| (at.teeth + at.out * 0.6, at.edge);
+    let held = |at: &TapeAt| {
+        let rest = (TAPE_MM - at.teeth.distance(at.edge)).max(ON_LEATHER_MM);
+        (at.edge, at.edge + at.inward * rest)
+    };
+    let mut strip = |ends: &dyn Fn(&TapeAt) -> (Vec3, Vec3), face: f32| {
         let first = mesh.len();
-        for (i, (at, out)) in line.iter().enumerate() {
-            let up = out.cross(ahead(i)).normalize_or(Vec3::Y);
-            let up = if up.y < 0.0 { -up } else { up } * face;
-            for mm in [0.6, TAPE_MM] {
-                mesh.add((*at + *out * mm + up * 0.3) * MM_TO_WORLD, up, [0.0; 2], [0.0; 2]);
+        for (i, at) in line.iter().enumerate() {
+            let (from, to) = ends(at);
+            let up = (to - from).cross(ahead(i)).normalize_or(Vec3::Y) * face;
+            for p in [from, to] {
+                mesh.add((p + up * 0.3) * MM_TO_WORLD, up, [0.0; 2], [0.0; 2]);
             }
         }
         for i in 0..n as u32 - 1 {
             let k = first + 2 * i;
-            let up = {
-                let i = i as usize;
-                line[i].1.cross(ahead(i)).y * face
-            };
-            if up > 0.0 {
+            if face > 0.0 {
                 mesh.quad(k, k + 1, k + 3, k + 2);
             } else {
                 mesh.quad(k, k + 2, k + 3, k + 1);
             }
         }
+    };
+    // The two faces of the cloth.
+    for face in [1.0, -1.0] {
+        strip(&free, face);
+        strip(&held, face);
     }
 }
 
 /// `between`: the teeth stand between the teeth of the other tape.
-fn add_teeth(mesh: &mut Builder, line: &[(Vec3, Vec3)], between: bool) {
+fn add_teeth(mesh: &mut Builder, line: &[TapeAt], between: bool) {
     let mut next = if between { TOOTH_STEP_MM / 2.0 } else { 0.0 };
     let mut start = 0.0;
     for pair in line.windows(2) {
-        let (a, b) = (pair[0].0, pair[1].0);
+        let (a, b) = (pair[0].teeth, pair[1].teeth);
         let length = a.distance(b);
         let ahead = (b - a).normalize_or(Vec3::X);
         while next < start + length {
             let part = (next - start) / length.max(1e-3);
-            let out = pair[0].1.lerp(pair[1].1, part).normalize_or(Vec3::Z);
+            let out = pair[0].out.lerp(pair[1].out, part).normalize_or(Vec3::Z);
             let up = out.cross(ahead).normalize_or(Vec3::Y);
             let turn = Quat::from_mat3(&Mat3::from_cols(up.cross(out), up, out));
             let place = Isometry3d::new(a.lerp(b, part) + out * 0.6, turn);
@@ -216,5 +254,35 @@ fn add_teeth(mesh: &mut Builder, line: &[(Vec3, Vec3)], between: bool) {
             next += TOOTH_STEP_MM;
         }
         start += length;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use craft::ItemWork;
+    use craft::robot::{Player, finish};
+
+    use super::*;
+    use crate::finished;
+
+    #[test]
+    fn the_tape_of_a_closed_wallet_stays_below_the_leather() {
+        let mut work = ItemWork::start("zip_wallet", "veg_tan", "AB").unwrap();
+        finish(&mut work, &Player::PERFECT);
+        let item = finished(&work).item;
+        let (low, high) = item.bounds().unwrap();
+        let (low, high) = (low.y / MM_TO_WORLD, high.y / MM_TO_WORLD);
+        let zips = item.fitted.iter().filter_map(|part| match &part.what {
+            What::Zip(zip) => Some(zip),
+            _ => None,
+        });
+        let tapes: Vec<&TapeAt> = zips.flat_map(|zip| zip.tapes.iter().flatten()).collect();
+        assert!(!tapes.is_empty());
+        for at in tapes {
+            // The leather is thicker than 0.5 mm.
+            for p in [at.teeth, at.edge, at.edge + at.inward * (TAPE_MM - TEETH_MM)] {
+                assert!((low + 0.5..high - 0.5).contains(&p.y), "{} of {low} to {high}", p.y);
+            }
+        }
     }
 }
