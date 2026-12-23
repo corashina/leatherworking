@@ -44,6 +44,10 @@ pub struct Hand {
     hit: Option<Hit>,
     /// The place where a press works now. `None` when it is the same as the usual next place.
     pub here: Option<Point>,
+    /// The tool worked on a line in the last frame.
+    on_line: bool,
+    /// How far the tool still is from its place, after a press or a release.
+    aside: Vec2,
     /// The player holds the left button away from the work, so the mouse moves the leather.
     pub grabs: bool,
 }
@@ -200,6 +204,7 @@ impl Hand {
         match &mut self.action {
             Some(Action::Place(drag)) => drag.release(desk),
             Some(Action::Design(drag)) => drag.send(desk),
+            Some(Action::Follow(stroke)) => stroke.finish(desk),
             _ => {}
         }
         if self.action.take().is_some() {
@@ -214,6 +219,32 @@ impl Hand {
             Some(Action::Design(drag)) => drag.send(desk),
             _ => {}
         }
+    }
+
+    /// The tool on a line turns slowly. It also goes slowly from the mouse to the line at a press,
+    /// and back at the release.
+    fn slide(&mut self, next: &mut ToolPose, old: &ToolPose, seconds: f32) {
+        const TURN_RATE: f32 = 16.0;
+        const SLIDE_RATE: f32 = 25.0;
+        const LONGEST_MM: f32 = 15.0;
+        let works = matches!(self.action, Some(Action::Follow(_)));
+        if !old.visible {
+            (self.on_line, self.aside) = (works, Vec2::ZERO);
+            return;
+        }
+        let turn = next.angle_rad - old.angle_rad;
+        let turn = turn.sin().atan2(turn.cos());
+        next.angle_rad -= turn * (1.0 - ease(TURN_RATE, seconds));
+        if works != self.on_line {
+            self.on_line = works;
+            self.aside = Vec2::new(old.at.x - next.at.x, old.at.y - next.at.y);
+            if self.aside.length() > LONGEST_MM {
+                self.aside = Vec2::ZERO;
+            }
+        }
+        self.aside *= 1.0 - ease(SLIDE_RATE, seconds);
+        next.at.x += self.aside.x;
+        next.at.y += self.aside.y;
     }
 
     /// `lift_mm` is the height that the tool goes to.
@@ -421,6 +452,9 @@ pub fn use_tool(
         let pointer = aim(hand, &desk);
         hand.move_to(pointer, &mut desk);
     }
+    if let Some(Action::Follow(stroke)) = &mut hand.action {
+        stroke.glide(seconds, &mut desk);
+    }
     // One place in each frame is sufficient for the picture.
     hand.send_place(&mut desk);
 
@@ -457,6 +491,9 @@ pub fn use_tool(
     });
     if hand.here != here {
         hand.here = here;
+    }
+    if next.visible && desk.goal.iter().any(|goal| matches!(goal.target, Target::Paths(_))) {
+        hand.slide(&mut next, &pose, seconds);
     }
     next.lift_mm = pose.lift_mm + (next.lift_mm - pose.lift_mm) * ease(LIFT_RATE, seconds);
     if let Some(hit) = &mut hand.hit {
