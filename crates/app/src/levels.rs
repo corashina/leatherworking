@@ -11,7 +11,7 @@ use craft::{Change, ItemWork, PartScores};
 use game_ui::guide::{LevelGroup, LevelResult, LevelView, Levels, Star};
 use game_ui::view::{Catalog, Stages};
 use game_ui::{Place, Screens};
-use leather_data::catalog;
+use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
 use shop::SaveGame;
 use shop::ecs::{Save, ShopCatalog};
@@ -53,6 +53,8 @@ pub struct Progress {
     items: BTreeMap<String, Record>,
     /// The steps of unfinished work in which the first tool was wrong. The key is the work.
     wrong: BTreeMap<String, BTreeSet<String>>,
+    /// The kinds of step that the player completed. The first time, help opens by itself.
+    learned: BTreeSet<StepKind>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +90,17 @@ impl Progress {
     /// New work has no wrong tools.
     pub fn start(&mut self, work: &ItemWork) {
         self.wrong.remove(&save::old_work_name(work));
+    }
+
+    /// `true`: help opens by itself. It does in the full first item, and later in each new kind of
+    /// step.
+    pub fn is_learning(&self, kind: StepKind) -> bool {
+        self.items.is_empty() || !self.learned.contains(&kind)
+    }
+
+    /// `true`: this kind of step is new.
+    pub fn learn(&mut self, kind: StepKind) -> bool {
+        self.learned.insert(kind)
     }
 
     fn best(&self, item: &str) -> Option<u8> {

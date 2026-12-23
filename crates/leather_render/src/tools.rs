@@ -2,14 +2,15 @@
 
 use std::f32::consts::FRAC_PI_4;
 
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use craft::ItemWork;
 use craft::ecs::{Bench, HeldTool};
-use leather_core::ecs::{BenchSet, ToolPose, to_world, world_rotation};
+use leather_core::ecs::{BenchSet, Example, ToolPose, to_world, world_rotation};
 use tool_models::{
     CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
     PRICKING_PITCH_CM, PRICKING_TEETH, TOOTH_COUNT, TOOTH_PITCH_CM, TWO_TOOTH_PITCH_CM,
-    TWO_TOOTH_TEETH, ToolKind, ToolPart,
+    TWO_TOOTH_TEETH, ToolKind, ToolMaterial, ToolPart,
 };
 
 use crate::arrange::Drawings;
@@ -19,7 +20,11 @@ pub struct ToolsPlugin;
 impl Plugin for ToolsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(tool_models::ToolModelsPlugin)
-            .add_systems(Update, (take_tool, hide_cable, draw_tool).chain().in_set(BenchSet::Draw));
+            .add_systems(Update, (take_tool, hide_cable, draw_tool).chain().in_set(BenchSet::Draw))
+            .add_systems(
+                Update,
+                (take_example, clear_example, draw_example).chain().in_set(BenchSet::Draw),
+            );
     }
 }
 
@@ -116,17 +121,92 @@ fn draw_tool(
     pose: Res<ToolPose>,
     mut hand: Query<(&Model, &mut Transform, &mut Visibility), With<InHand>>,
 ) {
+    for (model, place, visibility) in &mut hand {
+        put(*model, &pose, &drawings, place, visibility);
+    }
+}
+
+fn put(
+    model: Model,
+    pose: &ToolPose,
+    drawings: &Drawings,
+    mut place: Mut<Transform>,
+    mut visibility: Mut<Visibility>,
+) {
     let finite = pose.at.is_finite() && pose.lift_mm.is_finite() && pose.angle_rad.is_finite();
     let show = pose.visible && finite;
-    for (model, mut place, mut visibility) in &mut hand {
-        visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
-        if show {
-            // `craft` gives the place on the active piece, but another piece can lie on it.
-            let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
-            let turned =
-                Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
-            *place = turned * hold(*model);
+    visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+    if show {
+        // `craft` gives the place on the active piece, but another piece can lie on it.
+        let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
+        let turned = Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
+        *place = turned * hold(model);
+    }
+}
+
+/// The see-through tool of `Example`.
+#[derive(Component)]
+struct InExample;
+
+fn take_example(
+    mut commands: Commands,
+    example: Res<Example>,
+    bench: Option<Res<Bench>>,
+    old: Query<(Entity, &Model), With<InExample>>,
+) {
+    if !example.is_changed() {
+        return;
+    }
+    let work = bench.as_ref().map(|b| &b.0);
+    let model = example.tool.as_deref().and_then(|id| model_of(id, work));
+    let now = old.iter().next();
+    if now.map(|(_, m)| *m) == model {
+        return;
+    }
+    if let Some((old, _)) = now {
+        commands.entity(old).despawn();
+    }
+    if let Some(model) = model {
+        commands.spawn((InExample, model, Visibility::Hidden));
+    }
+}
+
+/// The parts of a new example get a clear material and no shadow.
+fn clear_example(
+    mut commands: Commands,
+    examples: Query<Entity, With<InExample>>,
+    children: Query<&Children>,
+    parts: Query<(), With<MeshMaterial3d<ToolMaterial>>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut clear: Local<Option<Handle<StandardMaterial>>>,
+) {
+    for example in &examples {
+        for part in children.iter_descendants(example).filter(|part| parts.contains(*part)) {
+            let clear = clear.get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: Color::srgba(1.0, 0.72, 0.3, 0.38),
+                    emissive: LinearRgba::rgb(0.5, 0.26, 0.06),
+                    alpha_mode: AlphaMode::Blend,
+                    perceptual_roughness: 0.6,
+                    ..default()
+                })
+            });
+            commands.entity(part).remove::<MeshMaterial3d<ToolMaterial>>().insert((
+                MeshMaterial3d(clear.clone()),
+                NotShadowCaster,
+                NotShadowReceiver,
+            ));
         }
+    }
+}
+
+fn draw_example(
+    drawings: Res<Drawings>,
+    example: Res<Example>,
+    mut tool: Query<(&Model, &mut Transform, &mut Visibility), With<InExample>>,
+) {
+    for (model, place, visibility) in &mut tool {
+        put(*model, &example.pose, &drawings, place, visibility);
     }
 }
 
