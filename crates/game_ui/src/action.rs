@@ -77,6 +77,8 @@ pub enum UiAction {
     ChangeDesign(DesignChange),
     /// Buy all that the selected item needs. These are the `offers` of `ToBuy`.
     BuyAll(Vec<Id>),
+    /// Stop the work on the bench and make the same item from the beginning. The player said yes.
+    StartOver,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

@@ -147,7 +147,7 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
         tier.contains("key fob") && tier.contains("twice") && tier.contains("0 of 2"),
         "{tier}"
     );
-    assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Tier 3"));
+    assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Group 3"));
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
     for _ in 0..2 {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);

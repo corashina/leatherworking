@@ -387,10 +387,20 @@ impl Shop {
             return None;
         }
         let prices = catalog.prices();
+        let good = |m: &&MadeItem| m.quality >= prices.unlock_quality;
+        Some((self.made_in_open_tier(catalog).filter(good).count(), prices.unlock_items))
+    }
+
+    fn made_in_open_tier(&self, catalog: &Catalog) -> impl Iterator<Item = &MadeItem> {
         let tier = |m: &MadeItem| catalog.facts().items.get(&m.item).map(|item| item.tier);
-        let good =
-            |m: &&MadeItem| m.quality >= prices.unlock_quality && tier(m) == Some(self.open_tier);
-        Some((self.made.iter().filter(good).count(), prices.unlock_items))
+        self.made.iter().filter(move |m| tier(m) == Some(self.open_tier))
+    }
+
+    /// Two good items open the next tier, or more items of any quality.
+    fn opens_next_tier(&self, catalog: &Catalog) -> bool {
+        self.unlock_progress(catalog).is_some_and(|(good, need)| {
+            good >= need || self.made_in_open_tier(catalog).count() >= catalog.prices().unlock_tries
+        })
     }
 
     /// Tells if `Start` works now. The error tells the player why it does not work.
@@ -634,7 +644,7 @@ impl Shop {
         });
         let before = self.open_tier;
         // Old items can already be sufficient for more than one tier.
-        while self.unlock_progress(catalog).is_some_and(|(good, need)| good >= need) {
+        while self.opens_next_tier(catalog) {
             self.open_tier += 1;
         }
         (id, (self.open_tier > before).then_some(self.open_tier))
