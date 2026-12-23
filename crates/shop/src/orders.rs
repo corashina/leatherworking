@@ -1,0 +1,281 @@
+//! Customers who order an item. An order has no time limit, and a refusal costs nothing.
+//!
+//! A customer pays the price of the shop, and more for each wish that the item meets. So an order
+//! never pays less than the shop.
+
+use serde::{Deserialize, Serialize};
+
+use crate::catalog::{Catalog, Grade, LeatherNeeds};
+use crate::customers::{Customer, customers};
+use crate::quality::PartScores;
+use crate::sheet::random;
+use crate::state::{MadeItem, Shop, ShopError, ShopEvent};
+
+/// A part of the work that a customer looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkPart {
+    Stitches,
+    Edges,
+}
+
+impl WorkPart {
+    fn score(self, parts: &PartScores) -> Option<u8> {
+        match self {
+            Self::Stitches => parts.stitches,
+            Self::Edges => parts.edges,
+        }
+    }
+}
+
+/// What a customer pays more for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wish {
+    Leather(String),
+    /// These letters are on the item.
+    Letters(String),
+    /// Leather of this grade or a better one.
+    Grade(Grade),
+    /// This part has the score `OrderPrices::part_score` or more.
+    Part(WorkPart),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Order {
+    pub id: u32,
+    /// An id of `customers`.
+    pub customer: String,
+    pub item: String,
+    pub wishes: Vec<Wish>,
+}
+
+impl Order {
+    pub fn customer(&self) -> Option<&'static Customer> {
+        customers().get(&self.customer)
+    }
+
+    pub fn reason(&self) -> &'static str {
+        customers().reason(&self.item, self.id)
+    }
+
+    pub fn leather(&self) -> Option<&str> {
+        self.wishes.iter().find_map(|wish| match wish {
+            Wish::Leather(leather) => Some(leather.as_str()),
+            _ => None,
+        })
+    }
+
+    pub fn letters(&self) -> Option<&str> {
+        self.wishes.iter().find_map(|wish| match wish {
+            Wish::Letters(letters) => Some(letters.as_str()),
+            _ => None,
+        })
+    }
+
+    /// False when newer data does not have the item, the leather or the customer.
+    fn is_known(&self, catalog: &Catalog) -> bool {
+        let item = catalog.facts().items.get(&self.item);
+        let suits = |item: &crate::ItemFacts| {
+            self.leather().is_none_or(|leather| item.leathers.contains_key(leather))
+        };
+        self.customer().is_some() && item.is_some_and(suits)
+    }
+}
+
+/// What a customer pays for one item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrderOffer {
+    pub price: u32,
+    /// One for each wish of the order.
+    pub met: Vec<bool>,
+}
+
+/// The open orders. The save of a game without orders has none, and `Shop::repair` adds them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Orders {
+    open: Vec<Order>,
+    /// The order that the player makes now.
+    chosen: Option<u32>,
+    last_id: u32,
+    /// Orders have their own seed, so they do not change the flaws of the leather.
+    seed: u64,
+}
+
+impl Shop {
+    pub fn orders(&self) -> &[Order] {
+        &self.orders.open
+    }
+
+    /// The order that the player makes now.
+    pub fn chosen_order(&self) -> Option<&Order> {
+        self.orders.open.iter().find(|order| Some(order.id) == self.orders.chosen)
+    }
+
+    /// What the customer pays for an item of the player.
+    pub fn order_offer(
+        &self,
+        catalog: &Catalog,
+        order: u32,
+        made: u32,
+    ) -> Result<OrderOffer, ShopError> {
+        let price = self.offer(catalog, made)?;
+        let made = self.made().iter().find(|m| m.id == made).ok_or(ShopError::NoItem)?;
+        let order = self.orders.open.iter().find(|o| o.id == order).ok_or(ShopError::NoOrder)?;
+        if made.item != order.item {
+            return Err(ShopError::OtherItem);
+        }
+        let met: Vec<_> = order.wishes.iter().map(|wish| is_met(catalog, wish, made)).collect();
+        let paid = order.wishes.iter().zip(&met).filter(|(_, met)| **met).map(|(wish, _)| wish);
+        Ok(OrderOffer { price: catalog.order_price(price, paid), met })
+    }
+
+    pub(crate) fn choose_order(&mut self, order: Option<u32>) -> Result<ShopEvent, ShopError> {
+        if order.is_some_and(|id| self.orders.open.iter().all(|order| order.id != id)) {
+            return Err(ShopError::NoOrder);
+        }
+        self.orders.chosen = order;
+        Ok(ShopEvent::OrderChosen { order })
+    }
+
+    pub(crate) fn refuse_order(
+        &mut self,
+        catalog: &Catalog,
+        order: u32,
+    ) -> Result<ShopEvent, ShopError> {
+        self.replace_order(catalog, order)?;
+        Ok(ShopEvent::OrderRefused { order })
+    }
+
+    pub(crate) fn deliver(
+        &mut self,
+        catalog: &Catalog,
+        order: u32,
+        made: u32,
+    ) -> Result<ShopEvent, ShopError> {
+        let OrderOffer { price, .. } = self.order_offer(catalog, order, made)?;
+        let customer = self.replace_order(catalog, order)?.customer;
+        self.sell_to(made, price, Some(customer))?;
+        Ok(ShopEvent::Delivered { order, made, price })
+    }
+
+    /// Closes an order. A new one takes its place in the list.
+    fn replace_order(&mut self, catalog: &Catalog, id: u32) -> Result<Order, ShopError> {
+        let i = self.orders.open.iter().position(|order| order.id == id);
+        let i = i.ok_or(ShopError::NoOrder)?;
+        let old = self.orders.open.remove(i);
+        if self.orders.chosen == Some(id) {
+            self.orders.chosen = None;
+        }
+        if let Some(new) = self.new_order(catalog, Some(&old)) {
+            self.orders.open.insert(i, new);
+        }
+        Ok(old)
+    }
+
+    /// Removes orders that the data does not know, then fills the list.
+    pub(crate) fn repair_orders(&mut self, catalog: &Catalog) {
+        let count = catalog.prices().orders.open;
+        self.orders.open.retain(|order| order.is_known(catalog));
+        self.orders.open.truncate(count);
+        if self.chosen_order().is_none() {
+            self.orders.chosen = None;
+        }
+        while self.orders.open.len() < count {
+            let Some(new) = self.new_order(catalog, None) else { break };
+            self.orders.open.push(new);
+        }
+    }
+
+    /// True when the player has the tools for it. The leather can be too small or not in stock.
+    fn can_make(&self, catalog: &Catalog, order: &Order) -> bool {
+        let Some(item) = catalog.facts().items.get(&order.item) else { return false };
+        let mut leathers = item.leathers.keys().filter(|l| order.leather().is_none_or(|o| o == *l));
+        leathers.any(|leather| self.check_start(catalog, &order.item, leather).is_ok())
+    }
+
+    /// An order for an open item. The player can always make one or more of the open orders.
+    /// `old`: the order that this one replaces.
+    fn new_order(&mut self, catalog: &Catalog, old: Option<&Order>) -> Option<Order> {
+        if self.orders.last_id == 0 {
+            self.orders.seed = self.seed();
+        }
+        let mut seed = self.orders.seed;
+        let id = self.orders.last_id + 1;
+        let must_be_easy = !self.orders.open.iter().any(|order| self.can_make(catalog, order));
+        let busy: Vec<&Order> = self.orders.open.iter().chain(old).collect();
+
+        let facts = catalog.facts();
+        let is_open = |leather: &String| facts.leathers.get(leather) <= Some(&self.open_tier());
+        let mut items: Vec<(&String, u8, Vec<_>)> = Vec::new();
+        for (id, item) in facts.items.iter().filter(|(_, item)| item.tier <= self.open_tier()) {
+            let leathers = item.leathers.iter().filter(|(leather, _)| {
+                is_open(leather)
+                    && (!must_be_easy || self.check_start(catalog, id, leather).is_ok())
+            });
+            let leathers: Vec<_> = leathers.collect();
+            if !leathers.is_empty() {
+                items.push((id, item.tier, leathers));
+            }
+        }
+        if items.iter().any(|(id, ..)| busy.iter().all(|order| order.item != **id)) {
+            items.retain(|(id, ..)| busy.iter().all(|order| order.item != **id));
+        }
+        // Most orders are for the newest items.
+        let weight = |tier: u8| f32::from(tier).powi(2);
+        let mut at =
+            random(&mut seed) * items.iter().map(|(_, tier, _)| weight(*tier)).sum::<f32>();
+        let index = items.iter().position(|(_, tier, _)| {
+            at -= weight(*tier);
+            at < 0.0
+        });
+        let (item, tier, leathers) = items.get(index.unwrap_or(0))?;
+        let (leather, needs) = pick(&mut seed, leathers)?;
+
+        let mut people: Vec<_> = customers().customers.iter().collect();
+        people.retain(|person| busy.iter().all(|order| order.customer != person.id));
+        let customer = *pick(&mut seed, &people)?;
+
+        let most = if *tier == 1 { 2 } else { 3 };
+        let mut wishes = possible_wishes(catalog, leather, needs, customer);
+        let count = 1 + (random(&mut seed) * most as f32) as usize;
+        while wishes.len() > count {
+            wishes.remove((random(&mut seed) * wishes.len() as f32) as usize);
+        }
+        let order = Order { id, customer: customer.id.clone(), item: (*item).clone(), wishes };
+        (self.orders.last_id, self.orders.seed) = (id, seed);
+        Some(order)
+    }
+}
+
+/// All wishes that an item in this leather can meet at the same time.
+fn possible_wishes(
+    catalog: &Catalog,
+    leather: &str,
+    needs: &LeatherNeeds,
+    customer: &Customer,
+) -> Vec<Wish> {
+    let mut wishes = vec![Wish::Leather(leather.into())];
+    if needs.letters {
+        wishes.push(Wish::Letters(customer.letters.clone()));
+    }
+    wishes.push(Wish::Grade(catalog.prices().orders.grade));
+    wishes.extend(needs.parts.iter().map(|part| Wish::Part(*part)));
+    wishes
+}
+
+fn is_met(catalog: &Catalog, wish: &Wish, made: &MadeItem) -> bool {
+    match wish {
+        Wish::Leather(leather) => made.leather == *leather,
+        Wish::Letters(letters) => made.details.letters.as_ref() == Some(letters),
+        Wish::Grade(grade) => made.grade >= *grade,
+        Wish::Part(part) => {
+            part.score(&made.parts).is_some_and(|s| s >= catalog.prices().orders.part_score)
+        }
+    }
+}
+
+/// `None` only for an empty list.
+fn pick<'a, T>(seed: &mut u64, list: &'a [T]) -> Option<&'a T> {
+    list.get((random(seed) * list.len() as f32) as usize)
+}

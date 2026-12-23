@@ -6,6 +6,10 @@
   "unlock_quality": 60,
   "quality_factor": [[0, 0.3], [70, 1.0], [100, 1.5]],
   "part_weights": { "stitches": 30, "cuts": 20, "edges": 20, "holes": 15, "assembly": 10, "surface": 5 },
+  "orders": {
+    "open": 3, "grade": "select", "part_score": 75,
+    "leather_bonus": 0.15, "letters_bonus": 0.1, "grade_bonus": 0.1, "part_bonus": 0.1
+  },
   "tool_levels": {
     "basic": { "cost_factor": 1, "help_points": 0 },
     "good": { "cost_factor": 2.5, "help_points": 7 },

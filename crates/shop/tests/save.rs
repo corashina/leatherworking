@@ -140,4 +140,7 @@ fn a_version_1_file_loads() {
     assert_eq!(save.shop().sheets().len(), 1);
     assert_eq!(save.shop().job(Mode::Practice).unwrap().item, "card_holder");
     assert_eq!(save.part("settings"), Some("{\"music\":0.5}"));
+    // This file is older than the orders.
+    assert_eq!(save.shop().orders().len(), 3);
+    assert!(save.shop().made().iter().all(|made| made.details == Details::default()));
 }
