@@ -16,6 +16,7 @@ enum Turn {
     Cone(Cone),
     Press(Press),
     Meet(Meet),
+    Skin(Skin),
 }
 
 /// A line on the flat piece where the mesh needs points: `normal` · p = `at`.
@@ -76,7 +77,17 @@ pub struct Meet {
     pub reach_mm: f32,
 }
 
+/// The leather lies on a surface in space. The surface has a grid of places.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Skin {
+    low: Vec2,
+    step: Vec2,
+    columns: usize,
+    at: Vec<Vec3>,
+}
+
 const GRID_MM: f32 = 3.0;
+const SKIN_GRID_MM: f32 = 5.0;
 const CONE_STEP_RAD: f32 = 0.013;
 
 impl Form {
@@ -105,6 +116,10 @@ impl Form {
         self.0.push((to, Turn::Meet(meet)));
     }
 
+    pub fn skin(&mut self, to: Isometry3d, skin: Skin) {
+        self.0.push((to, Turn::Skin(skin)));
+    }
+
     /// The form of the mirrored piece: -x in place of x. A cone and a press have no second piece.
     pub fn mirrored(&self) -> Self {
         let side = Vec3::new(-1.0, 1.0, 1.0);
@@ -120,6 +135,7 @@ impl Form {
                     Turn::Wrap(Wrap(stands.iter().rev().map(stand).collect()))
                 }
                 Turn::Meet(meet) => Turn::Meet(meet.mirrored()),
+                Turn::Skin(skin) => Turn::Skin(skin.mirrored()),
                 Turn::Cone(_) | Turn::Press(_) => turn.clone(),
             };
             (mirrored(*to), turn)
@@ -140,6 +156,7 @@ impl Form {
                 Turn::Cone(cone) => cone.place(at),
                 Turn::Press(press) => press.place(at),
                 Turn::Meet(meet) => meet.place(at),
+                Turn::Skin(skin) => skin.place(at),
             };
             let there = Isometry3d::new(moved.translation, moved.rotation * start.rotation);
             place = to.inverse() * there;
@@ -202,6 +219,13 @@ impl Turn {
                 let middle = normal.dot(meet.line[0]);
                 let row = |i: i32| Row { normal, at: middle + meet.reach_mm * i as f32 / 8.0 };
                 (-8..=8).map(row).collect()
+            }
+            Turn::Skin(skin) => {
+                let x = (0..skin.columns)
+                    .map(|i| Row { normal: Vec2::X, at: skin.low.x + skin.step.x * i as f32 });
+                let y = (0..skin.at.len() / skin.columns)
+                    .map(|i| Row { normal: Vec2::Y, at: skin.low.y + skin.step.y * i as f32 });
+                x.chain(y).collect()
             }
         }
     }
@@ -318,6 +342,62 @@ impl Meet {
         let away = at.distance(from + line * part) / self.reach_mm;
         let near = 1.0 - smooth(away.min(1.0));
         (Isometry3d::from_translation(p + self.by[0].lerp(self.by[1], part) * near), 0.0)
+    }
+}
+
+impl Skin {
+    /// `on`: where a place of the piece is in space. `row` gives what all places with one y need.
+    pub fn new<R>(
+        low: Vec2,
+        high: Vec2,
+        row: impl Fn(f32) -> R,
+        on: impl Fn(&R, Vec2) -> Vec3,
+    ) -> Self {
+        let count = ((high - low) / SKIN_GRID_MM).ceil().max(Vec2::ONE);
+        let step = (high - low) / count;
+        let columns = count.x as usize + 1;
+        let mut at = Vec::with_capacity(columns * (count.y as usize + 1));
+        for k in 0..=count.y as usize {
+            let y = low.y + k as f32 * step.y;
+            let row = row(y);
+            at.extend((0..columns).map(|i| on(&row, Vec2::new(low.x + i as f32 * step.x, y))));
+        }
+        Self { low, step, columns, at }
+    }
+
+    fn place(&self, p: Vec3) -> (Isometry3d, f32) {
+        let rows = self.at.len() / self.columns;
+        let last = Vec2::new(self.columns as f32 - 1.0, rows as f32 - 1.0);
+        let on = |p: Vec2| {
+            let cell = ((p - self.low) / self.step).clamp(Vec2::ZERO, last);
+            let start = cell.floor().min(last - 1.0);
+            let part = cell - start;
+            let at = |x: usize, y: usize| {
+                self.at[(start.y as usize + y) * self.columns + start.x as usize + x]
+            };
+            let (low, high) = (at(0, 0).lerp(at(1, 0), part.x), at(0, 1).lerp(at(1, 1), part.x));
+            low.lerp(high, part.y)
+        };
+        let q = Vec2::new(p.x, -p.z);
+        let (dx, dy) = (Vec2::X * self.step.x, Vec2::Y * self.step.y);
+        let x = (on(q + dx) - on(q - dx)).normalize_or(Vec3::X);
+        let down = on(q - dy) - on(q + dy);
+        let up = down.cross(x).normalize_or(Vec3::Y);
+        let turn = Quat::from_mat3(&Mat3::from_cols(x, up, x.cross(up)));
+        (Isometry3d::new(on(q) + up * p.y, turn), 0.0)
+    }
+
+    fn mirrored(&self) -> Self {
+        let width = self.step.x * (self.columns as f32 - 1.0);
+        let row = |row: &[Vec3]| {
+            row.iter().rev().map(|p| *p * Vec3::new(-1.0, 1.0, 1.0)).collect::<Vec<_>>()
+        };
+        Self {
+            low: Vec2::new(-self.low.x - width, self.low.y),
+            step: self.step,
+            columns: self.columns,
+            at: self.at.chunks(self.columns).flat_map(row).collect(),
+        }
     }
 }
 
