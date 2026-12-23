@@ -118,7 +118,13 @@ impl Plugin for GameUiPlugin {
                     follow::find_free_space,
                     follow::place_help,
                     follow::show_next_place,
-                    (follow::show_goals, follow::show_score, follow::place_patch).chain(),
+                    (
+                        follow::show_goals,
+                        follow::show_score,
+                        follow::place_patch,
+                        follow::let_mouse_through,
+                    )
+                        .chain(),
                     scroll::keep_scroll,
                     scroll::show_scroll_bars,
                     scroll::follow_focus,

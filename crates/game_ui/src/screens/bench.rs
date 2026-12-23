@@ -4,7 +4,7 @@
 use super::*;
 use crate::action::{DesignChange, UiAction};
 use crate::enter::{Enter, Way};
-use crate::follow::{BubblePlace, Covers, HelpPlace};
+use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough};
 use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{card, color_choice, list_choice, picture, rivet};
@@ -584,7 +584,7 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((
         paper_sheet(node),
         BubblePlace { at: bubble.at, left: above.map(|(_, left)| left) },
-        Pickable::IGNORE,
+        (MouseGoesThrough, Pickable::IGNORE),
     ))
     .with_children(|p| {
         p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));

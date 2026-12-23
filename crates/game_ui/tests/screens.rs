@@ -559,6 +559,31 @@ fn the_pictures_of_the_tools_do_not_stop_the_work() {
 }
 
 #[test]
+fn the_help_paper_does_not_stop_the_work() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    let mut view = app.world_mut().resource_mut::<guide::GuideView>();
+    view.tools[0].state = guide::ToolState::InHand;
+    view.bubble = Some(guide::Bubble { text: "Follow the line.".into(), ..default() });
+    settle(&mut app);
+    let text = |app: &mut App| {
+        let mut texts = app.world_mut().query::<(Entity, &Text)>();
+        texts.iter(app.world()).find(|(_, text)| text.0 == "Follow the line.").unwrap().0
+    };
+    let words = text(&mut app);
+    let place = middle(&mut app, words);
+    let size = app.world().resource::<FreeSpace>().0;
+    assert!(size.contains(place), "the paper is in view: {place}");
+    move_mouse(&mut app, place);
+    assert!(!app.world().resource::<MouseOnUi>().0);
+    // The paper goes away during the work.
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+    settle(&mut app);
+    let words = text(&mut app);
+    assert!(middle(&mut app, words).x < 0.0);
+}
+
+#[test]
 fn the_free_space_is_between_the_parts_of_the_bench() {
     let mut app = game();
     let full = app.world().resource::<FreeSpace>().0;
