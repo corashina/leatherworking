@@ -490,4 +490,6 @@ pub struct Look {
     pub hair: Hair,
     pub facial_hair: FacialHair,
     pub pose: Pose,
+    /// The numbers of the worn leather items. `worn::Wardrobe` has the items.
+    pub worn: Vec<u32>,
 }
