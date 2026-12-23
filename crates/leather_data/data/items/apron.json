@@ -1,0 +1,513 @@
+{
+  "id": "apron",
+  "name": "Work apron",
+  "tier": 5,
+  "stage": 3,
+  "about": "A large apron for the workshop. Its straps go over the shoulders.",
+  "new_skill": "Work on one very large piece and keep it flat.",
+  "minutes": 70,
+  "size_mm": [560, 790, 22],
+  "closed": {"straps": {"pieces": ["strap_l", "strap_r"]}},
+  "fits": "Height 160 to 185 cm",
+  "worn_at": "upper_body",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.6, "inner_mm": 1.6}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["bridle", "harness", "latigo", "sole_leather", "rawhide"],
+      "why": "This leather is too stiff and heavy. You cannot bend in it."
+    },
+    {
+      "leathers": [
+        "carpincho",
+        "goatskin",
+        "kangaroo",
+        "calfskin",
+        "ostrich",
+        "shell_cordovan",
+        "deerskin",
+        "lambskin_nappa"
+      ],
+      "why": "The skin is too small, or too thin, for one large body piece."
+    },
+    {
+      "leathers": ["garment_cowhide"],
+      "why": "This leather is too thin. Hot or sharp tools go through it."
+    },
+    {"leathers": ["patent"], "why": "Scratches show on the gloss. An apron must take scratches."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "Dust and leather parts stay in the hair."
+    }
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Body",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [
+          [0, -380.0],
+          [280.0, -380.0, 24],
+          [280.0, 60],
+          [225, 66, 150, 140, 130, 230],
+          [130, 380.0, 8],
+          [0, 380.0]
+        ]
+      },
+      "holes": [
+        {"id": "top_l_1", "at": [-120, 360.0], "mm": 3},
+        {"id": "top_l_2", "at": [-100, 360.0], "mm": 3},
+        {"id": "side_l", "at": [-262.0, 42], "mm": 4},
+        {"id": "pocket_l", "at": [-128.0, -42.0], "mm": 3},
+        {"id": "top_r_1", "at": [100, 360.0], "mm": 3},
+        {"id": "top_r_2", "at": [120, 360.0], "mm": 3},
+        {"id": "side_r", "at": [262.0, 42], "mm": 4},
+        {"id": "pocket_r", "at": [128.0, -42.0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 60
+    },
+    {
+      "id": "pocket",
+      "name": "Large pocket",
+      "material": {"main": "outer"},
+      "outline": [[-140.0, -90.0, 16], [140.0, -90.0, 16], [140.0, 90.0], [-140.0, 90.0]],
+      "holes": [
+        {"id": "top_l", "at": [-128.0, 78.0], "mm": 3},
+        {"id": "top_r", "at": [128.0, 78.0], "mm": 3}
+      ],
+      "place": {"at": [0, -120], "layer": 1},
+      "firm_deg": 60
+    },
+    {
+      "id": "chest",
+      "name": "Chest pocket",
+      "material": {"main": "outer"},
+      "outline": [[-60.0, -60.0, 12], [60.0, -60.0, 12], [60.0, 60.0], [-60.0, 60.0]],
+      "place": {"at": [0, 250], "layer": 1},
+      "firm_deg": 60
+    },
+    {
+      "id": "strap_l",
+      "name": "Strap, left",
+      "material": {"main": "outer"},
+      "outline": {"rect": [720, 38, 6]},
+      "holes": [
+        {"id": "top_1", "at": [-345.0, 10], "mm": 3},
+        {"id": "top_2", "at": [-345.0, -10], "mm": 3},
+        {"id": "size_1", "at": [336.0, 0], "mm": 4},
+        {"id": "size_2", "at": [301.0, 0], "mm": 4},
+        {"id": "size_3", "at": [266.0, 0], "mm": 4}
+      ],
+      "place": {"at": [-110, 705.0], "layer": 1, "turn_deg": 90},
+      "firm_deg": 0
+    },
+    {
+      "id": "strap_r",
+      "name": "Strap, right",
+      "material": {"main": "outer"},
+      "outline": {"rect": [720, 38, 6]},
+      "holes": [
+        {"id": "top_1", "at": [-345.0, 10], "mm": 3},
+        {"id": "top_2", "at": [-345.0, -10], "mm": 3},
+        {"id": "size_1", "at": [336.0, 0], "mm": 4},
+        {"id": "size_2", "at": [301.0, 0], "mm": 4},
+        {"id": "size_3", "at": [266.0, 0], "mm": 4}
+      ],
+      "place": {"at": [110, 705.0], "layer": 1, "turn_deg": 90},
+      "firm_deg": 0
+    },
+    {
+      "id": "band",
+      "name": "Waist band",
+      "material": {"main": "outer"},
+      "outline": {"rect": [540, 36, 8]},
+      "holes": [
+        {"id": "snap_l", "at": [-262.0, 0], "mm": 4},
+        {"id": "snap_r", "at": [262.0, 0], "mm": 4}
+      ],
+      "place": {"at": [0, 42], "layer": 1},
+      "firm_deg": 60
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [0, 250], "layer": 3},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "pocket",
+      "name": "Large pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "inset": 4, "from": [-140.0, 68.0], "to": [140.0, 68.0]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "pocket_space",
+      "name": "Space in the large pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[45, -81.0], [45, 85.0]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "chest",
+      "name": "Chest pocket",
+      "kind": "saddle",
+      "lines": [{"piece": "chest", "inset": 4, "from": [-60.0, 56.0], "to": [60.0, 56.0]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "band_top",
+      "name": "Waist band, top edge",
+      "kind": "saddle",
+      "lines": [{"piece": "band", "path": [[-245, 14], [245, 14]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "band_low",
+      "name": "Waist band, lower edge",
+      "kind": "saddle",
+      "lines": [{"piece": "band", "path": [[-245, -14], [245, -14]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    }
+  ],
+  "fittings": [
+    {"id": "rivet_l_1", "hardware": "rivet_8", "holes": ["body.top_l_1", "strap_l.top_1"]},
+    {"id": "rivet_l_2", "hardware": "rivet_8", "holes": ["body.top_l_2", "strap_l.top_2"]},
+    {"id": "rivet_pocket_l", "hardware": "rivet_8", "holes": ["body.pocket_l", "pocket.top_l"]},
+    {"id": "rivet_r_1", "hardware": "rivet_8", "holes": ["body.top_r_1", "strap_r.top_1"]},
+    {"id": "rivet_r_2", "hardware": "rivet_8", "holes": ["body.top_r_2", "strap_r.top_2"]},
+    {"id": "rivet_pocket_r", "hardware": "rivet_8", "holes": ["body.pocket_r", "pocket.top_r"]},
+    {"id": "snap_l", "hardware": "snap_12", "holes": ["body.side_l", "band.snap_l"]},
+    {"id": "snap_r", "hardware": "snap_12", "holes": ["body.side_r", "band.snap_r"]}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {
+        "do": "choose_leather",
+        "pieces": ["body", "pocket", "chest", "strap_l", "strap_r", "band"]
+      },
+      "tools": [],
+      "note": "The body uses most of a half side. Put it where the leather is flat and even."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "pocket", "chest", "strap_l", "strap_r", "band"]},
+      "tools": ["silver_pen", "pattern_weights", "steel_ruler", "steel_square"],
+      "note": "Hold the large pattern with weights. Fold the pattern in half to test that its sides are equal."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "pocket", "chest", "strap_l", "strap_r", "band"]},
+      "tools": [
+        "rotary_cutter",
+        "leather_shears",
+        "craft_knife",
+        "strap_cutter",
+        "steel_ruler",
+        "cutting_mat"
+      ],
+      "note": "Move around the table, and do not move the leather."
+    },
+    {
+      "id": "foil",
+      "action": {
+        "do": "stamp",
+        "piece": "chest",
+        "at": [0, 0],
+        "area_mm": [24, 9],
+        "what": "initials"
+      },
+      "tools": ["hot_foil_tool", "steel_ruler", "stone_slab"],
+      "optional": true,
+      "note": "Hot foil presses gold letters without water. Hold the tool still for two seconds.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {
+        "do": "stamp",
+        "piece": "patch",
+        "at": [0, 0],
+        "area_mm": [22, 8],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {
+        "do": "dye",
+        "pieces": ["body", "pocket", "chest", "strap_l", "strap_r", "band"],
+        "coats": 2
+      },
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Use long movements in one direction. Then the large piece has one color.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_parts",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "pocket", "from": [140.0, 90.0], "to": [-140.0, 90.0]},
+          {"piece": "chest", "from": [60.0, 60.0], "to": [-60.0, 60.0]},
+          {"piece": "strap_l"},
+          {"piece": "strap_r"},
+          {"piece": "band"}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_parts",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "pocket", "from": [140.0, 90.0], "to": [-140.0, 90.0]},
+          {"piece": "chest", "from": [60.0, 60.0], "to": [-60.0, 60.0]},
+          {"piece": "strap_l"},
+          {"piece": "strap_r"},
+          {"piece": "band"}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_parts",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [140.0, 90.0], "to": [-140.0, 90.0]},
+          {"piece": "chest", "from": [60.0, 60.0], "to": [-60.0, 60.0]},
+          {"piece": "strap_l"},
+          {"piece": "strap_r"},
+          {"piece": "band"}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the pocket tops, the band and the straps before you join them.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_parts",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [140.0, 90.0], "to": [-140.0, 90.0]},
+          {"piece": "chest", "from": [60.0, 60.0], "to": [-60.0, 60.0]},
+          {"piece": "strap_l"},
+          {"piece": "strap_r"},
+          {"piece": "band"}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the pocket tops, the band and the straps before you join them.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_pocket",
+      "action": {
+        "do": "glue",
+        "join": ["body", "pocket"],
+        "edges": [{"piece": "pocket", "from": [-140.0, 90.0], "to": [140.0, 90.0]}],
+        "width_mm": 8,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "steel_square"],
+      "note": "Use the square to put the pocket at the middle."
+    },
+    {
+      "id": "glue_chest",
+      "action": {
+        "do": "glue",
+        "join": ["body", "chest"],
+        "edges": [{"piece": "chest", "from": [-60.0, 60.0], "to": [60.0, 60.0]}],
+        "width_mm": 8,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"]
+    },
+    {
+      "id": "glue_band",
+      "action": {
+        "do": "glue",
+        "join": ["body", "band"],
+        "edges": [{"piece": "band"}],
+        "width_mm": 8,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "steel_ruler"],
+      "note": "The band makes the leather thick at the waist. The straps pull there."
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["chest", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "mark_rows",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["pocket", "pocket_space", "chest", "band_top", "band_low"]
+      },
+      "tools": ["edge_creaser", "steel_ruler"],
+      "note": "The creaser makes the line for the holes, and it also decorates the pocket."
+    },
+    {
+      "id": "punch_rows",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["pocket", "pocket_space", "chest", "band_top", "band_low"]
+      },
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"],
+      "note": "Put the full weight of the apron on the table. It must not pull at the chisel."
+    },
+    {
+      "id": "stitch_rows",
+      "action": {
+        "do": "stitch",
+        "seams": ["pocket", "pocket_space", "chest", "band_top", "band_low"]
+      },
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "Roll the part that you do not stitch. Hold it with a clip."
+    },
+    {
+      "id": "secure_rows",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["pocket", "pocket_space", "chest", "band_top", "band_low"],
+        "back_stitches": 3
+      },
+      "tools": ["thread_scissors", "harness_needles", "stitching_horse"]
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "body"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "This edge is more than two metres long. Finish one short part at a time.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "This edge is more than two metres long. Finish one short part at a time.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "punch_holes",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "band.snap_l",
+          "band.snap_r",
+          "body.top_l_1",
+          "body.top_l_2",
+          "body.side_l",
+          "body.pocket_l",
+          "body.top_r_1",
+          "body.top_r_2",
+          "body.side_r",
+          "body.pocket_r",
+          "pocket.top_l",
+          "pocket.top_r",
+          "strap_l.top_1",
+          "strap_l.top_2",
+          "strap_l.size_1",
+          "strap_l.size_2",
+          "strap_l.size_3",
+          "strap_r.top_1",
+          "strap_r.top_2",
+          "strap_r.size_1",
+          "strap_r.size_2",
+          "strap_r.size_3"
+        ]
+      },
+      "tools": ["revolving_punch", "round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "The revolving punch reaches all holes near an edge. Use the round punch for the others."
+    },
+    {
+      "id": "rivets",
+      "action": {
+        "do": "set_hardware",
+        "fittings": [
+          "rivet_l_1",
+          "rivet_l_2",
+          "rivet_pocket_l",
+          "rivet_r_1",
+          "rivet_r_2",
+          "rivet_pocket_r"
+        ]
+      },
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Two rivets hold each strap. One rivet holds each top corner of the pocket."
+    },
+    {
+      "id": "snaps",
+      "action": {"do": "set_hardware", "fittings": ["snap_l", "snap_r"]},
+      "tools": ["snap_setter", "mallet", "stone_slab"],
+      "note": "A snap at each side holds the end of a strap. The three holes in the strap change its length."
+    }
+  ]
+}

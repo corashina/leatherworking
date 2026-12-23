@@ -11,7 +11,7 @@ use craft::ItemWork;
 use craft::robot::{Player, finish};
 
 /// An item for each type of shape, with its leather.
-const ITEMS: [(&str, &str); 8] = [
+const ITEMS: [(&str, &str); 9] = [
     ("belt", "veg_tan"),
     ("watch_strap", "veg_tan"),
     ("vest", "garment_cowhide"),
@@ -20,6 +20,7 @@ const ITEMS: [(&str, &str); 8] = [
     ("ankle_boots", "pull_up"),
     ("satchel", "veg_tan"),
     ("backpack", "veg_tan"),
+    ("apron", "pull_up"),
 ];
 
 fn made(item: &str, leather: &str) -> MadeItem {
@@ -124,8 +125,8 @@ fn worst(figure: &Figure, worn: &[Worn], item: &str) -> (f32, Vec3) {
             if item == "jacket" && p.x.abs() < 2.5 && p.z > 0.0 {
                 continue;
             }
-            // The inner side of a hem looks at the body.
-            let is_inside = item == "belt" && p.with_y(0.0).dot(out) < 0.0;
+            // The inner side of a hem or of a fold looks at the body.
+            let is_inside = matches!(item, "belt" | "apron") && p.with_y(0.0).dot(out) < 0.0;
             if is_inside || body.first(p + out * 0.05, out, 4.0).is_some() {
                 continue;
             }
@@ -195,4 +196,32 @@ fn each_item_fits_at_the_end_of_each_body_slider() {
         threads.into_iter().flat_map(|t| t.join().expect("the check does not stop early")).collect()
     });
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn a_hat_goes_around_each_head_and_covers_the_hair() {
+    let hat = made("hat", "veg_tan");
+    let mut maker = Maker::new();
+    for end in [-1.0, 0.0, 1.0] {
+        let mut values = Values::default();
+        SLIDERS.iter().filter(|s| s.group == Group::Head).for_each(|s| values.set(s.id, end));
+        for &hair in Hair::ALL {
+            let look = Look { values: values.clone(), hair, ..Default::default() };
+            let (figure, worn) = maker.dressed(&look, &[&hat]);
+            let [hat] = &worn[0].firm[..] else { panic!("a hat is one part") };
+            let to_hat = |p: &Vec3| (hat.place.inverse() * *p) / hat.scale;
+            for part in &figure.parts {
+                let is_hair = matches!(part.material, Material::Hair(_) | Material::Afro);
+                if part.material != Material::Head && !is_hair {
+                    continue;
+                }
+                for p in part.triangles.iter().map(|&i| to_hat(&part.positions[i as usize])) {
+                    // The wall is an oval of 8.1 x 9.7 cm. The hat is 10 cm high.
+                    let round = (p.x / 8.1).hypot(p.z / 9.7);
+                    let is_inside = p.y < 0.35 || (round < 1.0 && p.y < 10.0 && !is_hair);
+                    assert!(is_inside, "all at {end}, {hair:?}: {:?} at {p}", part.material);
+                }
+            }
+        }
+    }
 }
