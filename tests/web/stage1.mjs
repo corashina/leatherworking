@@ -239,7 +239,7 @@ const cases = {
     do {
       if (order) await game.act(`refuse_order ${order}`);
       await game.act(`make_order ${++order}`);
-      await click(game, 815, 630); // Start work
+      await click(game, 1088, 654); // Start work
     } while ((await game.state()).place !== "bench" && order < 15);
     let state = await game.state();
     check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
@@ -251,13 +251,13 @@ const cases = {
     await game.page.close();
     game = await open(context, "&shop=1");
     await game.act(`make_order ${order}`);
-    await click(game, 815, 630); // Continue work
+    await click(game, 1088, 654); // Continue work
     state = await game.state();
     check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
     await game.act("play_to end 0.5 1.1");
     await game.shot("7-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     state = await game.state();
     check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("7-thanks");
@@ -294,7 +294,7 @@ const cases = {
     await game.act("play_to end 0.3 1");
     await game.shot("8-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     const state = await game.state();
     check("the customer pays for the design", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("8-thanks");
