@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn the_way_around_a_corner_has_all_its_points_and_goes_over_the_start() {
         let path = [p(0.0, 0.0), p(50.0, 0.0), p(50.0, 3.0), p(0.0, 3.0), p(0.0, 0.0)];
-        let path = PathTarget { piece: String::new(), path: path.into(), closed: true };
+        let path = PathTarget::new("", path.into());
         let way = |from, to| {
             let mut way = way_around(&path, from, to)?;
             way.dedup();

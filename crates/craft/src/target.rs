@@ -62,7 +62,7 @@ pub struct OpenPlace {
 }
 
 impl PathTarget {
-    pub(crate) fn new(piece: &str, path: Vec<Point>) -> Self {
+    pub fn new(piece: &str, path: Vec<Point>) -> Self {
         let closed = path.len() > 2 && path[0].distance(path[path.len() - 1]) < 0.01;
         Self { piece: piece.into(), path, closed, space: Vec::new() }
     }
