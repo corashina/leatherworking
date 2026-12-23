@@ -112,6 +112,23 @@ impl Bend {
         (place, curve)
     }
 
+    /// The same bend on the mirrored piece. A bend is the same in the two directions of its line.
+    pub fn mirrored(&self) -> Self {
+        let change = |place: Isometry3d, before: Vec3, after: Vec3| {
+            let turn = Mat3::from_diagonal(after)
+                * Mat3::from_quat(place.rotation)
+                * Mat3::from_diagonal(before);
+            let at = Vec3::from(place.translation) * after;
+            Isometry3d::new(at, Quat::from_mat3(&turn))
+        };
+        let (side, line) = (Vec3::new(-1.0, 1.0, 1.0), Vec3::new(1.0, 1.0, -1.0));
+        Self {
+            to_fold: change(self.to_fold, side, line),
+            back: change(self.back, line, side),
+            arcs: self.arcs.clone(),
+        }
+    }
+
     #[cfg(test)]
     pub fn sample(closed: bool) -> Self {
         let over = Quat::from_rotation_x(std::f32::consts::PI);
@@ -142,6 +159,18 @@ mod tests {
             // The flesh side of the other half touches the flesh side of this half.
             let p = Vec3::from(bend.place(Vec3::new(x, 0.0, 3.0)).0.translation);
             assert!(p.distance(Vec3::new(-x, 0.0, 3.0)) < 0.02, "{p}");
+        }
+    }
+
+    #[test]
+    fn a_mirrored_bend_gives_the_mirrored_place() {
+        let line = Quat::from_rotation_y(0.4) * Quat::from_rotation_x(std::f32::consts::PI);
+        let bend = Bend::new(Isometry3d::new(Vec3::Y, line), 2.0, 3.0, 2.0, -1.0, false);
+        let side = Vec3::new(-1.0, 1.0, 1.0);
+        for p in [Vec3::new(2.0, 1.0, 5.0), Vec3::new(30.0, 0.0, -9.0)] {
+            let first = Vec3::from(bend.place(p).0.translation);
+            let second = Vec3::from(bend.mirrored().place(p * side).0.translation);
+            assert!(second.distance(first * side) < 1e-3, "{first} {second}");
         }
     }
 

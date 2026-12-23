@@ -8,6 +8,7 @@ mod dress;
 mod fold;
 mod form;
 mod garment;
+mod glove;
 mod hardware;
 mod letters;
 mod look;

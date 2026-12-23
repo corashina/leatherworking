@@ -75,6 +75,12 @@ pub fn zips(job: &Job, drawn: &[PieceDrawing]) -> Vec<Fitted> {
         let mut pair = vec![first];
         pair.extend(other.map(|other| tapes.remove(other)));
         close(&mut pair);
+        // A closed zip that goes away from the player has its slider at the far end.
+        let first = &mut pair[0];
+        let along = first[first.len() - 1].0 - first[0].0;
+        if along.z > 0.5 * along.length() {
+            first.reverse();
+        }
         let slider = pair.len() > 1;
         let what = What::Zip(Zip { tapes: pair, slider });
         zips.push(Fitted { what, place: Isometry3d::IDENTITY });

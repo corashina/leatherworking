@@ -15,7 +15,7 @@ use crate::arrange::PieceDrawing;
 use crate::assembly::{line_piece, on_bench};
 use crate::bend::Bend;
 use crate::fold::{mm, world};
-use crate::form::{Meet, Stand, Wrap};
+use crate::form::{Meet, Stand, Wrap, mirrored};
 use crate::hardware::{Fitted, What};
 
 /// Half of the space between the back and the fronts: without sleeves, and with sleeves.
@@ -54,12 +54,14 @@ struct Body {
     over: f32,
 }
 
-fn v(p: Point) -> Vec2 {
+pub fn v(p: Point) -> Vec2 {
     Vec2::new(p.x, p.y)
 }
 
 impl Body {
     fn of(job: &Job) -> Option<Self> {
+        // A bag has no shoulders.
+        job.seams().find(|s| s.id.starts_with("shoulder"))?;
         let back = job.piece("back").filter(|b| b.place.is_some())?;
         let seam = job.seams().find(|s| {
             let pieces: Vec<&str> = s.lines.iter().map(line_piece).collect();
@@ -120,7 +122,7 @@ fn is_sleeve(id: &str) -> bool {
     id.contains("sleeve")
 }
 
-fn mirrored(p: Point) -> Point {
+fn other_side(p: Point) -> Point {
     Point { x: -p.x, y: p.y }
 }
 
@@ -130,10 +132,10 @@ fn second(first: &PieceDrawing) -> PieceDrawing {
     copy.id += SECOND;
     // The mesh needs the points in the same direction around the piece.
     let around = |line: &mut Vec<Point>| {
-        line.iter_mut().for_each(|p| *p = mirrored(*p));
+        line.iter_mut().for_each(|p| *p = other_side(*p));
         line.reverse();
     };
-    let along = |line: &mut Vec<Point>| line.iter_mut().for_each(|p| *p = mirrored(*p));
+    let along = |line: &mut Vec<Point>| line.iter_mut().for_each(|p| *p = other_side(*p));
     let view = &mut copy.view;
     around(&mut view.outline);
     copy.extra.openings.iter_mut().for_each(around);
@@ -143,21 +145,18 @@ fn second(first: &PieceDrawing) -> PieceDrawing {
     let edges = view.edge_finish.iter_mut().chain(&mut copy.extra.joined_edges);
     edges.for_each(|edge| along(&mut edge.path));
     for hole in &mut view.holes {
-        hole.at = mirrored(hole.at);
+        hole.at = other_side(hole.at);
         hole.angle_rad = PI - hole.angle_rad;
     }
-    view.round_holes.iter_mut().for_each(|hole| hole.0 = mirrored(hole.0));
+    view.round_holes.iter_mut().for_each(|hole| hole.0 = other_side(hole.0));
     for stitch in &mut view.stitches {
-        (stitch.0, stitch.1) = (mirrored(stitch.0), mirrored(stitch.1));
+        (stitch.0, stitch.1) = (other_side(stitch.0), other_side(stitch.1));
     }
-    view.dabs.iter_mut().for_each(|dab| dab.1 = mirrored(dab.1));
-    copy.extra.flaws.iter_mut().for_each(|flaw| flaw.0 = mirrored(flaw.0));
+    view.dabs.iter_mut().for_each(|dab| dab.1 = other_side(dab.1));
+    copy.extra.flaws.iter_mut().for_each(|flaw| flaw.0 = other_side(flaw.0));
     view.stamp = None;
-    let (at, turn) = (first.place.translation, first.place.rotation);
-    copy.place = Isometry3d::new(
-        Vec3::new(-at.x, at.y, at.z),
-        Quat::from_xyzw(turn.x, -turn.y, -turn.z, turn.w),
-    );
+    copy.place = mirrored(first.place);
+    copy.extra.form = first.extra.form.mirrored();
     copy
 }
 
@@ -178,10 +177,9 @@ fn joins(job: &Job, group: &[PieceDrawing]) -> Vec<(Vec<String>, Vec<Point>)> {
             let points: Vec<Point> = points.iter().map(|p| moved(mm(drawing.place), *p)).collect();
             let ids: Vec<String> = seam.layers.iter().cloned().chain([id.to_string()]).collect();
             if seam.lines.iter().any(|line| has_second(line_piece(line))) {
-                let name =
-                    |id: &String| if has_second(id) { format!("{id}{SECOND}") } else { id.clone() };
-                let other = points.iter().map(|p| mirrored(*p)).collect();
-                result.push((ids.iter().map(name).collect(), other));
+                // The seam is on the two sides of a piece that has no second piece.
+                let single = ids.iter().filter(|id| !has_second(id)).cloned().collect();
+                result.push((single, points.iter().map(|p| other_side(*p)).collect()));
             }
             result.push((ids, points));
         }
@@ -195,7 +193,7 @@ fn moved(place: Isometry3d, p: Point) -> Point {
 }
 
 /// Removes the edges that are inside a seam between two pieces, and the marks on them.
-fn trim(drawing: &mut PieceDrawing, joins: &[(Vec<String>, Vec<Point>)]) {
+pub fn trim(drawing: &mut PieceDrawing, joins: &[(Vec<String>, Vec<Point>)], edge_mm: f32) {
     let to_piece = mm(drawing.place).inverse();
     let lines = joins.iter().filter(|(ids, _)| ids.contains(&drawing.id));
     let lines: Vec<Vec<Point>> =
@@ -206,7 +204,7 @@ fn trim(drawing: &mut PieceDrawing, joins: &[(Vec<String>, Vec<Point>)]) {
         let ([first, second, ..], [.., before, last]) = (&line[..], &line[..]) else { continue };
         // The seam stops a little before the end of the edge.
         let longer = |a: &Point, b: &Point| {
-            let end = v(*b) + (v(*b) - v(*a)).normalize_or_zero() * EDGE_MM;
+            let end = v(*b) + (v(*b) - v(*a)).normalize_or_zero() * edge_mm;
             Point { x: end.x, y: end.y }
         };
         let mut long = vec![longer(second, first)];
@@ -220,14 +218,14 @@ fn trim(drawing: &mut PieceDrawing, joins: &[(Vec<String>, Vec<Point>)]) {
         let length = path_length(&long);
         let outer: f32 = (view.outline.iter())
             .filter_map(|p| Some((v(*p), nearest_on_path(*p, &long)?)))
-            .filter(|(_, near)| near.distance_mm < EDGE_MM)
-            .filter(|(_, near)| (EDGE_MM..=length - EDGE_MM).contains(&near.along_mm))
+            .filter(|(_, near)| near.distance_mm < edge_mm)
+            .filter(|(_, near)| (edge_mm..=length - edge_mm).contains(&near.along_mm))
             .map(|(p, near)| side(p, near.along_mm))
             .sum();
         let outer = if outer == 0.0 { -side(middle, length / 2.0) } else { outer };
         let is_edge = |p: Point| {
             nearest_on_path(p, &long).is_some_and(|near| {
-                side(v(p), near.along_mm) * outer > 0.0 && near.distance_mm < EDGE_MM
+                side(v(p), near.along_mm) * outer > 0.0 && near.distance_mm < edge_mm
             })
         };
         let n = view.outline.len();
@@ -295,11 +293,8 @@ pub fn close_garment(job: &Job, group: &mut Vec<PieceDrawing>) {
     let Some(back) = group.iter().find(|d| d.id == "back") else { return };
     let base = back.place.inverse();
     group.iter_mut().for_each(|drawing| drawing.place = base * drawing.place);
-    let has_second = |d: &&PieceDrawing| job.piece(&d.id).is_some_and(|p| p.mirrored_copy);
-    let more: Vec<_> = group.iter().filter(has_second).map(second).collect();
     let joins = joins(job, group);
-    group.extend(more);
-    group.iter_mut().for_each(|drawing| trim(drawing, &joins));
+    group.iter_mut().for_each(|drawing| trim(drawing, &joins, EDGE_MM));
     let ring = body.ring();
     let shoulders = shoulders(job, group, &body);
     for drawing in group.iter_mut().filter(|d| !is_sleeve(&d.id) && d.id != "collar") {
@@ -319,9 +314,16 @@ pub fn close_garment(job: &Job, group: &mut Vec<PieceDrawing>) {
         drawing.extra.form.wrap(place, ring.clone());
         drawing.place = world(place);
     }
-    sleeve(job, group, "", 1.0);
-    sleeve(job, group, SECOND, -1.0);
+    sleeve(job, group);
     collar(job, group);
+    add_second(job, group);
+}
+
+/// Adds the other side of the garment, or the other glove.
+pub fn add_second(job: &Job, group: &mut Vec<PieceDrawing>) {
+    let has_second = |d: &&PieceDrawing| job.piece(&d.id).is_some_and(|p| p.mirrored_copy);
+    let more: Vec<_> = group.iter().filter(has_second).map(second).collect();
+    group.extend(more);
 }
 
 /// Brings the front and the back together at each shoulder. Gives the side on the band, and how the
@@ -363,19 +365,14 @@ fn shoulders(job: &Job, group: &[PieceDrawing], body: &Body) -> Vec<(f32, [Meet;
         job.seams().filter(|s| s.id.starts_with("shoulder")).filter_map(one)
     {
         if has_second {
-            let other = meets.map(|m| Meet {
-                line: m.line.map(|p| Vec2::new(-p.x, p.y)),
-                by: m.by.map(|by| Vec3::new(-by.x, by.y, by.z)),
-                ..m
-            });
-            result.push((-side, other));
+            result.push((-side, meets.map(|meet| meet.mirrored())));
         }
         result.push((side, meets));
     }
     result
 }
 
-fn flat(p: Point) -> Vec3 {
+pub fn flat(p: Point) -> Vec3 {
     Vec3::new(p.x, 0.0, -p.y)
 }
 
@@ -386,24 +383,21 @@ fn seam_lines(job: &Job, id: &str) -> Option<[Vec<Point>; 2]> {
 }
 
 /// Folds the upper sleeve around the under sleeve. The end at the shoulder is below the front.
-/// `side`: -1.0 for the mirrored sleeve.
-fn sleeve(job: &Job, group: &mut [PieceDrawing], name: &str, side: f32) -> Option<()> {
+fn sleeve(job: &Job, group: &mut [PieceDrawing]) -> Option<()> {
     let [front_seam, under_front] = seam_lines(job, "sleeve_front")?;
     let [back_seam, under_back] = seam_lines(job, "sleeve_back")?;
     let [armhole, cap] = seam_lines(job, "arm_2")?;
-    let find = |id: &str| group.iter().find(|d| d.id == format!("{id}{name}"));
-    let at_side = |p: Point| Vec2::new(p.x * side, p.y);
-    let on_side = |p: &Point| flat(Point { x: p.x * side, y: p.y });
-    let shoulder = on_bench(find("front")?, on_side(armhole.last()?)).translation;
+    let find = |id: &str| group.iter().find(|d| d.id == id);
+    let shoulder = on_bench(find("front")?, flat(*armhole.last()?)).translation;
 
     let upper = find("upper_sleeve")?;
     let (upper_place, thick) = (mm(upper.place), upper.view.thickness_mm);
     let low = thick + 2.0 * SLEEVE_RADIUS_MM + 0.6;
-    let turn = Isometry3d::from_rotation(Quat::from_rotation_y(SLEEVE_RAD * side));
+    let turn = Isometry3d::from_rotation(Quat::from_rotation_y(SLEEVE_RAD));
     let shoulder = Isometry3d::from_translation(Vec3::new(shoulder.x, low, shoulder.z));
-    let new_upper = shoulder * turn * Isometry3d::from_translation(-on_side(cap.last()?));
+    let new_upper = shoulder * turn * Isometry3d::from_translation(-flat(*cap.last()?));
 
-    let ends = |line: &[Point]| [at_side(line[0]), at_side(line[line.len() - 1])];
+    let ends = |line: &[Point]| [v(line[0]), v(line[line.len() - 1])];
     let middle =
         |lines: [&[Point]; 2]| lines.map(|l| ends(l)[0] + ends(l)[1]).iter().sum::<Vec2>() / 4.0;
     let centre = middle([&front_seam, &back_seam]);
@@ -428,10 +422,7 @@ fn sleeve(job: &Job, group: &mut [PieceDrawing], name: &str, side: f32) -> Optio
     let below = Vec3::new(move_by.x, -2.0 * SLEEVE_RADIUS_MM, -move_by.y);
     let new_under = new_upper * Isometry3d::from_translation(below) * over;
 
-    let is_second = |id: &str| id.ends_with(SECOND);
-    for drawing in
-        group.iter_mut().filter(|d| is_sleeve(&d.id) && is_second(&d.id) != name.is_empty())
-    {
+    for drawing in group.iter_mut().filter(|d| is_sleeve(&d.id)) {
         let is_upper = drawing.id.starts_with("upper");
         let (old, new) = if is_upper { (upper_place, new_upper) } else { (under_place, new_under) };
         let to_sleeve = old.inverse() * mm(drawing.place);
@@ -504,7 +495,7 @@ mod tests {
     /// No line of the outline goes through another line.
     #[test]
     fn a_trimmed_piece_has_a_clean_outline() {
-        for item in ["vest", "jacket"] {
+        for item in ["vest", "jacket", "gloves"] {
             let leather = &catalog().item(item).unwrap().leathers[0].leather;
             let mut work = ItemWork::start(item, leather, "AB").unwrap();
             finish(&mut work, &Player::PERFECT);

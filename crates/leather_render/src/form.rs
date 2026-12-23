@@ -105,6 +105,28 @@ impl Form {
         self.0.push((to, Turn::Meet(meet)));
     }
 
+    /// The form of the mirrored piece: -x in place of x. A cone and a press have no second piece.
+    pub fn mirrored(&self) -> Self {
+        let side = Vec3::new(-1.0, 1.0, 1.0);
+        let turn = |(to, turn): &(Isometry3d, Turn)| {
+            let turn = match turn {
+                Turn::Bend(bend) => Turn::Bend(bend.mirrored()),
+                Turn::Wrap(Wrap(stands)) => {
+                    let stand = |s: &Stand| Stand {
+                        x: -s.x,
+                        at: s.at * side,
+                        turn: mirrored(Isometry3d::from_rotation(s.turn)).rotation,
+                    };
+                    Turn::Wrap(Wrap(stands.iter().rev().map(stand).collect()))
+                }
+                Turn::Meet(meet) => Turn::Meet(meet.mirrored()),
+                Turn::Cone(_) | Turn::Press(_) => turn.clone(),
+            };
+            (mirrored(*to), turn)
+        };
+        Self(self.0.iter().map(turn).collect())
+    }
+
     /// The new place and turn of a point, and how much the leather bends there, 0..=1.
     pub fn place(&self, p: Vec3) -> (Isometry3d, f32) {
         let mut place = Isometry3d::from_translation(p);
@@ -269,11 +291,25 @@ impl Cone {
     }
 }
 
+/// The place on the other side: -x in place of x.
+pub fn mirrored(place: Isometry3d) -> Isometry3d {
+    let (at, turn) = (place.translation, place.rotation);
+    Isometry3d::new(Vec3::new(-at.x, at.y, at.z), Quat::from_xyzw(turn.x, -turn.y, -turn.z, turn.w))
+}
+
 fn smooth(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
 impl Meet {
+    pub fn mirrored(&self) -> Self {
+        Self {
+            line: self.line.map(|p| p * Vec2::new(-1.0, 1.0)),
+            by: self.by.map(|by| by * Vec3::new(-1.0, 1.0, 1.0)),
+            ..*self
+        }
+    }
+
     fn place(&self, p: Vec3) -> (Isometry3d, f32) {
         let at = Vec2::new(p.x, -p.z);
         let [from, to] = self.line;

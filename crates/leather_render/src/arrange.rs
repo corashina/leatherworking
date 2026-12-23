@@ -16,6 +16,7 @@ use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
 use crate::dress::{dress, side_rings};
 use crate::fold::{fold_group, is_flap, mm, on_leather};
 use crate::garment::{button_up, close_garment};
+use crate::glove::close_gloves;
 use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
@@ -171,6 +172,7 @@ impl<'a> Build<'a> {
         if work.step().is_none() {
             round_cover(job, &mut drawn);
             close_garment(job, &mut drawn);
+            close_gloves(work, job, &mut others, &mut drawn);
         }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
