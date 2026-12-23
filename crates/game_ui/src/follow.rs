@@ -12,7 +12,7 @@ use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
 use crate::theme::{TextStyle, Theme};
 use crate::widgets::{column, dark_panel, row, star};
-use crate::{Canvas, FreeSpace};
+use crate::{Canvas, FreeSpace, MouseOnUi};
 
 /// The side of the window that a part of the bench screen covers.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +114,26 @@ fn mark_at(at: Vec2, in_view: bool, space: Rect) -> (Vec2, Option<f32>) {
     (border, Some(way.y.atan2(way.x)))
 }
 
+/// The mouse goes through this part and all parts in it to the leather.
+#[derive(Component)]
+pub(crate) struct MouseGoesThrough;
+
+pub(crate) fn let_mouse_through(
+    mut commands: Commands,
+    roots: Query<Entity, With<MouseGoesThrough>>,
+    children: Query<&Children>,
+    parts: Query<(), (With<Node>, Without<Pickable>)>,
+) {
+    for part in roots.iter().flat_map(|root| children.iter_descendants(root)) {
+        if parts.contains(part) {
+            commands.entity(part).insert(Pickable::IGNORE);
+        }
+    }
+}
+
+/// The help paper comes back after the mouse button is free for this many seconds.
+const HELP_AGAIN: f32 = 1.2;
+
 type IsMark = (With<NextMark>, Without<BubblePlace>);
 
 /// The next place moves with the camera, so this does not build the screen again.
@@ -126,16 +146,26 @@ pub(crate) fn show_next_place(
     free: Res<FreeSpace>,
     scale: Res<UiScale>,
     settings: Res<Settings>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    (mouse, on_ui): (Option<Res<ButtonInput<MouseButton>>>, Res<MouseOnUi>),
+    (time, mut hidden): (Res<Time<Real>>, Local<f32>),
     mut marks: Query<(Entity, &mut Node, &mut Skin, &mut UiTransform), IsMark>,
     mut bubbles: Query<(&BubblePlace, &ComputedNode, &mut Node), Without<NextMark>>,
 ) {
     let space = on_canvas(&free, &scale);
     let place = next.0.map(|place| (place.at / scale.0, place.in_view));
+    // Before the player takes a tool, the tool is the next thing, not the place.
+    let has_tool = guide.fingers || guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
+    let is_working = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Left));
+    // During the work, the paper must not lie on the line.
+    *hidden = match is_working && has_tool && !on_ui.0 {
+        true => HELP_AGAIN,
+        false => *hidden - time.delta_secs(),
+    };
     for (bubble, size, mut node) in &mut bubbles {
         let size = size.size() * size.inverse_scale_factor;
         // The help panel tells the same. With large text, there can be too little space.
-        let fits = size.y + EDGE < space.height() && !screens.is_open(Panel::Help);
+        let fits =
+            size.y + EDGE < space.height() && !screens.is_open(Panel::Help) && *hidden <= 0.0;
         let (left, top) = match fits {
             true => bubble_at(bubble.at, place.map(|p| p.0), size, space),
             false => (-2.0 * size.x - 1000.0, 0.0),
@@ -145,9 +175,6 @@ pub(crate) fn show_next_place(
             (node.left, node.top) = (px(left), px(top));
         }
     }
-    // Before the player takes a tool, the tool is the next thing, not the place.
-    let has_tool = guide.fingers || guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
-    let is_working = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Left));
     let wanted = place
         .filter(|_| screens.bench_is_active() && has_tool && guide.wrong.is_none() && !is_working);
     let Some((at, in_view)) = wanted else {
@@ -210,7 +237,8 @@ fn patch(seconds: f32) -> impl Bundle {
         ..column(2.0)
     };
     let patch = ScorePatch { left: seconds };
-    (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), Pickable::IGNORE)
+    let mouse = (MouseGoesThrough, Pickable::IGNORE);
+    (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
 }
 
 /// The patch stays below the colours and the designs.

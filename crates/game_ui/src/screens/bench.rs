@@ -4,8 +4,8 @@
 use super::*;
 use crate::action::{DesignChange, UiAction};
 use crate::enter::{Enter, Way};
-use crate::follow::{BubblePlace, Covers, HelpPlace};
-use crate::guide::{ToolSlot, ToolState};
+use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough};
+use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{card, color_choice, list_choice, picture, rivet};
 
@@ -23,6 +23,8 @@ const HELP: f32 = 326.0;
 const ROLL: f32 = 120.0;
 const POCKETS: f32 = 80.0;
 const POCKET: f32 = 118.0;
+/// The border of the leather above the label.
+const POCKET_TOP: f32 = 14.0;
 /// The width of the help that opens by itself, and of its arrow.
 const BUBBLE: f32 = 300.0;
 const TOOL_ARROW: f32 = 46.0;
@@ -423,23 +425,33 @@ fn pocket_width(v: &Views) -> f32 {
     ((v.canvas.0.x - 2.0 * EDGE - 24.0) / count as f32).min(POCKET)
 }
 
-/// The picture of the tool. The mouse goes through it to the leather behind.
+/// The size of the picture of a tool, and how much of it is in the pocket.
+fn tool_size(cutout: &Cutout, wide: f32) -> (Vec2, f32) {
+    let is_long = cutout.size.y > cutout.size.x * 1.25;
+    let space = if is_long {
+        Vec2::new(wide - 18.0, TOOL_ABOVE + TOOL_IN)
+    } else {
+        Vec2::new(wide - 14.0, TOOL_ABOVE - 26.0)
+    };
+    let size = fit(cutout.size, space);
+    (size, if is_long { TOOL_IN.min(size.y * 0.35) } else { 8.0 })
+}
+
+/// How far the tool comes out of its pocket.
+fn tool_up(tool: &ToolSlot) -> f32 {
+    match tool.state {
+        ToolState::InHand | ToolState::Shown => TOOL_UP,
+        _ => 0.0,
+    }
+}
+
+/// The picture of the tool. The pocket gets the mouse for it.
 fn stand(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, pockets: f32) {
     let place = Node { width: px(wide), height: percent(100), ..default() };
     p.spawn((place, Pickable::IGNORE)).with_children(|p| {
         let Some(cutout) = v.cutouts.tools.get(&tool.id) else { return };
-        let is_long = cutout.size.y > cutout.size.x * 1.25;
-        let space = if is_long {
-            Vec2::new(wide - 18.0, TOOL_ABOVE + TOOL_IN)
-        } else {
-            Vec2::new(wide - 14.0, TOOL_ABOVE - 26.0)
-        };
-        let size = fit(cutout.size, space);
-        let below = if is_long { TOOL_IN.min(size.y * 0.35) } else { 8.0 };
-        let up = match tool.state {
-            ToolState::InHand | ToolState::Shown => TOOL_UP,
-            _ => 0.0,
-        };
+        let (size, below) = tool_size(cutout, wide);
+        let up = tool_up(tool);
         let node = Node {
             position_type: PositionType::Absolute,
             left: px(((wide - size.x) * 0.5).round()),
@@ -478,7 +490,7 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
     let space = Node {
         width: px(wide),
         height: percent(100),
-        padding: UiRect { left: px(6), right: px(6), top: px(14), bottom: px(5) },
+        padding: UiRect { left: px(6), right: px(6), top: px(POCKET_TOP), bottom: px(5) },
         ..default()
     };
     p.spawn(space).with_children(|p| {
@@ -526,6 +538,20 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
             font.font_size = FontSize::Rem(0.87 * size);
             p.spawn((text, font, color, Pickable::IGNORE));
+            // A click on the picture takes the tool too. With a tool in the hand, the mouse goes
+            // through the pictures to the leather behind.
+            let is_working = v.guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
+            if let Some(cutout) = v.cutouts.tools.get(&tool.id).filter(|_| !is_working) {
+                let (size, below) = tool_size(cutout, wide);
+                p.spawn(Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: percent(100),
+                    height: px(POCKET_TOP + size.y - below + tool_up(tool)),
+                    ..default()
+                });
+            }
         })
         .insert((
             Do::Send(UiAction::TakeTool(tool.id.clone())),
@@ -558,7 +584,7 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((
         paper_sheet(node),
         BubblePlace { at: bubble.at, left: above.map(|(_, left)| left) },
-        Pickable::IGNORE,
+        (MouseGoesThrough, Pickable::IGNORE),
     ))
     .with_children(|p| {
         p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
