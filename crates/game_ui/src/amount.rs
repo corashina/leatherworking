@@ -18,12 +18,15 @@ pub struct PlanView {
     pub notes: Vec<String>,
     /// The sheets that the shop sells, the smallest first.
     pub sheets: Vec<SheetView>,
-    /// The sheet that the player selected, and if all pieces fit on it.
+    /// The sheet that the player selected, and if all pieces fit on it. Or the sheet that the
+    /// player has.
     pub check: Option<SheetCheck>,
     /// The player has the leather. Only these tools are missing.
     pub tools: Option<ToBuy>,
     /// The player has the leather and all tools.
     pub ready: bool,
+    /// Why the player cannot buy this leather now.
+    pub locked: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,7 +52,7 @@ pub struct SheetView {
 /// The answer after the player selected a sheet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SheetCheck {
-    /// The `id` of the `SheetView`.
+    /// The `id` of the `SheetView`. Empty for a sheet of the player.
     pub id: Id,
     pub fits: bool,
     /// The cheapest leather that holds all pieces.

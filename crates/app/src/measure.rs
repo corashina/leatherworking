@@ -24,8 +24,8 @@ impl Plugin for MeasurePlugin {
     }
 }
 
-/// The space between the sheet and the lines of its size.
-const SPACE_MM: f32 = 12.0;
+/// The space between the sheet and the lines of its size, as a part of its longer side.
+const SPACE: f32 = 0.04;
 /// A smaller movement of the camera does not move the lines.
 const STILL_PX: f32 = 0.5;
 
@@ -48,9 +48,11 @@ fn lines(work: &ItemWork, units: Units) -> Vec<Line> {
     let (w, h) = (sheet.width_mm / 2.0, sheet.height_mm / 2.0);
     let at = |x, y| Point { x, y };
     let side = |from, to, mm| Line { from, to, text: units.length(mm), line: true };
+    let space = sheet.width_mm.max(sheet.height_mm) * SPACE;
+    // The paper with the task covers the space above the sheet.
     let mut lines = vec![
-        side(at(-w, h + SPACE_MM), at(w, h + SPACE_MM), sheet.width_mm),
-        side(at(-w - SPACE_MM, -h), at(-w - SPACE_MM, h), sheet.height_mm),
+        side(at(-w, -h - space), at(w, -h - space), sheet.width_mm),
+        side(at(-w - space, -h), at(-w - space, h), sheet.height_mm),
     ];
     let amount = job.amount();
     for (piece, centre, turn_deg) in work.patterns() {

@@ -11,6 +11,11 @@ const SHEETS: f32 = 236.0;
 /// The height of the picture to scale. Its width is the free space.
 const PICTURE: Vec2 = Vec2::new(520.0, 272.0);
 
+const QUESTION: [&str; 2] = [
+    "Look at the area and at the longest piece. Then select a sheet.",
+    "All pieces must fit on it. A large sheet costs more, but its rest stays for the next items.",
+];
+
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let plan = &*v.plan;
@@ -28,8 +33,10 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 ..column(10.0)
             };
             p.spawn(paper_sheet(paper(px(LIST), 0.0))).with_children(|p| cutting_list(p, v));
-            let node = Node { width: px(SHEETS), flex_shrink: 0.0, ..column(0.0) };
-            p.spawn(node).with_children(|p| sheets(p, v));
+            if !plan.sheets.is_empty() {
+                let node = Node { width: px(SHEETS), flex_shrink: 0.0, ..column(0.0) };
+                p.spawn(node).with_children(|p| sheets(p, v));
+            }
             p.spawn(paper_sheet(paper(auto(), 1.0))).with_children(|p| answer(p, v));
         });
     });
@@ -123,29 +130,28 @@ fn answer(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let plan = &*v.plan;
     let node = Node { flex_grow: 1.0, min_height: px(0), ..column(8.0) };
-    p.spawn(node).with_children(|p| match &plan.check {
-        _ if plan.ready || plan.tools.is_some() => {
-            p.spawn(theme.text(TextStyle::Heading, "You have the leather"));
-            let line = "Your sheet is large enough for all pieces.";
-            p.spawn(theme.text(TextStyle::Body, line));
-        }
-        None => {
-            p.spawn(theme.text(TextStyle::Heading, "Which sheet do you need?"));
-            for line in [
-                "Look at the area and at the longest piece. Then select a sheet.",
-                "All pieces must fit on it. A large sheet costs more, but its rest stays for the \
-                 next items.",
-            ] {
-                p.spawn(theme.text(TextStyle::Body, line));
-            }
-        }
-        Some(check) => {
+    p.spawn(node).with_children(|p| {
+        if let Some(check) = &plan.check {
             to_scale(p, theme, check);
             // Large text needs more height than there is.
             scroll_column(p, theme, "sheet answer", 4.0, |p| {
                 p.spawn(theme.text(TextStyle::Heading, check.title.clone()));
                 p.spawn(theme.text(TextStyle::Body, check.text.clone()));
             });
+            return;
+        }
+        let (title, lines): (&str, &[&str]) = if plan.pieces.is_empty() {
+            ("Select an item first", &["Go back, then select an item and a leather."])
+        } else if let Some(why) = &plan.locked {
+            ("You cannot buy this leather now", &[why.as_str()])
+        } else if plan.sheets.is_empty() {
+            ("You have the leather", &["You can start with this item."])
+        } else {
+            ("Which sheet do you need?", &QUESTION)
+        };
+        p.spawn(theme.text(TextStyle::Heading, title));
+        for line in lines {
+            p.spawn(theme.text(TextStyle::Body, *line));
         }
     });
     p.spawn(Node { flex_shrink: 0.0, ..column(8.0) }).with_children(|p| pay(p, theme, plan));

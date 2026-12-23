@@ -660,7 +660,13 @@ pub fn usable_grade(
     wanted.filter(has).or_else(|| grades(shop, leather).find(has))
 }
 
-fn find_in_stock(shop: &Shop, pieces: &[SizeMm], leather: &str, grade: Grade) -> Option<Layout> {
+/// The places of the pieces on the sheets of the player.
+pub fn find_in_stock(
+    shop: &Shop,
+    pieces: &[SizeMm],
+    leather: &str,
+    grade: Grade,
+) -> Option<Layout> {
     let sheets: Vec<_> = stock(shop, leather).filter(|sheet| sheet.grade == grade).collect();
     find_layout(&sheets, pieces)
 }

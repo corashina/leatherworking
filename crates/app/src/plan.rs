@@ -13,7 +13,7 @@ use leather_data::shape::bounds;
 use leather_data::{Amount, Job, catalog as data};
 use leather_render::LeatherLook;
 use shop::ecs::ShopCatalog;
-use shop::{Catalog, Mode, Shop, SizeMm, fits, pack};
+use shop::{Catalog, Grade, Mode, Shop, ShopError, SizeMm, fits, pack};
 
 use crate::shop_views::Known;
 use crate::trade::{self, OnBench, read_leather_id};
@@ -80,7 +80,17 @@ fn show_plan(
         Some(shop) => {
             add_shop(&mut new, &job, shop, &catalog.0, &now, &mut images);
         }
-        None => new.ready = true,
+        // Nothing is for sale, so the page shows the smallest sheet of the shop.
+        None => {
+            new.ready = true;
+            let (item, leather) = (&job.item.id, &job.leather.id);
+            let best = trade::cheapest(&catalog.0, item, leather, Grade::Standard);
+            if let Some(best) = best.filter(|best| best.count == 1) {
+                let size = catalog.0.prices().sheets[best.size];
+                let title = format!("You need a sheet of {}", units.size(size));
+                new.check = Some(own_sheet(&job, units, size, &[], None, title, &mut images));
+            }
+        }
     }
     view.set_if_neq(new);
 }
@@ -177,11 +187,18 @@ fn add_shop(
     if is_on_bench || trade::usable_grade(shop, catalog, item, leather, wanted).is_some() {
         view.tools = trade::to_buy(shop, catalog, item, leather).filter(|_| !is_on_bench);
         view.ready = view.tools.is_none();
+        let units = now.settings.units;
+        let own = own_place(shop, catalog, item, leather, wanted);
+        view.check = own.map(|(size, used, places)| {
+            let title = "You have the leather".into();
+            own_sheet(job, units, size, &used, places, title, images)
+        });
         return;
     }
-    let is_closed = |tiers: Option<&u8>| tiers.is_some_and(|tier| *tier > shop.open_tier());
     let facts = catalog.facts();
-    if is_closed(facts.leathers.get(leather)) || is_closed(facts.items.get(item).map(|i| &i.tier)) {
+    let tiers = [facts.leathers.get(leather), facts.items.get(item).map(|item| &item.tier)];
+    if let Some(tier) = tiers.into_iter().flatten().max().filter(|t| **t > shop.open_tier()) {
+        view.locked = Some(ShopError::TierClosed { tier: *tier }.to_string());
         return;
     }
     let units = now.settings.units;
@@ -240,7 +257,7 @@ fn add_shop(
             (title, format!("The pieces use {part}% of {of}. {price}{first}"))
         }
     };
-    let (picture, numbers) = to_scale(job, &amount, *size, units);
+    let (picture, numbers) = to_scale(job, &amount, *size, &[], None, units);
     view.check = Some(SheetCheck {
         id: id.to_string(),
         fits: sheets.is_some(),
@@ -252,6 +269,54 @@ fn add_shop(
         numbers,
         to_buy: sheets.and_then(|s| trade::to_buy_with(shop, catalog, item, leather, &s)),
     });
+}
+
+/// The places of the pieces on one sheet.
+type Places = Vec<Vec<Point>>;
+
+/// The sheet of the player for this item: its size, its used parts and the places of the pieces.
+/// `None` when the item needs more sheets, or when its pieces are already cut.
+fn own_place(
+    shop: &Shop,
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    wanted: Option<Grade>,
+) -> Option<(SizeMm, Vec<Vec<Point>>, Option<Places>)> {
+    let grade = trade::usable_grade(shop, catalog, item, leather, wanted)?;
+    let pieces = trade::pieces(catalog, item, leather);
+    let Some(mut layout) = trade::find_in_stock(shop, pieces, leather, grade) else {
+        // The player gets new scrap for free.
+        return (grade == Grade::Scrap).then(|| (catalog.prices().scrap_mm, Vec::new(), None));
+    };
+    let (id, places) = layout.pop().filter(|_| layout.is_empty())?;
+    let sheet = trade::stock(shop, leather).find(|sheet| sheet.id == id)?;
+    Some((sheet.size_mm, sheet.used.clone(), Some(places)))
+}
+
+/// The answer without a choice: this sheet holds all pieces.
+fn own_sheet(
+    job: &Job,
+    units: Units,
+    size: SizeMm,
+    used: &[Vec<Point>],
+    places: Option<Places>,
+    title: String,
+    images: &mut Assets<Image>,
+) -> SheetCheck {
+    let amount = job.amount();
+    let places = places.map(|places| vec![places]);
+    let (picture, numbers) = to_scale(job, &amount, size, used, places, units);
+    let part = (amount.pieces_mm2() / (size[0] * size[1]) * 100.0).round();
+    SheetCheck {
+        fits: true,
+        title,
+        text: format!("The sheet is {}. The pieces use {part}% of it.", units.size(size)),
+        picture_size: picture.size().as_vec2(),
+        picture: images.add(picture),
+        numbers,
+        ..default()
+    }
 }
 
 /// One line for the choice of a leather, for example `4.2 dm² in 4 pieces, 1.2 mm thick`.
@@ -287,10 +352,13 @@ struct Drawn {
 
 /// Draws the sheets with the paper patterns on them. If a piece is too large, only that piece shows.
 /// It also gives the numbers of the pieces with their places, from 0 to 1.
+/// `used`: the holes in the first sheet. `places`: the pieces for each sheet, if they are known.
 fn to_scale(
     job: &Job,
     amount: &Amount,
     sheet: SizeMm,
+    used: &[Vec<Point>],
+    places: Option<Vec<Places>>,
     units: Units,
 ) -> (Image, Vec<(usize, Vec2)>) {
     let outline = |piece: &str| job.piece(piece).map_or(&[][..], |piece| job.cut_outline(piece));
@@ -303,7 +371,7 @@ fn to_scale(
     // The longer side of the sheet and of the piece have the same direction.
     let space = sheet[0].max(sheet[1]) * SHEET_SPACE;
     let mut sheets = 1;
-    let shapes: Vec<Drawn> = match (too_large, pack(&sizes, sheet)) {
+    let shapes: Vec<Drawn> = match (too_large, places.or_else(|| pack(&sizes, sheet))) {
         (None, Some(packed)) => {
             sheets = packed.len();
             let places = packed.iter().enumerate().flat_map(|(i, boxes)| {
@@ -361,6 +429,13 @@ fn to_scale(
             let on = sheet_at(x as f32) < sheet_px[0] && (y as f32) < sheet_px[1];
             *cell = usize::from(on && x as f32 / (sheet_px[0] + space * scale) < sheets as f32);
         }
+    }
+    for hole in used {
+        let hole: Vec<Point> = hole
+            .iter()
+            .map(|p| Point { x: p.x + sheet[0] / 2.0, y: p.y + sheet[1] / 2.0 })
+            .collect();
+        fill(&hole, scale, wide, &mut area, 0);
     }
     for (i, shape) in shapes.iter().enumerate() {
         fill(&shape.outline, scale, wide, &mut area, i + 2);
