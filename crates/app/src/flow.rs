@@ -246,6 +246,8 @@ fn act(
                 let result = game.trade.refuse_order(&mut game.save.0, id);
                 game.show_error(result);
             }
+            // `guide` does these.
+            UiAction::TakeTool(_) | UiAction::ShowMe => {}
             UiAction::GiveOrder { order, made } => {
                 let result = game.trade.give_order(&mut game.save.0, order, made);
                 game.show_error(result);

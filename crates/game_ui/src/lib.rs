@@ -20,6 +20,7 @@
 
 pub mod action;
 mod focus;
+pub mod guide;
 pub mod nav;
 pub mod screen;
 pub mod screens;
@@ -76,6 +77,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<view::Shelf>()
             .init_resource::<view::Exercises>()
             .init_resource::<view::OrdersView>()
+            .add_plugins(guide::GuidePlugin)
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))

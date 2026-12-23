@@ -48,6 +48,7 @@
       if (isSpeedTest || new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
       // The shop is not complete yet. See crates/app/src/trade.rs.
       if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
+      if (new URLSearchParams(location.search).get("levels") === "1") document.body.dataset.levels = "1";
 
       // Address with `?speed=1` or `#speed`: a robot makes three items, and the page shows the speed of each screen.
       async function testSpeed() {

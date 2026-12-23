@@ -68,4 +68,8 @@ pub enum UiAction {
     },
     /// Use this colour in the current step. This is the `id` of a `Swatch`.
     SelectColor(Id),
+    /// Take this tool in the hand. This is the `id` of a `ToolSlot`.
+    TakeTool(Id),
+    /// Show exactly what to do now: the tool, and its movement on the leather. A second one stops it.
+    ShowMe,
 }

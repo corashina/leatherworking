@@ -3,6 +3,8 @@
 mod aim;
 mod exercises;
 mod flow;
+mod guide;
+mod levels;
 mod orders;
 mod own_sheet;
 mod photos;
@@ -74,6 +76,8 @@ impl Plugin for GamePlugin {
                 trade::TradePlugin,
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
+                guide::GuidePlugin,
+                levels::LevelsPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,
             ))
