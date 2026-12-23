@@ -24,6 +24,7 @@ mod ready;
 mod reflections;
 mod ring;
 mod scene;
+mod shaped;
 mod still;
 mod targets;
 mod thread;

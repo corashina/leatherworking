@@ -21,12 +21,16 @@ item_files![
     "key_fob",
     "bookmark",
     "coaster",
+    "tassel",
     "luggage_tag",
     "cable_wrap",
     "card_holder",
     "coin_pouch",
     "glasses_case",
     "passport_cover",
+    "valet_tray",
+    "drawstring_pouch",
+    "phone_sleeve",
     "folding_wallet",
     "belt",
     "watch_strap",
@@ -421,9 +425,9 @@ mod tests {
     }
 
     #[test]
-    fn all_30_items_are_there() {
+    fn all_34_items_are_there() {
         let count = |tier| catalog().items.iter().filter(|i| i.tier == tier).count();
-        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [5, 4, 6, 6, 5, 4]);
+        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [6, 7, 6, 6, 5, 4]);
         for item in &catalog().items {
             let stage = match item.tier {
                 _ if ["key_fob", "card_holder", "folding_wallet"].contains(&&*item.id) => 1,
