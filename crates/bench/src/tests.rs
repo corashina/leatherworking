@@ -20,6 +20,8 @@ use leather_data::{Laid, StepKind, find_design};
 use super::*;
 use crate::mark::NextMark;
 
+mod clumsy;
+
 const FRAME_S: f32 = 1.0 / 64.0;
 const VIEW: Vec2 = Vec2::new(1600.0, 900.0);
 
@@ -815,6 +817,30 @@ fn a_pattern_beside_the_leather_goes_back_to_its_good_place() {
     assert!(g.work().off_sheet().is_empty() && g.work().can_go_next());
 }
 
+/// A pattern lies on the good place of a different pattern. Clicks at the places that the game shows
+/// put all patterns in order.
+#[test]
+fn a_click_sends_back_a_pattern_that_is_in_the_way() {
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::ChooseLeather);
+    let sheet = g.work().sheet();
+    let (first, last) = (&sheet.pieces[0], sheet.pieces.last().unwrap());
+    let wrong = Gesture::Place { piece: first.piece.clone(), at: last.at, turn_deg: 0.0 };
+    g.0.world_mut().write_message(CraftInput(wrong));
+    g.frames(2);
+    assert!(g.work().is_in_the_way(&sheet, &first.piece));
+    for _ in 0..2 * sheet.pieces.len() {
+        let Some(at) = g.work().open_pattern(&sheet) else { break };
+        g.point(at);
+        g.press();
+        g.frames(1);
+        g.release();
+        g.frames(1);
+    }
+    assert!(g.work().can_go_next());
+    let placed = g.work().placed();
+    assert_eq!(placed.iter().find(|(id, ..)| *id == first.piece).unwrap().1, first.at);
+}
+
 #[test]
 fn a_click_gets_a_pattern_of_an_old_save_that_is_beside_the_leather() {
     let mut work = ItemWork::start("bookmark", "carpincho", "AB").unwrap();
@@ -1325,8 +1351,9 @@ fn is_free(b: &mut Game, p: Point) -> bool {
     let top = b.top_mm();
     let world = b.0.world_mut();
     let camera = world.query::<&Camera>().single(world).unwrap();
-    let at = camera.world_to_viewport(&transform, to_world(p, top)).unwrap();
-    free_space().0.contains(at)
+    // A place behind the camera has no place in the window.
+    let at = camera.world_to_viewport(&transform, to_world(p, top));
+    at.is_ok_and(|at| free_space().0.contains(at))
 }
 
 /// The next place of each step is in the part of the window without sheets.
@@ -1680,6 +1707,37 @@ fn a_new_view_of_long_work_shows_the_work_and_not_the_table() {
     let line = |i: u8| Point { x: 0.0, y: low.y + (high.y - low.y) * f32::from(i) / 20.0 };
     let seen = (0..=20).filter(|i| is_free(&mut b, line(*i))).count();
     assert!(seen >= 13, "{seen} of 21 places are in the free part");
+}
+
+/// The player follows a side of the bookmark until it goes below the sheet at the top.
+#[test]
+fn the_view_moves_when_the_line_goes_on_below_a_sheet() {
+    let mut b = Game::at("bookmark", "veg_tan", StepKind::Mark);
+    b.0.insert_resource(free_space());
+    b.key(KeyCode::Space);
+    b.settle();
+    let Target::Paths(paths) = b.work().target() else { panic!() };
+    let long = |a: &&craft::PathTarget, b: &&craft::PathTarget| {
+        path_length(&a.path).total_cmp(&path_length(&b.path))
+    };
+    let line = paths.iter().max_by(long).unwrap().path.clone();
+    let length = path_length(&line) as usize;
+    // The line can come from below the sheet. Then the player follows it in the other direction.
+    let ways = [line.clone(), line.into_iter().rev().collect::<Vec<_>>()];
+    let found = ways.into_iter().find_map(|line| {
+        let seen: Vec<bool> =
+            (0..length).map(|i| is_free(&mut b, point_along(&line, i as f32))).collect();
+        let end = (30..length - 10).find(|i| {
+            let is_straight = angle_along(&line, (i - 30) as f32) - angle_along(&line, *i as f32);
+            seen[i - 30..*i].iter().all(|seen| *seen) && !seen[*i] && is_straight.abs() < 0.01
+        })?;
+        Some((line, end))
+    });
+    let (line, end) = found.expect("a side goes below the sheet");
+    let mm = |mm: usize| point_along(&line, mm as f32);
+    b.drag(&[mm(end - 25), mm(end - 2)], 3.0);
+    b.settle();
+    assert!(is_free(&mut b, mm(end + 8)), "the player sees where the line goes");
 }
 
 /// The tool stays at the mouse, and the leather moves below it.

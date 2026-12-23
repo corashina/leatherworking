@@ -47,7 +47,11 @@ fn strokes(work: &ItemWork) -> Vec<Vec<Point>> {
     if let (Target::Paths(_), Some(next)) = (work.target(), work.next_place()) {
         let nearest = |stroke: &Vec<Point>| {
             let distances = stroke.iter().map(|p| p.distance(next.at)).enumerate();
-            distances.min_by(|a, b| a.1.total_cmp(&b.1)).filter(|(_, mm)| *mm < 1.0)
+            distances
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .filter(|(_, mm)| *mm < 1.0)
+                // At the end of a stroke, the next one continues the line.
+                .filter(|(i, _)| i + 1 < stroke.len())
         };
         let found = all.iter().enumerate().find_map(|(i, stroke)| Some((i, nearest(stroke)?.0)));
         if let Some((line, start)) = found {

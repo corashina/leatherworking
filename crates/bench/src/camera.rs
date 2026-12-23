@@ -140,6 +140,21 @@ impl View {
             .is_some_and(|at| at.abs().max_element() <= SEEN_PART && free.contains(at))
     }
 
+    /// True when the next place is in the picture, and also the start of the line after it.
+    fn shows(&self, step: &Goal, next: &HitTarget, lens: Vec2, free: Rect) -> bool {
+        /// The player must see this part of the line.
+        const LINE_MM: f32 = 12.0;
+        let ahead = || {
+            let (sin, cos) = next.angle_rad.sin_cos();
+            let (low, high) = step.work_area();
+            let ahead = Vec2::new(next.at.x + cos * LINE_MM, next.at.y + sin * LINE_MM);
+            let ahead = ahead.clamp(low, high);
+            Point { x: ahead.x, y: ahead.y }
+        };
+        let is_line = matches!(step.target, Target::Paths(_));
+        self.sees(next.at, lens, free) && (!is_line || self.sees(ahead(), lens, free))
+    }
+
     /// True when a part of an area is not in the free frame.
     fn hides(&self, (low, high): (Vec2, Vec2), lens: Vec2, free: Rect) -> bool {
         const PARTS: u8 = 8;
@@ -444,9 +459,9 @@ pub fn move_camera(
     // Space on a button of the interface is for that button.
     let on_button = focus.and_then(|f| f.get()).is_some_and(|entity| !windows.contains(entity));
     if active && !on_button && keys.just_pressed(KeyCode::Space) {
-        match &step.next {
+        match &step.place() {
             // The player keeps the distance. When the work is in the picture, the usual view comes.
-            Some(next) if !goal.sees(next.at, lens, free) => {
+            Some(next) if !goal.shows(step, next, lens, free) => {
                 goal.go_to(next, lens, free);
                 goal.stay_on(step.work_area(), next.at, lens, free);
             }
@@ -462,7 +477,7 @@ pub fn move_camera(
             // The mouse can be on the table or on a different piece.
             let below = below
                 .filter(|p| Vec2::new(p.x, p.y).abs().cmple(limits.half_size + BESIDE_MM).all());
-            let next = step.next.as_ref().map(|next| next.at);
+            let next = step.place().map(|next| next.at);
             goal.distance_cm = (CLOSE_WIDTH_CM / (2.0 * lens.x)).min(limits.full_cm / 2.0);
             if let Some(place) = below.or(next) {
                 goal.put(place, free.center(), lens);
@@ -478,10 +493,10 @@ pub fn move_camera(
         *is_new = true;
         *shown_free = Some(free);
         *goal = View::show(step.work_area(), step.top_mm, lens, free);
-        next.clone_from(&step.next);
+        *next = step.place();
         // A brush and a press are wide, so they can work in a far view.
         let exact_cm = EXACT_WIDTH_CM / (2.0 * lens.x);
-        if let Some(next) = next
+        if let Some(next) = &step.next
             && goal.distance_cm > exact_cm
         {
             goal.distance_cm = exact_cm;
@@ -491,10 +506,11 @@ pub fn move_camera(
         }
     }
     // The player can look at other places. The view goes back only when the work continues.
-    if *next != step.next {
-        next.clone_from(&step.next);
+    let place = step.place();
+    if *next != place {
+        *next = place;
         if let Some(next) = next
-            && !goal.sees(next.at, lens, free)
+            && !goal.shows(step, next, lens, free)
         {
             goal.go_to(next, lens, free);
             goal.stay_on(step.work_area(), next.at, lens, free);

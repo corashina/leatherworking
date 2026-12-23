@@ -4,6 +4,9 @@ use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{Placed, Sheet};
 use serde::{Deserialize, Serialize};
 
+/// Two outlines this near to each other only touch.
+const TOUCH_MM: f32 = 0.1;
+
 /// All points are in the space of `Gesture::Place`: the lower left corner is 0,0.
 /// It holds the pieces of the main leather only.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -62,19 +65,11 @@ impl Hide {
 
     /// True when a part of the pattern is not on free leather.
     pub(crate) fn is_off(&self, outline: &[Point]) -> bool {
-        const TOUCH_MM: f32 = 0.1;
         let on_sheet = |p: &Point| {
             (-TOUCH_MM..=self.width_mm + TOUCH_MM).contains(&p.x)
                 && (-TOUCH_MM..=self.height_mm + TOUCH_MM).contains(&p.y)
         };
-        let crosses = |a: &[Point], b: &[Point]| {
-            let line = closed(b);
-            let inside =
-                |p: &Point| polygon_contains(b, *p) && distance_to_path(*p, &line) > TOUCH_MM;
-            samples(a).any(|p| inside(&p))
-        };
-        !outline.iter().all(on_sheet)
-            || self.used.iter().any(|used| crosses(outline, used) || crosses(used, outline))
+        !outline.iter().all(on_sheet) || self.used.iter().any(|used| overlap(outline, used))
     }
 
     pub(crate) fn is_correct(&self) -> bool {
@@ -85,6 +80,16 @@ impl Hide {
             && self.flaws.iter().all(|f| f.at.is_finite() && size(f.radius_mm))
             && self.used.iter().all(|u| u.len() > 2 && u.iter().all(|p| p.is_finite()))
     }
+}
+
+/// Outlines that only touch do not overlap.
+pub(crate) fn overlap(a: &[Point], b: &[Point]) -> bool {
+    let is_in = |a: &[Point], b: &[Point]| {
+        let line = closed(b);
+        let inside = |p: &Point| polygon_contains(b, *p) && distance_to_path(*p, &line) > TOUCH_MM;
+        samples(a).any(|p| inside(&p))
+    };
+    is_in(a, b) || is_in(b, a)
 }
 
 fn closed(outline: &[Point]) -> Vec<Point> {

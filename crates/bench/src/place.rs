@@ -22,6 +22,8 @@ pub struct Drag {
     pointer: Point,
     /// The last place that was sent.
     sent: Option<(Point, f32)>,
+    /// The place of the pattern at the press.
+    from: Option<(Point, f32)>,
     /// The good place of the pattern: its centre and its turn in degrees.
     good: (Point, f32),
 }
@@ -67,7 +69,8 @@ impl Drag {
             if let Some(grip) = grip(piece, place) {
                 let good = sheet.pieces.iter().find(|p| p.piece == *piece).map_or(place, good);
                 let (piece, sent) = (piece.clone(), Some(place));
-                return Some(Self { piece, grip, turn_deg: *turn_deg, pointer, sent, good });
+                let turn_deg = *turn_deg;
+                return Some(Self { piece, grip, turn_deg, pointer, sent, from: sent, good });
             }
         }
         let off = desk.work.off_sheet();
@@ -84,7 +87,7 @@ impl Drag {
         })?;
         let (piece, good) = (next.piece.clone(), good(next));
         let grip = grip.unwrap_or_default();
-        Some(Self { piece, grip, turn_deg: good.1, pointer, sent: None, good })
+        Some(Self { piece, grip, turn_deg: good.1, pointer, sent: None, from: None, good })
     }
 
     pub fn move_to(&mut self, pointer: Point) {
@@ -120,10 +123,15 @@ impl Drag {
     }
 
     /// The player releases the pattern. From beside the leather it goes back to its good place, so
-    /// it is never lost.
+    /// it is never lost. A click on a pattern that is in the way also sends it back.
     pub fn release(&mut self, desk: &mut Desk) {
         self.send(desk);
-        if desk.work.off_sheet().contains(&self.piece.as_str()) {
+        let is_click = self.from.is_some() && self.from == self.sent;
+        let sheet = desk.goal.as_ref().as_ref().and_then(|goal| goal.sheet.as_ref());
+        let is_in_the_way = |sheet| desk.work.is_in_the_way(sheet, &self.piece);
+        if desk.work.off_sheet().contains(&self.piece.as_str())
+            || is_click && sheet.is_some_and(is_in_the_way)
+        {
             let (at, turn_deg) = self.good;
             desk.send(Gesture::Place { piece: self.piece.clone(), at, turn_deg });
         }
