@@ -183,7 +183,7 @@ The result screen shows the item, its quality, what went well, and one thing to 
 - Tools and leathers are bought with coins. Better leather is sold by piece, in three grades. A higher grade has fewer flaws. [Proposal]
 - Tools have three levels: basic, good, master. A better tool makes clean work easier. Player skill still sets most of the price. [Decided, number of levels is a proposal]
 - Tool level gives at most 15 quality points of help. [Proposal]
-- A sold item leaves the shelf. Its photo stays. [Proposal]
+- A sold item leaves the shelf. A button on the shelf opens the list of sold items, with photo, buyer and price. [Decided]
 - Practice mode has everything unlocked and no money. Practice items cannot be sold or worn. [Decided, last sentence is a proposal]
 
 ## 11. Leathers

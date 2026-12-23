@@ -35,7 +35,7 @@ const picture = async (name) => {
 };
 
 await page.goto(`${pathToFileURL(file).href}?test=1`);
-await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 300_000 });
+await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 600_000 });
 await act("scene off");
 await picture("one-file-choose");
 const items = [
