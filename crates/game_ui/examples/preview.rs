@@ -167,6 +167,7 @@ fn fill_levels(
         new_stars: 2,
         best_before: Some(79),
         opened: vec!["Folding wallet".into(), "Belt".into()],
+        news: Some("Customers now order items from you.".into()),
         next: Some("folding_wallet".into()),
     };
     let tools = [
@@ -201,10 +202,8 @@ fn fill_levels(
             })
             .collect(),
         bubble: Some(Bubble {
-            title: "The next hole".into(),
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),
-            at: Anchor::Work,
-            tool: None,
+            ..default()
         }),
         ..default()
     };
@@ -594,7 +593,7 @@ fn fill(
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, levels: true, ..default() };
+    *stages = Stages { shop: true, character: true, levels: true, orders: true, ..default() };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),
@@ -610,7 +609,7 @@ fn fill(
             tools,
             picture: picture(image),
             locked: (id == "folding_wallet").then(|| "Make two card holders first.".into()),
-            not_suitable: vec![],
+            ..default()
         })
         .into();
     let leathers = [

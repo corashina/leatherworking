@@ -196,6 +196,26 @@ fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
 }
 
 #[test]
+fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    let level = guide::LevelView { id: "fob".into(), name: "Key fob".into(), ..default() };
+    app.world_mut().resource_mut::<guide::Levels>().groups =
+        vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }];
+    let mut catalog = app.world_mut().resource_mut::<Catalog>();
+    // These locks are for the selected item and leather, not for the level below the mouse.
+    catalog.leathers.iter_mut().for_each(|leather| leather.locked = Some("No sheet.".into()));
+    let last = catalog.leathers.last().unwrap().id.clone();
+    let fob = catalog.items.iter_mut().find(|item| item.id == "fob").unwrap();
+    fob.locked = Some("Buy these tools first.".into());
+    fob.ready = vec![last.clone()];
+    settle(&mut app);
+    click(&mut app, "Key fob");
+    let start = UiAction::Start { item: "fob".into(), leather: last };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+}
+
+#[test]
 fn a_locked_item_does_not_start() {
     let mut app = game();
     click(&mut app, "Wallet");
@@ -446,6 +466,8 @@ fn an_order_can_be_made_refused_or_given() {
         OrderView { id: "3".into(), chosen: true, ..default() },
     ];
     app.insert_resource(OrdersView { orders, ..default() });
+    app.world_mut().resource_mut::<Stages>().orders = true;
+    settle(&mut app);
     click(&mut app, "Orders");
     assert_eq!(screens(&app).place(), Place::Orders);
     assert!(control(&mut app, "refuse 3").is_none(), "the player makes this one");
@@ -558,29 +580,91 @@ fn the_pictures_of_the_tools_do_not_stop_the_work() {
     assert!(!app.world().resource::<MouseOnUi>().0);
 }
 
+/// The middle of the text with these words.
+fn middle_of(app: &mut App, words: &str) -> Vec2 {
+    let mut texts = app.world_mut().query::<(Entity, &Text)>();
+    let found = texts.iter(app.world()).find(|(_, text)| text.0 == words);
+    let entity = found.unwrap_or_else(|| panic!("no text {words}")).0;
+    middle(app, entity)
+}
+
 #[test]
-fn the_help_paper_does_not_stop_the_work() {
+fn the_help_for_a_tool_does_not_stop_the_mouse() {
     let mut app = on_the_bench();
     fill_roll(&mut app);
-    let mut view = app.world_mut().resource_mut::<guide::GuideView>();
-    view.tools[0].state = guide::ToolState::InHand;
-    view.bubble = Some(guide::Bubble { text: "Follow the line.".into(), ..default() });
-    settle(&mut app);
-    let text = |app: &mut App| {
-        let mut texts = app.world_mut().query::<(Entity, &Text)>();
-        texts.iter(app.world()).find(|(_, text)| text.0 == "Follow the line.").unwrap().0
+    let help = |tool: Option<&str>| guide::Bubble {
+        text: "First help.".into(),
+        tool: tool.map(Into::into),
+        ..default()
     };
-    let words = text(&mut app);
-    let place = middle(&mut app, words);
-    let size = app.world().resource::<FreeSpace>().0;
-    assert!(size.contains(place), "the paper is in view: {place}");
+    app.world_mut().resource_mut::<guide::GuideView>().bubble = Some(help(Some("2")));
+    settle(&mut app);
+    let place = middle_of(&mut app, "First help.");
+    let free = |app: &App| app.world().resource::<FreeSpace>().0;
+    assert!(free(&app).contains(place), "the help is in view: {place}");
     move_mouse(&mut app, place);
     assert!(!app.world().resource::<MouseOnUi>().0);
-    // The paper goes away during the work.
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+
+    // Help for the work is on the paper at the top, so it does not cover the leather.
+    app.world_mut().resource_mut::<guide::GuideView>().bubble = Some(help(None));
     settle(&mut app);
-    let words = text(&mut app);
-    assert!(middle(&mut app, words).x < 0.0);
+    let place = middle_of(&mut app, "First help.");
+    assert!(place.y < free(&app).min.y, "{place}");
+}
+
+/// How far the picture of a tool is above its place now.
+fn highest_jump(app: &mut App) -> f32 {
+    let window = window(app);
+    let press = |state| MouseButtonInput { button: MouseButton::Left, state, window };
+    app.world_mut().write_message(press(ButtonState::Pressed));
+    let mut highest = 0.0_f32;
+    for _ in 0..8 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let mut places = app.world_mut().query::<&UiTransform>();
+        for place in places.iter(app.world()) {
+            if let Val::Px(y) = place.translation.y {
+                highest = highest.max(-y);
+            }
+        }
+    }
+    app.world_mut().write_message(press(ButtonState::Released));
+    highest
+}
+
+#[test]
+fn the_tools_move_when_the_player_works_without_a_tool() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    for _ in 0..12 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    assert!(highest_jump(&mut app) > 5.0);
+    app.world_mut().resource_mut::<guide::GuideView>().tools[0].state = guide::ToolState::InHand;
+    for _ in 0..20 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(highest_jump(&mut app) < 1.0);
+}
+
+#[test]
+fn the_score_does_not_cover_the_job() {
+    for size in [Vec2::new(1280.0, 720.0), Vec2::new(640.0, 360.0)] {
+        let mut app = on_the_bench();
+        let window = window(&mut app);
+        app.world_mut().get_mut::<Window>(window).unwrap().resolution.set(size.x, size.y);
+        app.world_mut().resource_mut::<StepView>().name = "Mark the leather".into();
+        let result = guide::StepResult { count: 1, name: "Cut it".into(), score: 90, ..default() };
+        app.insert_resource(result);
+        settle(&mut app);
+        let score = middle_of(&mut app, "Cut it");
+        let job = middle_of(&mut app, "Mark the leather");
+        let is_beside = score.x < 0.25 * size.x && job.x > 0.3 * size.x;
+        assert!(is_beside || score.y > job.y + 30.0, "{size}: {score} {job}");
+    }
 }
 
 #[test]

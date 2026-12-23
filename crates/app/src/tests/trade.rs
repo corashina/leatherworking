@@ -94,7 +94,7 @@ fn buy_missing_tools(app: &mut App, item: &str, leather: &str) {
 }
 
 /// The Sell button of the result screen.
-fn sell(app: &mut App) {
+pub fn sell(app: &mut App) {
     let price = app.world().resource::<ResultView>().price.expect("the item has a price");
     let before = coins(app);
     app.world_mut().resource_mut::<Screens>().go(Place::Shop);
@@ -152,7 +152,8 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
     }
     let line = "New: you can make a card holder, coin pouch, glasses case, passport cover, \
-                valet tray, drawstring pouch or phone sleeve. First buy its tools in the shop.";
+                valet tray, drawstring pouch or phone sleeve. First buy its tools in the shop. \
+                Customers now order items from you.";
     assert_eq!(notice(&app), line);
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
     app.update();

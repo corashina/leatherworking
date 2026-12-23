@@ -29,7 +29,8 @@ pub(crate) struct View {
     pub zoom: f32,
 }
 
-const FIRST: View = View { yaw: 0.4, pitch: 0.42, zoom: 1.0 };
+/// Low enough to show the room behind the item.
+const FIRST: View = View { yaw: 0.4, pitch: 0.3, zoom: 1.0 };
 /// From here, the player sees all marks of an exercise.
 const ABOVE: View = View { yaw: 0.0, pitch: 1.15, zoom: 1.0 };
 
@@ -173,6 +174,41 @@ pub(crate) fn first_view(centre: Vec3, distance: f32) -> Transform {
     Transform::from_translation(centre + turn * Vec3::Z * distance).with_rotation(turn)
 }
 
+/// Shows the full room while a screen without 3D things is open. The camera moves slowly.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct RoomTour(pub bool);
+
+impl Default for RoomTour {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// The camera of the tour after this many seconds.
+pub(crate) fn tour_view(seconds: f32) -> Transform {
+    let wave = |rate: f32, start: f32| (seconds * rate + start).sin();
+    let eye = Vec3::new(18.0 + 42.0 * wave(0.05, 0.0), 58.0 + 9.0 * wave(0.037, 1.0), 142.0);
+    let to = Vec3::new(-14.0 + 34.0 * wave(0.043, 2.0), 30.0, -230.0);
+    Transform::from_translation(eye).looking_at(to, Vec3::Y)
+}
+
+pub(crate) fn tour(
+    tour: Res<RoomTour>,
+    time: Res<Time>,
+    screens: Res<Screens>,
+    settings: Option<Res<Settings>>,
+    mut camera: Single<&mut Transform, With<BenchCamera>>,
+) {
+    let has_view = matches!(
+        screens.place(),
+        Place::Bench | Place::Result | Place::Photo | Place::Shelf | Place::Character
+    );
+    if tour.0 && !has_view {
+        let still = settings.is_some_and(|s| s.less_motion);
+        camera.set_if_neq(tour_view(if still { 0.0 } else { time.elapsed_secs() }));
+    }
+}
+
 /// The view that the camera has now, so the picture does not jump.
 fn start(camera: &Transform, centre: Vec3) -> (Vec3, Vec3) {
     let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);
@@ -208,6 +244,16 @@ mod tests {
         let mut turned = FIRST;
         turned.turn(Vec2::new(20.0, 0.0));
         assert_eq!(first_wanted(turned, true), turned);
+    }
+
+    #[test]
+    fn the_tour_stays_where_the_room_has_all_its_parts() {
+        // `SEES` in `tools/room3d/unwrap.py`, in cm.
+        let (low, high) = (Vec3::new(-170.0, 3.0, -115.0), Vec3::new(170.0, 125.0, 175.0));
+        for i in 0..500 {
+            let at = tour_view(i as f32).translation;
+            assert_eq!(at, at.clamp(low, high));
+        }
     }
 
     #[test]

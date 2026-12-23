@@ -1,8 +1,11 @@
-//! Makes `assets/reflections.bin`: the soft light and the reflections of a small room.
+//! Makes `assets/reflections.bin`: the soft light and the reflections of the workshop.
 //! Bevy filters the room on the graphics card, and this program reads the result.
 //! `cargo run -p leather_render --example reflections`
 
+use std::f32::consts::{PI, TAU};
+
 use bevy::asset::RenderAssetUsages;
+use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::light::{EnvironmentMapLight, GeneratedEnvironmentMapLight};
 use bevy::prelude::*;
 use bevy::render::RenderApp;
@@ -108,13 +111,79 @@ fn read(world: &World, image: &GpuImage, side: u32, size: u32) -> Vec<u8> {
     data.chunks_exact(wide_row).flat_map(|r| r[..row].to_vec()).collect()
 }
 
-/// A small picture of a room for the reflections: a window, a warm lamp, walls and a floor.
+/// The room as the leather sees it. `workshop/tools/room3d` makes this file: a full turn around the
+/// middle of the bench. The middle of the picture is the back wall.
+const ROOM: &[u8] = include_bytes!("room.hdr");
+/// The mean light from above. The room in the file is darker and more yellow, but the leather must
+/// keep its colours.
+const FROM_ABOVE: Vec3 = Vec3::new(1.52, 1.25, 0.94);
+/// A flame is very bright and very small. Without a limit it makes spots.
+const BRIGHTEST: f32 = 40.0;
+
+/// The light from each direction of the room.
+struct Around {
+    size: UVec2,
+    light: Vec<Vec3>,
+}
+
+impl Around {
+    fn read() -> Self {
+        let file = Image::from_buffer(
+            ROOM,
+            ImageType::Extension("hdr"),
+            CompressedImageFormats::NONE,
+            false,
+            ImageSampler::Default,
+            RenderAssetUsages::MAIN_WORLD,
+        )
+        .expect("the file is a picture");
+        let numbers = file.data.as_deref().unwrap_or_default().as_chunks::<4>().0;
+        let numbers: Vec<f32> = numbers.iter().map(|n| f32::from_le_bytes(*n)).collect();
+        let light = numbers
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| Vec3::from_slice(p).min(Vec3::splat(BRIGHTEST)));
+        let mut around = Self { size: file.size(), light: light.collect() };
+        let gain = FROM_ABOVE / around.light_above();
+        for light in &mut around.light {
+            *light *= gain;
+        }
+        around
+    }
+
+    /// The mean light on a flat piece of leather.
+    fn light_above(&self) -> Vec3 {
+        let (mut sum, mut parts) = (Vec3::ZERO, 0.0);
+        for (i, light) in self.light.iter().enumerate() {
+            let down = (i as u32 / self.size.x) as f32 + 0.5;
+            let up = PI * (0.5 - down / self.size.y as f32);
+            let part = up.cos() * up.sin().max(0.0);
+            sum += *light * part;
+            parts += part;
+        }
+        sum / parts
+    }
+
+    fn light(&self, d: Vec3) -> Vec3 {
+        let size = self.size.as_vec2();
+        let across = 0.5 + d.x.atan2(-d.z) / TAU;
+        let down = 0.5 - d.y.asin() / PI;
+        let at = Vec2::new(across, down) * size - 0.5;
+        let (first, part) = (at.floor(), at - at.floor());
+        let pixel = |x: f32, y: f32| {
+            let x = (first.x + x).rem_euclid(size.x) as usize;
+            let y = (first.y + y).clamp(0.0, size.y - 1.0) as usize;
+            self.light[y * self.size.x as usize + x]
+        };
+        let row = |y: f32| pixel(0.0, y).lerp(pixel(1.0, y), part.x);
+        row(0.0).lerp(row(1.0), part.y)
+    }
+}
+
 fn room_image() -> Image {
     const SIZE: u32 = 64;
-    let window = Vec3::new(-0.78, 0.45, -0.45).normalize();
-    let across = window.cross(Vec3::Y).normalize();
-    let up = across.cross(window);
-    let lamp = Vec3::new(19.0, 21.0, 9.0).normalize();
+    let around = Around::read();
     let mut data = Vec::with_capacity((SIZE * SIZE * 6 * 8) as usize);
     for face in 0..6 {
         for y in 0..SIZE {
@@ -128,20 +197,8 @@ fn room_image() -> Image {
                     3 => Vec3::new(u, -1.0, -v),
                     4 => Vec3::new(u, -v, 1.0),
                     _ => Vec3::new(-u, -v, -1.0),
-                }
-                .normalize();
-                let wall = Vec3::new(0.30, 0.27, 0.235) * (0.75 + 0.35 * d.y);
-                let floor = Vec3::new(0.10, 0.065, 0.04);
-                let mut light = floor.lerp(wall, ((d.y + 0.15) / 0.3).clamp(0.0, 1.0));
-                let facing = d.dot(window);
-                if facing > 0.0 {
-                    let (a, b) = (d.dot(across) / facing, d.dot(up) / facing);
-                    let soft = |v: f32, half: f32| ((half - v.abs()) / 0.08).clamp(0.0, 1.0);
-                    // The bar in the middle divides the window.
-                    let bar = (a.abs() / 0.05).clamp(0.35, 1.0);
-                    light += Vec3::new(7.0, 7.4, 8.0) * soft(a, 0.62) * soft(b, 0.45) * bar;
-                }
-                light += Vec3::new(9.0, 5.8, 3.0) * ((d.dot(lamp) - 0.95) / 0.03).clamp(0.0, 1.0);
+                };
+                let light = around.light(d.normalize());
                 for value in [light.x, light.y, light.z, 1.0] {
                     data.extend(half(value).to_le_bytes());
                 }

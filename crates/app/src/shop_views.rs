@@ -23,6 +23,7 @@ impl Plugin for ShopViewsPlugin {
             Update,
             (
                 read_shop,
+                open_orders,
                 select_work,
                 (show_choice, show_goods, show_shelf, show_price, show_orders, show_order_offer),
             )
@@ -33,6 +34,9 @@ impl Plugin for ShopViewsPlugin {
         );
     }
 }
+
+/// Orders start when this tier opens.
+pub const ORDERS_TIER: u8 = 2;
 
 pub fn is_open(stages: Res<Stages>) -> bool {
     stages.shop
@@ -46,6 +50,14 @@ pub struct Known(pub Option<Shop>);
 fn read_shop(save: Res<Save>, mut known: ResMut<Known>) {
     if save.is_changed() && known.0.as_ref() != Some(save.0.shop()) {
         known.0 = Some(save.0.shop().clone());
+    }
+}
+
+/// The customers come after the first group of items, so the start of the game stays simple.
+fn open_orders(known: Res<Known>, mut stages: ResMut<Stages>) {
+    let open = known.0.as_ref().is_some_and(|shop| shop.open_tier() >= ORDERS_TIER);
+    if stages.orders != open {
+        stages.orders = open;
     }
 }
 
@@ -78,18 +90,48 @@ fn show_choice(
     catalog: Res<ShopCatalog>,
     pictures: Res<Pictures>,
     mut view: ResMut<Catalog>,
+    mut ready: Local<Vec<Vec<Id>>>,
 ) {
     if !(known.is_changed() || choice.is_changed() || on_bench.is_changed()) {
         return;
     }
     let Some(shop) = &known.0 else { return };
+    if known.is_changed() || on_bench.is_changed() {
+        *ready =
+            ITEMS.iter().map(|item| ready_leathers(shop, &catalog.0, item, &on_bench)).collect();
+    }
     *view = choice_view(shop, &catalog.0, &choice, &on_bench);
     for item in &mut view.items {
         item.picture = pictures.get(&item.id);
+        let index = ITEMS.iter().position(|id| *id == item.id);
+        item.ready = index.map(|i| ready[i].clone()).unwrap_or_default();
     }
     for leather in &mut view.leathers {
         leather.picture = pictures.get(read_leather_id(&leather.id).0);
     }
+}
+
+/// The leathers that can start this item now. For the item on the bench, this is its leather.
+/// Free scrap is last, because its items have a lower price.
+fn ready_leathers(shop: &Shop, catalog: &shop::Catalog, item: &str, on_bench: &OnBench) -> Vec<Id> {
+    if let Some(job) = shop.job(Mode::Shop).filter(|job| job.item == item) {
+        return vec![job_leather(job, on_bench)];
+    }
+    let mut ready: Vec<(bool, Id)> = Vec::new();
+    for leather in LEATHERS {
+        if trade::pieces(catalog, item, leather).is_empty()
+            || shop.check_start(catalog, item, leather).is_err()
+        {
+            continue;
+        }
+        for grade in trade::grades(shop, leather) {
+            if trade::has_leather(shop, catalog, item, leather, grade) {
+                ready.push((grade == Grade::Scrap, leather_id(leather, grade)));
+            }
+        }
+    }
+    ready.sort_by_key(|(is_scrap, _)| *is_scrap);
+    ready.into_iter().map(|(_, id)| id).collect()
 }
 
 fn choice_view(
@@ -125,6 +167,9 @@ fn choice_view(
         .collect();
     view.order = order_line(shop, catalog);
     view.on_bench = job.map(|job| (job.item.clone(), job_leather(job, on_bench)));
+    let is_on_bench = job.is_some_and(|job| Some(job.item.as_str()) == item);
+    view.to_buy =
+        item.filter(|_| !is_on_bench).and_then(|item| trade::to_buy(shop, catalog, item, leather));
     view
 }
 

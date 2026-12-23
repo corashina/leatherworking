@@ -13,12 +13,13 @@ use game_ui::view::{Catalog, Stages};
 use game_ui::{Place, Screens};
 use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
-use shop::SaveGame;
 use shop::ecs::{Save, ShopCatalog};
+use shop::{Mode, SaveGame};
 
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::save::{self, Made};
+use crate::trade::{OnBench, orders_line};
 use crate::views::{ITEMS, LEATHERS};
 
 /// A level has this many stars.
@@ -89,7 +90,12 @@ impl Progress {
     /// `true`: help opens by itself. It does in the full first item, and later in each new kind of
     /// step.
     pub fn is_learning(&self, kind: StepKind) -> bool {
-        self.items.is_empty() || !self.learned.contains(&kind)
+        self.is_first_item() || !self.learned.contains(&kind)
+    }
+
+    /// `true`: no item is finished.
+    pub fn is_first_item(&self) -> bool {
+        self.items.is_empty()
     }
 
     /// `true`: this kind of step is new.
@@ -180,7 +186,13 @@ fn good_items(progress: &Progress, group: u8, quality: u8) -> usize {
     ITEMS.iter().filter(is_good).count()
 }
 
-fn view(progress: &Progress, open: u8, unlock: Unlock, started: &BTreeMap<String, f32>) -> Levels {
+/// `open` is the highest open tier, and the good items in it.
+fn view(
+    progress: &Progress,
+    (open, good): (u8, usize),
+    unlock: Unlock,
+    started: &BTreeMap<String, f32>,
+) -> Levels {
     let path = path();
     let mut groups: Vec<LevelGroup> = Vec::new();
     for (i, id) in path.iter().enumerate() {
@@ -188,7 +200,7 @@ fn view(progress: &Progress, open: u8, unlock: Unlock, started: &BTreeMap<String
         if groups.last().is_none_or(|group| group.number != number) {
             let Unlock { items, quality } = unlock;
             let before = number - 1;
-            let done = good_items(progress, before as u8, quality).min(items);
+            let done = if before == usize::from(open) { good } else { 0 }.min(items);
             let line =
                 format!("Make {items} items of group {before} with quality {quality} or more.");
             let is_open = tier(id) <= open;
@@ -228,9 +240,9 @@ fn next_level(progress: &Progress, open: u8) -> Option<String> {
 }
 
 /// The complete part of the unfinished items.
-fn started(save: &SaveGame) -> BTreeMap<String, f32> {
+fn started(save: &SaveGame, with_shop: bool) -> BTreeMap<String, f32> {
     let mut started = BTreeMap::new();
-    for work in save::unfinished(save) {
+    for work in save::unfinished(save, with_shop) {
         let steps = work.own_steps();
         let now = work.step().and_then(|now| steps.iter().position(|s| s.id == now.id));
         let Some(now) = now else { continue };
@@ -251,6 +263,11 @@ fn tier_now(progress: &Progress, unlock: Unlock, stages: &Stages, save: &SaveGam
     if stages.shop { save.shop().open_tier() } else { open_tier(progress, unlock) }
 }
 
+/// `false` for an exercise and for practice in the shop. They give no stars.
+pub fn is_level(work: &ItemWork, stages: &Stages, on_bench: &OnBench) -> bool {
+    !is_exercise(work) && !(stages.shop && on_bench.mode == Mode::Practice)
+}
+
 /// Gives the stars after the last step.
 #[expect(clippy::too_many_arguments, reason = "the result needs the work, the save and the rules")]
 fn finish(
@@ -258,14 +275,15 @@ fn finish(
     bench: Option<Res<Bench>>,
     shop: Res<ShopCatalog>,
     stages: Res<Stages>,
+    on_bench: Res<OnBench>,
     screens: Res<Screens>,
     mut save: ResMut<Save>,
     mut progress: ResMut<Progress>,
     mut result: ResMut<LevelResult>,
 ) {
     let finished = outputs.read().any(|output| matches!(output.0, Ok(Change::ItemDone)));
-    let Some(work) = bench.as_ref().map(|b| &b.0).filter(|work| finished && !is_exercise(work))
-    else {
+    let is_level = |work: &&ItemWork| finished && is_level(work, &stages, &on_bench);
+    let Some(work) = bench.as_ref().map(|b| &b.0).filter(is_level) else {
         // An item from the shelf has no new stars.
         if screens.is_changed() && !matches!(screens.place(), Place::Result | Place::Photo) {
             result.set_if_neq(LevelResult::default());
@@ -284,7 +302,6 @@ fn finish(
     };
     let now = [true, quality >= GOOD_QUALITY, special];
 
-    // With the shop, its tier is already new here.
     let before = open_tier(&progress, unlock);
     let old = progress.items.get(item).copied();
     let record = progress.items.entry(item.into()).or_default();
@@ -295,6 +312,8 @@ fn finish(
     progress.store(&mut save.0);
 
     let open = tier_now(&progress, unlock, &stages, &save.0);
+    // The tier of the shop is already new here.
+    let before = if stages.shop { on_bench.opened.map_or(open, |tier| tier - 1) } else { before };
     let is_new = |id: &&&str| (before + 1..=open).contains(&tier(id));
     let name = |id: &&str| catalog().item(id).map(|item| item.name.clone());
     *result = LevelResult {
@@ -303,6 +322,7 @@ fn finish(
         new_stars,
         best_before: old.map(|old| old.best),
         opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
+        news: on_bench.opened.and_then(orders_line).map(String::from),
         next: next_level(&progress, open),
     };
 }
@@ -323,7 +343,12 @@ fn show_levels(
     if comes || progress.is_changed() || stages.is_changed() {
         let unlock = unlock(&shop);
         let open = tier_now(&progress, unlock, &stages, &save.0);
-        levels.set_if_neq(view(&progress, open, unlock, &started(&save.0)));
+        // The shop also counts the same item twice.
+        let in_shop = save.0.shop().unlock_progress(&shop.0).filter(|_| stages.shop);
+        let done =
+            in_shop.map_or_else(|| good_items(&progress, open, unlock.quality), |(done, _)| done);
+        let started = started(&save.0, stages.shop);
+        levels.set_if_neq(view(&progress, (open, done), unlock, &started));
     }
 }
 

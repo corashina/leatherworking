@@ -1,9 +1,11 @@
 //! Tool choice, step scores and levels in the full game.
 
 use craft::ecs::{HeldTool, Picked};
-use game_ui::guide::{Anchor, GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
+use game_ui::guide::{GuideView, LevelResult, Levels, NextPlace, StepResult, StepState, ToolState};
 use leather_core::ecs::Example;
+use leather_data::StepKind;
 
+use super::trade::{CAREFUL, make, sell, shop_game};
 use super::*;
 
 fn game_with_levels() -> App {
@@ -196,15 +198,20 @@ fn show_me_moves_a_tool_until_the_player_works() {
 fn help_opens_by_itself_only_the_first_time() {
     let mut app = game_with_levels();
     start(&mut app, "key_fob", "veg_tan");
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    let help = |app: &App| view(app).bubble.clone().unwrap();
+    assert_eq!(
+        (help(&app).tool, &*help(&app).text),
+        (None, "Click in each outline to put its pattern there.")
+    );
     play_to(&mut app, "mark");
-    let bubble = view(&app).bubble.clone().unwrap();
-    assert_eq!((bubble.at, bubble.tool.as_deref()), (Anchor::Tools, Some("scratch_awl")));
-    assert!(bubble.text.starts_with("Take this tool: scratch awl."), "{bubble:?}");
+    let bubble = help(&app);
+    assert_eq!(bubble.tool.as_deref(), Some("scratch_awl"));
+    assert_eq!(bubble.title, "Take the scratch awl");
     take(&mut app, "scratch_awl");
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    let work = help(&app);
+    assert_eq!(work.tool, None);
     command(&mut app, Command::Play { until: None, player: Player::PERFECT });
-    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::NextStep);
+    assert!(help(&app).tool.is_none() && help(&app).text != work.text, "the step is complete");
 
     finish_item(&mut app, "key_fob", Player::PERFECT);
     start(&mut app, "card_holder", "veg_tan");
@@ -225,4 +232,107 @@ fn a_setting_turns_off_the_help_that_opens_by_itself() {
     assert_eq!(view(&app).bubble, None);
     act(&mut app, UiAction::ShowMe);
     assert!(view(&app).example, "the button works without the setting");
+}
+
+#[test]
+fn a_new_player_can_start_each_level_of_the_first_group_that_has_tools() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let ready =
+        |app: &App, item: &str| app.world().resource::<Catalog>().item(item).unwrap().ready.clone();
+    assert_eq!(ready(&app, "key_fob"), ["veg_tan/scrap"]);
+    assert!(ready(&app, "card_holder").is_empty(), "the second group is locked");
+    // The choice before was a leather that the player does not have.
+    let choice =
+        |leather: &str| Choice { item: Some("key_fob".into()), leather: Some(leather.into()) };
+    let check = |app: &App, leather: &str| choice(leather).check(app.world().resource::<Catalog>());
+    assert!(check(&app, "veg_tan/scrap").is_ok());
+    assert!(check(&app, "carpincho").is_err());
+}
+
+#[test]
+fn with_the_shop_the_same_item_two_times_opens_the_next_group() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let second = |app: &App| {
+        let group = &levels(app).groups[1];
+        (group.locked.is_some(), group.open_done)
+    };
+    assert_eq!(second(&app), (true, 0));
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    sell(&mut app);
+    go(&mut app, Place::Choose);
+    assert_eq!(second(&app), (true, 1));
+    // An item that is not finished shows on its level.
+    act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
+    play_to(&mut app, "cut");
+    go(&mut app, Place::Choose);
+    assert!(levels(&app).groups[0].levels[0].started.is_some());
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    go(&mut app, Place::Choose);
+    assert_eq!(second(&app), (false, 2));
+}
+
+#[test]
+fn one_button_buys_all_that_a_level_needs() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    sell(&mut app);
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert_eq!(notice(&app), "", "the result has the news");
+    let result = app.world().resource::<LevelResult>();
+    assert!(result.opened.contains(&"Card holder".to_string()), "{result:?}");
+    assert!(result.news.as_ref().unwrap().contains("Customers"));
+    sell(&mut app);
+
+    go(&mut app, Place::Choose);
+    let choice = Choice { item: Some("card_holder".into()), leather: Some("veg_tan/scrap".into()) };
+    app.insert_resource(choice);
+    settle(&mut app);
+    let to_buy = |app: &App| app.world().resource::<Catalog>().to_buy.clone();
+    let list = to_buy(&app).unwrap();
+    assert!(
+        list.text.starts_with("You need: ") && list.text.contains("stitching chisel"),
+        "{list:?}"
+    );
+    let before = super::trade::coins(&app);
+    assert_eq!(list.can_pay, list.price <= before);
+    assert!(list.can_pay, "two key fobs are enough: {list:?}, {before} coins");
+    act(&mut app, UiAction::BuyAll(list.offers));
+    settle(&mut app);
+    assert_eq!(super::trade::coins(&app), before - list.price);
+    assert_eq!(to_buy(&app), None);
+    let (choice, catalog) = (app.world().resource::<Choice>(), app.world().resource::<Catalog>());
+    assert!(choice.check(catalog).is_ok(), "the work can start: {choice:?}");
+
+    // The third key fob opens nothing new.
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert!(app.world().resource::<LevelResult>().opened.is_empty());
+}
+
+#[test]
+fn practice_gives_no_stars() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    act(&mut app, UiAction::StartPractice { item: "key_fob".into(), leather: "veg_tan".into() });
+    play_to(&mut app, "end");
+    assert_eq!(app.world().resource::<LevelResult>().id, None);
+    go(&mut app, Place::Choose);
+    assert_eq!(levels(&app).groups[0].levels[0].earned(), 0);
+}
+
+#[test]
+fn a_ring_shows_where_to_start_on_an_edge() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    let edge = work(&app).job().steps().find(|s| s.action.kind() == StepKind::FinishEdge);
+    let edge = edge.unwrap().id.clone();
+    play_to(&mut app, &edge);
+    settle(&mut app);
+    assert!(app.world().resource::<NextPlace>().0.is_some());
 }

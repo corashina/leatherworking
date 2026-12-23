@@ -51,9 +51,16 @@ fn main() {
         // Draw at full speed also without focus. Then `data-fps` stays correct.
         .insert_resource(WinitSettings::continuous())
         .add_plugins(GamePlugin)
-        // Most tests play the steps without the tool choice.
-        .add_systems(Startup, |mut stages: ResMut<Stages>| stages.levels = true)
+        .add_systems(Startup, open_stages)
         .run();
+}
+
+/// The parts of the game for the player. Most tests play the steps without the tool choice.
+fn open_stages(mut stages: ResMut<Stages>) {
+    stages.levels = true;
+    // The browser tests make all items without coins. `?shop=1` opens the shop for them.
+    let is_set = |name| probe::read_body_attribute(name).is_some();
+    stages.shop = !is_set("data-test") || is_set("data-shop");
 }
 
 /// The full game. It needs `DefaultPlugins`.
@@ -110,7 +117,7 @@ fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-/// A full screen of the interface covers the bench, so the graphics card does not draw it.
+/// The room shows behind the full screens. The character has its own scene.
 /// The first picture must have all shader programs, so this waits for `SceneReady`.
 fn hide_scene(
     screens: Res<Screens>,
@@ -121,11 +128,9 @@ fn hide_scene(
     let layers = match screens.place() {
         _ if !ready.0 => RenderLayers::default(),
         _ if test.0 => RenderLayers::none(),
-        Place::Bench | Place::Result | Place::Photo => RenderLayers::default(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
-        Place::Choose | Place::Shop | Place::Character | Place::Exercises | Place::Orders => {
-            RenderLayers::none()
-        }
+        Place::Character => RenderLayers::none(),
+        _ => RenderLayers::default(),
     };
     camera.set_if_neq(layers);
 }

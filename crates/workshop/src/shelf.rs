@@ -242,7 +242,7 @@ pub(crate) fn put(
 /// True for an item that shows more when it leans on the wall. The size is the size on the bench.
 fn leans(size: Vec3) -> bool {
     let (short, long) = (size.x.min(size.z), size.x.max(size.z));
-    let is_ring = long < 1.15 * short;
+    let is_ring = long < 1.35 * short;
     let is_rod = long > 2.0 * short;
     if is_ring {
         // A rolled belt stands on its edge, and a coaster leans.
@@ -386,7 +386,7 @@ mod tests {
             ("coaster", [9.5, 0.6, 9.5], true),
             ("valet tray", [21.4, 3.6, 16.4], true),
             ("folding wallet", [11.0, 1.4, 9.2], true),
-            ("rolled belt", [12.0, 3.8, 12.5], false),
+            ("rolled belt", [14.0, 3.8, 17.0], false),
             ("dog collar", [14.0, 3.3, 14.0], false),
             ("pair of boots", [27.0, 11.0, 29.0], false),
             ("satchel", [36.0, 26.5, 12.0], false),

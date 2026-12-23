@@ -112,8 +112,8 @@ fn wood(part: usize) -> Surface {
     Surface::oak()
         .along(Vec3::X)
         .colors(
-            Color::srgb(0.37 * k * red, 0.25 * k, 0.165 * k),
-            Color::srgb(0.19 * k * red, 0.115 * k, 0.072 * k),
+            Color::srgb(0.385 * k * red, 0.232 * k, 0.128 * k),
+            Color::srgb(0.195 * k * red, 0.106 * k, 0.054 * k),
         )
         .scale(1.7)
         .roughness(0.55)

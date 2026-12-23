@@ -75,6 +75,8 @@ pub enum UiAction {
     /// Put this design on the leather. This is the `id` of a `DesignView`.
     SelectDesign(Id),
     ChangeDesign(DesignChange),
+    /// Buy all that the selected item needs. These are the `offers` of `ToBuy`.
+    BuyAll(Vec<Id>),
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

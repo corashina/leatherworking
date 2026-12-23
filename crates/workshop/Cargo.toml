@@ -8,8 +8,8 @@ publish.workspace = true
 [dependencies]
 bevy.workspace = true
 game_ui.workspace = true
-half = "2"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+miniz_oxide = "0.8"
 leather_core = { workspace = true, features = ["bevy"] }
 leather_render.workspace = true
 tool_models.workspace = true

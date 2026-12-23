@@ -97,7 +97,7 @@ fn spawn_light(mut commands: Commands) {
     commands.spawn((
         WindowLight,
         DirectionalLight {
-            color: Color::srgb(1.0, 0.965, 0.91),
+            color: Color::srgb(1.0, 0.93, 0.82),
             illuminance: 4_600.0,
             shadow_maps_enabled: true,
             shadow_depth_bias: 0.01,

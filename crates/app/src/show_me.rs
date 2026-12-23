@@ -108,7 +108,8 @@ impl Movement {
                 let turn = |p: &Point| Point { x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos };
                 let outline = job.cut_outline(job.piece(piece)?).iter().map(turn).collect();
                 let to = Point { x: at.x - half.x, y: at.y - half.y };
-                let from = Point { x: half.x + 55.0, y: half.y + 55.0 };
+                // From the middle of the sheet, because the buttons cover its corners.
+                let from = Point { x: to.x * 0.2, y: to.y * 0.2 - 40.0 };
                 Self::Place { outline, from, to }
             }
             // The free space for the design comes from below. The player selects the picture.
