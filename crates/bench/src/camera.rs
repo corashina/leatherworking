@@ -1,11 +1,13 @@
 //! The right button turns the camera. The wheel zooms to the pointer.
-//! A new step or a new piece gets a new view that shows all its work.
+//! A new step or a new piece gets a new view that shows its work. On large work, the view shows the
+//! next place. When the next place is not in the picture, the view goes to it.
 
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
+use craft::HitTarget;
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, MM_TO_WORLD, to_world};
 
@@ -22,6 +24,12 @@ const NEW_PITCH: f32 = 0.98;
 /// A new view shows this much leather around the work, and not less than `LEAST_HALF_MM`.
 const SPACE_MM: f32 = 10.0;
 const LEAST_HALF_MM: Vec2 = Vec2::new(40.0, 25.0);
+/// A new view for exact work shows not more than this much leather from left to right.
+const EXACT_WIDTH_CM: f32 = 40.0;
+/// The next place must be in this part of the picture.
+const SEEN_PART: f32 = 0.97;
+/// How far the work can continue before it leaves the picture: a part of half the picture.
+const AHEAD_PART: f32 = 0.5;
 /// The lowest and highest angle above the bench. The lowest keeps the camera above the bench.
 const PITCH: std::ops::RangeInclusive<f32> = 0.17..=1.55;
 const TURN_RAD_PER_PIXEL: f32 = 0.005;
@@ -61,6 +69,22 @@ impl View {
         let distance_cm = (half.x / lens.x).max(half.y * NEW_PITCH.sin() / lens.y) + nearer;
         let focus = Point { x: middle.x, y: middle.y };
         Self { focus, yaw: 0.0, pitch: NEW_PITCH, distance_cm, top_mm }
+    }
+
+    /// True when a place is in the picture, and not at its edge.
+    fn sees(&self, place: Point, lens: Vec2) -> bool {
+        let camera = self.transform();
+        let at = camera.rotation.inverse() * (to_world(place, self.top_mm) - camera.translation);
+        at.z < 0.0 && (at.truncate() / -at.z / lens).abs().max_element() <= SEEN_PART
+    }
+
+    /// Goes to the next place. Most of the picture shows the leather after that place.
+    fn go_to(&mut self, next: &HitTarget, lens: Vec2) {
+        let half_mm = lens * self.distance_cm / Vec2::new(1.0, self.pitch.sin()) / MM_TO_WORLD;
+        let (sin, cos) = (next.angle_rad - self.yaw).sin_cos();
+        let ahead_mm = AHEAD_PART / (Vec2::new(cos, sin) / half_mm).abs().max_element();
+        let (sin, cos) = next.angle_rad.sin_cos();
+        self.focus = Point { x: next.at.x + cos * ahead_mm, y: next.at.y + sin * ahead_mm };
     }
 
     fn transform(&self) -> Transform {
@@ -133,6 +157,8 @@ pub struct Rig {
     views: Option<(View, View)>,
     /// `Goal::view` of the last new view.
     shown: Option<(String, String, Option<String>)>,
+    /// The next place of the work in the last frame.
+    next: Option<HitTarget>,
     cursor: Option<Vec2>,
     turning: bool,
     tool_works: bool,
@@ -153,7 +179,7 @@ pub fn move_camera(
         *rig = Rig { cursor: rig.cursor, ..default() };
         return;
     };
-    let Rig { views, shown, cursor, turning, tool_works } = &mut *rig;
+    let Rig { views, shown, next, cursor, turning, tool_works } = &mut *rig;
     let (now, goal) = views.get_or_insert_with(|| {
         let view = View::of(&transform, step.top_mm);
         (view, view)
@@ -197,6 +223,26 @@ pub fn move_camera(
     if shown.as_ref() != Some(&step.view) {
         *shown = Some(step.view.clone());
         *goal = View::show(step.work_area(), step.top_mm, lens);
+        next.clone_from(&step.next);
+        // A brush and a press are wide, so they can work in a far view.
+        let exact_cm = EXACT_WIDTH_CM / (2.0 * lens.x);
+        if let Some(next) = next
+            && goal.distance_cm > exact_cm
+        {
+            goal.distance_cm = exact_cm;
+            goal.go_to(next, lens);
+            goal.limit(&limits);
+        }
+    }
+    // The player can look at other places. The view goes back only when the work continues.
+    if *next != step.next {
+        next.clone_from(&step.next);
+        if let Some(next) = next
+            && !goal.sees(next.at, lens)
+        {
+            goal.go_to(next, lens);
+            goal.limit(&limits);
+        }
     }
     // A new window size changes the nearest distance.
     goal.distance_cm = goal.distance_cm.max(limits.nearest_cm);
