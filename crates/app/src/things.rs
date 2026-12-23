@@ -53,6 +53,11 @@ mod tests {
     }
 
     #[test]
+    fn the_workshop_has_each_thing() {
+        assert!(THINGS.iter().map(|(_, id, _)| *id).eq(workshop::thing_ids()));
+    }
+
+    #[test]
     fn a_thing_is_new_only_one_time() {
         assert_eq!(new(0, 2), [""; 0]);
         assert_eq!(new(2, 3), ["a small plant"]);

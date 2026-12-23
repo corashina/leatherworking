@@ -41,7 +41,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        p.spawn((column(4.0), Pickable::IGNORE)).with_children(|p| {
+        // The new thing grows from its own middle, and not from the middle of the row.
+        let title = Node { align_items: AlignItems::FlexStart, ..column(4.0) };
+        p.spawn((title, Pickable::IGNORE)).with_children(|p| {
             let title = match &result.exercise {
                 Some(_) => result.item.clone(),
                 None => format!("Your {} is finished", result.item.to_lowercase()),

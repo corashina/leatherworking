@@ -14,6 +14,8 @@ const CELL: f32 = 126.0;
 /// Each second patch is lower by this distance.
 const WAVE: f32 = 22.0;
 const STARS: f32 = 26.0;
+/// The space below the line with the next thing of the workshop.
+const LINE_SPACE: f32 = 8.0;
 /// The thread at the end of a row needs this space beside the patches.
 const TURN: f32 = 30.0;
 /// The space between the leather and its content.
@@ -43,7 +45,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             if v.stages.room_scene {
                 // The leather lies low, so the workshop shows above it.
                 node.flex_grow = 0.0;
-                node.height = px(Path::new(v).low_panel());
+                let line = v.levels.next_thing().map_or(0.0, |_| Path::new(v).line + LINE_SPACE);
+                node.height = px(Path::new(v).low_panel() + line);
                 node.margin.top = auto();
             }
             p.spawn(dark_panel(node)).with_children(|p| {
@@ -96,6 +99,8 @@ struct Path {
     cell: f32,
     name: f32,
     heading: f32,
+    /// The line with the next thing of the workshop.
+    line: f32,
 }
 
 impl Path {
@@ -109,6 +114,7 @@ impl Path {
             // Large text needs two lines for a name.
             name: (if grow > 1.0 { 46.0 } else { 26.0 } * grow).round(),
             heading: (44.0 * grow).round(),
+            line: (30.0 * grow).round(),
         }
     }
 
@@ -172,7 +178,12 @@ fn next_thing(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let Some(thing) = v.levels.next_thing() else { return };
     let earned = v.levels.earned();
-    let node = Node { flex_shrink: 0.0, margin: UiRect::bottom(px(8)), ..wrapped_row(12.0) };
+    let node = Node {
+        min_height: px(Path::new(v).line),
+        margin: UiRect::bottom(px(LINE_SPACE)),
+        flex_shrink: 0.0,
+        ..wrapped_row(12.0)
+    };
     p.spawn(node).with_children(|p| {
         p.spawn(star(26.0, true, Ground::Dark));
         p.spawn(theme.light_text(TextStyle::Name, format!("{earned} of {} stars", thing.stars)));
@@ -545,7 +556,7 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
 mod tests {
     use super::*;
 
-    const PATH: Path = Path { columns: 6, cell: 126.0, name: 26.0, heading: 44.0 };
+    const PATH: Path = Path { columns: 6, cell: 126.0, name: 26.0, heading: 44.0, line: 30.0 };
 
     #[test]
     fn the_path_goes_right_and_then_back() {

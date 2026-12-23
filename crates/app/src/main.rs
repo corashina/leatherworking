@@ -58,7 +58,7 @@ fn main() {
 
 /// The parts of the game for the player. Most tests play the steps without the tool choice.
 fn open_stages(mut stages: ResMut<Stages>) {
-    stages.levels = true;
+    (stages.levels, stages.things) = (true, true);
     // The browser tests make all items without coins. `?shop=1` opens the shop for them.
     let is_set = |name| probe::read_body_attribute(name).is_some();
     stages.shop = !is_set("data-test") || is_set("data-shop");
@@ -118,10 +118,11 @@ fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-/// The room shows behind the full screens. The character has its own scene.
+/// The room shows behind the full screens, if it is not simple. The character has its own scene.
 /// The first picture must have all shader programs, so this waits for `SceneReady`.
 fn hide_scene(
     screens: Res<Screens>,
+    stages: Res<Stages>,
     ready: Res<SceneReady>,
     test: Res<test_hook::NoScene>,
     mut camera: Single<&mut RenderLayers, With<BenchCamera>>,
@@ -131,6 +132,9 @@ fn hide_scene(
         _ if test.0 => RenderLayers::none(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
         Place::Character => RenderLayers::none(),
+        Place::Choose | Place::Shop | Place::Exercises | Place::Orders if !stages.room_scene => {
+            RenderLayers::none()
+        }
         _ => RenderLayers::default(),
     };
     camera.set_if_neq(layers);

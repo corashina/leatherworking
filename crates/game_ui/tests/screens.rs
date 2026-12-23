@@ -852,5 +852,8 @@ fn stars_bring_things_into_the_workshop() {
     });
     app.world_mut().resource_mut::<Screens>().go(Place::Result);
     settle(&mut app);
-    assert!(has(&mut app, "New in your workshop: a plant"));
+    let mut texts = app.world_mut().query::<(&Text, &ComputedNode)>();
+    let new = texts.iter(app.world()).find(|(text, _)| text.0 == "New in your workshop: a plant");
+    // A wider line leaves the window while it grows.
+    assert!(new.is_some_and(|(_, node)| node.size().x < 500.0), "{new:?}");
 }

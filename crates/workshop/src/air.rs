@@ -11,6 +11,7 @@ use bevy::render::render_resource::{
     SpecializedMeshPipelineError,
 };
 use bevy::shader::ShaderRef;
+use game_ui::Settings;
 use leather_core::ecs::BenchCamera;
 
 use crate::room::{Bulbs, RoomLight};
@@ -222,11 +223,11 @@ pub(crate) fn spawn(
             ));
         }
     }
-    for (mesh, paint) in
-        [(dust_mesh(), paint(Kind::Dust)), (squares(&glows(&bulbs.0)), paint(Kind::Glow))]
-    {
-        commands.spawn((Mesh3d(meshes.add(mesh)), paint, NotShadowCaster, NotShadowReceiver));
-    }
+    let glow = paint(Kind::Glow);
+    commands.insert_resource(GlowPaint(glow.0.clone()));
+    let quiet = || (NotShadowCaster, NotShadowReceiver);
+    commands.spawn((Dust, Mesh3d(meshes.add(dust_mesh())), paint(Kind::Dust), quiet()));
+    commands.spawn((Mesh3d(meshes.add(squares(&glows(&bulbs.0)))), glow, quiet()));
 }
 
 pub(crate) fn set_light(light: Res<RoomLight>, mut airs: ResMut<Assets<AirMaterial>>) {
@@ -237,20 +238,26 @@ pub(crate) fn set_light(light: Res<RoomLight>, mut airs: ResMut<Assets<AirMateri
     }
 }
 
-/// Shows the correct sides of the rays for the place of the camera.
+#[derive(Component)]
+pub(crate) struct Dust;
+
+/// Shows the correct sides of the rays for the place of the camera. A simple room has no rays.
 pub(crate) fn enter(
     camera: Query<&Transform, With<BenchCamera>>,
+    settings: Option<Res<Settings>>,
     mut rays: Query<(&Rays, &mut Visibility)>,
+    mut dust: Query<&mut Visibility, (With<Dust>, Without<Rays>)>,
 ) {
     let Ok(camera) = camera.single() else { return };
+    let simple = settings.is_some_and(|s| s.simple_room);
+    let seen = |yes| if yes { Visibility::Inherited } else { Visibility::Hidden };
+    for mut visibility in &mut dust {
+        visibility.set_if_neq(seen(!simple));
+    }
     for (rays, mut visibility) in &mut rays {
         // The first plane of the picture is in front of the camera, so the rays start earlier.
         let is_in = WINDOWS[rays.window].has(camera.translation, 2.0);
-        visibility.set_if_neq(if is_in == rays.inside {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(seen(!simple && is_in == rays.inside));
     }
 }
 
@@ -300,9 +307,8 @@ fn dust_mesh() -> Mesh {
 
 /// The place, the colour and the size of each glow. The places are from `room.py`.
 fn glows(bulbs: &[Vec3]) -> Vec<(Vec3, [f32; 4])> {
-    let warm = |light: f32, size: f32| [light, light * 0.56, light * 0.22, size];
     let mut glows = vec![
-        // The two lamps, the lamp near the chair, the and the fire.
+        // The two lamps, the lamp near the chair, and the fire.
         (Vec3::new(-95.0, 113.0, -155.0), warm(0.42, 34.0)),
         (Vec3::new(75.0, 113.0, -155.0), warm(0.42, 34.0)),
         (Vec3::new(235.0, 56.0, -95.0), warm(0.3, 48.0)),
@@ -311,9 +317,26 @@ fn glows(bulbs: &[Vec3]) -> Vec<(Vec3, [f32; 4])> {
         (Vec3::new(-104.0, 88.0, -238.0), [0.34, 0.24, 0.15, 150.0]),
         (Vec3::new(-258.0, 88.0, -70.0), [0.34, 0.24, 0.15, 130.0]),
     ];
-    glows.extend(bulbs.iter().map(|at| (*at, warm(0.42, 7.5))));
+    glows.extend(small_glows(bulbs));
     glows
 }
+
+fn warm(light: f32, size: f32) -> [f32; 4] {
+    [light, light * 0.56, light * 0.22, size]
+}
+
+fn small_glows(bulbs: &[Vec3]) -> impl Iterator<Item = (Vec3, [f32; 4])> {
+    bulbs.iter().map(|at| (*at, warm(0.42, 7.5)))
+}
+
+/// The glow of some more bulbs.
+pub(crate) fn glow_mesh(bulbs: &Bulbs) -> Mesh {
+    squares(&small_glows(&bulbs.0).collect::<Vec<_>>())
+}
+
+/// The material of the glows. The things in the room use it too.
+#[derive(Resource)]
+pub(crate) struct GlowPaint(pub Handle<AirMaterial>);
 
 fn squares(all: &[(Vec3, [f32; 4])]) -> Mesh {
     const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];

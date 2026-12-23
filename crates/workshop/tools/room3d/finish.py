@@ -272,7 +272,7 @@ def dark_corners(mesh):
     )
 
 
-def write(parts, table, out):
+def write(parts, table, path):
     whole = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
     low = np.floor(whole["xyz"].min(0) * 100)
     size = np.ceil(whole["xyz"].max(0) * 100) - low
@@ -300,9 +300,9 @@ def write(parts, table, out):
     body = b"".join(np.ascontiguousarray(c).tobytes() for c in columns) + step.T.tobytes()
     head = np.array([len(rows), len(order), len(table)], "<u4").tobytes() + np.concatenate([low, size]).astype("<f4").tobytes()
     data = head + np.round(np.array(table) * 255).astype(np.uint8).tobytes() + body
-    with open(f"{out}/room.mesh", "wb") as file:
+    with open(path, "wb") as file:
         file.write(zlib.compress(data, 9))
-    print(f"{len(rows)} points, {len(order) // 3} triangles, {os.path.getsize(f'{out}/room.mesh') / 1e6:.1f} MB")
+    print(f"{len(rows)} points, {len(order) // 3} triangles, {os.path.getsize(path) / 1e6:.2f} MB")
 
 
 def main():
@@ -326,7 +326,7 @@ def main():
     table.append([0, 0, 0, 0])
     solid, hidden, leaves = (bpy.data.objects[name].data for name in ("solid", "hidden", "leaves"))
     colors = np.load(f"{folder}/leaves.npy")
-    write([solid_corners(solid, finishes), dark_corners(hidden), leaf_corners(leaves, colors, finishes)], table, out)
+    write([solid_corners(solid, finishes), dark_corners(hidden), leaf_corners(leaves, colors, finishes)], table, f"{out}/room.mesh")
     detail(out)
     for page in range(unwrap.PAGES):
         picture(folder, solid, page, out)
