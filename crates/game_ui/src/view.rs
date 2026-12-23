@@ -442,6 +442,8 @@ pub struct Stages {
     pub things: bool,
     /// A loading screen covers the change to a different scene. See `cover`.
     pub covers: bool,
+    /// Free mode: all levels, leathers and tools are open. `shop` is off then.
+    pub free: bool,
 }
 
 impl Catalog {
