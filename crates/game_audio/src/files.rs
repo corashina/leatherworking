@@ -41,7 +41,7 @@ sounds! {
     NeedleIn: "needle_in_1.ogg" "needle_in_2.ogg" "needle_in_3.ogg" "needle_in_4.ogg"
         "needle_in_5.ogg" "needle_in_6.ogg";
     /// A loop.
-    ThreadPull: "thread_pull_1.flac" "thread_pull_2.flac";
+    ThreadPull: "thread_pull_1.flac";
     ThreadTight: "thread_tight_1.ogg" "thread_tight_2.ogg" "thread_tight_3.ogg"
         "thread_tight_4.ogg" "thread_tight_5.ogg" "thread_tight_6.ogg";
     /// The leather creaks.
@@ -53,7 +53,7 @@ sounds! {
     /// A loop.
     AwlScratch: "awl_scratch_1.flac" "awl_scratch_2.flac";
     /// A loop.
-    DividerLine: "divider_line_1.flac" "divider_line_2.flac";
+    DividerLine: "divider_line_1.flac";
     /// A loop.
     Skive: "skive_1.flac" "skive_2.flac";
     /// A loop.
@@ -134,7 +134,7 @@ sounds! {
     SnapClose: "snap_close_1.ogg" "snap_close_2.ogg" "snap_close_3.ogg" "snap_close_4.ogg";
     HammerTap: "hammer_tap_1.ogg" "hammer_tap_2.ogg" "hammer_tap_3.ogg" "hammer_tap_4.ogg"
         "hammer_tap_5.ogg";
-    WaxThread: "wax_thread_1.ogg" "wax_thread_2.ogg" "wax_thread_3.ogg";
+    WaxThread: "wax_thread_1.ogg" "wax_thread_2.ogg";
     /// A loop.
     StrandPull: "strand_pull_1.flac";
     StrandTight: "strand_tight_1.ogg" "strand_tight_2.ogg" "strand_tight_3.ogg"
