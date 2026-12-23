@@ -8,6 +8,7 @@
 //!    the layer `SHELF_LAYER` while `Place::Shelf` is open.
 //! 4. `RoomTour` shows the full room behind the screens that have no 3D things, for example the
 //!    choice of the item. The camera moves slowly. `RoomTour(false)` stops it.
+//! 5. `leather_core::ecs::RoomThings` holds the ids of the things that the player has in the room.
 //!
 //! At the bench, this crate changes no light and no camera. The light of the room is in files, so
 //! the room costs little time. `tools/room3d` makes these files.
@@ -22,6 +23,7 @@ mod room;
 mod shelf;
 mod shelf_screen;
 mod small_photo;
+mod things;
 
 use bevy::prelude::*;
 use game_ui::GameUiSet;
@@ -75,6 +77,7 @@ impl Plugin for WorkshopPlugin {
                         room::set_light,
                         air::set_light,
                         air::enter,
+                        things::show,
                         small_photo::take,
                     )
                         .chain()

@@ -42,9 +42,10 @@ struct Pixel {
     @builtin(position) position: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
-    @location(2) uv: vec2<f32>,
+    // `centroid`: at the edge of a leaf, a value outside the triangle can be black.
+    @location(2) @interpolate(perspective, centroid) uv: vec2<f32>,
     @location(3) detail: vec2<f32>,
-    @location(4) color: vec3<f32>,
+    @location(4) @interpolate(perspective, centroid) color: vec3<f32>,
     @location(5) @interpolate(flat) page: f32,
     @location(6) @interpolate(flat) finish: vec4<f32>,
 };
@@ -81,6 +82,18 @@ fn mirrored(r: vec3<f32>, rough: f32) -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
+// The light that a thing adds to a surface, and the part of the old light that it stops.
+@if(PATCH)
+@fragment
+fn fragment(in: Pixel) -> @location(0) vec4<f32> {
+    var input = pbr_input_new();
+    input.frag_coord = in.position;
+    let light = main_pass_post_lighting_processing(input, vec4<f32>(in.color * params.light / params.usual, 1.0));
+    // `things.py` writes the shadow in the place of the detail.
+    return vec4<f32>(light.rgb, saturate(in.detail.x));
+}
+
+@if(!PATCH)
 @fragment
 fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     let texel = textureSample(pages, page_sampler, in.uv, max(i32(in.page), 0)).rgb;
