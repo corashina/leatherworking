@@ -1,0 +1,48 @@
+{
+  "practise": ["punch"],
+  "goal": "Each hole is on its mark and fully open.",
+  "item": {
+    "id": "practice_round_holes",
+    "name": "Round holes",
+    "tier": 6,
+    "stage": 3,
+    "about": "Punch five round holes on their marks.",
+    "new_skill": "Hold the punch on a mark and hit it firmly.",
+    "minutes": 2,
+    "size_mm": [90, 50, 2],
+    "worn_at": "not_worn",
+    "leathers": [{"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [90, 50]},
+        "place": {"at": [0, 0], "layer": 0},
+        "holes": [
+          {"id": "h1", "at": [-32, 0], "mm": 3},
+          {"id": "h2", "at": [-16, 0], "mm": 3},
+          {"id": "h3", "at": [0, 0], "mm": 3},
+          {"id": "h4", "at": [16, 0], "mm": 3},
+          {"id": "h5", "at": [32, 0], "mm": 3}
+        ]
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "punch",
+        "action": {"do": "punch_round", "holes": ["scrap.h1", "scrap.h2", "scrap.h3", "scrap.h4", "scrap.h5"]},
+        "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"]
+      }
+    ]
+  }
+}

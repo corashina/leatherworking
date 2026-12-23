@@ -1,4 +1,5 @@
 use leather_core::Point;
+use leather_data::ColorUse;
 
 /// One action of the player.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +41,13 @@ pub enum Gesture {
     NextStep,
     Skip,
     Back,
+    /// Select the colour of the dye, the thread, the edge paint or the metal. It works only before
+    /// the first work with it.
+    Color {
+        what: ColorUse,
+        /// An id of `Catalog::colors_for`.
+        id: String,
+    },
 }
 
 /// What a gesture did.
@@ -82,7 +90,12 @@ impl Gesture {
             Self::Cover { at, pressure } | Self::Press { at, pressure } => {
                 at.is_finite() && pressure.is_finite()
             }
-            Self::Lift | Self::FinishRow | Self::NextStep | Self::Skip | Self::Back => true,
+            Self::Lift
+            | Self::FinishRow
+            | Self::NextStep
+            | Self::Skip
+            | Self::Back
+            | Self::Color { .. } => true,
         }
     }
 }

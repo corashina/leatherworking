@@ -172,6 +172,7 @@
     "name": "Elastic band, 40 mm wide",
     "size_mm": [60, 40, 1.5],
     "hole_mm": 0,
+    "metal": false,
     "purpose": "It lets a boot open and close."
   },
   {
@@ -179,6 +180,7 @@
     "name": "Horn button, 20 mm",
     "size_mm": [20, 20, 4],
     "hole_mm": 0,
+    "metal": false,
     "purpose": "It closes a vest."
   },
   {
@@ -207,6 +209,7 @@
     "name": "Set of heel nails, 25 mm",
     "size_mm": [2, 2, 25],
     "hole_mm": 0,
+    "metal": false,
     "purpose": "They hold the heel layers on the sole."
   },
   {
@@ -214,6 +217,14 @@
     "name": "Boot lace, 90 cm",
     "size_mm": [900, 4, 4],
     "hole_mm": 0,
+    "metal": false,
     "purpose": "It closes a boot with three pairs of eyelets."
+  },
+  {
+    "id": "leather_lace_60",
+    "name": "Leather lace, 60 cm",
+    "size_mm": [600, 3, 3],
+    "hole_mm": 4.0,
+    "purpose": "It pulls a pouch closed."
   }
 ]

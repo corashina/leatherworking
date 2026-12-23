@@ -19,7 +19,9 @@ fn main() {
         tools: read(&data.join("tools.json")),
         hardware: read(&data.join("hardware.json")),
         help: read(&data.join("help.json")),
+        colors: read(&data.join("colors.json")),
         items: files.iter().map(|f| read(Path::new(f))).collect(),
+        exercises: Vec::new(),
     };
     let found = problems(&catalog);
     found.iter().for_each(|p| println!("{p}"));

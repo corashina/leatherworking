@@ -10,7 +10,7 @@ use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use leather_render::{
-    LeatherMaterial, StillItem, ThreadMaterial, leather_material, thread_material,
+    LeatherMaterial, StillItem, ThreadMaterial, Tint, leather_material, thread_material,
 };
 
 use super::{MadeItem, Shell, Solid, Worn};
@@ -83,11 +83,13 @@ pub(crate) fn spawn(
         }
         if !item.thread.triangles.is_empty() {
             let id = add(commands, &item.thread, false);
-            commands.entity(id).insert(MeshMaterial3d(threads.add(thread_material())));
+            commands
+                .entity(id)
+                .insert(MeshMaterial3d(threads.add(thread_material(item.tint.thread))));
         }
         for (solid, shell) in &item.solid {
             let id = add(commands, shell, false);
-            commands.entity(id).insert(MeshMaterial3d(plain.add(material(*solid))));
+            commands.entity(id).insert(MeshMaterial3d(plain.add(material(*solid, &item.tint))));
         }
     }
     for part in worn.iter().flat_map(|w| &w.firm) {
@@ -124,7 +126,11 @@ pub(crate) fn hang(hangs: &Hangs, bone: Quat, place: &mut Transform) {
     place.translation = hangs.grip - place.rotation * hangs.from;
 }
 
-fn material(solid: Solid) -> StandardMaterial {
+fn material(solid: Solid, tint: &Tint) -> StandardMaterial {
+    // The case of a watch keeps its steel.
+    if let (Solid::Brass, Some(metal)) = (solid, tint.metal) {
+        return metal.material();
+    }
     let (color, metallic, perceptual_roughness) = match solid {
         Solid::Steel => (Color::srgb(0.72, 0.72, 0.73), 1.0, 0.24),
         Solid::Dial => (Color::srgb(0.93, 0.91, 0.86), 0.0, 0.35),

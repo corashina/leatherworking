@@ -2,6 +2,7 @@
 //! `cargo run -p leather_render --example steps -- [folder] [width] item:leather:step:part[:view]...`
 //! `step` can be `end`. With `step+1`, the first part of the step is complete. `part` is the part
 //! of this work that is done, 0 to 1.
+//! `leather+dye=black+thread=red` also selects colours. See `craft::robot::Style`.
 //! `view`: `all` (default), `near`, `low`, `corner`, `toe`, `side`, `back`, `bench` or `work`. `shelf` shows only the finished item.
 
 use std::path::Path;
@@ -13,7 +14,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin};
-use craft::robot::{Player, gestures, play_step};
+use craft::robot::{Player, Style, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, to_world};
 use leather_render::{Drawings, LeatherRenderPlugin, PieceDrawing, finished};
@@ -79,12 +80,13 @@ fn main() {
                 break;
             }
         }
-        // The new shapes need some frames.
-        for _ in 0..4 {
+        // The new shapes and the shader of a new leather need some frames.
+        for _ in 0..25 {
             app.update();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        let path = Path::new(folder).join(format!("{item}-{step}-{part}-{view}.png"));
+        let leather = leather.replace(['+', '='], "-");
+        let path = Path::new(folder).join(format!("{item}-{leather}-{step}-{part}-{view}.png"));
         let before = app.world().resource::<Saved>().0;
         app.world_mut().spawn(Screenshot::image(target.clone())).observe(save_to_disk(path));
         while app.world().resource::<Saved>().0 == before {
@@ -139,8 +141,11 @@ fn look(drawings: &Drawings, complete: &[String], view: &str) -> (Vec3, Vec3) {
 
 fn play(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
     let (step, parts) = step.split_once('+').unwrap_or((step, "0"));
+    let (leather, style) = leather.split_once('+').unwrap_or((leather, ""));
+    let style = Style::parse(style).expect("the style is `use=color`");
     let mut work = ItemWork::start(item, leather, "AB").unwrap();
     while work.step().is_some_and(|s| s.id != step) {
+        style.select(&mut work);
         play_step(&mut work, &Player::PERFECT);
         work.apply(Gesture::NextStep).unwrap();
     }
@@ -148,6 +153,7 @@ fn play(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
         play_step(&mut work, &Player::PERFECT);
         work.apply(Gesture::NextStep).unwrap();
     }
+    style.select(&mut work);
     while work.step().is_some() && work.progress() < part {
         for gesture in gestures(&work, &Player::PERFECT) {
             if work.progress() < part {

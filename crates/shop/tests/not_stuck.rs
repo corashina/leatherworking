@@ -36,7 +36,7 @@ fn random_action(r: &mut Random, c: &Catalog, shop: &Shop) -> ShopAction {
     let item = if r.below(2) == 0 { r.pick(&items) } else { r.pick(&open) }.clone();
     let suitable: Vec<_> = c.facts().items[&item].leathers.keys().cloned().collect();
     let score = r.below(101) as u8;
-    match r.below(14) {
+    match r.below(17) {
         0..=2 => {
             ShopAction::BuyTool { tool: r.pick(&tools).clone(), level: *r.pick(&ToolLevel::ALL) }
         }
@@ -58,9 +58,18 @@ fn random_action(r: &mut Random, c: &Catalog, shop: &Shop) -> ShopAction {
             let outlines = vec![square(x, y, 10.0 + r.below(90) as f32)];
             ShopAction::UseLeather { mode, sheet: sheet.id, outlines }
         }
-        10 => ShopAction::Finish { mode, parts: parts(score) },
+        10 => ShopAction::Finish { mode, parts: parts(score), details: Details::default() },
         11 => ShopAction::GiveUp { mode },
         12 => ShopAction::Sell { made: r.below(60) as u32 },
+        13 => ShopAction::RefuseOrder { order: r.below(60) as u32 },
+        14 | 15 => {
+            let order = r.pick(shop.orders());
+            let made = shop.shelf().find(|made| made.item == order.item);
+            match made {
+                Some(made) => ShopAction::Deliver { order: order.id, made: made.id },
+                None => ShopAction::ChooseOrder { order: Some(order.id) },
+            }
+        }
         _ => match shop.sheets() {
             [] => ShopAction::NewFreeSheet { mode },
             sheets => ShopAction::DiscardSheet { sheet: r.pick(sheets).id },

@@ -114,8 +114,8 @@ impl ItemWork {
             None => now == other_now,
         };
         same_step
-            && (&self.item, &self.leather, &self.initials)
-                == (&other.item, &other.leather, &other.initials)
+            && (&self.item, &self.leather, &self.initials, &self.colors)
+                == (&other.item, &other.leather, &other.initials, &other.colors)
             && past == other_past
     }
 
@@ -336,7 +336,7 @@ impl ItemWork {
 
     /// The real holes of a seam, on the piece that holds this line of it. A seam that needs no
     /// holes before the stitch gives the exact places.
-    fn seam_holes(&self, seam: &str, line: usize) -> Vec<Hole> {
+    pub(crate) fn seam_holes(&self, seam: &str, line: usize) -> Vec<Hole> {
         let job = self.job();
         let Some(data) = job.seam(seam) else { return Vec::new() };
         for ((step, part), log) in units(&job).zip(&self.log).filter(|(_, log)| !log.is_empty()) {
@@ -471,7 +471,7 @@ fn other_side(p: Point) -> Point {
 
 /// The holes where stitch `i` of a row starts and ends, for `n` holes. `back`: it goes back from
 /// the last hole. The last hole of a closed seam meets the first one.
-fn stitch_ends(back: bool, i: usize, n: usize) -> Option<(usize, usize)> {
+pub(crate) fn stitch_ends(back: bool, i: usize, n: usize) -> Option<(usize, usize)> {
     if back {
         (i + 1 < n).then(|| (n - 1 - i, n - 2 - i))
     } else {

@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, photo, restart, careless, mouse, shop. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse, shop, orders. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -206,6 +206,49 @@ const cases = {
     check("the coins stay after a restart", (await coins()) === Number(old.coins));
     await game.act("practice folding_wallet carpincho");
     check("practice opens a locked item", (await game.state()).item === "folding_wallet");
+    game.noErrors();
+  },
+  /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
+  async orders(context) {
+    let game = await open(context, "&shop=1");
+    const click = async (x, y) => {
+      const scale = Math.min(width / 1280, height / 720);
+      await game.page.mouse.move(x * scale, y * scale);
+      await game.frames(2);
+      await game.page.mouse.down();
+      await game.frames(2);
+      await game.page.mouse.up();
+      await game.frames(3);
+    };
+    await game.act("go orders");
+    await game.shot("7-orders");
+    // The first orders have the ids 1, 2 and 3. A new game has only free scrap, so refuse the others.
+    let order = 0;
+    do {
+      if (order) await game.act(`refuse_order ${order}`);
+      await game.act(`make_order ${++order}`);
+      await click(815, 630); // Start work
+    } while ((await game.state()).place !== "bench" && order < 15);
+    let state = await game.state();
+    check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
+    await game.shot("7-bench");
+    const { item } = state;
+    await game.act("go choose");
+    await game.shot("7-choose");
+    await game.page.waitForTimeout(1500);
+    await game.page.close();
+    game = await open(context, "&shop=1");
+    await game.act(`make_order ${order}`);
+    await click(815, 630); // Continue work
+    state = await game.state();
+    check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
+    await game.act("play_to end 0.5 1.1");
+    await game.shot("7-result");
+    const before = Number((await game.state()).coins);
+    await click(930, 616); // Give to the customer
+    state = await game.state();
+    check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
+    await game.shot("7-thanks");
     game.noErrors();
   },
 };

@@ -8,14 +8,18 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use leather_core::ecs::MM_TO_WORLD;
-use leather_data::catalog;
+use leather_data::{ColorUse, catalog};
 
 use crate::arrange::Drawings;
 use crate::piece_mesh::Builder;
 use crate::ring::{ring_mesh, ring_radius_mm};
+use crate::tint::{MetalTint, Tint};
 use crate::zip::{Zip, zip_meshes};
 
 /// A part at its place on the bench, in world units.
+/// The radius of a leather lace.
+pub const LACE_MM: f32 = 1.4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fitted {
     pub what: What,
@@ -31,6 +35,8 @@ pub enum What {
     Zip(Zip),
     /// The lines of a lace, in mm.
     Lace(Vec<Vec<Vec3>>),
+    /// The lines of a round leather lace, in mm.
+    LeatherLace(Vec<Vec<Vec3>>),
 }
 
 impl Fitted {
@@ -55,10 +61,12 @@ pub enum Metal {
     Horn,
     Cloth,
     Dark,
+    Leather,
 }
 
 impl Metal {
-    const ALL: [Metal; 5] = [Metal::Brass, Metal::Steel, Metal::Horn, Metal::Cloth, Metal::Dark];
+    const ALL: [Metal; 6] =
+        [Metal::Brass, Metal::Steel, Metal::Horn, Metal::Cloth, Metal::Dark, Metal::Leather];
 
     fn material(self) -> StandardMaterial {
         let (color, metallic, perceptual_roughness) = match self {
@@ -67,6 +75,7 @@ impl Metal {
             Metal::Horn => (Color::srgb(0.13, 0.085, 0.055), 0.0, 0.28),
             Metal::Cloth => (Color::srgb(0.10, 0.085, 0.075), 0.0, 0.95),
             Metal::Dark => (Color::srgb(0.06, 0.06, 0.065), 0.3, 0.45),
+            Metal::Leather => (Color::srgb(0.33, 0.19, 0.11), 0.0, 0.6),
         };
         StandardMaterial { base_color: color, metallic, perceptual_roughness, ..default() }
     }
@@ -77,6 +86,8 @@ impl Metal {
 pub struct Stock {
     meshes: HashMap<String, Vec<(Handle<Mesh>, Metal)>>,
     materials: HashMap<Metal, Handle<StandardMaterial>>,
+    /// The metals that the player can select.
+    selected: HashMap<[u8; 3], Handle<StandardMaterial>>,
 }
 
 impl Stock {
@@ -84,6 +95,7 @@ impl Stock {
     pub fn models(
         &mut self,
         part: &Fitted,
+        tint: &Tint,
         meshes: &mut Assets<Mesh>,
     ) -> Vec<(Mesh3d, MeshMaterial3d<StandardMaterial>)> {
         let mut add = |list: Vec<(Mesh, Metal)>| -> Vec<(Handle<Mesh>, Metal)> {
@@ -96,12 +108,23 @@ impl Stock {
                 lines.iter().for_each(|line| wire(&mut mesh, line, |_| 1.4, false));
                 add(vec![(mesh.build(), Metal::Cloth)])
             }
+            What::LeatherLace(lines) => {
+                let mut mesh = Builder::default();
+                lines.iter().for_each(|line| wire(&mut mesh, line, |_| LACE_MM, false));
+                add(vec![(mesh.build(), Metal::Leather)])
+            }
             What::Clip => self.meshes.entry("clip".into()).or_insert_with(|| add(clip())).clone(),
             What::Hardware(id) => {
                 self.meshes.entry(id.clone()).or_insert_with(|| add(model(id))).clone()
             }
         };
-        let material = |metal: Metal| MeshMaterial3d(self.materials[&metal].clone());
+        // A clip is a tool, so it keeps its metal.
+        let selected = tint.metal.filter(|_| part.what != What::Clip);
+        let selected = selected.and_then(|metal| self.selected.get(&metal.rgb));
+        let material = |metal: Metal| {
+            let selected = selected.filter(|_| matches!(metal, Metal::Brass | Metal::Steel));
+            MeshMaterial3d(selected.unwrap_or(&self.materials[&metal]).clone())
+        };
         models.into_iter().map(|(mesh, metal)| (Mesh3d(mesh), material(metal))).collect()
     }
 }
@@ -119,6 +142,8 @@ impl Plugin for HardwarePlugin {
 
 fn prepare(mut stock: ResMut<Stock>, mut materials: ResMut<Assets<StandardMaterial>>) {
     stock.materials = Metal::ALL.into_iter().map(|m| (m, materials.add(m.material()))).collect();
+    let metals = catalog().colors_for(ColorUse::Metal).iter().filter_map(MetalTint::new);
+    stock.selected = metals.map(|m| (m.rgb, materials.add(m.material()))).collect();
 }
 
 pub fn draw_hardware(
@@ -127,18 +152,18 @@ pub fn draw_hardware(
     mut stock: ResMut<Stock>,
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<FittedPart>>,
-    mut last: Local<Vec<Fitted>>,
+    mut last: Local<(Vec<Fitted>, Tint)>,
 ) {
-    if *last == drawings.fitted {
+    if last.0 == drawings.fitted && last.1.metal == drawings.tint.metal {
         return;
     }
     old.iter().for_each(|part| commands.entity(part).despawn());
     for part in &drawings.fitted {
-        for model in stock.models(part, &mut meshes) {
+        for model in stock.models(part, &drawings.tint, &mut meshes) {
             commands.spawn((FittedPart, model, Transform::from_isometry(part.place)));
         }
     }
-    last.clone_from(&drawings.fitted);
+    *last = (drawings.fitted.clone(), drawings.tint);
 }
 
 /// The model of a part of `hardware.json`.
@@ -486,7 +511,7 @@ mod tests {
     fn each_part_has_a_model_that_looks_out() {
         for hardware in &catalog().hardware {
             let models = model(&hardware.id);
-            let own_drawing = hardware.id.contains("zip") || hardware.id.contains("lace_90");
+            let own_drawing = hardware.id.contains("zip") || hardware.id.contains("_lace_");
             assert!(own_drawing || !models.is_empty(), "{}", hardware.id);
             for (mesh, _) in &models {
                 assert_looks_out(mesh, &hardware.id);

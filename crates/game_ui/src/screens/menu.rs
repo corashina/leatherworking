@@ -12,6 +12,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         entry("Settings", Do::Open(Panel::Settings));
         entry("Tool book", Do::Open(Panel::ToolBook));
         entry("Shelf", Do::Go(Place::Shelf));
+        entry("Exercises", Do::Go(Place::Exercises));
         entry("Leave the bench", Do::Go(Place::Choose));
     });
 }
