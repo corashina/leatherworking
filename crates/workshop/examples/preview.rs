@@ -13,7 +13,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin};
-use craft::robot::{Player, finish, gestures};
+use craft::robot::{Player, finish, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use game_ui::view::{ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem};
 use game_ui::{GameUiPlugin, Place, Screens};
@@ -28,6 +28,9 @@ struct Saved(usize);
 enum Show {
     /// From where to where the camera looks at the bench.
     Bench([f32; 3], [f32; 3]),
+    /// The item, the leather, the step (`end`: finished) and the done part of the step. Then the
+    /// same as `Bench`. There is no screen on the picture.
+    Step(&'static str, &'static str, &'static str, f32, [f32; 3], [f32; 3]),
     /// The result screen with this item.
     Result(&'static str),
     /// The result screen of this exercise after a player with small errors.
@@ -47,6 +50,32 @@ const SHOTS: &[(&str, Show)] = &[
     ("left", Show::Bench([24.0, 9.0, 6.0], [0.0, 3.0, 0.0])),
     ("right", Show::Bench([-24.0, 9.0, 8.0], [0.0, 4.0, 0.0])),
     ("front", Show::Bench([-4.0, 9.0, -24.0], [0.0, 3.0, 0.0])),
+    (
+        "step_stitch",
+        Show::Step(
+            "card_holder",
+            "veg_tan",
+            "stitch_rim",
+            0.42,
+            [0.0, 10.5, 13.0],
+            [0.0, 0.0, 0.6],
+        ),
+    ),
+    (
+        "step_stitch_low",
+        Show::Step("card_holder", "veg_tan", "stitch_rim", 0.42, [1.5, 7.0, 15.5], [0.0, 1.0, 0.0]),
+    ),
+    (
+        "done_holder",
+        Show::Step("card_holder", "pull_up", "end", 0.0, [-6.2, 8.2, 16.6], [4.9, -1.5, 2.4]),
+    ),
+    (
+        "bench_empty",
+        Show::Step("key_fob", "veg_tan", "end", 0.0, [0.0, 26.0, 3.0], [0.0, 0.0, 14.0]),
+    ),
+    // Flat leather, for the materials of the screens.
+    ("flat_tan", Show::Step("tote", "veg_tan", "cut", 0.0, [0.0, 16.0, 1.0], [0.0, 0.0, 0.0])),
+    ("flat_dark", Show::Step("tote", "pull_up", "cut", 0.0, [0.0, 16.0, 1.0], [0.0, 0.0, 0.0])),
     ("result_fob", Show::Result("key_fob")),
     ("result_holder", Show::Result("card_holder")),
     ("result_belt", Show::Result("belt")),
@@ -127,6 +156,13 @@ fn main() {
             Show::Bench(from, to) => {
                 world.insert_resource(Bench(work.clone()));
                 // This place has a sheet over the full window, so take the picture without it.
+                world.resource_mut::<Screens>().go(Place::Character);
+                *world.get_mut::<Transform>(camera).unwrap() =
+                    Transform::from_translation(Vec3::from_array(*from))
+                        .looking_at(Vec3::from_array(*to), Vec3::Y);
+            }
+            Show::Step(item, leather, step, part, from, to) => {
+                world.insert_resource(Bench(during(item, leather, step, *part)));
                 world.resource_mut::<Screens>().go(Place::Character);
                 *world.get_mut::<Transform>(camera).unwrap() =
                     Transform::from_translation(Vec3::from_array(*from))
@@ -225,6 +261,22 @@ fn wait(app: &mut App) {
 fn made(item: &str, leather: &str, player: &Player) -> ItemWork {
     let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
     finish(&mut work, player);
+    work
+}
+
+fn during(item: &str, leather: &str, step: &str, part: f32) -> ItemWork {
+    let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
+    while work.step().is_some_and(|s| s.id != step) {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).expect("the step is complete");
+    }
+    while work.step().is_some() && work.progress() < part {
+        for gesture in gestures(&work, &Player::PERFECT) {
+            if work.progress() < part {
+                let _ = work.apply(gesture);
+            }
+        }
+    }
     work
 }
 
