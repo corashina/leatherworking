@@ -419,7 +419,7 @@ fn fill(
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, shelf_scene: false };
+    *stages = Stages { shop: true, character: true, ..default() };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card"),

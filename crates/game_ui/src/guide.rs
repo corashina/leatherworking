@@ -12,6 +12,7 @@ impl Plugin for GuidePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Levels>()
             .init_resource::<GuideView>()
+            .init_resource::<NextPlace>()
             .init_resource::<StepResult>()
             .init_resource::<LevelResult>();
     }
@@ -76,8 +77,6 @@ pub struct GuideView {
     pub done: usize,
     pub all: usize,
     pub unit: String,
-    /// `None` when nothing is on the bench, or when the step is complete.
-    pub next: Option<NextPlace>,
     pub tools: Vec<ToolSlot>,
     /// The player uses the fingers in this step. No tool is necessary.
     pub fingers: bool,
@@ -106,9 +105,14 @@ pub enum StepState {
     Skipped,
 }
 
-/// The place where the work continues, in logical pixels from the top left of the window.
+/// The place where the work continues. It moves with the camera, so it is not in `GuideView`.
+/// `None` when there is no such place, or when the step is complete.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct NextPlace(pub Option<ScreenPlace>);
+
+/// In logical pixels from the top left of the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NextPlace {
+pub struct ScreenPlace {
     pub at: Vec2,
     /// `false`: the place is outside the window. Then show an arrow at the border.
     pub in_view: bool,
@@ -147,7 +151,7 @@ pub enum Anchor {
     /// The list of tools.
     #[default]
     Tools,
-    /// `GuideView::next`.
+    /// `NextPlace`.
     Work,
     /// The button for the next step.
     NextStep,

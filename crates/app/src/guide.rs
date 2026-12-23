@@ -1,0 +1,351 @@
+//! Guides the player on the bench: the tools to choose from, the job, the amount and the scores.
+//!
+//! The rules are in `craft::guide`. The screens show `game_ui::guide`.
+
+use bevy::prelude::*;
+use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
+use craft::{Change, Fit, ItemWork};
+use game_ui::guide::{
+    GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
+};
+use game_ui::view::Stages;
+use game_ui::{Screens, UiAction};
+use leather_core::ecs::{BenchCamera, BenchSet, to_world};
+use leather_data::{StepKind, catalog};
+use shop::ecs::Save;
+
+use crate::exercises::is_exercise;
+use crate::flow::FlowSet;
+use crate::levels::{Progress, Special, special};
+
+const KEYS: [KeyCode; craft::TRAY] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+/// A smaller move of the next place is not visible, so the screen does not change.
+const STILL_PX: f32 = 0.5;
+
+pub struct GuidePlugin;
+
+impl Plugin for GuidePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Tries>().add_systems(
+            Update,
+            (
+                switch.before(FlowSet::Act),
+                take_tool.after(FlowSet::Act).before(BenchSet::Input).run_if(is_on),
+                (say_wrong, show_score, show_guide)
+                    .chain()
+                    .after(BenchSet::Record)
+                    .before(FlowSet::Leave)
+                    .run_if(is_on),
+                show_next_place.in_set(BenchSet::Draw).run_if(is_on),
+            ),
+        );
+    }
+}
+
+fn is_on(stages: Res<Stages>) -> bool {
+    stages.levels
+}
+
+fn switch(stages: Res<Stages>, mut picked: ResMut<Picked>) {
+    if picked.on != stages.levels {
+        picked.on = stages.levels;
+    }
+}
+
+/// The work, the id of its step, and the part of the step.
+type PlaceInWork = (String, String, usize);
+
+/// The wrong tools in the current part of a step.
+#[derive(Resource, Default)]
+struct Tries {
+    at: Option<PlaceInWork>,
+    wrong: Vec<String>,
+    line: Option<String>,
+    /// The first wrong tool of this work was in this step.
+    lost_star: bool,
+}
+
+fn place_in(work: &ItemWork) -> Option<PlaceInWork> {
+    let item = format!("{} {}", work.item(), work.leather());
+    Some((item, work.step()?.id.clone(), work.part()?.index))
+}
+
+#[expect(clippy::too_many_arguments, reason = "the tool changes the work, the stars and the save")]
+fn take_tool(
+    mut actions: MessageReader<UiAction>,
+    keys: Res<ButtonInput<KeyCode>>,
+    screens: Res<Screens>,
+    bench: Option<Res<Bench>>,
+    mut picked: ResMut<Picked>,
+    mut tries: ResMut<Tries>,
+    mut progress: ResMut<Progress>,
+    mut save: ResMut<Save>,
+) {
+    let from_screen = actions.read().filter_map(|action| match action {
+        UiAction::TakeTool(id) => Some(id.clone()),
+        _ => None,
+    });
+    let mut wanted = from_screen.last();
+    let Some(work) = bench.as_ref().map(|bench| &bench.0) else {
+        if tries.at.is_some() {
+            *tries = Tries::default();
+            picked.tool = None;
+        }
+        return;
+    };
+    let at = place_in(work);
+    if tries.at != at {
+        let is_new_work =
+            tries.at.as_ref().map(|at| &at.0) != at.as_ref().map(|at| &at.0) && at.is_some();
+        if is_new_work {
+            picked.tool = None;
+            let steps = work.own_steps();
+            let is_first = steps.first().map(|s| &s.id) == work.step().map(|s| &s.id);
+            if is_first && work.progress() == 0.0 {
+                progress.bypass_change_detection().start(work);
+            }
+        }
+        let lost_star = tries.lost_star && same_step(tries.at.as_ref(), at.as_ref());
+        *tries = Tries { at, lost_star, ..default() };
+    }
+    if screens.bench_is_active()
+        && let Some(key) = KEYS.iter().position(|key| keys.just_pressed(*key))
+        && let Some(tool) = work.tray().get(key)
+    {
+        wanted = Some((*tool).into());
+    }
+    let Some(tool) = wanted else { return };
+    let fit = work.fit(&tool);
+    // With the fingers, the player needs no tool, so nothing is wrong.
+    let line = work.tool().and_then(|_| line_for(&tool, fit));
+    if line.is_some() && fit == Fit::Wrong {
+        if !tries.wrong.contains(&tool) {
+            tries.wrong.push(tool.clone());
+        }
+        if let Some(step) = work.step().filter(|_| !is_exercise(work)) {
+            tries.lost_star |= progress.bypass_change_detection().add_wrong_tool(work, &step.id);
+            progress.store(&mut save.0);
+        }
+    }
+    tries.line = line;
+    picked.set_if_neq(Picked { on: true, tool: Some(tool) });
+}
+
+fn same_step(a: Option<&PlaceInWork>, b: Option<&PlaceInWork>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if (&a.0, &a.1) == (&b.0, &b.1))
+}
+
+/// Why this tool does not work now. `None` for the correct tool.
+fn line_for(tool: &str, fit: Fit) -> Option<String> {
+    let tool = catalog().tool(tool)?;
+    match fit {
+        Fit::Correct => None,
+        Fit::Helper => Some(format!("{} helps in this step. Take the main tool.", tool.name)),
+        Fit::Wrong => {
+            let purpose = &tool.purpose;
+            Some(format!("{}: not for this job. {purpose}", tool.name))
+        }
+    }
+}
+
+/// The player pressed on the leather without the correct tool.
+fn say_wrong(
+    mut presses: MessageReader<WrongTool>,
+    bench: Option<Res<Bench>>,
+    picked: Res<Picked>,
+    mut tries: ResMut<Tries>,
+) {
+    if presses.read().last().is_none() {
+        return;
+    }
+    let Some(work) = bench.as_ref().map(|bench| &bench.0) else { return };
+    tries.line = match &picked.tool {
+        None => Some("Take a tool first.".into()),
+        Some(tool) => line_for(tool, work.fit(tool)),
+    };
+}
+
+/// The score of a step, immediately after the step.
+fn show_score(
+    mut outputs: MessageReader<CraftOutput>,
+    bench: Option<Res<Bench>>,
+    tries: Res<Tries>,
+    mut result: ResMut<StepResult>,
+) {
+    let Some(bench) = bench else {
+        outputs.clear();
+        result.set_if_neq(StepResult::default());
+        return;
+    };
+    let is_done = |o: &CraftOutput| matches!(o.0, Ok(Change::StepDone(_) | Change::ItemDone));
+    if !outputs.read().any(is_done) {
+        return;
+    }
+    let work = &bench.0;
+    let Some((id, score)) = work.step_scores().pop() else { return };
+    let Some(kind) = work.job().steps().find(|s| s.id == id).map(|s| s.action.kind()) else {
+        return;
+    };
+    let feedback = work.feedback();
+    let change = feedback.change.iter().find(|f| f.step_id == id);
+    let good = feedback.good.iter().find(|f| f.step_id == id);
+    let line = change.map(|f| format!("{} {}", f.text, f.change));
+    let lost = tries.lost_star && matches!(special(work.item()), Special::Tools);
+    *result = StepResult {
+        count: result.count + 1,
+        name: name_of(kind),
+        score,
+        line: line.or_else(|| good.map(|f| f.text.clone())).unwrap_or_default(),
+        lost_star: lost.then(|| Special::Tools.text()),
+    };
+}
+
+fn name_of(kind: StepKind) -> String {
+    catalog().help.get(&kind).map_or_else(String::new, |help| help.name.clone())
+}
+
+fn show_guide(
+    bench: Option<Res<Bench>>,
+    picked: Res<Picked>,
+    tries: Res<Tries>,
+    stages: Res<Stages>,
+    mut view: ResMut<GuideView>,
+    mut lines: Local<(Option<PlaceInWork>, Vec<StepLine>)>,
+) {
+    let Some(bench) = bench else {
+        view.set_if_neq(GuideView::default());
+        return;
+    };
+    if !(bench.is_changed() || picked.is_changed() || tries.is_changed() || stages.is_changed()) {
+        return;
+    }
+    let work = &bench.0;
+    let (Some(step), Some(amount)) = (work.step(), work.amount()) else {
+        view.set_if_neq(GuideView::default());
+        return;
+    };
+    // All scores of a wallet take 10 ms, and they change only with the step.
+    let at = place_in(work);
+    if lines.0 != at {
+        *lines = (at, step_lines(work));
+    }
+    let hand = picked.in_hand(work.tool());
+    let slot = |(i, id): (usize, &'static str)| ToolSlot {
+        id: id.into(),
+        name: catalog().tool(id).map_or_else(String::new, |tool| tool.name.clone()),
+        key: i as u8 + 1,
+        state: match () {
+            () if hand == Some(id) => ToolState::InHand,
+            () if tries.wrong.iter().any(|wrong| wrong == id) => ToolState::Wrong,
+            () => ToolState::Free,
+        },
+    };
+    view.set_if_neq(GuideView {
+        job: work
+            .part()
+            .and_then(|part| part.text())
+            .unwrap_or_else(|| job_of(step.action.kind()))
+            .into(),
+        steps: lines.1.clone(),
+        done: amount.done,
+        all: amount.all,
+        unit: amount.unit.word().into(),
+        tools: work.tray().into_iter().enumerate().map(slot).collect(),
+        fingers: work.tool().is_none(),
+        wrong: tries.line.clone(),
+        ..default()
+    });
+}
+
+fn step_lines(work: &ItemWork) -> Vec<StepLine> {
+    let scores = work.step_scores();
+    let score = |id: &str| scores.iter().find(|(step, _)| *step == id).map(|(_, score)| *score);
+    let steps = work.own_steps();
+    let now = work.step().and_then(|now| steps.iter().position(|s| s.id == now.id));
+    let now = now.unwrap_or(steps.len());
+    let line = |(i, step): (usize, &&'static leather_data::Step)| {
+        let score = score(&step.id).filter(|_| i < now);
+        let state = match i.cmp(&now) {
+            std::cmp::Ordering::Equal => StepState::Now,
+            std::cmp::Ordering::Greater => StepState::Open,
+            std::cmp::Ordering::Less if score.is_some() => StepState::Done,
+            std::cmp::Ordering::Less => StepState::Skipped,
+        };
+        StepLine { name: name_of(step.action.kind()), state, score }
+    };
+    steps.iter().enumerate().map(line).collect()
+}
+
+/// What to do, without the name of the tool. The player finds the tool.
+fn job_of(kind: StepKind) -> &'static str {
+    match kind {
+        StepKind::ChooseLeather => "Put the patterns on the leather.",
+        StepKind::Mark => "Draw the outline of each piece on the leather.",
+        StepKind::Cut => "Cut out each piece along its line.",
+        StepKind::Skive => "Make the marked edges thin.",
+        StepKind::Stamp => "Press the design into the damp leather.",
+        StepKind::Dye => "Colour the surface in even strokes.",
+        StepKind::Glue => "Put a thin layer of glue on the marked edges.",
+        StepKind::AddLining => "Join the lining to the back.",
+        StepKind::Fold => "Bend the leather on the line, and press the fold.",
+        StepKind::MarkStitchLine => "Draw a line at the same distance from the edge.",
+        StepKind::PunchSeam => "Make the row of holes for the stitches.",
+        StepKind::PunchRound => "Make the round holes.",
+        StepKind::Stitch => "Sew the pieces together through the holes.",
+        StepKind::SecureThread => "Sew back, then cut the ends of the thread.",
+        StepKind::Sand => "Make the layers of the edge level.",
+        StepKind::Bevel => "Take off the sharp corner of the edge.",
+        StepKind::FinishEdge => "Finish the edge, until it is clean and closed.",
+        StepKind::SetHardware => "Put on the metal parts and close them.",
+        StepKind::SetZip => "Join the zip to the edge.",
+        StepKind::JoinPanel => "Join the side panel to the piece.",
+        StepKind::WetForm => "Give the damp leather its shape.",
+        StepKind::Braid => "Braid the strands with the same force.",
+        StepKind::TurnOut => "Turn the item, and push out its corners.",
+        StepKind::LastShape => "Give the leather the shape of the last.",
+    }
+}
+
+/// Tells the screens where the work continues.
+fn show_next_place(
+    bench: Option<Res<Bench>>,
+    camera: Single<(&Camera, &Transform), With<BenchCamera>>,
+    mut shown: ResMut<NextPlace>,
+    mut target: Local<Option<Vec3>>,
+) {
+    match &bench {
+        None => *target = None,
+        Some(bench) if bench.is_changed() => {
+            let (work, job) = (&bench.0, bench.0.job());
+            let next = work.next_place().filter(|_| !work.can_go_next());
+            *target = next.and_then(|next| {
+                Some(to_world(next.at, job.thickness_mm(job.piece(&next.piece)?)))
+            });
+        }
+        Some(_) => {}
+    }
+    let (camera, transform) = *camera;
+    let place = target.and_then(|target| {
+        let size = camera.logical_viewport_size()?;
+        let at = camera.world_to_viewport(&GlobalTransform::from(*transform), target).ok()?;
+        let in_view = at.cmpge(Vec2::ZERO).all() && at.cmple(size).all();
+        Some(ScreenPlace { at, in_view })
+    });
+    let is_still = match (place, shown.0) {
+        (Some(a), Some(b)) => a.in_view == b.in_view && a.at.distance(b.at) < STILL_PX,
+        (a, b) => a == b,
+    };
+    if !is_still {
+        shown.0 = place;
+    }
+}

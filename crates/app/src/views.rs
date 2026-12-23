@@ -478,7 +478,7 @@ fn part_views(scores: &PartScores, feedback: &Feedback) -> Vec<PartView> {
             "Assembly",
             |scores| scores.assembly,
             "The pieces fit well.",
-            "Cover the full glue area and press on the line.",
+            "Work slowly, and use the same force everywhere.",
         ),
         part(
             "Surface",

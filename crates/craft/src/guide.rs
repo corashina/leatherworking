@@ -1,12 +1,13 @@
 //! What the player must do now: the tools to choose from, the amount of work, and an example.
 
 use leather_core::Point;
-use leather_data::{Step, StepKind, catalog};
+use leather_data::{Job, Step, StepKind, catalog};
 
 use crate::gesture::Gesture;
 use crate::parts::{Work, parts};
 use crate::plan::{HitTool, Plan, PullOn};
 use crate::robot::{self, Player};
+use crate::score::PartScores;
 use crate::work::{ItemWork, units};
 
 /// The largest number of tools on the bench. Each one has a number key.
@@ -62,6 +63,12 @@ pub enum Fit {
     /// The step uses it, but the player does not hold it. For example, the mallet below a chisel.
     Helper,
     Wrong,
+}
+
+/// The parts that count in the quality of this item. A step that the player can skip is not in it.
+pub fn used_parts(job: &Job) -> PartScores {
+    let steps = job.steps().filter(|step| !step.optional);
+    PartScores::from_steps(&steps.map(|step| (step.action.kind(), 0)).collect::<Vec<_>>())
 }
 
 impl ItemWork {

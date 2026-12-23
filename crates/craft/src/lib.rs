@@ -32,7 +32,7 @@ mod work;
 
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use gesture::*;
-pub use guide::{Amount, Fit, TRAY, Unit};
+pub use guide::{Amount, Fit, TRAY, Unit, used_parts};
 pub use hide::*;
 pub use later::slits;
 pub use parts::{Part, Work, parts as parts_of};

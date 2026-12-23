@@ -1,0 +1,343 @@
+//! Levels: each item is a level with three stars, and the tiers are groups that open one by one.
+//!
+//! The save has the part `levels`. An old save has no such part, so its finished items give the best
+//! quality.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bevy::prelude::*;
+use craft::ecs::{Bench, CraftOutput};
+use craft::{Change, ItemWork, PartScores};
+use game_ui::guide::{LevelGroup, LevelResult, LevelView, Levels, Star};
+use game_ui::view::{Catalog, Stages};
+use game_ui::{Place, Screens};
+use leather_data::catalog;
+use serde::{Deserialize, Serialize};
+use shop::SaveGame;
+use shop::ecs::{Save, ShopCatalog};
+
+use crate::exercises::is_exercise;
+use crate::flow::FlowSet;
+use crate::probe::read_body_attribute;
+use crate::save::{self, Made};
+use crate::views::{ITEMS, LEATHERS};
+
+/// A level has this many stars.
+const STARS: usize = 3;
+const GOOD_QUALITY: u8 = 75;
+const GOOD_PART: u8 = 85;
+
+pub struct LevelsPlugin;
+
+impl Plugin for LevelsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Progress>().add_systems(Startup, open_levels).add_systems(
+            Update,
+            (finish, show_levels, lock_items)
+                .chain()
+                .after(FlowSet::Leave)
+                .run_if(|stages: Res<Stages>| stages.levels),
+        );
+    }
+}
+
+/// `?levels=1` in the address of the page.
+fn open_levels(mut stages: ResMut<Stages>) {
+    stages.levels |= read_body_attribute("data-levels").is_some();
+}
+
+/// What the player reached. It is the part `levels` of the save.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progress {
+    items: BTreeMap<String, Record>,
+    /// The steps of unfinished work in which the first tool was wrong. The key is the work.
+    wrong: BTreeMap<String, BTreeSet<String>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Record {
+    best: u8,
+    stars: [bool; STARS],
+}
+
+impl Progress {
+    /// Adds the items that an old save has on its shelf.
+    pub fn add_old_items(&mut self, made: impl IntoIterator<Item = (String, u8)>) {
+        for (item, quality) in made {
+            let record = self.items.entry(item).or_default();
+            record.best = record.best.max(quality);
+            record.stars[0] = true;
+            record.stars[1] |= quality >= GOOD_QUALITY;
+        }
+    }
+
+    pub fn store(&self, save: &mut SaveGame) {
+        save::store_levels(save, self);
+    }
+
+    /// The player took a wrong tool in this step. `true`: it is the first time in this work.
+    pub fn add_wrong_tool(&mut self, work: &ItemWork, step: &str) -> bool {
+        let steps = self.wrong.entry(save::old_work_name(work)).or_default();
+        let first = steps.is_empty();
+        steps.insert(step.into());
+        first
+    }
+
+    /// New work has no wrong tools.
+    pub fn start(&mut self, work: &ItemWork) {
+        self.wrong.remove(&save::old_work_name(work));
+    }
+
+    fn best(&self, item: &str) -> Option<u8> {
+        self.items.get(item).map(|record| record.best)
+    }
+}
+
+/// Reads the score of one part.
+type ReadPart = fn(&PartScores) -> Option<u8>;
+
+/// The third star. It is different from level to level.
+#[derive(Clone, Copy)]
+pub enum Special {
+    /// Each tool was correct the first time.
+    Tools,
+    Part(&'static str, ReadPart),
+}
+
+impl Special {
+    pub fn text(self) -> String {
+        match self {
+            Self::Tools => "Take each correct tool the first time".into(),
+            Self::Part(name, _) => format!("{name} {GOOD_PART} or more"),
+        }
+    }
+}
+
+/// The special goal of a level. It uses only parts that the item always has.
+pub fn special(item: &str) -> Special {
+    let levels = path();
+    let index = levels.iter().position(|id| *id == item).unwrap_or(0);
+    let jobs = LEATHERS.iter().filter_map(|leather| catalog().job(item, leather).ok());
+    let Some(job) = jobs.into_iter().next() else { return Special::Tools };
+    let used = craft::used_parts(&job);
+    let parts: [(&str, ReadPart); 4] = [
+        ("Cuts", |s| s.cuts),
+        ("Edges", |s| s.edges),
+        ("Holes", |s| s.holes),
+        ("Stitches", |s| s.stitches),
+    ];
+    let parts = parts.into_iter().filter(|(_, read)| read(&used).is_some());
+    let goals: Vec<Special> =
+        std::iter::once(Special::Tools).chain(parts.map(|(n, f)| Special::Part(n, f))).collect();
+    goals[index % goals.len()]
+}
+
+fn goals(item: &str) -> [String; STARS] {
+    ["Finish the item".into(), format!("Quality {GOOD_QUALITY} or more"), special(item).text()]
+}
+
+fn stars(item: &str, earned: [bool; STARS]) -> Vec<Star> {
+    goals(item).into_iter().zip(earned).map(|(goal, earned)| Star { goal, earned }).collect()
+}
+
+fn tier(item: &str) -> u8 {
+    catalog().item(item).map_or(1, |item| item.tier)
+}
+
+/// All levels in order. A group is a tier.
+fn path() -> Vec<&'static str> {
+    let mut path = ITEMS.to_vec();
+    path.sort_by_key(|item| tier(item));
+    path
+}
+
+/// The rules for the next group: this many items with this quality.
+#[derive(Clone, Copy)]
+pub struct Unlock {
+    pub items: usize,
+    pub quality: u8,
+}
+
+/// The highest open tier. A group also stays open when the player already finished an item in it.
+fn open_tier(progress: &Progress, unlock: Unlock) -> u8 {
+    let last = path().iter().map(|item| tier(item)).max().unwrap_or(1);
+    let reached = progress.items.keys().map(|item| tier(item)).max().unwrap_or(1);
+    let good = |t: u8| good_items(progress, t, unlock.quality) >= unlock.items;
+    (1..last).take_while(|t| good(*t)).last().map_or(1, |t| t + 1).max(reached)
+}
+
+fn good_items(progress: &Progress, group: u8, quality: u8) -> usize {
+    let is_good = |item: &&&str| tier(item) == group && progress.best(item) >= Some(quality);
+    ITEMS.iter().filter(is_good).count()
+}
+
+fn view(progress: &Progress, open: u8, unlock: Unlock, started: &BTreeMap<String, f32>) -> Levels {
+    let path = path();
+    let mut groups: Vec<LevelGroup> = Vec::new();
+    for (i, id) in path.iter().enumerate() {
+        let number = usize::from(tier(id));
+        if groups.last().is_none_or(|group| group.number != number) {
+            let Unlock { items, quality } = unlock;
+            let before = number - 1;
+            let done = good_items(progress, before as u8, quality).min(items);
+            let line =
+                format!("Make {items} items of group {before} with quality {quality} or more.");
+            let is_open = tier(id) <= open;
+            groups.push(LevelGroup {
+                number,
+                levels: Vec::new(),
+                locked: (!is_open).then_some(line),
+                open_done: if is_open { items } else { done },
+                open_all: items,
+            });
+        }
+        let record = progress.items.get(*id).copied().unwrap_or_default();
+        let level = LevelView {
+            id: (*id).into(),
+            name: catalog().item(id).map_or_else(String::new, |item| item.name.clone()),
+            number: i + 1,
+            stars: stars(id, record.stars),
+            best: progress.best(id),
+            started: started.get(*id).copied(),
+        };
+        groups.last_mut().expect("a group was added").levels.push(level);
+    }
+    let next = next_level(progress, open);
+    Levels { groups, next }
+}
+
+/// First a level that is not finished, then a level without all stars. The last group is first,
+/// because the player goes forward.
+fn next_level(progress: &Progress, open: u8) -> Option<String> {
+    let path = path();
+    let stars = |id: &str| progress.items.get(id).map_or([false; STARS], |record| record.stars);
+    let mut open: Vec<_> = path.into_iter().filter(|id| tier(id) <= open).collect();
+    open.sort_by_key(|id| std::cmp::Reverse(tier(id)));
+    let new = open.iter().find(|id| !stars(id)[0]);
+    let id = new.or_else(|| open.iter().find(|id| stars(id).contains(&false)))?;
+    Some((*id).into())
+}
+
+/// The complete part of the unfinished items.
+fn started(save: &SaveGame) -> BTreeMap<String, f32> {
+    let mut started = BTreeMap::new();
+    for work in save::unfinished(save) {
+        let steps = work.own_steps();
+        let now = work.step().and_then(|now| steps.iter().position(|s| s.id == now.id));
+        let Some(now) = now else { continue };
+        let part = now as f32 / steps.len() as f32;
+        let best = started.entry(work.item().to_string()).or_insert(part);
+        *best = best.max(part);
+    }
+    started
+}
+
+fn unlock(shop: &ShopCatalog) -> Unlock {
+    let prices = shop.0.prices();
+    Unlock { items: prices.unlock_items, quality: prices.unlock_quality }
+}
+
+/// With the shop, the shop opens the tiers.
+fn tier_now(progress: &Progress, unlock: Unlock, stages: &Stages, save: &SaveGame) -> u8 {
+    if stages.shop { save.shop().open_tier() } else { open_tier(progress, unlock) }
+}
+
+/// Gives the stars after the last step.
+#[expect(clippy::too_many_arguments, reason = "the result needs the work, the save and the rules")]
+fn finish(
+    mut outputs: MessageReader<CraftOutput>,
+    bench: Option<Res<Bench>>,
+    shop: Res<ShopCatalog>,
+    stages: Res<Stages>,
+    screens: Res<Screens>,
+    mut save: ResMut<Save>,
+    mut progress: ResMut<Progress>,
+    mut result: ResMut<LevelResult>,
+) {
+    let finished = outputs.read().any(|output| matches!(output.0, Ok(Change::ItemDone)));
+    let Some(work) = bench.as_ref().map(|b| &b.0).filter(|work| finished && !is_exercise(work))
+    else {
+        // An item from the shelf has no new stars.
+        if screens.is_changed() && !matches!(screens.place(), Place::Result | Place::Photo) {
+            result.set_if_neq(LevelResult::default());
+        }
+        return;
+    };
+    let unlock = unlock(&shop);
+    let scores = work.part_scores();
+    let quality = shop.0.prices().part_weights.quality(&scores);
+    let item = work.item();
+    let name = save::old_work_name(work);
+    let special = match special(item) {
+        Special::Tools => progress.wrong.get(&name).is_none_or(BTreeSet::is_empty),
+        // Some leathers do not use each part. Then the full quality counts.
+        Special::Part(_, read) => read(&scores).unwrap_or(quality) >= GOOD_PART,
+    };
+    let now = [true, quality >= GOOD_QUALITY, special];
+
+    // With the shop, its tier is already new here.
+    let before = open_tier(&progress, unlock);
+    let old = progress.items.get(item).copied();
+    let record = progress.items.entry(item.into()).or_default();
+    record.best = record.best.max(quality);
+    let new_stars = (0..STARS).filter(|i| now[*i] && !record.stars[*i]).count();
+    (0..STARS).for_each(|i| record.stars[i] |= now[i]);
+    progress.wrong.remove(&name);
+    progress.store(&mut save.0);
+
+    let open = tier_now(&progress, unlock, &stages, &save.0);
+    let is_new = |id: &&&str| (before + 1..=open).contains(&tier(id));
+    let name = |id: &&str| catalog().item(id).map(|item| item.name.clone());
+    *result = LevelResult {
+        id: Some(item.into()),
+        stars: stars(item, now),
+        new_stars,
+        best_before: old.map(|old| old.best),
+        opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
+        next: next_level(&progress, open),
+    };
+}
+
+/// The list changes only when the player can see it, because it reads all unfinished work.
+fn show_levels(
+    progress: Res<Progress>,
+    screens: Res<Screens>,
+    stages: Res<Stages>,
+    shop: Res<ShopCatalog>,
+    save: Res<Save>,
+    mut levels: ResMut<Levels>,
+    mut was_away: Local<bool>,
+) {
+    let here = screens.place() == Place::Choose;
+    let comes = here && *was_away;
+    *was_away = !here;
+    if comes || progress.is_changed() || stages.is_changed() {
+        let unlock = unlock(&shop);
+        let open = tier_now(&progress, unlock, &stages, &save.0);
+        levels.set_if_neq(view(&progress, open, unlock, &started(&save.0)));
+    }
+}
+
+/// The first screen reads the locks from the catalog. With the shop, the shop writes them.
+fn lock_items(levels: Res<Levels>, stages: Res<Stages>, mut items: ResMut<Catalog>) {
+    if stages.shop || !(levels.is_changed() || items.is_changed()) {
+        return;
+    }
+    for group in &levels.groups {
+        for level in &group.levels {
+            let wrong = items.item(&level.id).is_some_and(|item| item.locked != group.locked);
+            if wrong && let Some(item) = items.items.iter_mut().find(|item| item.id == level.id) {
+                item.locked.clone_from(&group.locked);
+            }
+        }
+    }
+}
+
+/// For `save`: the items of an old save.
+pub fn old_items(made: &Made, save: &SaveGame) -> Vec<(String, u8)> {
+    let shelf = made.0.iter().map(|m| (m.item.clone(), m.quality));
+    let shop = save.shop().made().iter().map(|m| (m.item.clone(), m.quality));
+    shelf.chain(shop).collect()
+}

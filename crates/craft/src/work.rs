@@ -603,6 +603,11 @@ impl ItemWork {
         self.scores_of(|step| step.id == step_id).first().map(|(_, score)| *score)
     }
 
+    /// The id and the score of each complete step, in order. A skipped step is not in it.
+    pub fn step_scores(&self) -> Vec<(&'static str, u8)> {
+        self.scores().into_iter().map(|(step, score)| (step.id.as_str(), score)).collect()
+    }
+
     /// `None` for a part that the item does not use, or that has no complete step yet.
     pub fn part_scores(&self) -> PartScores {
         let scores: Vec<_> = self.scores().iter().map(|(s, n)| (s.action.kind(), *n)).collect();
