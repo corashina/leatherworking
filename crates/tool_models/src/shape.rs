@@ -3,12 +3,12 @@
 //! `Shape` holds plain triangles. `finish` joins them, finds the normals and marks the worn edges.
 //! Closed shapes turn their faces outward automatically.
 
-use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::math::{Quat, Vec2, Vec3};
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology};
+use bevy::platform::collections::HashMap;
 use bevy::transform::components::Transform;
 
 use crate::noise::Rng;
@@ -631,7 +631,7 @@ impl Shape {
             .partition(|t| t.iter().all(|&i| self.corners[i as usize].normal.is_some()));
 
         // Points at the same place share light and wear.
-        let mut places: HashMap<[i32; 3], u32> = HashMap::new();
+        let mut places: HashMap<[i32; 3], u32> = HashMap::default();
         let place: Vec<u32> = self
             .corners
             .iter()
@@ -649,7 +649,7 @@ impl Shape {
             area: f32,
         }
         let mut around: Vec<Vec<(u32, u8)>> = vec![Vec::new(); places.len()];
-        let mut edges: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
+        let mut edges: HashMap<(u32, u32), Vec<u32>> = HashMap::default();
         let mut faces = Vec::with_capacity(hard.len());
         for (f, t) in hard.iter().enumerate() {
             let p = t.map(at);
@@ -740,7 +740,7 @@ impl Shape {
         };
 
         let limit = SMOOTH_DEGREES.to_radians().cos();
-        let mut known: HashMap<PointKey, u32> = HashMap::new();
+        let mut known: HashMap<PointKey, u32> = HashMap::default();
         for (f, t) in hard.iter().enumerate() {
             if faces[f].area == 0.0 {
                 continue;
@@ -771,7 +771,7 @@ impl Shape {
             out.triangles.push(triangle);
         }
 
-        let mut soft_index: HashMap<u32, u32> = HashMap::new();
+        let mut soft_index: HashMap<u32, u32> = HashMap::default();
         for t in soft {
             let triangle = t.map(|i| {
                 *soft_index.entry(i).or_insert_with(|| {
@@ -797,7 +797,7 @@ impl Finished {
     /// Divides the triangles: first those that look up, then all others.
     pub(crate) fn split_up(&self) -> [Self; 2] {
         let mut halves = [Self::default(), Self::default()];
-        let mut new = [HashMap::new(), HashMap::new()];
+        let mut new: [HashMap<u32, u32>; 2] = Default::default();
         for triangle in &self.triangles {
             let up: f32 = triangle.iter().map(|&i| self.normals[i as usize].y).sum();
             let half = usize::from(up < 0.7 * 3.0);
@@ -860,7 +860,7 @@ mod tests {
     /// Each edge of a closed shape has one triangle on each side.
     fn is_closed(s: &Shape) -> bool {
         let key = |i: u32| (s.corners[i as usize].at * 20_000.0).round().as_ivec3().to_array();
-        let mut sides: HashMap<_, i32> = HashMap::new();
+        let mut sides: HashMap<_, i32> = HashMap::default();
         for t in &s.triangles {
             let k = t.map(key);
             if k[0] == k[1] || k[1] == k[2] || k[2] == k[0] {

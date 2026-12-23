@@ -86,7 +86,23 @@ pub struct RestPose(pub Transform);
 
 /// The finished meshes. Each model is made only once.
 #[derive(Resource, Default)]
-pub struct ToolLibrary(HashMap<Model, Ready>);
+pub struct ToolLibrary {
+    ready: HashMap<Model, Ready>,
+    wanted: Vec<Model>,
+}
+
+impl ToolLibrary {
+    /// Makes these models in the next frames, so they are ready before the player takes them.
+    /// Models from an earlier call that are not ready are not made.
+    pub fn prepare(&mut self, models: impl IntoIterator<Item = Model>) {
+        self.wanted = models.into_iter().filter(|model| !self.ready.contains_key(model)).collect();
+    }
+
+    /// The number of models from `prepare` that are not ready.
+    pub fn waiting(&self) -> usize {
+        self.wanted.len()
+    }
+}
 
 struct Ready {
     parts: Vec<Drawn>,
@@ -119,25 +135,29 @@ fn add_parts(
     mut wood: ResMut<WoodMaps>,
     models: Query<Asked, ToBuild>,
 ) {
+    let library = library.bypass_change_detection();
+    let mut make = |model: Model| {
+        let add = |surface: Surface, point: Vec3| {
+            let mut material = surface.to_material();
+            if surface.baked {
+                wood.put_into(&mut material.extension, &mut images);
+            }
+            [materials.add(material), materials.add(surface.to_clear_material(point))]
+        };
+        prepare(&build(model), &mut meshes, add)
+    };
     let mut made_one = false;
     for (entity, &model, built, clear) in &models {
         if built.is_some_and(|b| b.0 == model) {
             continue;
         }
-        let ready = match library.0.entry(model) {
+        let ready = match library.ready.entry(model) {
             Entry::Occupied(known) => known.into_mut(),
             // One new model in each frame. Then the game does not stop for a long time.
             Entry::Vacant(_) if made_one => continue,
             Entry::Vacant(free) => {
                 made_one = true;
-                let add = |surface: Surface, point: Vec3| {
-                    let mut material = surface.to_material();
-                    if surface.baked {
-                        wood.put_into(&mut material.extension, &mut images);
-                    }
-                    [materials.add(material), materials.add(surface.to_clear_material(point))]
-                };
-                free.insert(prepare(&build(model), &mut meshes, add))
+                free.insert(make(model))
             }
         };
         let mut tool = commands.entity(entity);
@@ -161,6 +181,9 @@ fn add_parts(
                 });
             }
         });
+    }
+    if !made_one && let Some(model) = library.wanted.pop() {
+        library.ready.entry(model).or_insert_with(|| make(model));
     }
 }
 

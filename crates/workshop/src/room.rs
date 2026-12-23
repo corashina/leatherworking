@@ -21,7 +21,10 @@ use bevy::shader::ShaderRef;
 use game_ui::Settings;
 use game_ui::view::Stages;
 use image::{ImageFormat, RgbImage};
+use leather_core::ecs::WarmUp;
 use miniz_oxide::inflate::decompress_to_vec_zlib;
+
+use crate::things::patch_sample;
 
 /// The files of `tools/room3d`.
 const MESH: &[u8] = include_bytes!("../assets/room.mesh");
@@ -192,6 +195,10 @@ pub(crate) fn spawn(
     commands.insert_resource(Bulbs::find(&mesh));
     let patch = rooms.add(RoomMaterial { layer: Layer::Patch, ..room.clone() });
     let solid = rooms.add(room);
+    if let Some(sample) = patch_sample() {
+        let sample = (Mesh3d(meshes.add(sample)), MeshMaterial3d(patch.clone()));
+        commands.spawn((WarmUp, sample, NotShadowCaster, NotShadowReceiver));
+    }
     commands.insert_resource(RoomPaint { solid: solid.clone(), patch });
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
