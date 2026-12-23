@@ -180,11 +180,17 @@ impl Hand {
     /// is not on the ruler.
     fn follow_ruler(&mut self, p: Option<Point>, to: Option<Point>, desk: &mut Desk, eye: Point) {
         let old = self.guide.line();
+        let mut way = Vec::new();
         if let Some(goal) = desk.goal.as_ref() {
             self.guide.put(p, goal, true, eye);
+            way = p.map_or(way, |p| corner(old, self.guide.line(), p, goal));
         }
-        if let (Some(p), Some(Action::Follow(stroke))) = (p, &mut self.action) {
-            for place in corner(old, self.guide.line(), p) {
+        if let Some(Action::Follow(stroke)) = &mut self.action {
+            for place in way {
+                // On a complete piece, `Lift` opens the next piece below the tool.
+                if place.is_none() && !desk.work.open_lines().is_empty() {
+                    desk.send(Gesture::Lift);
+                }
                 stroke.move_to(place, desk);
             }
         }

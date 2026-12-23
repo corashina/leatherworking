@@ -3,9 +3,9 @@
 
 use std::f32::consts::PI;
 
-use craft::{LINE_REACH_MM, Straight, Target};
+use craft::{LINE_REACH_MM, PathTarget, Straight, Target};
 use leather_core::ecs::RulerPlace;
-use leather_core::{Point, nearest_on_path};
+use leather_core::{Point, distance_to_path, nearest_on_path, path_length};
 
 use crate::goal::Goal;
 
@@ -13,10 +13,16 @@ use crate::goal::Goal;
 const HOLD_MM: f32 = 20.0;
 /// But when a different line is nearer by this distance, the tool goes there.
 const LEAVE_MM: f32 = 5.0;
+/// The line at the tool is complete when it has no open work in this distance.
+const DONE_MM: f32 = 1.0;
+/// A fast mouse misses the end of a line by this distance.
+const MISS_MM: f32 = 10.0;
 /// A different line must be nearer by this distance before the ruler goes there.
 const CHANGE_MM: f32 = 1.0;
-/// Two straight lines that are nearer than this meet in a corner.
-const CORNER_MM: f32 = 3.0;
+/// Two straight lines meet in a corner when the way along the line between them is not longer.
+const CORNER_MM: f32 = 15.0;
+/// The tool comes from a curve when the end of the straight line is this near.
+const CURVE_MM: f32 = 3.0;
 /// The part of the ruler that guides a tool, from its middle to one end.
 const HALF_MM: f32 = 150.0;
 /// On a longer line, the ruler moves when the tool is this far from its middle.
@@ -104,32 +110,72 @@ impl Guide {
 }
 
 /// The places that the tool goes through when the ruler moves from `old` to `new` while the tool
-/// works. So a corner stays sharp. `None`: the tool goes up and down again.
-pub fn corner(old: Option<Straight>, new: Option<Straight>, p: Point) -> Vec<Option<Point>> {
+/// works. So a fast mouse leaves no corner open. `None`: the tool goes up and down again.
+pub fn corner(
+    old: Option<Straight>,
+    new: Option<Straight>,
+    p: Point,
+    goal: &Goal,
+) -> Vec<Option<Point>> {
     if old == new {
         return Vec::new();
     }
     let end_near = |line: Straight, p: Point| {
         if line.from.distance(p) < line.to.distance(p) { line.from } else { line.to }
     };
-    let end = old.map(|old| old.nearest(p));
-    let mut way: Vec<_> = end.map(Some).into_iter().collect();
-    if let Some(new) = new {
-        let start = end_near(new, end.unwrap_or(p));
-        if start.distance(end.unwrap_or(p)) <= CORNER_MM {
-            way.push(Some(start));
-        } else if old.is_some() {
-            way.push(None);
-        }
+    let Some(old) = old else {
+        let start = new.map(|new| end_near(new, p));
+        return start.filter(|start| start.distance(p) <= CURVE_MM).map(Some).into_iter().collect();
+    };
+    let last = old.nearest(p);
+    let Some(new) = new else { return vec![Some(last)] };
+    let end = end_near(old, last);
+    let way = goal.paths().find_map(|path| way_around(path, end, end_near(new, end)));
+    match way.filter(|_| last.distance(end) <= MISS_MM) {
+        Some(way) => way.into_iter().map(Some).collect(),
+        None => vec![Some(last), None],
     }
-    way
+}
+
+/// The short way along a line from one place to a different one, with all points between them.
+fn way_around(path: &PathTarget, from: Point, to: Point) -> Option<Vec<Point>> {
+    let along = |p: Point| {
+        let hit = nearest_on_path(p, &path.path)?;
+        (hit.distance_mm < 0.01).then_some(hit.along_mm)
+    };
+    let (start, end, length) = (along(from)?, along(to)?, path_length(&path.path));
+    // On a closed line, the way can go over the start.
+    let turns: &[f32] = if path.closed { &[0.0, length, -length] } else { &[0.0] };
+    let ways = turns.iter().map(|turn| end + turn - start);
+    let way = ways.min_by(|a, b| a.abs().total_cmp(&b.abs()))?;
+    if way.abs() > CORNER_MM {
+        return None;
+    }
+    let mut points = vec![(0.0, from), (way.abs(), to)];
+    let mut mm = 0.0;
+    for pair in path.path.windows(2) {
+        mm += pair[0].distance(pair[1]);
+        let part = turns.iter().map(|turn| (mm + turn - start) * way.signum());
+        points.extend(part.filter(|part| (0.0..way.abs()).contains(part)).map(|at| (at, pair[1])));
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Some(points.into_iter().map(|point| point.1).collect())
 }
 
 fn find(p: Point, goal: &Goal, old: Option<Straight>, holds: bool) -> Option<Straight> {
     let distance = distance(p, goal);
     if let Some(old) = old.filter(|_| holds) {
         let (along, side) = old.place_of(p);
-        let reach = HOLD_MM.min(distance + LEAVE_MM);
+        // The two sides of a narrow strand are near each other. After the tool goes around its end,
+        // the mouse is still near the first side.
+        let tool = old.nearest(p);
+        let has_work = goal.open_lines.iter().any(|line| {
+            line.windows(2).any(|part| {
+                old.holds(part[0]) && old.holds(part[1]) && distance_to_path(tool, part) <= DONE_MM
+            })
+        });
+        let leave = if has_work || hole_at(p, goal).is_some() { LEAVE_MM } else { CHANGE_MM };
+        let reach = HOLD_MM.min(distance + leave);
         if (0.0..=old.length_mm()).contains(&along) && side.abs() <= reach {
             return Some(old);
         }
@@ -206,4 +252,31 @@ fn is_better_left(line: &Straight, goal: &Goal, eye: Point) -> bool {
     };
     let (behind, front) = (hidden(is_behind_left), hidden(!is_behind_left));
     if behind > front { !is_behind_left } else { is_behind_left }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(x: f32, y: f32) -> Point {
+        Point { x, y }
+    }
+
+    #[test]
+    fn the_way_around_a_corner_has_all_its_points_and_goes_over_the_start() {
+        let path = [p(0.0, 0.0), p(50.0, 0.0), p(50.0, 3.0), p(0.0, 3.0), p(0.0, 0.0)];
+        let path = PathTarget { piece: String::new(), path: path.into(), closed: true };
+        let way = |from, to| {
+            let mut way = way_around(&path, from, to)?;
+            way.dedup();
+            Some(way)
+        };
+        let end = [p(48.0, 0.0), p(50.0, 0.0), p(50.0, 3.0), p(49.0, 3.0)];
+        assert_eq!(way(end[0], end[3]).unwrap(), end);
+        let start = [p(2.0, 0.0), p(0.0, 0.0), p(0.0, 3.0), p(1.0, 3.0)];
+        assert_eq!(way(start[0], start[3]).unwrap(), start);
+        assert_eq!(way(start[3], start[0]).unwrap(), [start[3], start[2], start[1], start[0]]);
+        assert_eq!(way(p(25.0, 0.0), p(25.0, 3.0)), None, "too long");
+        assert_eq!(way(p(25.0, 1.0), p(25.0, 3.0)), None, "not on the line");
+    }
 }
