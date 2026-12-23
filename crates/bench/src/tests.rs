@@ -11,8 +11,8 @@ use bevy::window::{CursorLeft, CursorMoved, WindowEvent, WindowFocused, WindowRe
 use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
 use craft::robot::{self, Player};
 use craft::{Change, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
-use game_ui::MouseOnUi;
 use game_ui::screen::{Place, Screens};
+use game_ui::{MouseOnUi, Settings};
 use leather_core::ecs::*;
 use leather_core::*;
 use leather_data::{Laid, StepKind, find_design};
@@ -217,10 +217,9 @@ impl Game {
 
     fn mark(&mut self) -> (Vec3, Visibility) {
         let world = self.0.world_mut();
-        let (t, v) = world
-            .query_filtered::<(&Transform, &Visibility), With<NextMark>>()
-            .single(world)
-            .unwrap();
+        let mut marks = world.query::<(&NextMark, &Transform, &Visibility)>();
+        let ring = marks.iter(world).find(|(mark, ..)| matches!(mark, NextMark::Ring));
+        let (_, t, v) = ring.unwrap();
         (t.translation, *v)
     }
 
@@ -255,19 +254,15 @@ impl Game {
         let active = self.work().active_piece().unwrap().to_string();
         match self.work().target() {
             Target::Layout { .. } => {
-                let sheet = self.work().job().sheet();
+                let sheet = self.work().sheet();
                 let half = Point { x: sheet.width_mm / 2.0, y: sheet.height_mm / 2.0 };
-                let place = sheet.pieces.iter().find(|p| p.piece == active);
-                let (at, turned) =
-                    place.map_or((Point { x: -60.0, y: 0.0 }, false), |p| (p.at, p.turned));
-                // No pattern lies here, so the mouse takes a new one.
-                self.point(Point { x: half.x + 55.0, y: half.y + 55.0 });
+                let placed = self.work().placed();
+                let mut waiting =
+                    sheet.pieces.iter().filter(|p| !placed.iter().any(|(id, ..)| *id == p.piece));
+                let place = waiting.next().unwrap();
+                // The pattern waits at its good place, so one click puts it there.
+                self.point(Point { x: place.at.x - half.x, y: place.at.y - half.y });
                 self.press();
-                self.frames(1);
-                if turned {
-                    self.key(KeyCode::KeyR);
-                }
-                self.point(Point { x: at.x - half.x, y: at.y - half.y });
                 self.frames(1);
                 self.release();
                 self.frames(1);
@@ -701,39 +696,160 @@ fn enter_on_a_button_of_the_interface_is_for_that_button() {
 #[test]
 fn a_pattern_follows_the_mouse_and_turns() {
     let mut g = Game::at("card_holder", "veg_tan", StepKind::ChooseLeather);
-    let piece = g.work().active_piece().unwrap().to_string();
-    let sheet = g.work().job().sheet();
+    let sheet = g.work().sheet();
     let (w, h) = (sheet.width_mm / 2.0, sheet.height_mm / 2.0);
+    // No pattern waits here, so the nearest one comes with its centre.
+    let free = Point { x: w + 20.0, y: 0.0 };
     let start = g.camera();
-    g.point(Point { x: 5.0, y: 5.0 });
+    g.point(free);
     g.press();
     g.frames(1);
-    let (id, at, turn) = g.work().placed()[0].clone();
-    assert_eq!((&id, turn), (&piece, 0.0));
-    assert!(at.distance(Point { x: w + 5.0, y: h + 5.0 }) < 0.1, "{at:?}");
+    let (_, at, turn) = g.work().placed()[0].clone();
+    assert!(at.distance(Point { x: free.x + w, y: h }) < 0.1, "{at:?}");
     g.wheel(1.0);
     g.frames(1);
-    assert_eq!(g.work().placed()[0].2, 15.0);
+    assert_eq!(g.work().placed()[0].2, turn + 15.0);
     g.key(KeyCode::KeyR);
-    assert_eq!(g.work().placed()[0].2, 105.0);
+    assert_eq!(g.work().placed()[0].2, turn + 105.0);
     g.release();
     g.settle();
-    assert_eq!(g.camera().translation, start.translation, "the wheel turned the pattern");
+    let moved = g.camera().translation.distance(start.translation);
+    assert!(moved < 0.01, "the wheel turned the pattern, not the camera: {moved}");
 
-    // Pick it up again, not at its centre.
+    // It was beside the leather, so it went back. Pick it up again, not at its centre.
+    let (piece, back, turn) = g.work().placed()[0].clone();
+    assert_eq!(turn, if sheet.pieces[0].turned { 90.0 } else { 0.0 });
+    let lies = Point { x: back.x - w, y: back.y - h };
     let count = g.actions().len();
-    g.point(Point { x: 8.0, y: 5.0 });
+    g.point(shifted(lies, 3.0, 0.0));
     g.press();
     g.frames(3);
     assert_eq!(g.actions().len(), count, "it did not move yet");
-    g.point(Point { x: 18.0, y: 5.0 });
+    g.point(shifted(lies, 9.0, 0.0));
     g.frames(1);
     g.release();
     g.frames(1);
-    assert_eq!(g.work().placed().len(), 1);
-    let (_, at, turn) = g.work().placed()[0].clone();
-    assert!(at.distance(Point { x: w + 15.0, y: h + 5.0 }) < 0.1, "{at:?}");
-    assert_eq!(turn, 105.0);
+    let (moved, at, now) = g.work().placed()[0].clone();
+    assert_eq!((g.work().placed().len(), &moved, now), (1, &piece, turn));
+    assert!(at.distance(shifted(back, 6.0, 0.0)) < 0.1, "{at:?}");
+}
+
+#[test]
+fn a_click_in_each_outline_puts_all_patterns_in_their_good_places() {
+    // The second leather needs an inner strap of veg-tan, which is not on this sheet.
+    for (item, leather) in [("key_fob", "pull_up"), ("key_fob", "carpincho"), ("tote", "veg_tan")] {
+        let mut g = Game::at(item, leather, StepKind::ChooseLeather);
+        let sheet = g.work().sheet();
+        assert!(item != "key_fob" || sheet.width_mm > sheet.height_mm, "a wide sheet");
+        let half = Point { x: sheet.width_mm / 2.0, y: sheet.height_mm / 2.0 };
+        for good in sheet.pieces.iter().filter(|p| !p.mirrored) {
+            assert!(!g.work().can_go_next());
+            // The hand is not exact.
+            g.point(Point { x: good.at.x - half.x + 2.0, y: good.at.y - half.y - 1.0 });
+            g.press();
+            g.frames(2);
+            g.release();
+            g.frames(1);
+            let placed = g.work().placed();
+            let (_, at, turn) = placed.iter().find(|p| p.0 == good.piece).expect("it is there");
+            assert!(at.distance(good.at) < 0.1, "{item} {}: {at:?}", good.piece);
+            assert_eq!(*turn, if good.turned { 90.0 } else { 0.0 });
+        }
+        assert!(g.work().can_go_next(), "{item} in {leather}");
+    }
+}
+
+#[test]
+fn a_pattern_beside_the_leather_goes_back_to_its_good_place() {
+    let mut g = Game::at("key_fob", "pull_up", StepKind::ChooseLeather);
+    let good = g.work().sheet().pieces[0].clone();
+    g.point(Point { x: 0.0, y: 0.0 });
+    g.press();
+    g.point(Point { x: 40.0, y: 0.0 });
+    g.frames(1);
+    assert!(!g.work().off_sheet().is_empty() && !g.work().can_go_next());
+    g.release();
+    g.frames(1);
+    assert_eq!(g.work().placed()[0].1, good.at);
+    assert!(g.work().off_sheet().is_empty() && g.work().can_go_next());
+}
+
+#[test]
+fn a_click_gets_a_pattern_of_an_old_save_that_is_beside_the_leather() {
+    let mut work = ItemWork::start("bookmark", "carpincho", "AB").unwrap();
+    let good = work.sheet().pieces[0].clone();
+    let (piece, at) = (good.piece.clone(), Point { x: good.at.x, y: -70.0 });
+    work.apply(Gesture::Place { piece, at, turn_deg: 0.0 }).unwrap();
+    let mut g = Game::empty();
+    g.0.insert_resource(Bench(work));
+    g.settle();
+    g.key(KeyCode::Enter);
+    assert_eq!(g.work().step().unwrap().action.kind(), StepKind::ChooseLeather);
+    g.point(Point { x: 0.0, y: 0.0 });
+    g.press();
+    g.frames(1);
+    g.release();
+    g.frames(1);
+    let placed = g.work().placed();
+    let place = placed.iter().find(|(id, ..)| *id == good.piece).unwrap();
+    assert_eq!(place.1, good.at);
+    g.key(KeyCode::Enter);
+    assert_ne!(g.work().step().unwrap().action.kind(), StepKind::ChooseLeather);
+}
+
+// Settings
+
+#[test]
+fn an_easy_mouse_makes_smaller_errors() {
+    let error = |easy_mouse: bool| {
+        let mut g = Game::cut();
+        g.0.insert_resource(Settings { easy_mouse, ..default() });
+        let line = g.line();
+        let part: Vec<Point> = (0..=20)
+            .map(|i| {
+                let (mm, side) = (3.0 * i as f32, if i % 2 == 0 { 2.0 } else { -2.0 });
+                let (at, angle) = (point_along(&line, mm), angle_along(&line, mm));
+                shifted(at, -side * angle.sin(), side * angle.cos())
+            })
+            .collect();
+        g.drag(&part, 2.0);
+        let piece = g.work().active_piece().unwrap().to_string();
+        let cut = g.work().piece_view(&piece).cut_so_far[0].clone();
+        assert!(path_length(&cut) > 40.0);
+        cut.iter().map(|p| distance_to_path(*p, &line)).sum::<f32>() / cut.len() as f32
+    };
+    let (normal, easy) = (error(false), error(true));
+    assert!(easy < 0.6 * normal, "{easy} {normal}");
+}
+
+#[test]
+fn an_easy_mouse_reaches_a_ring_from_farther_away() {
+    let hits = |easy_mouse: bool| {
+        let mut g = Game::punch();
+        g.0.insert_resource(Settings { easy_mouse, ..default() });
+        let next = g.next();
+        let (sin, cos) = next.angle_rad.sin_cos();
+        g.point(shifted(next.at, -10.0 * sin, 10.0 * cos));
+        g.press();
+        g.frames(35);
+        g.release();
+        g.frames(1);
+        g.work().next_hit().unwrap() != next
+    };
+    assert!(!hits(false) && hits(true));
+}
+
+#[test]
+fn with_less_movement_the_camera_goes_to_a_view_immediately() {
+    let mut g = Game::cut();
+    g.0.insert_resource(Settings { less_motion: true, ..default() });
+    let work = &mut g.0.world_mut().resource_mut::<Bench>().0;
+    robot::play_step(work, &Player::PERFECT);
+    work.apply(Gesture::NextStep).unwrap();
+    g.frames(2);
+    let now = g.camera();
+    g.frames(5);
+    assert!(g.camera().translation.distance(now.translation) < 1e-4);
 }
 
 // Follow
@@ -1179,7 +1295,7 @@ fn a_new_view_shows_all_the_work() {
             let active = b.work().active_piece().unwrap().to_string();
             let points: Vec<Point> = match b.work().target() {
                 Target::Layout { .. } => {
-                    let s = b.work().job().sheet();
+                    let s = b.work().sheet();
                     let (x, y) = (s.width_mm / 2.0, s.height_mm / 2.0);
                     vec![Point { x, y }, Point { x: -x, y: -y }, Point { x: -x, y }]
                 }

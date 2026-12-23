@@ -14,6 +14,7 @@
 //! | `exercise <id>` | Starts an exercise |
 //! | `go <choose, shelf, shop, photo, character, exercises or orders>` | Leaves the bench. `photo` needs a finished item |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
+//! | `aim` | Writes the places for the mouse to `data-aim`. See `aim.rs` |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
 //! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
 
@@ -24,8 +25,9 @@ use craft::robot::{self, Player};
 use game_ui::{Place, Screens, UiAction};
 use leather_core::ecs::BenchSet;
 
+use crate::aim::aim;
 use crate::flow::FlowSet;
-use crate::probe::{read_body_attribute, remove_body_attribute};
+use crate::probe::{read_body_attribute, remove_body_attribute, set_body_attributes};
 
 /// A step that needs more passes than this has an error.
 const MAX_PASSES: usize = 100;
@@ -37,10 +39,12 @@ impl Plugin for TestHookPlugin {
         app.init_resource::<Robot>()
             .init_resource::<NoScene>()
             .add_message::<Command>()
+            .add_message::<AimNow>()
             .add_systems(
                 Update,
                 (
                     (read_page.run_if(is_test), act).chain().before(FlowSet::Act),
+                    aim.pipe(show_aim).run_if(on_message::<AimNow>).after(BenchSet::Input),
                     play.after(FlowSet::Act).before(BenchSet::Record),
                 ),
             );
@@ -68,6 +72,14 @@ pub enum Command {
     /// The id of an exercise.
     Exercise(String),
     Order(String),
+    Aim,
+}
+
+#[derive(Message)]
+struct AimNow;
+
+fn show_aim(In(text): In<String>) {
+    set_body_attributes(&[("data-aim", text)]);
 }
 
 /// `true`: do not draw the 3D scene.
@@ -121,6 +133,7 @@ fn parse(text: &str) -> Option<Command> {
         }
         ["scene", "on"] => Command::Scene(true),
         ["scene", "off"] => Command::Scene(false),
+        ["aim"] => Command::Aim,
         ["next"] => Command::Do(UiAction::NextStep),
         ["skip"] => Command::Do(UiAction::SkipStep),
         ["color", id] => Command::Do(UiAction::SelectColor(id.into())),
@@ -152,6 +165,7 @@ fn act(
     mut screens: ResMut<Screens>,
     mut no_scene: ResMut<NoScene>,
     mut actions: MessageWriter<UiAction>,
+    mut aim_now: MessageWriter<AimNow>,
 ) {
     for command in commands.read().cloned() {
         match command {
@@ -167,6 +181,7 @@ fn act(
             Command::Do(action) => drop(actions.write(action)),
             Command::Go(place) => screens.go(place),
             Command::Scene(on) => no_scene.0 = !on,
+            Command::Aim => drop(aim_now.write(AimNow)),
             Command::Exercise(id) => {
                 screens.go(Place::Bench);
                 actions.write(UiAction::StartExercise(id));

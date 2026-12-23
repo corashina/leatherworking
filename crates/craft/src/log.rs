@@ -67,6 +67,18 @@ fn is_full_size(scale: &f32) -> bool {
     *scale == 1.0
 }
 
+impl PlaceLog {
+    /// The outline of the piece at this place, in the space of the sheet.
+    pub fn on_sheet(&self, outline: &[Point]) -> Vec<Point> {
+        let (sin, cos) = self.turn_deg.to_radians().sin_cos();
+        let turned = outline.iter().map(|p| Point {
+            x: self.at.x + p.x * cos - p.y * sin,
+            y: self.at.y + p.x * sin + p.y * cos,
+        });
+        turned.collect()
+    }
+}
+
 /// The work on one line.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -246,6 +246,11 @@ fn a_volume_change_is_sent_and_the_slider_is_not_built_again() {
     assert!(louder > 75.0, "{louder}");
 
     // A different setting must keep the new volume.
+    // The panel scrolls to the control with the focus.
+    let easy = control(&mut app, "Easy mouse On").unwrap();
+    app.insert_resource(InputFocus::from_entity(easy));
+    app.insert_resource(InputFocusVisible(true));
+    settle(&mut app);
     click(&mut app, "Easy mouse On");
     let settings = app.world().resource::<Settings>().clone();
     assert!(settings.easy_mouse && (settings.music - louder / 100.0).abs() < 0.01);

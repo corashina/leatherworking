@@ -43,7 +43,7 @@ impl Plugin for FlowPlugin {
             .add_systems(
                 Update,
                 (
-                    act.in_set(FlowSet::Act),
+                    (act, change_letters).chain().in_set(FlowSet::Act),
                     record.in_set(BenchSet::Record),
                     leave.in_set(FlowSet::Leave),
                 ),
@@ -260,6 +260,18 @@ fn act(
                 game.show_error(result);
             }
         }
+    }
+}
+
+/// New letters in the settings are also for the item on the bench, until the player stamps it.
+fn change_letters(mut game: Game, bench: Option<ResMut<Bench>>, mut last: Local<Option<String>>) {
+    let new = game.initials().to_owned();
+    let old = last.replace(new.clone());
+    let Some(mut bench) = bench.filter(|_| old.is_some_and(|old| old != new)) else { return };
+    let work = &bench.0;
+    let ordered = game.trade.order_letters(&game.save.0, work.item(), game.trade.mode());
+    if ordered.is_none() && work.step().is_some() && bench.0.set_initials(&new).is_ok() {
+        save::store_work(&mut game.save.0, &game.trade.work_name(&bench.0), &bench.0);
     }
 }
 

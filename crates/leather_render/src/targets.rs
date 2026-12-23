@@ -9,12 +9,17 @@ use leather_data::{Piece, shape::inset};
 use bevy::prelude::*;
 
 use crate::arrange::Drawings;
-use crate::piece_mesh::{Builder, add_band};
+use crate::piece_mesh::{Builder, add_area, add_band};
 
 /// The marks lie this far above the leather, but below the band of a cut.
 const LIFT_MM: f32 = 0.008;
 /// The mark of an edge or an area lies this far inside the edge.
 const INSIDE_MM: f32 = 0.7;
+
+/// The whole sheet is in the picture, so the line of a pattern is wide.
+const PATTERN_LINE_MM: f32 = 0.9;
+/// From this distance a smaller space puts parts of the pattern behind the leather.
+const PATTERN_LIFT_MM: f32 = 0.5;
 
 /// A thin line on the leather, in the space of the active piece.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +28,8 @@ pub struct TargetMark {
     /// The top of the leather here.
     pub height_mm: f32,
     pub strong: bool,
+    /// The closed outline of a pattern in the layout step. A strong one is a card on the leather.
+    pub pattern: bool,
 }
 
 /// The marks of the current step on the active piece. `on` gives the height of the leather.
@@ -32,7 +39,7 @@ pub fn target_marks(work: &ItemWork, active: &Piece, on: &Drawings) -> Vec<Targe
     }
     let mark = |line: Vec<Point>, strong: bool| {
         let height_mm = line.iter().map(|p| on.top_mm(*p)).fold(0.0, f32::max);
-        TargetMark { line, height_mm, strong }
+        TargetMark { line, height_mm, strong, pattern: false }
     };
     match work.target() {
         Target::Edge(paths) => paths
@@ -133,7 +140,18 @@ fn beside_edge(path: &[Point], piece: &Piece) -> Vec<Point> {
 pub fn target_mesh(marks: &[TargetMark], strong: bool) -> Mesh {
     let mut mesh = Builder::default();
     for mark in marks.iter().filter(|m| m.strong == strong) {
-        add_band(&mut mesh, &mark.line, if strong { 0.2 } else { 0.15 }, mark.height_mm + LIFT_MM);
+        let lift_mm = if mark.pattern { PATTERN_LIFT_MM } else { LIFT_MM };
+        let height_mm = mark.height_mm + lift_mm;
+        if mark.pattern && strong {
+            add_area(&mut mesh, &mark.line, height_mm);
+            continue;
+        }
+        let half_mm = match (mark.pattern, strong) {
+            (true, _) => PATTERN_LINE_MM / 2.0,
+            (false, true) => 0.2,
+            (false, false) => 0.15,
+        };
+        add_band(&mut mesh, &mark.line, half_mm, height_mm);
     }
     mesh.build()
 }

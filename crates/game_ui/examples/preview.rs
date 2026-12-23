@@ -475,6 +475,8 @@ fn fill(
                 .into(),
             selected: "Red".into(),
         },
+        letters: None,
+        tenths: 0,
     };
     *help = HelpView {
         what: "Put the first tooth in the last hole. Hold the left button to lift the mallet. \

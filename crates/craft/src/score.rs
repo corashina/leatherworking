@@ -135,12 +135,7 @@ fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
     let outlines: Vec<Vec<Point>> = on_hide
         .filter_map(|place| {
             let outline = job.cut_outline(job.piece(&place.piece)?);
-            let (sin, cos) = place.turn_deg.to_radians().sin_cos();
-            let turned = outline.iter().map(|p| Point {
-                x: place.at.x + p.x * cos - p.y * sin,
-                y: place.at.y + p.x * sin + p.y * cos,
-            });
-            Some(turned.collect())
+            Some(place.on_sheet(outline))
         })
         .collect();
     let boxes: Vec<(Point, Point)> = outlines.iter().map(|outline| bounds(outline)).collect();

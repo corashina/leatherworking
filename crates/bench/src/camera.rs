@@ -257,7 +257,8 @@ pub fn move_camera(
     }
     // A new window size changes the nearest distance.
     goal.distance_cm = goal.distance_cm.max(limits.nearest_cm);
-    now.ease_to(goal, ease(EASE_RATE, time.delta_secs()));
+    let part = if ui.is_still() { 1.0 } else { ease(EASE_RATE, time.delta_secs()) };
+    now.ease_to(goal, part);
     transform.set_if_neq(now.transform());
 }
 

@@ -705,6 +705,26 @@ pub fn cut_band_mesh(cuts: &[Vec<Point>], top_mm: f32) -> Mesh {
     mesh.build()
 }
 
+/// Adds a flat area inside a closed line, for example a pattern on the leather.
+pub(crate) fn add_area(mesh: &mut Builder, line: &[Point], height_mm: f32) {
+    let mut points: Vec<Vec2> = line.iter().map(|p| Vec2::new(p.x, p.y)).collect();
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    if points.len() < 3 {
+        return;
+    }
+    let (points, faces) = fill(&[points], None);
+    let first = mesh.len();
+    for p in &points {
+        let at = to_world(Point { x: p.x, y: p.y }, height_mm);
+        mesh.add(at, Vec3::Y, p.to_array(), [0.0, 0.0]);
+    }
+    for [a, b, c] in faces {
+        mesh.triangle(first + a as u32, first + b as u32, first + c as u32);
+    }
+}
+
 /// `half_mm` is half of the width.
 pub(crate) fn add_band(mesh: &mut Builder, cut: &[Point], half_mm: f32, height_mm: f32) {
     let v = |p: Point| Vec2::new(p.x, p.y);
