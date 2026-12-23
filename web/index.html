@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Leatherworking</title>
+    <meta name="claude:search" content="A 3D leatherworking game. The player selects an item and a leather, and then cuts, stamps, punches, stitches and finishes it with real tools. It has short exercises, a shelf for the finished items and a character that wears them." />
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1714; color: #e8dfd3; }
@@ -43,12 +44,12 @@
       canvas.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
 
       // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.
-      const isSpeedTest = new URLSearchParams(location.search).get("speed") === "1";
+      const isSpeedTest = new URLSearchParams(location.search).get("speed") === "1" || location.hash === "#speed";
       if (isSpeedTest || new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
       // The shop is not complete yet. See crates/app/src/trade.rs.
       if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
 
-      // Address with `?speed=1`: a robot makes three items, and the page shows the speed of each screen.
+      // Address with `?speed=1` or `#speed`: a robot makes three items, and the page shows the speed of each screen.
       async function testSpeed() {
         const body = document.body.dataset;
         const report = document.createElement("pre");

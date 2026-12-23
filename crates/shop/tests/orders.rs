@@ -5,6 +5,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
+use leather_data::ColorUse;
 use shop::*;
 
 /// Refuses orders until the list has one that `wanted` accepts.
@@ -72,6 +73,19 @@ fn orders_are_for_open_items_and_one_can_always_start() {
                 for order in &orders {
                     let item = &c.facts().items[&order.item];
                     assert!(item.tier <= tier && (1..=3).contains(&order.wishes.len()));
+                    for (leather, needs) in &item.leathers {
+                        // The customer names the leather, or all leathers can have the work.
+                        let suits = order.leather().is_none_or(|wish| wish == leather);
+                        for wish in order.wishes.iter().filter(|_| suits) {
+                            let possible = match wish {
+                                Wish::Letters(_) => needs.letters,
+                                Wish::Part(part) => needs.parts.contains(part),
+                                Wish::Color(what, _) => needs.colors.contains(what),
+                                Wish::Leather(_) | Wish::Grade(_) => true,
+                            };
+                            assert!(possible, "{order:?} in {leather}");
+                        }
+                    }
                     if let Some(leather) = order.leather() {
                         assert!(item.leathers.contains_key(leather), "{order:?}");
                         assert!(c.facts().leathers[leather] <= tier, "{order:?}");
@@ -107,7 +121,7 @@ fn a_refusal_costs_nothing_and_changes_only_that_order() {
 fn a_customer_pays_more_for_each_wish_and_never_less_than_the_shop() {
     let c = catalog();
     let mut save = SaveGame::new(&c, 4);
-    let letters = Details { letters: Some("AB".into()) };
+    let letters = Details { letters: Some("AB".into()), ..Details::default() };
     let made = save.add_old_item(&c, "key_fob", "veg_tan", parts(80), letters, "text".into());
     let mut shop = save.shop().clone();
     let price = shop.offer(&c, made).unwrap();
@@ -119,7 +133,7 @@ fn a_customer_pays_more_for_each_wish_and_never_less_than_the_shop() {
             let expected = match wish {
                 Wish::Leather(leather) => leather == "veg_tan",
                 // The letters are not the letters of this customer. The leather is standard.
-                Wish::Letters(_) | Wish::Grade(_) => false,
+                Wish::Letters(_) | Wish::Grade(_) | Wish::Color(..) => false,
                 Wish::Part(_) => true,
             };
             assert_eq!(*met, expected, "{wish:?}");
@@ -146,12 +160,34 @@ fn the_letters_of_the_customer_count() {
     let without = shop.order_offer(&c, order.id, made).unwrap().price;
     shop.act(&c, start("key_fob", "veg_tan")).unwrap();
     shop.act(&c, use_leather(shop.scrap().id, square(0.0, 0.0, 20.0))).unwrap();
-    let details = Details { letters: Some(letters) };
+    let details = Details { letters: Some(letters), ..Details::default() };
     let done = ShopAction::Finish { mode: Mode::Shop, parts: parts(80), details };
     let ShopEvent::Finished { made, .. } = shop.act(&c, done).unwrap() else { panic!() };
     let with = shop.order_offer(&c, order.id, made).unwrap();
     // Scrap has a lower price, but the letters pay for it.
     assert!(with.met.contains(&true) && with.price + 2 > without, "{with:?} {without}");
+}
+
+#[test]
+fn a_colour_counts_only_on_the_correct_work() {
+    let c = catalog();
+    let wants_metal =
+        |order: &Order| order.item == "key_fob" && order.color(ColorUse::Metal).is_some();
+    let price = |what: Option<ColorUse>| {
+        let mut shop = Shop::new(&c, 4);
+        let order = find_order(&mut shop, &c, wants_metal);
+        let id = order.color(ColorUse::Metal).unwrap().to_owned();
+        let mut save = SaveGame::new(&c, 4);
+        let colors = what.map(|what| (what, id)).into_iter().collect();
+        let details = Details { colors, ..Details::default() };
+        let made = save.add_old_item(&c, "key_fob", "veg_tan", parts(80), details, "".into());
+        let mut shop = save.shop().clone();
+        assert_eq!(find_order(&mut shop, &c, wants_metal), order);
+        shop.order_offer(&c, order.id, made).unwrap().price
+    };
+    let none = price(None);
+    assert!(price(Some(ColorUse::Metal)) > none);
+    assert_eq!(price(Some(ColorUse::Thread)), none);
 }
 
 #[test]
@@ -207,7 +243,8 @@ fn skill_changes_the_price_more_than_all_wishes() {
     let c = catalog();
     let o = &c.prices().orders;
     // An order has three wishes or less.
-    let mut bonuses = [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus];
+    let mut bonuses =
+        [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus, o.color_bonus];
     bonuses.sort_by(|a, b| b.total_cmp(a));
     let most: f32 = 1.0 + bonuses[..3].iter().sum::<f32>();
     let curve = &c.prices().quality_factor;

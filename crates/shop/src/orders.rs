@@ -3,6 +3,7 @@
 //! A customer pays the price of the shop, and more for each wish that the item meets. So an order
 //! never pays less than the shop.
 
+use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LeatherNeeds};
@@ -39,6 +40,8 @@ pub enum Wish {
     Grade(Grade),
     /// This part has the score `OrderPrices::part_score` or more.
     Part(WorkPart),
+    /// A colour id of `leather_data::Catalog::colors_for`.
+    Color(ColorUse, String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -73,13 +76,27 @@ impl Order {
         })
     }
 
-    /// False when newer data does not have the item, the leather or the customer.
+    /// The colour that the customer wants for this work.
+    pub fn color(&self, what: ColorUse) -> Option<&str> {
+        self.wishes.iter().find_map(|wish| match wish {
+            Wish::Color(wanted, id) if *wanted == what => Some(id.as_str()),
+            _ => None,
+        })
+    }
+
+    /// False when newer data does not have the item, the leather, a colour or the customer.
     fn is_known(&self, catalog: &Catalog) -> bool {
         let item = catalog.facts().items.get(&self.item);
         let suits = |item: &crate::ItemFacts| {
             self.leather().is_none_or(|leather| item.leathers.contains_key(leather))
         };
-        self.customer().is_some() && item.is_some_and(suits)
+        let has_colors = self.wishes.iter().all(|wish| match wish {
+            Wish::Color(what, id) => {
+                leather_data::catalog().colors_for(*what).iter().any(|color| color.id == *id)
+            }
+            _ => true,
+        });
+        self.customer().is_some() && item.is_some_and(suits) && has_colors
     }
 }
 
@@ -238,10 +255,18 @@ impl Shop {
         let customer = *pick(&mut seed, &people)?;
 
         let most = if *tier == 1 { 2 } else { 3 };
-        let mut wishes = possible_wishes(catalog, leather, needs, customer);
+        let mut wishes = possible_wishes(catalog, leather, needs, customer, &mut seed);
         let count = 1 + (random(&mut seed) * most as f32) as usize;
         while wishes.len() > count {
             wishes.remove((random(&mut seed) * wishes.len() as f32) as usize);
+        }
+        // Some work is only possible in some leathers. Then the customer also names the leather.
+        let all_leathers = facts.items[*item].leathers.values();
+        let is_always_possible =
+            |wish: &Wish| all_leathers.clone().all(|needs| needs.can_have(wish));
+        if !matches!(wishes[0], Wish::Leather(_)) && !wishes.iter().all(is_always_possible) {
+            wishes.insert(0, Wish::Leather((*leather).clone()));
+            wishes.truncate(3);
         }
         let order = Order { id, customer: customer.id.clone(), item: (*item).clone(), wishes };
         (self.orders.last_id, self.orders.seed) = (id, seed);
@@ -249,12 +274,25 @@ impl Shop {
     }
 }
 
-/// All wishes that an item in this leather can meet at the same time.
+impl LeatherNeeds {
+    /// True when an item in this leather can have the work that the customer asks for.
+    fn can_have(&self, wish: &Wish) -> bool {
+        match wish {
+            Wish::Leather(_) | Wish::Grade(_) => true,
+            Wish::Letters(_) => self.letters,
+            Wish::Part(part) => self.parts.contains(part),
+            Wish::Color(what, _) => self.colors.contains(what),
+        }
+    }
+}
+
+/// All wishes that an item in this leather can meet at the same time. The leather is first.
 fn possible_wishes(
     catalog: &Catalog,
     leather: &str,
     needs: &LeatherNeeds,
     customer: &Customer,
+    seed: &mut u64,
 ) -> Vec<Wish> {
     let mut wishes = vec![Wish::Leather(leather.into())];
     if needs.letters {
@@ -262,6 +300,12 @@ fn possible_wishes(
     }
     wishes.push(Wish::Grade(catalog.prices().orders.grade));
     wishes.extend(needs.parts.iter().map(|part| Wish::Part(*part)));
+    // One colour is sufficient. The usual colour is first, and nobody must ask for it.
+    let color = pick(seed, &needs.colors).and_then(|what| {
+        let colors = leather_data::catalog().colors_for(*what).get(1..)?;
+        Some(Wish::Color(*what, pick(seed, colors)?.id.clone()))
+    });
+    wishes.extend(color);
     wishes
 }
 
@@ -270,6 +314,7 @@ fn is_met(catalog: &Catalog, wish: &Wish, made: &MadeItem) -> bool {
         Wish::Leather(leather) => made.leather == *leather,
         Wish::Letters(letters) => made.details.letters.as_ref() == Some(letters),
         Wish::Grade(grade) => made.grade >= *grade,
+        Wish::Color(what, id) => made.details.colors.get(what) == Some(id),
         Wish::Part(part) => {
             part.score(&made.parts).is_some_and(|s| s >= catalog.prices().orders.part_score)
         }
