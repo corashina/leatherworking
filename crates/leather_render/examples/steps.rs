@@ -4,6 +4,7 @@
 //! of this work that is done, 0 to 1.
 //! `leather+dye=black+thread=red` also selects colours. See `craft::robot::Style`.
 //! `view`: `all` (default), `near`, `low`, `corner`, `toe`, `side`, `back`, `bench` or `work`. `shelf` shows only the finished item.
+//! With `EXAMPLE=1`, the see-through tool of "show me" is at the next place.
 
 use std::path::Path;
 
@@ -16,7 +17,7 @@ use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin};
 use craft::robot::{Player, Style, gestures, play_step};
 use craft::{Gesture, ItemWork};
-use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, to_world};
+use leather_core::ecs::{BenchCamera, ContractPlugin, Example, SceneReady, ToolPose, to_world};
 use leather_render::{Drawings, LeatherRenderPlugin, PieceDrawing, finished};
 
 #[derive(Resource, Default)]
@@ -61,6 +62,18 @@ fn main() {
             None => finished(&work).item.pieces.into_iter().map(|p| p.id).collect(),
             Some(_) => Vec::new(),
         };
+        if std::env::var("EXAMPLE").is_ok() {
+            let tool = work.tool().map(Into::into);
+            let next = work.next_place();
+            let pose = next.map_or_else(ToolPose::default, |next| ToolPose {
+                visible: true,
+                at: next.at,
+                angle_rad: next.angle_rad,
+                lift_mm: 3.0,
+                effort: 0.0,
+            });
+            app.world_mut().insert_resource(Example { tool, pose });
+        }
         if view.first() == Some(&"shelf") {
             app.world_mut().remove_resource::<Bench>();
             app.world_mut().insert_resource(finished(&work).item);
