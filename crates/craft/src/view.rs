@@ -1,6 +1,7 @@
 use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
 use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, Step, StepKind, StitchKind};
 
+use crate::carve::{Carving, GROUND_REACH_MM};
 use crate::log::{State, StepLog};
 use crate::parts::{Work, parts};
 use crate::plan::{Plan, PullOn};
@@ -48,6 +49,8 @@ pub struct PieceView {
     pub holds: Vec<(StepKind, Point, f32)>,
     /// Crossings of a braid, and pulls over the last: place, direction of the line, tension.
     pub pulls: Vec<(StepKind, Point, f32, f32)>,
+    /// The marks of a design.
+    pub carving: Carving,
 }
 
 /// The work on a part of the edge. Each number is the complete part, 0..=1.
@@ -83,6 +86,7 @@ impl ItemWork {
         let mut seams: Vec<&str> = Vec::new();
         match &*plan {
             Plan::Place(_) => {}
+            Plan::Design { piece, .. } => pieces.push(piece),
             Plan::Follow(paths) => pieces.extend(paths.iter().map(|p| p.piece.as_str())),
             Plan::Hit { hits, .. } => pieces.extend(hits.iter().map(|h| h.piece.as_str())),
             Plan::Cover { targets, .. } => pieces.extend(targets.iter().map(|t| t.piece.as_str())),
@@ -141,7 +145,7 @@ impl ItemWork {
             let kind = step.action.kind();
             let work = parts(step)[log.part].work;
             match &*plan {
-                Plan::Place(_) => {}
+                Plan::Place(_) | Plan::Design { .. } => {}
                 Plan::Follow(paths) => {
                     let mut logs: Vec<_> =
                         log.paths.iter().filter(|l| paths[l.path].piece == piece.id).collect();
@@ -166,6 +170,9 @@ impl ItemWork {
                             view.skived.extend(lines.map(|line| (line, *to_mm)));
                         }
                         Action::Bevel { .. } => {}
+                        Action::Decorate { .. } => {
+                            lines.for_each(|line| view.carving.add_line(work, line));
+                        }
                         _ => view.lines.extend(lines.map(|line| (kind, line))),
                     }
                 }
@@ -197,6 +204,11 @@ impl ItemWork {
                                 view.stamp = Some((letters, Point { x, y }, angle, force));
                                 view.is_foil = is_foil(step);
                             }
+                        }
+                        Action::Decorate { piece: on, .. } if *on == piece.id => {
+                            let hits = made().map(|h| (h.at, h.angle_rad, open(h.force)));
+                            view.carving.stamps.extend(hits);
+                            view.carving.stamp = self.stamp_of(step);
                         }
                         Action::PunchSeam { seams } => {
                             for seam in seams {
@@ -242,6 +254,9 @@ impl ItemWork {
                             view.wet.extend(dabs.map(|d| (d.at, d.pressure)));
                         }
                         Work::Wet => {}
+                        Work::Ground => {
+                            view.carving.ground.extend(dabs.map(|d| (d.at, GROUND_REACH_MM)));
+                        }
                         _ => view.pressed.extend(dabs.map(|d| (kind, d.at, d.pressure))),
                     }
                     view.bubbles.extend(logs().flat_map(|l| targets[l.target].bubbles(l)));
@@ -286,7 +301,7 @@ impl ItemWork {
                 let angle_rad = (b.y - a.y).atan2(b.x - a.x);
                 Some(HitTarget { piece: rows[row].piece.clone(), at: b, angle_rad })
             }
-            Plan::Place(_) | Plan::Cover { .. } => None,
+            Plan::Place(_) | Plan::Design { .. } | Plan::Cover { .. } => None,
         }
     }
 

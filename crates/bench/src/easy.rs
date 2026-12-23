@@ -21,7 +21,11 @@ pub fn steady(p: Point, goal: &Goal) -> Point {
         }
         Target::Paths(_) | Target::Edge(_) => nearest(p, goal.paths().map(|path| &path.path[..])),
         Target::Press { line, .. } => nearest(p, [&line[..]]),
-        Target::Layout { .. } | Target::Area { .. } | Target::PressArea { .. } => None,
+        Target::Layout { .. }
+        | Target::Design { .. }
+        | Target::Area { .. }
+        | Target::Ground { .. }
+        | Target::PressArea { .. } => None,
     };
     near.map_or(p, |near| near.lerp(p, KEPT))
 }

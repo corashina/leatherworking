@@ -152,6 +152,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [0, 49], "area_mm": [64, 26], "turn_deg": 180},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The flap shows the design. It is upside down on the flat leather.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body", "front"], "coats": 2},
       "tools": ["wool_dauber"],

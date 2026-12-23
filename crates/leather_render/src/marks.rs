@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use craft::{EdgeState, PieceView};
 use leather_core::{Hole, Point, distance_to_path, path_length};
-use leather_data::{Edge, StepKind, shape::bounds};
+use leather_data::{Edge, StepKind, design, shape::bounds};
 
 use crate::form::Form;
 use crate::letters::strokes;
@@ -30,6 +30,10 @@ const ROUND_HOLE: f32 = 2.0;
 const LINE: f32 = 3.0;
 const LETTER: f32 = 4.0;
 const CREASE: f32 = 5.0;
+const CUT: f32 = 6.0;
+const BEVEL: f32 = 7.0;
+const GROUND: f32 = 8.0;
+const STAMP: f32 = 9.0;
 /// An edge. The finish is added to this: 0 is none, 1 is burnished, 2 is painted, 3 is folded.
 const EDGE: f32 = 10.0;
 
@@ -109,6 +113,19 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
     marks.extend(
         round.map(|(at, mm)| Mark::place(*at, [mm / 2.0, 0.0], ROUND_HOLE, mm / 2.0 + 1.5)),
     );
+    let carving = &view.carving;
+    // The mark is smaller than the place that counts as covered.
+    let ground = carving.ground.iter().map(|(at, reach)| (*at, reach - 0.4));
+    marks.extend(ground.map(|(at, r)| Mark::place(at, [r, 0.0], GROUND, r)));
+    let tool = match carving.stamp {
+        Some(design::BASKETWEAVE) => 0.0,
+        Some(design::VEINER) => 1.0,
+        _ => 2.0,
+    };
+    marks.extend(carving.stamps.iter().map(|(at, angle, depth)| {
+        let mark = Mark::place(*at, [*angle, 0.4 + 0.6 * depth], STAMP, 7.5);
+        Mark { kind: [STAMP, tool, 0.0, 0.0], ..mark }
+    }));
     let mut lines = |points: &[Point], kind: [f32; 4], reach: f32| {
         marks.extend(points.windows(2).map(|p| Mark::line(p[0], p[1], kind, reach)));
     };
@@ -131,6 +148,12 @@ fn work_marks(view: &PieceView, extra: &Extra) -> Vec<Mark> {
                 lines(&stroke, [LETTER, *depth, foil, 0.0], 1.2);
             }
         }
+    }
+    for line in &carving.cuts {
+        lines(line, [CUT, 0.0, 0.0, 0.0], 0.8);
+    }
+    for line in &carving.pressed {
+        lines(line, [BEVEL, 0.0, 0.0, 0.0], 3.0);
     }
     let press = view.dabs.iter().filter(|d| d.0 == StepKind::Fold).map(|d| d.1);
     for pair in press.collect::<Vec<_>>().windows(2).filter(|p| p[0].distance(p[1]) < 8.0) {

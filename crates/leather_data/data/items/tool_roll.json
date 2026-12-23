@@ -198,6 +198,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "body", "at": [104, 46], "area_mm": [76, 44]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The design shows on the outside of the closed roll.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["body", "pocket", "tie"], "coats": 2},
       "tools": ["wool_dauber"],

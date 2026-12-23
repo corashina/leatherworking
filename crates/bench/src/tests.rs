@@ -15,7 +15,7 @@ use game_ui::screen::{Place, Screens};
 use game_ui::{MouseOnUi, Settings};
 use leather_core::ecs::*;
 use leather_core::*;
-use leather_data::StepKind;
+use leather_data::{Laid, StepKind, find_design};
 
 use super::*;
 use crate::mark::NextMark;
@@ -267,9 +267,35 @@ impl Game {
                 self.release();
                 self.frames(1);
             }
+            Target::Design { space, .. } => {
+                let design = leather_data::DESIGNS.iter().find(|d| d.fits(&space)).unwrap();
+                let laid = design.first_place(&space);
+                self.0
+                    .world_mut()
+                    .resource_mut::<Bench>()
+                    .0
+                    .apply(Gesture::Design { id: design.id.into(), laid })
+                    .unwrap();
+                self.frames(1);
+            }
+            Target::Ground { ground, .. } => {
+                let low = ground.outline.iter().fold(Vec2::MAX, |m, p| m.min(Vec2::new(p.x, p.y)));
+                let high = ground.outline.iter().fold(Vec2::MIN, |m, p| m.max(Vec2::new(p.x, p.y)));
+                let mut path = Vec::new();
+                let mut y = low.y;
+                while y < high.y {
+                    let ends = [Point { x: low.x, y }, Point { x: high.x, y }];
+                    path.extend(if path.len() % 4 == 2 { [ends[1], ends[0]] } else { ends });
+                    y += 1.6;
+                }
+                self.drag(&path, 1.5);
+            }
             Target::Paths(paths) => {
+                // The lines of a design have small curves.
+                let is_design = self.work().step().unwrap().action.kind() == StepKind::Decorate;
+                let step_mm = if is_design { 1.0 } else { 6.0 };
                 for path in paths.iter().filter(|p| p.piece == active) {
-                    self.drag(&path.path, 6.0);
+                    self.drag(&path.path, step_mm);
                 }
             }
             Target::Hits(_) => {
@@ -305,7 +331,7 @@ impl Game {
                     path.extend(if back { [ends[1], ends[0]] } else { ends });
                     y += 10.0;
                 }
-                self.drag(&path, 40.0);
+                self.drag(&path, ((high.x - low.x) / 5.0).min(40.0));
             }
             Target::PressArea { outline, .. } => {
                 // Around the centre, each time farther out.
@@ -353,7 +379,7 @@ impl Game {
             }
             self.work_on_piece();
         }
-        panic!("no progress: {:?} {}", self.work().step(), self.work().progress());
+        panic!("no progress: {:?} {}", self.work().part(), self.work().progress());
     }
 }
 
@@ -372,6 +398,12 @@ fn play(item: &str) {
         g.settle();
         while let Some(step) = g.work().step() {
             kinds.push(step.action.kind());
+            if step.action.kind() == StepKind::Decorate {
+                // This step has its own test.
+                g.0.world_mut().resource_mut::<Bench>().0.apply(Gesture::Skip).unwrap();
+                g.settle();
+                continue;
+            }
             assert_eq!(g.tool(), step.tools.first().map(String::as_str));
             g.work_on_step();
             let count = g.changes().len();
@@ -423,6 +455,50 @@ fn play_step_of(item: &str, kind: StepKind) {
     }
     let score = g.work().step_score(&step.id);
     assert!(score.unwrap() >= 85, "{item} {}: {score:?}", step.id);
+}
+
+#[test]
+fn the_mouse_carves_a_design() {
+    play_step_of("coaster", StepKind::Decorate);
+}
+
+#[test]
+fn the_mouse_moves_and_turns_a_design() {
+    let mut g = Game::at("notebook_cover", "veg_tan", StepKind::Decorate);
+    let laid = |g: &Game| match g.work().target() {
+        Target::Design { laid, .. } => laid.map(|(_, laid)| laid),
+        _ => panic!(),
+    };
+    // There is no design, so there is nothing to move.
+    let Target::Design { space, .. } = g.work().target() else { panic!() };
+    g.point(space.at);
+    g.press();
+    g.point(shifted(space.at, 8.0, 0.0));
+    g.release();
+    g.frames(1);
+    assert_eq!((laid(&g), g.actions().len()), (None, 0));
+
+    let start = Laid { scale: 0.5, ..find_design("star").unwrap().first_place(&space) };
+    let design = Gesture::Design { id: "star".into(), laid: start };
+    g.0.world_mut().resource_mut::<Bench>().0.apply(design).unwrap();
+    g.settle();
+    g.point(space.at);
+    g.press();
+    g.frames(1);
+    g.point(shifted(space.at, 8.0, -5.0));
+    g.wheel(1.0);
+    g.frames(1);
+    g.release();
+    g.frames(1);
+    let moved = laid(&g).unwrap();
+    assert!(moved.at.distance(shifted(start.at, 8.0, -5.0)) < 0.3, "{moved:?}");
+    assert_eq!((moved.turn_deg, moved.scale), (15.0, 0.5));
+    // The design does not leave its space.
+    g.press();
+    g.point(shifted(space.at, 90.0, 0.0));
+    g.release();
+    g.frames(1);
+    assert!(laid(&g).unwrap().at.x < space.at.x + space.size_mm[0] / 2.0);
 }
 
 #[test]
@@ -1233,6 +1309,8 @@ fn a_new_view_shows_all_the_work() {
                 Target::Pulls { places, .. } => places.into_iter().map(|p| p.at).collect(),
                 Target::Area { outline, .. } | Target::PressArea { outline, .. } => outline,
                 Target::Press { line, .. } => line.to_vec(),
+                Target::Design { space, .. } => <[Point; 2]>::from(space.corners()).to_vec(),
+                Target::Ground { ground, .. } => ground.outline,
             };
             let points = match b.work().next_place() {
                 Some(next) if view_width(&mut b) > 39.0 => vec![next.at],

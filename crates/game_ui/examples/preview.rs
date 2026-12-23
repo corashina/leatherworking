@@ -467,6 +467,7 @@ fn fill(
         can_go_next: false,
         can_finish_row: false,
         note: Some("Glue comes before the holes.".into()),
+        designs: default(),
         colors: ColorChoice {
             title: "Thread colour".into(),
             colors: [("Natural", [219, 204, 173]), ("Red", [164, 38, 34]), ("Blue", [44, 82, 140])]

@@ -22,7 +22,15 @@ const PRESSURE_ERROR_FOR_0: f32 = 0.25;
 
 /// The quality points of help in the current step: the mean of all its tools.
 pub fn points(work: &ItemWork, shop: &Shop, catalog: &Catalog, mode: Mode) -> f32 {
-    let tools = work.step().map_or(&[][..], |step| &step.tools);
+    let mut tools: Vec<&str> =
+        work.step().map_or(&[][..], |step| &step.tools).iter().map(String::as_str).collect();
+    // The tools of a design are not in the step.
+    tools.extend(
+        work.tool()
+            .filter(|_| work.step().is_some_and(|step| step.action.kind() == StepKind::Decorate)),
+    );
+    tools.sort_unstable();
+    tools.dedup();
     let sum: f32 = tools.iter().map(|tool| shop.help_points(catalog, mode, tool)).sum();
     sum / tools.len().max(1) as f32
 }
@@ -80,7 +88,7 @@ pub fn assist(work: &ItemWork, gesture: Gesture, points: f32) -> Gesture {
             // A slit is the same after a half turn. The angle of a round tool is not important.
             let period = match work.step().map(|step| step.action.kind()) {
                 Some(StepKind::PunchSeam) => Some(PI),
-                Some(StepKind::Stamp) => Some(TAU),
+                Some(StepKind::Stamp | StepKind::Decorate) => Some(TAU),
                 _ => None,
             };
             let angle_rad = period.map_or(angle_rad, |period| {
@@ -111,7 +119,8 @@ pub fn assist(work: &ItemWork, gesture: Gesture, points: f32) -> Gesture {
         | Gesture::NextStep
         | Gesture::Skip
         | Gesture::Back
-        | Gesture::Color { .. } => gesture,
+        | Gesture::Color { .. }
+        | Gesture::Design { .. } => gesture,
     }
 }
 

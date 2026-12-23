@@ -13,6 +13,7 @@ use leather_data::{Step, StepKind};
 use shop::Mode;
 use shop::ecs::{Save, SaveInput, ShopCatalog};
 
+use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
 use crate::save::{self, Made};
 use crate::tool_help;
@@ -213,6 +214,14 @@ fn act(
                 if let Some(what) = bench.as_ref().and_then(|b| b.0.open_color()) {
                     send(Gesture::Color { what, id: id.clone() });
                 }
+            }
+            UiAction::SelectDesign(id) => {
+                let design = bench.as_ref().and_then(|b| designs::select(&b.0, id));
+                design.into_iter().for_each(&mut send);
+            }
+            UiAction::ChangeDesign(change) => {
+                let design = bench.as_ref().and_then(|b| designs::change(&b.0, *change));
+                design.into_iter().for_each(&mut send);
             }
             UiAction::ShowItem(id) => game.show(id),
             UiAction::SavePhoto => game.screens.go(Place::Photo),

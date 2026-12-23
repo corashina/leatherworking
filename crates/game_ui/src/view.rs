@@ -84,6 +84,25 @@ pub struct StepView {
     pub note: Option<String>,
     /// The colours that the player can select now. Empty when there is no choice.
     pub colors: ColorChoice,
+    /// The designs that the player can carve or stamp now. Empty when there is no choice.
+    pub designs: DesignChoice,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DesignChoice {
+    pub designs: Vec<DesignView>,
+    /// The `id` of the design on the leather. `None`: there is no design yet.
+    pub selected: Option<Id>,
+    pub can_be_smaller: bool,
+    pub can_be_larger: bool,
+    pub can_turn: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DesignView {
+    pub id: Id,
+    pub name: String,
+    pub picture: Option<Handle<Image>>,
 }
 
 /// One colour for the thread, the dye, the edge paint or the metal.

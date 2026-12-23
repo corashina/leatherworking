@@ -373,7 +373,7 @@ fn fill_page(world: &mut World, page: usize) {
             color(ColorUse::Edge, 3),
             color(ColorUse::Metal, 1),
         ];
-        let work = styled(&item.id, leather, &Style { colors });
+        let work = styled(&item.id, leather, &Style { colors, ..default() });
         world.resource_mut::<ShelfModels>().0.insert(item.id.clone(), finished(&work).item);
         items.push(ShelfItem {
             id: item.id.clone(),

@@ -201,12 +201,12 @@
       "note": "Make the short end thin on the flesh side. Then the dog does not feel a step."
     },
     {
-      "id": "stamp",
-      "action": {"do": "stamp", "piece": "strap", "at": [5.5, 0], "area_mm": [260, 14], "what": "pattern"},
-      "tools": ["basketweave_stamp", "water_sponge", "mallet", "stone_slab"],
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "strap", "at": [5.5, 0], "area_mm": [260, 14]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
       "optional": true,
-      "note": "Keep the pattern between the D-ring and the first size hole.",
-      "when": {"stamp": true}
+      "note": "The design stays between the D-ring and the first size hole.",
+      "when": {"carve": true}
     },
     {
       "id": "dye",
