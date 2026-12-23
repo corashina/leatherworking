@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use craft::ItemWork;
 use game_ui::nav::Question;
-use game_ui::view::{Notice, Stages, StepView};
+use game_ui::view::{Notice, Stages, StepView, ToBuy};
 use game_ui::{Place, Screens, UiAction};
 use leather_core::Point;
 use leather_data::catalog as data;
@@ -19,8 +19,8 @@ use shop::{
 use crate::exercises::is_exercise;
 use crate::orders::details;
 use crate::own_sheet;
-use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
+use crate::shop_views::ORDERS_TIER;
 use crate::views::{ITEMS, LEATHERS};
 
 pub struct TradePlugin;
@@ -28,7 +28,6 @@ pub struct TradePlugin;
 impl Plugin for TradePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<OnBench>()
-            .add_systems(Startup, open_shop)
             .add_systems(Update, close_news.run_if(resource_changed::<Screens>));
     }
 }
@@ -44,13 +43,6 @@ fn close_news(screens: Res<Screens>, mut notice: ResMut<Notice>) {
     }
 }
 
-/// `?shop=1` in the address of the page opens the shop.
-fn open_shop(mut stages: ResMut<Stages>) {
-    if read_body_attribute("data-shop").is_some() {
-        stages.shop = true;
-    }
-}
-
 /// What the shop knows about the item on the bench.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct OnBench {
@@ -59,11 +51,13 @@ pub struct OnBench {
     pub grade: Option<Grade>,
     /// The id of a finished item.
     pub made: Option<u32>,
+    /// The tier that this finished item opened.
+    pub opened: Option<u8>,
 }
 
 impl Default for OnBench {
     fn default() -> Self {
-        Self { mode: Mode::Shop, grade: None, made: None }
+        Self { mode: Mode::Shop, grade: None, made: None, opened: None }
     }
 }
 
@@ -163,7 +157,7 @@ impl Trade<'_> {
         });
         if let Some(job) = save.shop().job(mode) {
             if (job.item.as_str(), job.leather.as_str()) == (item, leather) {
-                *self.on_bench = OnBench { mode, grade: job.grade.or(grade), made: None };
+                *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
                 return Ok(());
             }
             // Practice leather is free, and unused leather is still in the stock.
@@ -188,7 +182,7 @@ impl Trade<'_> {
             Mode::Practice => ShopAction::StartPractice { item, leather, tools: ToolLevel::Master },
         };
         self.act(save, action).map_err(|error| CannotStart::Reason(explain(&error)))?;
-        *self.on_bench = OnBench { mode, grade, made: None };
+        *self.on_bench = OnBench { mode, grade, ..default() };
         Ok(())
     }
 
@@ -296,7 +290,10 @@ impl Trade<'_> {
         match result {
             Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
                 self.on_bench.made = Some(made);
-                new_items_line(save.shop(), &self.catalog.0, opened_tier?)
+                self.on_bench.opened = opened_tier;
+                // The result of a level has its own place for the news.
+                let tier = opened_tier.filter(|_| !self.stages.levels)?;
+                new_items_line(save.shop(), &self.catalog.0, tier)
             }
             Ok(_) => None,
             Err(error) => Some(explain(&error)),
@@ -312,7 +309,7 @@ impl Trade<'_> {
             return Err(ShopError::AlreadySold.to_string());
         }
         let work = read_shop_item(save, id)?;
-        *self.on_bench = OnBench { mode: Mode::Shop, grade: Some(made.grade), made: Some(made.id) };
+        *self.on_bench = OnBench { grade: Some(made.grade), made: Some(made.id), ..default() };
         Ok(work)
     }
 
@@ -339,7 +336,7 @@ impl Trade<'_> {
         let job = save.shop().job(mode).filter(|j| (j.item.as_str(), j.leather.as_str()) == same);
         let Some(job) = job.filter(|_| part == work_part(mode)) else { return false };
         let grade = job.grade.or_else(|| save::read_grade(save));
-        *self.on_bench = OnBench { mode, grade, made: None };
+        *self.on_bench = OnBench { mode, grade, ..default() };
         true
     }
 
@@ -401,7 +398,48 @@ fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
         starts.all(|start| start.is_err())
     };
     let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
-    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}"))
+    let orders = orders_line(tier).map_or(String::new(), |line| format!(" {line}"));
+    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}{orders}"))
+}
+
+/// The news when the customers come.
+pub fn orders_line(tier: u8) -> Option<&'static str> {
+    (tier == ORDERS_TIER).then_some("Customers now order items from you.")
+}
+
+/// What the player must buy before this item can start in this leather. `None` when nothing is
+/// missing, or when the item or the leather is locked.
+pub fn to_buy(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Option<ToBuy> {
+    let tools = match shop.check_start(catalog, item, leather) {
+        Ok(()) => Vec::new(),
+        Err(ShopError::MissingTools(tools)) => tools,
+        Err(_) => return None,
+    };
+    let mut names = Vec::new();
+    let mut offers = Vec::new();
+    let mut price = 0;
+    for tool in &tools {
+        price += catalog.tool_cost(tool, ToolLevel::Basic)?;
+        offers.push(tool_offer(tool, ToolLevel::Basic));
+        names.push(data().tool(tool).map_or_else(|| tool.clone(), |tool| tool.name.to_lowercase()));
+    }
+    if !grades(shop, leather).any(|grade| has_leather(shop, catalog, item, leather, grade)) {
+        let size = catalog.prices().leathers.get(leather)?.sheets.iter();
+        let mut size = size.filter(|size| catalog.sheets_needed(item, leather, size) == Some(1));
+        let size = size.next()?;
+        price += catalog.sheet_cost(leather, size, Grade::Standard)?;
+        offers.push(sheet_offer(leather, size, Grade::Standard));
+        names.push("a sheet of leather".into());
+    }
+    if offers.is_empty() {
+        return None;
+    }
+    let mut text = format!("You need: {}.", names.join("; "));
+    if price > shop.coins() {
+        let missing = price - shop.coins();
+        text = format!("{text} You need {missing} more coins. Sell an item to earn coins.");
+    }
+    Some(ToBuy { text, price, offers, can_pay: price <= shop.coins() })
 }
 
 pub fn grade_id(grade: Grade) -> &'static str {
@@ -446,6 +484,14 @@ pub fn tool_offer(tool: &str, level: ToolLevel) -> String {
 
 pub fn sheet_offer(leather: &str, size: &str, grade: Grade) -> String {
     format!("sheet/{leather}/{size}/{}", grade_id(grade))
+}
+
+/// The id for the first screen of the leather in this offer.
+pub fn bought_leather(offer: &str) -> Option<String> {
+    match read_offer_id(offer)? {
+        ShopAction::BuySheet { leather, grade, .. } => Some(leather_id(&leather, grade)),
+        _ => None,
+    }
 }
 
 fn read_offer_id(id: &str) -> Option<ShopAction> {

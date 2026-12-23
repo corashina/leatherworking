@@ -138,11 +138,13 @@ pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
     save.set_part(LEVELS, to_json(progress));
 }
 
-/// All unfinished work, in the version with and without the shop. It does not change the save.
-pub fn unfinished(save: &SaveGame) -> Vec<ItemWork> {
+/// All work that the player can continue. The shop has one item on the bench. This does not change
+/// the save.
+pub fn unfinished(save: &SaveGame, with_shop: bool) -> Vec<ItemWork> {
     let names = ITEMS.iter().flat_map(|item| LEATHERS.iter().map(|l| work_name(item, l)));
-    let parts = names.chain([work_part(Mode::Shop).to_string()]);
-    parts.filter_map(|name| ItemWork::from_text(save.part(&name)?).ok()).collect()
+    let parts: Vec<_> =
+        if with_shop { vec![work_part(Mode::Shop).to_string()] } else { names.collect() };
+    parts.into_iter().filter_map(|name| ItemWork::from_text(save.part(&name)?).ok()).collect()
 }
 
 /// `None` when there is no work that the player can continue.

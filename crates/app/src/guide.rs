@@ -4,20 +4,21 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
-use craft::{Change, Fit, ItemWork};
+use craft::{Change, Fit, Gesture, ItemWork};
 use game_ui::guide::{
     Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
 };
 use game_ui::view::Stages;
 use game_ui::{Screens, Settings, UiAction};
+use leather_core::Point;
 use leather_core::ecs::{BenchCamera, BenchSet, to_world};
 use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
-use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
-use crate::levels::{Progress, Special, special};
+use crate::levels::{Progress, Special, is_level, special};
 use crate::show_me::ShowMe;
+use crate::trade::OnBench;
 use crate::views::task;
 
 const KEYS: [KeyCode; craft::TRAY] = [
@@ -88,6 +89,7 @@ fn take_tool(
     keys: Res<ButtonInput<KeyCode>>,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
+    (stages, on_bench): (Res<Stages>, Res<OnBench>),
     mut picked: ResMut<Picked>,
     mut tries: ResMut<Tries>,
     mut progress: ResMut<Progress>,
@@ -113,7 +115,7 @@ fn take_tool(
             picked.tool = None;
             let steps = work.own_steps();
             let is_first = steps.first().map(|s| &s.id) == work.step().map(|s| &s.id);
-            if is_first && work.progress() == 0.0 {
+            if is_first && work.progress() == 0.0 && is_level(work, &stages, &on_bench) {
                 progress.bypass_change_detection().start(work);
             }
         }
@@ -134,7 +136,7 @@ fn take_tool(
         if !tries.wrong.contains(&tool) {
             tries.wrong.push(tool.clone());
         }
-        if let Some(step) = work.step().filter(|_| !is_exercise(work)) {
+        if let Some(step) = work.step().filter(|_| is_level(work, &stages, &on_bench)) {
             tries.lost_star |= progress.bypass_change_detection().add_wrong_tool(work, &step.id);
             progress.store(&mut save.0);
         }
@@ -172,7 +174,7 @@ fn say_wrong(
     }
     let Some(work) = bench.as_ref().map(|bench| &bench.0) else { return };
     tries.line = match &picked.tool {
-        None => Some("Take a tool first.".into()),
+        None => Some("Take a tool first. The button Show me helps you.".into()),
         Some(tool) => line_for(tool, work.fit(tool)),
     };
 }
@@ -207,7 +209,9 @@ fn show_score(
     let change = feedback.change.iter().find(|f| f.step_id == id);
     let good = feedback.good.iter().find(|f| f.step_id == id);
     let line = change.map(|f| format!("{} {}", f.text, f.change));
-    let lost = tries.lost_star && matches!(special(work.item()), Special::Tools);
+    // In the first item, the player still learns the tools. The result tells it.
+    let tells = tries.lost_star && !progress.is_first_item();
+    let lost = tells && matches!(special(work.item()), Special::Tools);
     *result = StepResult {
         count: result.count + 1,
         name: name_of(kind),
@@ -350,6 +354,15 @@ fn job_of(kind: StepKind) -> &'static str {
     }
 }
 
+/// An edge or a surface has no next place, but the player must see where to start.
+fn first_place(work: &ItemWork) -> Option<(Point, Option<String>)> {
+    if work.progress() > 0.0 {
+        return None;
+    }
+    let Gesture::Cover { at, .. } = work.example().into_iter().next()? else { return None };
+    Some((at, work.active_piece().map(String::from)))
+}
+
 /// Tells the screens where the work continues.
 fn show_next_place(
     bench: Option<Res<Bench>>,
@@ -362,9 +375,10 @@ fn show_next_place(
         Some(bench) if bench.is_changed() => {
             let (work, job) = (&bench.0, bench.0.job());
             let next = work.next_place().filter(|_| !work.can_go_next());
-            *target = next.and_then(|next| {
-                Some(to_world(next.at, job.thickness_mm(job.piece(&next.piece)?)))
-            });
+            let next = next.map(|next| (next.at, Some(next.piece)));
+            *target = next
+                .or_else(|| first_place(work))
+                .and_then(|(at, piece)| Some(to_world(at, job.thickness_mm(job.piece(&piece?)?))));
         }
         Some(_) => {}
     }

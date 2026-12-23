@@ -4,12 +4,23 @@ use game_ui::view::{OrderOffer, OrderView, OrdersView, ShopView};
 use leather_data::StepKind;
 use shop::{Grade, Wish};
 
-use super::trade::{CAREFUL, coins, make, play, restart_shop, shop_game};
+use super::trade::{CAREFUL, coins, make, play, restart_shop, sell, shop_game};
 use super::*;
 use crate::trade::sheet_offer;
 
 fn slips(app: &App) -> &[OrderView] {
     &app.world().resource::<OrdersView>().orders
+}
+
+/// The second group is open, so the customers come.
+fn game_with_customers() -> App {
+    let mut app = shop_game();
+    for _ in 0..2 {
+        make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+        sell(&mut app);
+    }
+    assert!(app.world().resource::<Stages>().orders);
+    app
 }
 
 /// Refuses orders until one is `wanted`. Gives its id.
@@ -50,7 +61,7 @@ fn offer(app: &App) -> Option<OrderOffer> {
 
 #[test]
 fn the_player_makes_an_order_with_the_letters_of_the_customer() {
-    let mut app = shop_game();
+    let mut app = game_with_customers();
     assert_eq!(slips(&app).len(), 3);
     let id = find(&mut app, key_fob_with_letters);
     let order = save(&app).shop().orders().iter().find(|o| o.id.to_string() == id).unwrap();
@@ -112,7 +123,7 @@ fn an_order_stays_after_a_restart_and_the_name_is_on_the_bench() {
 
 #[test]
 fn the_bench_tells_the_colour_and_the_customer_pays_for_it() {
-    let mut app = shop_game();
+    let mut app = game_with_customers();
     let wants = |order: &shop::Order| {
         key_fob_with_free_leather(order) && order.color(ColorUse::Metal).is_some()
     };
@@ -135,7 +146,7 @@ fn the_bench_tells_the_colour_and_the_customer_pays_for_it() {
 
 #[test]
 fn the_bench_tells_the_design_and_the_customer_pays_for_it() {
-    let mut app = shop_game();
+    let mut app = game_with_customers();
     let wants = |order: &shop::Order| {
         order.item == "coaster"
             && order.leather() == Some("veg_tan")
@@ -224,4 +235,15 @@ fn without_the_shop_nobody_orders() {
     assert!(!app.world().resource::<StepView>().item.contains(" for "));
     play_to(&mut app, "end");
     assert_eq!(offer(&app), None);
+}
+
+#[test]
+fn the_customers_come_after_the_first_group() {
+    let mut app = shop_game();
+    let orders = |app: &App| app.world().resource::<Stages>().orders;
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert_eq!((orders(&app), offer(&app)), (false, None));
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    assert!(orders(&app));
+    assert!(notice(&app).ends_with("Customers now order items from you."), "{}", notice(&app));
 }

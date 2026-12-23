@@ -124,6 +124,15 @@ async function click(game, x, y) {
   await game.frames(3);
 }
 
+/** Opens the second group. The customers come then. */
+async function sellTwo(game) {
+  for (let n = 0; n < 2; n++) {
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to end 0.5 1.1");
+    await game.act("sell");
+  }
+}
+
 const cases = {
   async start(context) {
     const game = await open(context);
@@ -324,6 +333,7 @@ const cases = {
   /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
   async orders(context) {
     let game = await open(context, "&shop=1");
+    await sellTwo(game);
     await game.act("go orders");
     await game.shot("7-orders");
     // The first orders have the ids 1, 2 and 3. A new game has only free scrap, so refuse the others.
@@ -331,7 +341,7 @@ const cases = {
     do {
       if (order) await game.act(`refuse_order ${order}`);
       await game.act(`make_order ${++order}`);
-      await click(game, 815, 630); // Start work
+      await click(game, 1088, 654); // Start work
     } while ((await game.state()).place !== "bench" && order < 15);
     let state = await game.state();
     check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
@@ -343,13 +353,13 @@ const cases = {
     await game.page.close();
     game = await open(context, "&shop=1");
     await game.act(`make_order ${order}`);
-    await click(game, 815, 630); // Continue work
+    await click(game, 1088, 654); // Continue work
     state = await game.state();
     check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
     await game.act("play_to end 0.5 1.1");
     await game.shot("7-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     state = await game.state();
     check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("7-thanks");
@@ -370,6 +380,8 @@ const cases = {
     }
     check("a customer wants a design", suits(), `order ${id}, ${item}, ${JSON.stringify(wishes)}`);
     await game.shot("8-choose");
+    // After the search, because the second group brings orders for tools that the player does not have.
+    await sellTwo(game);
     await game.act(`start ${item} veg_tan/scrap`);
     await game.act("play_to decorate");
     await game.shot("8-design");
@@ -384,7 +396,7 @@ const cases = {
     await game.act("play_to end 0.3 1");
     await game.shot("8-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     const state = await game.state();
     check("the customer pays for the design", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("8-thanks");

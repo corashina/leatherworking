@@ -262,6 +262,9 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
         note(title, &|p| {
             if !opened.is_empty() {
                 p.spawn(body(&format!("You can now make: {}.", names(opened))));
+                if let Some(news) = &v.level_result.news {
+                    p.spawn(theme.text(TextStyle::Name, news.clone()));
+                }
             } else if let Some(good) = good {
                 p.spawn(body(&good.good));
             }

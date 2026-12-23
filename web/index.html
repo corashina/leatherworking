@@ -51,7 +51,7 @@
       // Only for the browser tests: the game does the commands in `data-do`. See crates/app/src/test_hook.rs.
       const isSpeedTest = new URLSearchParams(location.search).get("speed") === "1" || location.hash === "#speed";
       if (isSpeedTest || new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
-      // The shop is not complete yet. See crates/app/src/trade.rs.
+      // The shop is off in the browser tests, but not with `shop=1`. See `open_stages` in crates/app/src/main.rs.
       if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
 
       // Address with `?speed=1` or `#speed`: a robot makes three items, and the page shows the speed of each screen.

@@ -244,6 +244,13 @@ fn act(
                 let result = game.trade.buy(&mut game.save.0, id);
                 game.show_error(result);
             }
+            UiAction::BuyAll(ids) => {
+                let result = ids.iter().try_for_each(|id| game.trade.buy(&mut game.save.0, id));
+                if let Some(leather) = ids.iter().find_map(|id| trade::bought_leather(id)) {
+                    game.choice.leather = Some(leather);
+                }
+                game.show_error(result);
+            }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
             UiAction::StartExercise(id) => game.start_exercise(id),
             UiAction::MakeOrder(id) => {

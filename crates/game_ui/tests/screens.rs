@@ -196,6 +196,26 @@ fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
 }
 
 #[test]
+fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    let level = guide::LevelView { id: "fob".into(), name: "Key fob".into(), ..default() };
+    app.world_mut().resource_mut::<guide::Levels>().groups =
+        vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }];
+    let mut catalog = app.world_mut().resource_mut::<Catalog>();
+    // These locks are for the selected item and leather, not for the level below the mouse.
+    catalog.leathers.iter_mut().for_each(|leather| leather.locked = Some("No sheet.".into()));
+    let last = catalog.leathers.last().unwrap().id.clone();
+    let fob = catalog.items.iter_mut().find(|item| item.id == "fob").unwrap();
+    fob.locked = Some("Buy these tools first.".into());
+    fob.ready = vec![last.clone()];
+    settle(&mut app);
+    click(&mut app, "Key fob");
+    let start = UiAction::Start { item: "fob".into(), leather: last };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+}
+
+#[test]
 fn a_locked_item_does_not_start() {
     let mut app = game();
     click(&mut app, "Wallet");
@@ -446,6 +466,8 @@ fn an_order_can_be_made_refused_or_given() {
         OrderView { id: "3".into(), chosen: true, ..default() },
     ];
     app.insert_resource(OrdersView { orders, ..default() });
+    app.world_mut().resource_mut::<Stages>().orders = true;
+    settle(&mut app);
     click(&mut app, "Orders");
     assert_eq!(screens(&app).place(), Place::Orders);
     assert!(control(&mut app, "refuse 3").is_none(), "the player makes this one");

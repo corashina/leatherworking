@@ -394,7 +394,8 @@ pub fn task(work: &ItemWork) -> &'static str {
         Target::Stitches { .. } | Target::Pulls { .. } => {
             "Hold the left button at the ring or a hole, pull away from the line, then release it."
         }
-        Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
+        Target::Edge(_) => "Hold the left button and rub along the full edge.",
+        Target::Area { .. } => "Hold the left button and rub the full marked surface.",
         // The line of the part tells it.
         Target::Design { laid: None, .. } => "",
         Target::Design { .. } => "Press Next step when the design is in its place.",
@@ -426,9 +427,8 @@ fn mouse_help(target: &Target) -> &'static str {
             "Mouse: hold the left button at the ring or a hole, pull in the direction of the \
              arrow, then release it. A longer pull is a tighter thread."
         }
-        Target::Edge(_) | Target::Area { .. } => {
-            "Mouse: hold the left button and rub, until all of it is done."
-        }
+        Target::Edge(_) => "Mouse: hold the left button and rub along the full edge.",
+        Target::Area { .. } => "Mouse: hold the left button and rub the full marked surface.",
         Target::Ground { .. } => {
             "Mouse: hold the left button and move over the ground, beside the picture."
         }
