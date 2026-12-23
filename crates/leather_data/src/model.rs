@@ -350,6 +350,9 @@ pub struct Piece {
     pub holes: Vec<RoundHole>,
     #[serde(default)]
     pub place: Option<Place>,
+    /// `place` is on this piece, not on the base piece.
+    #[serde(default)]
+    pub on: Option<String>,
     /// The direction that must not stretch, counter-clockwise from +x.
     #[serde(default)]
     pub firm_deg: Option<f32>,
@@ -515,6 +518,8 @@ pub enum Closed {
     Gathered { piece: String, lace: String },
     /// A strap closes to a ring. The second hole comes over the first.
     Ring { piece: String, holes: [String; 2] },
+    /// Long straps go over the top edge of the base piece, and lie on the item.
+    Straps { pieces: Vec<String> },
 }
 
 /// A space that a real object must fit into.
