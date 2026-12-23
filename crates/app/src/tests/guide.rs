@@ -4,6 +4,7 @@ use craft::ecs::{HeldTool, Picked};
 use game_ui::guide::{Anchor, GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
 use leather_core::ecs::Example;
 
+use super::trade::{CAREFUL, make, sell, shop_game};
 use super::*;
 
 fn game_with_levels() -> App {
@@ -225,4 +226,45 @@ fn a_setting_turns_off_the_help_that_opens_by_itself() {
     assert_eq!(view(&app).bubble, None);
     act(&mut app, UiAction::ShowMe);
     assert!(view(&app).example, "the button works without the setting");
+}
+
+#[test]
+fn a_new_player_can_start_each_level_of_the_first_group_that_has_tools() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let ready =
+        |app: &App, item: &str| app.world().resource::<Catalog>().item(item).unwrap().ready.clone();
+    assert_eq!(ready(&app, "key_fob"), ["veg_tan/scrap"]);
+    assert!(ready(&app, "card_holder").is_empty(), "the second group is locked");
+    // The choice before was a leather that the player does not have.
+    let choice =
+        |leather: &str| Choice { item: Some("key_fob".into()), leather: Some(leather.into()) };
+    let check = |app: &App, leather: &str| choice(leather).check(app.world().resource::<Catalog>());
+    assert!(check(&app, "veg_tan/scrap").is_ok());
+    assert!(check(&app, "carpincho").is_err());
+}
+
+#[test]
+fn with_the_shop_the_same_item_two_times_opens_the_next_group() {
+    let mut app = shop_game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let second = |app: &App| {
+        let group = &levels(app).groups[1];
+        (group.locked.is_some(), group.open_done)
+    };
+    assert_eq!(second(&app), (true, 0));
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    sell(&mut app);
+    go(&mut app, Place::Choose);
+    assert_eq!(second(&app), (true, 1));
+    // An item that is not finished shows on its level.
+    act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
+    play_to(&mut app, "cut");
+    go(&mut app, Place::Choose);
+    assert!(levels(&app).groups[0].levels[0].started.is_some());
+    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
+    go(&mut app, Place::Choose);
+    assert_eq!(second(&app), (false, 2));
 }

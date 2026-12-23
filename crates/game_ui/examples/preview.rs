@@ -594,7 +594,7 @@ fn fill(
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, levels: true, ..default() };
+    *stages = Stages { shop: true, character: true, levels: true, orders: true, ..default() };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),
@@ -610,7 +610,7 @@ fn fill(
             tools,
             picture: picture(image),
             locked: (id == "folding_wallet").then(|| "Make two card holders first.".into()),
-            not_suitable: vec![],
+            ..default()
         })
         .into();
     let leathers = [

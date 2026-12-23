@@ -19,8 +19,8 @@ use shop::{
 use crate::exercises::is_exercise;
 use crate::orders::details;
 use crate::own_sheet;
-use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
+use crate::shop_views::ORDERS_TIER;
 use crate::views::{ITEMS, LEATHERS};
 
 pub struct TradePlugin;
@@ -28,7 +28,6 @@ pub struct TradePlugin;
 impl Plugin for TradePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<OnBench>()
-            .add_systems(Startup, open_shop)
             .add_systems(Update, close_news.run_if(resource_changed::<Screens>));
     }
 }
@@ -41,13 +40,6 @@ fn close_news(screens: Res<Screens>, mut notice: ResMut<Notice>) {
     let is_news = notice.0.as_ref().is_some_and(|line| line.starts_with(NEWS));
     if is_news && screens.place() != Place::Result {
         notice.0 = None;
-    }
-}
-
-/// `?shop=1` in the address of the page opens the shop.
-fn open_shop(mut stages: ResMut<Stages>) {
-    if read_body_attribute("data-shop").is_some() {
-        stages.shop = true;
     }
 }
 
@@ -401,7 +393,8 @@ fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
         starts.all(|start| start.is_err())
     };
     let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
-    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}"))
+    let orders = if tier == ORDERS_TIER { " Customers now order items from you." } else { "" };
+    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}{orders}"))
 }
 
 pub fn grade_id(grade: Grade) -> &'static str {

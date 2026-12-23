@@ -35,6 +35,9 @@ pub struct ItemView {
     pub locked: Option<String>,
     /// The leathers that are not suitable, each with its reason in one line.
     pub not_suitable: Vec<(Id, String)>,
+    /// With the shop: the leathers that can start now, the best one first. The locks of the
+    /// catalog are only for the selected item, but a click can start another one.
+    pub ready: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -417,6 +420,8 @@ pub struct Stages {
     pub room_scene: bool,
     /// The player selects the tools, and the items are levels with stars. See `guide`.
     pub levels: bool,
+    /// Customers order items. This needs the shop.
+    pub orders: bool,
 }
 
 impl Catalog {
@@ -452,6 +457,9 @@ impl Choice {
     fn check_for(&self, catalog: &Catalog, practice: bool) -> Result<(Id, Id), CannotStart> {
         let item =
             self.item.as_deref().and_then(|id| catalog.item(id)).ok_or(CannotStart::NoItem)?;
+        if let Some(leather) = self.leather.as_ref().filter(|id| item.ready.contains(id)) {
+            return Ok((item.id.clone(), leather.clone()));
+        }
         if let Some(reason) = item.locked.as_ref().filter(|_| !practice) {
             return Err(CannotStart::Reason(reason.clone()));
         }

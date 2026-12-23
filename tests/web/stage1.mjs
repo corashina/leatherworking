@@ -74,6 +74,15 @@ async function click(game, x, y) {
   await game.frames(3);
 }
 
+/** Opens the second group. The customers come then. */
+async function sellTwo(game) {
+  for (let n = 0; n < 2; n++) {
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to end 0.5 1.1");
+    await game.act("sell");
+  }
+}
+
 const cases = {
   async start(context) {
     const game = await open(context);
@@ -222,6 +231,7 @@ const cases = {
   /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
   async orders(context) {
     let game = await open(context, "&shop=1");
+    await sellTwo(game);
     await game.act("go orders");
     await game.shot("7-orders");
     // The first orders have the ids 1, 2 and 3. A new game has only free scrap, so refuse the others.
@@ -268,6 +278,8 @@ const cases = {
     }
     check("a customer wants a design", suits(), `order ${id}, ${item}, ${JSON.stringify(wishes)}`);
     await game.shot("8-choose");
+    // After the search, because the second group brings orders for tools that the player does not have.
+    await sellTwo(game);
     await game.act(`start ${item} veg_tan/scrap`);
     await game.act("play_to decorate");
     await game.shot("8-design");

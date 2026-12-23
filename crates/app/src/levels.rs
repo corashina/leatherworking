@@ -180,7 +180,13 @@ fn good_items(progress: &Progress, group: u8, quality: u8) -> usize {
     ITEMS.iter().filter(is_good).count()
 }
 
-fn view(progress: &Progress, open: u8, unlock: Unlock, started: &BTreeMap<String, f32>) -> Levels {
+/// `open` is the highest open tier, and the good items in it.
+fn view(
+    progress: &Progress,
+    (open, good): (u8, usize),
+    unlock: Unlock,
+    started: &BTreeMap<String, f32>,
+) -> Levels {
     let path = path();
     let mut groups: Vec<LevelGroup> = Vec::new();
     for (i, id) in path.iter().enumerate() {
@@ -188,7 +194,7 @@ fn view(progress: &Progress, open: u8, unlock: Unlock, started: &BTreeMap<String
         if groups.last().is_none_or(|group| group.number != number) {
             let Unlock { items, quality } = unlock;
             let before = number - 1;
-            let done = good_items(progress, before as u8, quality).min(items);
+            let done = if before == usize::from(open) { good } else { 0 }.min(items);
             let line =
                 format!("Make {items} items of group {before} with quality {quality} or more.");
             let is_open = tier(id) <= open;
@@ -228,9 +234,9 @@ fn next_level(progress: &Progress, open: u8) -> Option<String> {
 }
 
 /// The complete part of the unfinished items.
-fn started(save: &SaveGame) -> BTreeMap<String, f32> {
+fn started(save: &SaveGame, with_shop: bool) -> BTreeMap<String, f32> {
     let mut started = BTreeMap::new();
-    for work in save::unfinished(save) {
+    for work in save::unfinished(save, with_shop) {
         let steps = work.own_steps();
         let now = work.step().and_then(|now| steps.iter().position(|s| s.id == now.id));
         let Some(now) = now else { continue };
@@ -323,7 +329,12 @@ fn show_levels(
     if comes || progress.is_changed() || stages.is_changed() {
         let unlock = unlock(&shop);
         let open = tier_now(&progress, unlock, &stages, &save.0);
-        levels.set_if_neq(view(&progress, open, unlock, &started(&save.0)));
+        // The shop also counts the same item twice.
+        let in_shop = save.0.shop().unlock_progress(&shop.0).filter(|_| stages.shop);
+        let done =
+            in_shop.map_or_else(|| good_items(&progress, open, unlock.quality), |(done, _)| done);
+        let started = started(&save.0, stages.shop);
+        levels.set_if_neq(view(&progress, (open, done), unlock, &started));
     }
 }
 
