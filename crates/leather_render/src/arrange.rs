@@ -19,6 +19,7 @@ use crate::fold::{fold_group, is_flap, mm, on_leather};
 use crate::garment::{button_up, close_garment};
 use crate::glove::close_gloves;
 use crate::hardware::{Fitted, What, hangs_in_fold};
+use crate::kept::{formed_edge, front_of, views};
 use crate::look::LeatherLook;
 use crate::marks::Extra;
 use crate::targets::{TargetMark, target_marks};
@@ -124,17 +125,22 @@ pub(crate) fn extent(piece: &PieceDrawing) -> (f32, f32) {
 
 /// Places on the top and the bottom of a piece, near its edge. In mm on the bench.
 fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
+    let on_bench = |at: &Vec3| piece.place * (*at * MM_TO_WORLD) / MM_TO_WORLD;
+    formed_edge(piece).iter().map(on_bench).collect()
+}
+
+/// The same places in the space of the piece. `kept::formed_edge` keeps the result.
+pub(crate) fn find_formed_edge(piece: &PieceDrawing) -> Vec<Vec3> {
     let outline = &piece.view.outline;
+    let form = &piece.extra.form;
     let mut result = Vec::new();
     for i in 0..outline.len() {
         let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
-        let count = if !piece.extra.form.is_flat() { a.distance(b).ceil().max(1.0) } else { 1.0 };
+        let count = if !form.is_flat() { a.distance(b).ceil().max(1.0) } else { 1.0 };
         for k in 0..count as usize {
             let p = a.lerp(b, k as f32 / count);
             for mm in [0.0, piece.view.thickness_mm] {
-                let at = Vec3::new(p.x, mm, -p.y);
-                let at = Vec3::from(piece.extra.form.place(at).0.translation);
-                result.push(piece.place * (at * MM_TO_WORLD) / MM_TO_WORLD);
+                result.push(Vec3::from(form.place(Vec3::new(p.x, mm, -p.y)).0.translation));
             }
         }
     }
@@ -278,12 +284,13 @@ pub fn arrange(work: &ItemWork) -> Drawings {
         let down = (part.place.rotation * Vec3::Y).y < -0.5;
         part.place.translation.y / MM_TO_WORLD - if down { CAP_MM } else { 0.0 }
     });
-    let table_mm = caps.fold(lowest(&drawn).min(0.0), f32::min);
+    let space = Space::of(&drawn);
+    let table_mm = caps.fold(space.bottom.min(0.0), f32::min);
     let on_centre = Drawings { pieces: stack, ..default() };
     let targets = target_marks(work, active, &on_centre);
+    let count = drawn.len();
     add_waste(work, &job, &mut drawn);
-
-    let (low, high) = box_of(&drawn);
+    let Space { low, high, .. } = space.with(Space::of(&drawn[count..]));
     let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
     let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
@@ -297,18 +304,18 @@ pub fn arrange(work: &ItemWork) -> Drawings {
 fn put_aside(result: &mut Drawings, groups: Vec<Together>, mut left: f32, mut right: f32) {
     let mut columns: Vec<(f32, Vec<_>)> = Vec::new();
     for group in groups {
-        let (low, high) = box_of(&group.0);
-        let length = high.y - low.y + GAP_MM;
+        let space = Space::of(&group.0);
+        let length = space.high.y - space.low.y + GAP_MM;
         match columns.last_mut().filter(|c| c.0 + length <= COLUMN_MM) {
             Some(column) => {
                 column.0 += length;
-                column.1.push((group, low, high));
+                column.1.push((group, space));
             }
-            None => columns.push((length, vec![(group, low, high)])),
+            None => columns.push((length, vec![(group, space)])),
         }
     }
     for (i, (length, column)) in columns.into_iter().enumerate() {
-        let width = column.iter().map(|(_, low, high)| high.x - low.x).fold(0.0, f32::max);
+        let width = column.iter().map(|(_, space)| space.high.x - space.low.x).fold(0.0, f32::max);
         let x = if i % 2 == 0 {
             right += GAP_MM + width;
             right - width / 2.0
@@ -317,10 +324,9 @@ fn put_aside(result: &mut Drawings, groups: Vec<Together>, mut left: f32, mut ri
             left + width / 2.0
         };
         let mut y = (length - GAP_MM) / 2.0;
-        for (group, low, high) in column {
+        for (group, Space { low, high, bottom }) in column {
             let to = Point { x: x - (low.x + high.x) / 2.0, y: y - high.y };
             y -= high.y - low.y + GAP_MM;
-            let bottom = lowest(&group.0);
             let move_to = to_world(to, result.table_mm - bottom);
             let move_to = Isometry3d::from_translation(move_to);
             let (pieces, fitted) = group;
@@ -334,17 +340,35 @@ fn put_aside(result: &mut Drawings, groups: Vec<Together>, mut left: f32, mut ri
     }
 }
 
-/// The box of a group on the bench, in mm. y goes away from the player.
-fn box_of(group: &[PieceDrawing]) -> (Vec2, Vec2) {
-    let mut low = Vec2::INFINITY;
-    let mut high = Vec2::NEG_INFINITY;
-    for piece in group {
-        for at in surface(piece) {
-            low = low.min(Vec2::new(at.x, -at.z));
-            high = high.max(Vec2::new(at.x, -at.z));
+/// The space that a group needs on the bench, in mm.
+#[derive(Clone, Copy)]
+struct Space {
+    /// y goes away from the player.
+    low: Vec2,
+    high: Vec2,
+    bottom: f32,
+}
+
+impl Space {
+    fn of(group: &[PieceDrawing]) -> Self {
+        let none = Self { low: Vec2::INFINITY, high: Vec2::NEG_INFINITY, bottom: f32::INFINITY };
+        group.iter().flat_map(surface).fold(none, |space, at| {
+            let flat = Vec2::new(at.x, -at.z);
+            Self {
+                low: space.low.min(flat),
+                high: space.high.max(flat),
+                bottom: space.bottom.min(at.y),
+            }
+        })
+    }
+
+    fn with(self, other: Self) -> Self {
+        Self {
+            low: self.low.min(other.low),
+            high: self.high.max(other.high),
+            bottom: self.bottom.min(other.bottom),
         }
     }
-    (low, high)
 }
 
 /// Puts the waste next to each piece that the player cut free in this step.
@@ -366,9 +390,8 @@ pub(crate) fn is_done(work: &ItemWork, step: &Step) -> bool {
     work.is_complete(&step.id)
 }
 
-/// The piece that this piece lies behind, for a lining, a core or a back without a place in the
-/// data. The second number is its layer.
-fn front_of<'a>(job: &Job<'a>, piece: &Piece) -> Option<(&'a Piece, i8)> {
+/// Calculates `front_of`. It goes through all steps, so its result is kept.
+pub(crate) fn find_front<'a>(job: &Job<'a>, piece: &Piece) -> Option<(&'a Piece, i8)> {
     if piece.place.is_some() {
         return None;
     }
@@ -492,9 +515,9 @@ pub(crate) fn stack(
     // The box on the base piece, the bottom and the top of each piece below.
     let mut below: Vec<(Vec2, Vec2, i8, f32)> = Vec::new();
     let mut result = Vec::new();
-    for piece in pieces {
+    let views = views(work, job, &pieces);
+    for (piece, (view, extra)) in pieces.into_iter().zip(views) {
         let place = place_of(piece);
-        let (view, extra) = view_of(work, job, piece);
         let corners: Vec<Point> = piece.outline.0.iter().map(|p| place.to_base(*p)).collect();
         let (low, high) = bounds(&corners);
         let (low, high) = (Vec2::new(low.x, low.y) + 0.5, Vec2::new(high.x, high.y) - 0.5);
@@ -559,7 +582,8 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
     }
 }
 
-fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
+/// Calculates the picture of one piece. `kept::views` keeps the result.
+pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
     let mut view = work.piece_view(&piece.id);
     let mut extra = Extra::default();
     if !view.cut_free {
@@ -632,14 +656,20 @@ fn add_opening(outline: &[Point], openings: &mut Vec<Vec<Point>>, mut opening: V
         opening.pop();
     }
     let (low, high) = bounds(&opening);
+    // Only a place in the box around a side can be near to it.
+    let in_box = |[a, b]: &[Point; 2], low: Point, high: Point| {
+        a.x.max(b.x) > low.x - NEAR_MM
+            && a.x.min(b.x) < high.x + NEAR_MM
+            && a.y.max(b.y) > low.y - NEAR_MM
+            && a.y.min(b.y) < high.y + NEAR_MM
+    };
     let near = |line: &[Point]| {
-        let (from, to) = bounds(line);
-        let far = |a: f32, b: f32| a > b + NEAR_MM;
-        if far(low.x, to.x) || far(from.x, high.x) || far(low.y, to.y) || far(from.y, high.y) {
-            return false;
-        }
-        let closed: Vec<Point> = line.iter().chain(line.first()).copied().collect();
-        opening.iter().any(|p| distance_to_path(*p, &closed) < NEAR_MM)
+        let sides = (0..line.len()).map(|i| [line[i], line[(i + 1) % line.len()]]);
+        let is_near =
+            |side: &[Point; 2], p: Point| in_box(side, p, p) && distance_to_path(p, side) < NEAR_MM;
+        sides
+            .filter(|side| in_box(side, low, high))
+            .any(|side| opening.iter().any(|p| is_near(&side, *p)))
     };
     let inside = opening.len() > 2 && opening.iter().all(|p| polygon_contains(outline, *p));
     if inside
@@ -726,10 +756,10 @@ mod tests {
     }
 
     fn assert_apart(drawings: &Drawings, centre: usize) {
-        let (_, right) = box_of(&drawings.pieces[..centre]);
-        let (left, _) = box_of(&drawings.pieces[..centre]);
+        let right = Space::of(&drawings.pieces[..centre]).high;
+        let left = Space::of(&drawings.pieces[..centre]).low;
         for piece in &drawings.pieces[centre..] {
-            let (low, high) = box_of(std::slice::from_ref(piece));
+            let Space { low, high, .. } = Space::of(std::slice::from_ref(piece));
             assert!(low.x > right.x || high.x < left.x, "{} hides the active piece", piece.id);
         }
     }
@@ -842,7 +872,7 @@ mod tests {
             let mut work = ItemWork::start("folding_wallet", leather, "AB").unwrap();
             craft::robot::finish(&mut work, &Player::PERFECT);
             let drawings = arrange(&work);
-            let (low, high) = box_of(&drawings.pieces);
+            let Space { low, high, .. } = Space::of(&drawings.pieces);
             assert!((100.0..130.0).contains(&(high.x - low.x)), "{low} {high}");
             let outer = &drawings.pieces[0];
             assert!(outer.id == "outer" && outer.place == Isometry3d::IDENTITY);

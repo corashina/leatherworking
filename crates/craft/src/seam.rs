@@ -25,7 +25,26 @@ pub struct SeamLine {
 
 /// The lines that the player marks and punches in this step. When the edges are already together,
 /// the first line is sufficient: the tool goes through all of them.
-pub fn open_lines(job: &Job<'static>, step: &Step, seams: &[String]) -> Option<Vec<SeamLine>> {
+/// The data never changes, so each step is calculated only one time.
+pub fn open_lines(
+    job: &Job<'static>,
+    step: &'static Step,
+    seams: &'static [String],
+) -> Option<Rc<Vec<SeamLine>>> {
+    type Lines = HashMap<(*const Suits, *const Step), Option<Rc<Vec<SeamLine>>>>;
+    thread_local! {
+        static LINES: RefCell<Lines> = RefCell::default();
+    }
+    let key = (from_ref(job.suits), from_ref(step));
+    if let Some(lines) = LINES.with_borrow(|lines| lines.get(&key).cloned()) {
+        return lines;
+    }
+    let lines = find_open_lines(job, step, seams).map(Rc::new);
+    LINES.with_borrow_mut(|all| all.insert(key, lines.clone()));
+    lines
+}
+
+fn find_open_lines(job: &Job<'static>, step: &Step, seams: &[String]) -> Option<Vec<SeamLine>> {
     let mut lines = Vec::new();
     for id in seams {
         let seam = job.seam(id)?;

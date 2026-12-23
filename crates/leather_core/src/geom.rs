@@ -16,6 +16,13 @@ impl Point {
         (self.x - other.x).hypot(self.y - other.y)
     }
 
+    /// The same as `distance(other) <= mm`, but fast for the points that are far away.
+    pub fn is_within(self, mm: f32, other: Point) -> bool {
+        (self.x - other.x).abs() <= mm
+            && (self.y - other.y).abs() <= mm
+            && self.distance(other) <= mm
+    }
+
     /// `t` = 0 gives `self`, `t` = 1 gives `other`.
     pub fn lerp(self, other: Point, t: f32) -> Point {
         Point { x: self.x + (other.x - self.x) * t, y: self.y + (other.y - self.y) * t }
@@ -66,7 +73,14 @@ fn segment_fraction(p: Point, a: Point, b: Point) -> f32 {
 
 /// An empty path gives infinity.
 pub fn distance_to_path(p: Point, path: &[Point]) -> f32 {
-    nearest_on_path(p, path).map_or(f32::INFINITY, |hit| hit.distance_mm)
+    let square = |at: Point| {
+        let (dx, dy) = (p.x as f64 - at.x as f64, p.y as f64 - at.y as f64);
+        dx * dx + dy * dy
+    };
+    let on_side =
+        |pair: &[Point]| square(pair[0].lerp(pair[1], segment_fraction(p, pair[0], pair[1])));
+    let first = path.first().map_or(f64::INFINITY, |first| square(*first));
+    path.windows(2).map(on_side).fold(first, f64::min).sqrt() as f32
 }
 
 /// Moves `raw` toward the path until it is `max_error_mm` away or less.
@@ -125,12 +139,26 @@ pub fn signed_area(polygon: &[Point]) -> f32 {
 /// True inside the polygon and on its boundary (within 0.001 mm).
 pub fn polygon_contains(polygon: &[Point], p: Point) -> bool {
     const ON_BOUNDARY_MM: f32 = 1e-3;
+    // The exact distance is slow. Only a side near the point needs it.
+    let more = |p: f32| 0.01 + 1e-5 * p.abs();
+    let near = [more(p.x), more(p.y)];
+    let Some(mut a) = polygon.last().copied() else { return false };
     let mut inside = false;
-    for (a, b) in edges(polygon) {
-        if p.distance(a.lerp(b, segment_fraction(p, a, b))) <= ON_BOUNDARY_MM {
+    for &b in polygon {
+        let from = std::mem::replace(&mut a, b);
+        let (low, high) = (from.y.min(b.y), from.y.max(b.y));
+        if p.y < low - near[1] || p.y > high + near[1] {
+            continue;
+        }
+        if p.x >= from.x.min(b.x) - near[0]
+            && p.x <= from.x.max(b.x) + near[0]
+            && p.distance(from.lerp(b, segment_fraction(p, from, b))) <= ON_BOUNDARY_MM
+        {
             return true;
         }
-        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+        if (from.y > p.y) != (b.y > p.y)
+            && p.x < from.x + (p.y - from.y) / (b.y - from.y) * (b.x - from.x)
+        {
             inside = !inside;
         }
     }
@@ -147,6 +175,27 @@ mod tests {
 
     fn p(x: f32, y: f32) -> Point {
         Point { x, y }
+    }
+
+    #[test]
+    fn the_fast_checks_agree_with_the_full_calculation() {
+        let turn = |i: usize| i as f32 * std::f32::consts::TAU / 40.0;
+        let r = |i: usize| if i.is_multiple_of(3) { 30.0 } else { 55.0 };
+        let star: Vec<Point> =
+            (0..40).map(|i| p(r(i) * turn(i).cos(), r(i) * turn(i).sin())).collect();
+        let on_sides = edges(&star).flat_map(|(a, b)| [a, a.lerp(b, 0.3), a.lerp(b, 0.5)]);
+        let grid = (0..3600).map(|i| p((i % 60) as f32 * 2.1 - 62.0, (i / 60) as f32 * 2.1 - 62.0));
+        for at in grid.chain(on_sides) {
+            let near = nearest_on_path(at, &star).unwrap().distance_mm;
+            assert!((distance_to_path(at, &star) - near).abs() < 1e-4, "{at:?}");
+            let on_side = edges(&star)
+                .any(|(a, b)| at.distance(a.lerp(b, segment_fraction(at, a, b))) <= 1e-3);
+            let crossed = edges(&star).filter(|(a, b)| {
+                (a.y > at.y) != (b.y > at.y)
+                    && at.x < a.x + (at.y - a.y) / (b.y - a.y) * (b.x - a.x)
+            });
+            assert_eq!(polygon_contains(&star, at), on_side || crossed.count() % 2 == 1, "{at:?}");
+        }
     }
 
     fn corner() -> Vec<Point> {

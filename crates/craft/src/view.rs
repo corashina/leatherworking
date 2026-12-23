@@ -1,6 +1,7 @@
 use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
-use leather_data::{Action, Edge, EdgeSpan, Piece, Seam, StepKind, StitchKind};
+use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, StepKind, StitchKind};
 
+use crate::log::{State, StepLog};
 use crate::parts::{Work, parts};
 use crate::plan::{Plan, PullOn};
 use crate::score::{mean, open};
@@ -65,6 +66,57 @@ impl ItemWork {
     /// The patterns on the hide so far: piece, centre and turn in degrees. In the space of `Place`.
     pub fn patterns(&self) -> impl Iterator<Item = (&str, Point, f32)> {
         self.log.iter().flat_map(|l| &l.places).map(|p| (p.piece.as_str(), p.at, p.turn_deg))
+    }
+
+    /// The pieces that the current step can change. The views of all other pieces stay the same
+    /// until the next step.
+    pub fn pieces_in_work(&self) -> Vec<&'static str> {
+        let (Some(step), Some(plan)) = (self.step(), self.plan()) else { return Vec::new() };
+        let mut pieces: Vec<&str> = Vec::new();
+        let mut seams: Vec<&str> = Vec::new();
+        match &*plan {
+            Plan::Place(_) => {}
+            Plan::Follow(paths) => pieces.extend(paths.iter().map(|p| p.piece.as_str())),
+            Plan::Hit { hits, .. } => pieces.extend(hits.iter().map(|h| h.piece.as_str())),
+            Plan::Cover { targets, .. } => pieces.extend(targets.iter().map(|t| t.piece.as_str())),
+            Plan::Pull(rows) => {
+                for row in rows {
+                    pieces.push(&row.piece);
+                    if let PullOn::Seam(seam) = &row.on {
+                        seams.push(seam);
+                    }
+                }
+            }
+        }
+        if let Action::PunchSeam { seams: punched } = &step.action {
+            seams.extend(punched.iter().map(String::as_str));
+        }
+        let job = self.job();
+        let is_on = |seam: &str, piece: &Piece| {
+            job.seam(seam).is_some_and(|seam| !lines_on(seam, piece).is_empty())
+        };
+        let changes = |p: &&'static Piece| {
+            pieces.contains(&p.id.as_str()) || seams.iter().any(|seam| is_on(seam, p))
+        };
+        job.pieces().filter(changes).map(|p| p.id.as_str()).collect()
+    }
+
+    /// True when the two works can be different only in the records of the current step.
+    pub fn has_same_past(&self, other: &Self) -> bool {
+        let (Some((now, past)), Some((other_now, other_past))) =
+            (self.log.split_last(), other.log.split_last())
+        else {
+            return false;
+        };
+        let open = |log: &StepLog| (log.state == State::Open).then_some((log.id.clone(), log.part));
+        let same_step = match open(now) {
+            Some(step) => open(other_now) == Some(step),
+            None => now == other_now,
+        };
+        same_step
+            && (&self.item, &self.leather, &self.initials)
+                == (&other.item, &other.leather, &other.initials)
+            && past == other_past
     }
 
     /// A piece that is not in this item gives an empty view.
@@ -318,7 +370,7 @@ impl ItemWork {
         for line in lines_on(data, piece) {
             let from = line_piece(&data.lines[line]);
             let on_line = self.seam_holes(seam, line);
-            holes.extend(on_line.iter().filter_map(|h| self.to_layer(data, from, piece, h)));
+            holes.extend(on_line.iter().filter_map(to_layer(&job, data, from, piece)));
         }
         if self.is_on_two_sides(data, piece) {
             holes.extend(holes.clone().iter().map(|h| Hole {
@@ -346,10 +398,11 @@ impl ItemWork {
         for line in lines_on(data, piece) {
             let from = line_piece(&data.lines[line]);
             let holes = self.seam_holes(seam, line);
+            let on_piece = holes.iter().map(to_layer(&job, data, from, piece));
+            let on_piece: Vec<_> = on_piece.map(|hole| Some(hole?.at)).collect();
             for (i, tension) in pulls.iter().enumerate() {
                 let Some((a, b)) = stitch_ends(back, i, holes.len()) else { break };
-                let place = |i: usize| Some(self.to_layer(data, from, piece, &holes[i])?.at);
-                let (Some(a), Some(b)) = (place(a), place(b)) else { continue };
+                let (Some(a), Some(b)) = (on_piece[a], on_piece[b]) else { continue };
                 let edge = || nearest_edge(&job, &piece.id, a.lerp(b, 0.5));
                 match over_edge.then(edge).flatten() {
                     Some(edge) => stitches.extend([(a, edge, *tension), (edge, b, *tension)]),
@@ -372,24 +425,34 @@ impl ItemWork {
         let mirrored = |line| job.piece(line_piece(line)).is_some_and(|p| p.mirrored_copy);
         !piece.mirrored_copy && seam.lines.iter().any(mirrored)
     }
+}
 
-    /// Moves a hole from the piece `from` with the line to another layer of the seam. `None` when
-    /// the seam does not go through `piece` at this place.
-    fn to_layer(&self, seam: &Seam, from: &str, piece: &Piece, hole: &Hole) -> Option<Hole> {
-        let job = self.job();
-        if from == piece.id {
+/// Moves a hole from the piece `from` with the line to another layer of the seam. The result is
+/// `None` when the seam does not go through `piece` at this place.
+fn to_layer(
+    job: &Job,
+    seam: &Seam,
+    from: &str,
+    piece: &Piece,
+) -> impl Fn(&Hole) -> Option<Hole> + use<> {
+    let is_own = from == piece.id;
+    let is_layer = seam.layers.contains(&piece.id);
+    let places = job.piece(from).and_then(|from| from.place).zip(piece.place);
+    let outline = if is_layer { piece.outline.0.clone() } else { Vec::new() };
+    move |hole| {
+        if is_own {
             return Some(*hole);
         }
-        if !seam.layers.contains(&piece.id) {
-            return None;
-        }
-        let (from, to) = (job.piece(from)?.place?, piece.place?);
+        let (from, to) = places.filter(|_| is_layer)?;
         let moved = |p: Point| to.from_base(from.to_base(p));
         let at = moved(hole.at);
+        if !polygon_contains(&outline, at) {
+            return None;
+        }
         let (sin, cos) = hole.angle_rad.sin_cos();
         let ahead = moved(Point { x: hole.at.x + cos, y: hole.at.y + sin });
         let angle_rad = (ahead.y - at.y).atan2(ahead.x - at.x);
-        polygon_contains(&piece.outline.0, at).then_some(Hole { at, angle_rad, ..*hole })
+        Some(Hole { at, angle_rad, ..*hole })
     }
 }
 

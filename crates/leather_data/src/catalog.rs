@@ -373,17 +373,22 @@ impl Placed {
 }
 
 impl Place {
+    /// Most pieces have no turn, and the calculation is slow for thousands of holes.
+    fn sin_cos(&self) -> (f32, f32) {
+        if self.turn_deg == 0.0 { (0.0, 1.0) } else { self.turn_deg.to_radians().sin_cos() }
+    }
+
     /// Moves a point from the piece to the base piece.
     pub fn to_base(&self, p: Point) -> Point {
         let p = if self.flipped { Point { x: -p.x, y: p.y } } else { p };
-        let (sin, cos) = self.turn_deg.to_radians().sin_cos();
+        let (sin, cos) = self.sin_cos();
         Point { x: self.at[0] + p.x * cos - p.y * sin, y: self.at[1] + p.x * sin + p.y * cos }
     }
 
     /// Moves a point from the base piece to the piece.
     pub fn from_base(&self, p: Point) -> Point {
         let (x, y) = (p.x - self.at[0], p.y - self.at[1]);
-        let (sin, cos) = self.turn_deg.to_radians().sin_cos();
+        let (sin, cos) = self.sin_cos();
         let p = Point { x: x * cos + y * sin, y: y * cos - x * sin };
         if self.flipped { Point { x: -p.x, y: p.y } } else { p }
     }

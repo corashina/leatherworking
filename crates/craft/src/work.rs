@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use leather_core::{MAX_TENSION, Point, path_length, point_along};
-use leather_data::{Action, Job, Sheet, Step, StepKind, catalog};
+use leather_data::{Action, Job, Sheet, Step, StepKind, Suits, catalog};
 use serde::{Deserialize, Serialize};
 
 use crate::follow::START_REACH_MM;
@@ -544,9 +544,20 @@ impl ItemWork {
 }
 
 /// Each step with each of its parts, in the order of the work.
+/// The data never changes, so each item is calculated only one time.
 pub(crate) fn units(job: &Job<'static>) -> impl Iterator<Item = (&'static Step, usize)> + use<> {
-    let steps: Vec<&'static Step> = job.steps().collect();
-    steps.into_iter().flat_map(|step| (0..parts(step).len()).map(move |part| (step, part)))
+    type Units = HashMap<*const Suits, Rc<Vec<(&'static Step, usize)>>>;
+    thread_local! {
+        static UNITS: RefCell<Units> = RefCell::default();
+    }
+    let new = || {
+        let parts = |step| (0..parts(step).len()).map(move |part| (step, part));
+        Rc::new(job.steps().flat_map(parts).collect())
+    };
+    let units = UNITS.with_borrow_mut(|units| {
+        units.entry(std::ptr::from_ref(job.suits)).or_insert_with(new).clone()
+    });
+    (0..units.len()).map(move |i| units[i])
 }
 
 /// Work that nobody can undo: glue, a wet shape that is dry, and an item that is turned.

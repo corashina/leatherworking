@@ -117,7 +117,9 @@ fn close(tapes: &mut [Vec<(Vec3, Vec3)>]) {
             let count = (pair[0].0.distance(pair[1].0) / 4.0).ceil().max(1.0) as usize;
             parts.extend((0..count).map(|i| {
                 let part = i as f32 / count as f32;
-                (pair[0].0.lerp(pair[1].0, part), pair[0].1.lerp(pair[1].1, part).normalize())
+                // At the end of a zip in a window, the two directions can be opposite.
+                let out = pair[0].1.lerp(pair[1].1, part).normalize_or(pair[0].1);
+                (pair[0].0.lerp(pair[1].0, part), out)
             }));
         }
         parts.extend(tape.last());

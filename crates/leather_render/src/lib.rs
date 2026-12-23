@@ -12,6 +12,7 @@ mod garment;
 mod glove;
 mod hair;
 mod hardware;
+mod kept;
 mod leathers;
 mod letters;
 mod look;

@@ -61,7 +61,7 @@ impl CoverTarget {
         let (samples, reach) = (self.samples(), self.reach_mm());
         let mut left = ((1.0 - FULL) * samples.len() as f32 + 1e-3) as usize;
         samples.iter().all(|p| {
-            let good = |d: &Dab| d.pressure >= MIN_PRESSURE && d.at.distance(*p) <= reach;
+            let good = |d: &Dab| d.pressure >= MIN_PRESSURE && d.at.is_within(reach, *p);
             if log.dabs.0.iter().any(good) {
                 return true;
             }
@@ -101,7 +101,7 @@ impl CoverTarget {
     fn pressures(&self, log: &CoverLog) -> Vec<f32> {
         let reach = self.reach_mm();
         let near = |p: Point| {
-            let dabs = log.dabs.0.iter().filter(move |d| d.at.distance(p) <= reach);
+            let dabs = log.dabs.0.iter().filter(move |d| d.at.is_within(reach, p));
             dabs.map(|d| d.pressure).fold(0.0, f32::max)
         };
         self.samples().iter().copied().map(near).collect()
@@ -162,7 +162,7 @@ impl CoverTarget {
         }
         let reach = self.reach_mm();
         let first = |p: Point| {
-            log.dabs.0.iter().position(|d| d.pressure >= MIN_PRESSURE && d.at.distance(p) <= reach)
+            log.dabs.0.iter().position(|d| d.pressure >= MIN_PRESSURE && d.at.is_within(reach, p))
         };
         let (low, high) = bounds(&self.path);
         let centre = low.lerp(high, 0.5);

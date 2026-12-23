@@ -118,7 +118,7 @@ impl Plan {
             }
             Action::MarkStitchLine { seams } => {
                 let mut paths = Vec::new();
-                for row in open_lines(job, step, seams)? {
+                for row in open_lines(job, step, seams)?.iter() {
                     let line = &job.seam(&row.seam)?.lines[row.line];
                     paths.push(PathTarget::new(line_piece(line), job.line(line)?));
                 }
@@ -127,7 +127,7 @@ impl Plan {
             Action::PunchSeam { seams } => {
                 let mut rows = Vec::new();
                 let mut hits = Vec::new();
-                for row in open_lines(job, step, seams)? {
+                for row in open_lines(job, step, seams)?.iter() {
                     let seam = job.seam(&row.seam)?;
                     let piece = line_piece(&seam.lines[row.line]);
                     let holes = job.holes(seam, row.line);
