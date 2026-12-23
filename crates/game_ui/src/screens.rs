@@ -11,6 +11,7 @@ mod result;
 mod settings;
 mod shelf;
 mod shop;
+mod sold;
 mod tool_book;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
@@ -33,6 +34,7 @@ use crate::widgets::{
 pub use leather::model_space;
 pub(crate) use leather::show_model_wait;
 pub use result::SIDE;
+pub use sold::sold_button;
 
 /// The top of one built screen or panel.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -163,6 +165,7 @@ impl Views<'_> {
             ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
             ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
+            ScreenRoot::Panel(Panel::Sold) => self.shelf.is_changed(),
             ScreenRoot::Panel(Panel::ToolBook) => {
                 self.book.is_changed() || self.open_page.is_changed()
             }
@@ -225,6 +228,7 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Panel(Panel::ToolBook) => tool_book::build(p, &v),
             ScreenRoot::Panel(Panel::Menu) => menu::build(p, &v),
             ScreenRoot::Panel(Panel::Settings) => settings::build(p, &v),
+            ScreenRoot::Panel(Panel::Sold) => sold::build(p, &v),
         });
     }
 }

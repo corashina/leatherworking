@@ -201,7 +201,7 @@ pub(crate) fn want(
     wanted.set_if_neq(WantedItems(ids));
 }
 
-/// Puts the items on their places. A sold item is not here. Its place stays empty.
+/// Puts the items on their places.
 pub(crate) fn put(
     mut commands: Commands,
     wanted: Res<WantedItems>,
@@ -214,15 +214,13 @@ pub(crate) fn put(
         return;
     }
     let Ok(stage) = stage.single() else { return };
-    let sold = |id: &str| shelf.items.iter().any(|item| item.id == id && item.sold);
-    let wants = |place: usize| wanted.0.get(place).filter(|id| !sold(id));
     for (entity, item) in &here {
-        if wants(item.place) != Some(&item.id) || !models.0.contains_key(&item.id) {
+        if wanted.0.get(item.place) != Some(&item.id) || !models.0.contains_key(&item.id) {
             commands.entity(entity).despawn();
         }
     }
     for place in 0..ON_PAGE {
-        let Some(id) = wants(place) else { continue };
+        let Some(id) = wanted.0.get(place) else { continue };
         if here.iter().any(|(_, item)| item.place == place && item.id == *id) {
             continue;
         }

@@ -66,6 +66,25 @@ pub struct Example {
     pub pose: ToolPose,
 }
 
+/// The steel ruler. The tool goes along its edge.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Ruler {
+    /// The player uses it. `app` writes it.
+    pub on: bool,
+    /// Where it lies. `None`: it is not on the leather. `bench` writes it, `leather_render` draws it.
+    pub lies: Option<RulerPlace>,
+    /// The tool works along it now. `bench` writes it.
+    pub guides: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RulerPlace {
+    /// The middle of the edge that guides the tool.
+    pub at: Point,
+    /// The direction of this edge, in radians. The ruler is to the left of it.
+    pub angle_rad: f32,
+}
+
 /// The ids of the small things that the player earned for the workshop. `app` writes them,
 /// `workshop` shows them.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -103,6 +122,7 @@ impl Plugin for ContractPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ToolPose>()
             .init_resource::<Example>()
+            .init_resource::<Ruler>()
             .init_resource::<RoomThings>()
             .init_resource::<SceneReady>()
             .init_resource::<Preparing>()

@@ -1797,7 +1797,8 @@ fn a_hole_and_a_stitch_can_be_anywhere() {
 /// A mouse makes each item from start to end, and the sheets of the screen never hide the work.
 /// It is slow. Run four parts at the same time, with `PART=0` to `PART=3`:
 /// `cargo test -p bench every_item -- --ignored --nocapture`.
-/// `ITEMS=flap_purse,vest` makes only these items. `SHIFT=5` uses different leathers.
+/// `ITEMS=flap_purse,vest` makes only these items. `SHIFT=5` uses different leathers. `RULER=1` uses
+/// the ruler.
 #[test]
 #[ignore]
 fn every_item_can_be_made_with_the_mouse() {
@@ -1829,6 +1830,7 @@ fn make_with_mouse(item: &str, leather: &str) -> Vec<String> {
     let mut b = Game::empty();
     b.0.insert_resource(free_space());
     b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
+    b.0.world_mut().resource_mut::<Ruler>().on = std::env::var("RULER").is_ok();
     b.settle();
     while let Some(step) = b.work().step() {
         let id = step.id.clone();
@@ -1865,6 +1867,222 @@ fn make_with_mouse(item: &str, leather: &str) -> Vec<String> {
         }
     }
     faults
+}
+
+// The ruler
+
+impl Game {
+    fn use_ruler(&mut self) {
+        self.0.world_mut().resource_mut::<Ruler>().on = true;
+        self.frames(1);
+    }
+
+    fn ruler(&self) -> &Ruler {
+        self.0.world().resource::<Ruler>()
+    }
+
+    fn straights(&self) -> Vec<craft::Straight> {
+        let work = self.work();
+        let kind = work.step().unwrap().action.kind();
+        work.target().straights(kind, work.active_piece().unwrap())
+    }
+}
+
+/// A hand that is not steady: up to 5 mm beside the way.
+fn waves(path: &[Point]) -> Vec<Point> {
+    let length = path_length(path);
+    let place = |i: usize| {
+        let mm = (i as f32 * 3.0).min(length);
+        let (sin, cos) = angle_along(path, mm).sin_cos();
+        let off = 5.0 * (mm * 0.2).sin();
+        shifted(point_along(path, mm), -off * sin, off * cos)
+    };
+    (0..=(length / 3.0).ceil() as usize).map(place).collect()
+}
+
+/// The largest distance of the tool from the lines of the piece.
+fn largest_error(g: &Game) -> f32 {
+    let line = g.line();
+    let away = |gesture: &Gesture| match gesture {
+        Gesture::Follow { at } => distance_to_path(*at, &line),
+        _ => 0.0,
+    };
+    g.sent().iter().map(away).fold(0.0, f32::max)
+}
+
+#[test]
+fn a_shaky_hand_cuts_a_straight_line_along_the_ruler() {
+    let error = |with_ruler: bool| {
+        let mut g = Game::cut();
+        if with_ruler {
+            g.use_ruler();
+        }
+        let side = g.straights()[0];
+        g.drag(&waves(&[side.from, side.to]), 2.0);
+        assert!(!g.actions().is_empty());
+        largest_error(&g)
+    };
+    assert!(error(false) > 2.0, "{}", error(false));
+    assert!(error(true) < 0.01, "{}", error(true));
+}
+
+#[test]
+fn one_stroke_goes_around_all_corners_with_the_ruler() {
+    let mut g = Game::cut();
+    g.use_ruler();
+    let line = g.line();
+    let sides = g.straights();
+    g.drag(&waves(&line), 2.0);
+    // On a curve, the hand makes the line.
+    for gesture in g.actions() {
+        let Gesture::Follow { at } = gesture else { continue };
+        let on_side = sides.iter().any(|side| side.holds(at));
+        let on_curve = !sides.iter().any(|side| {
+            let along = side.place_of(nearest_on_path(at, &line).unwrap().at).0;
+            side.holds(nearest_on_path(at, &line).unwrap().at)
+                && (4.0..side.length_mm() - 4.0).contains(&along)
+        });
+        assert!(on_side || on_curve, "{at:?}");
+    }
+    assert!(g.work().progress() > 0.2);
+}
+
+#[test]
+fn a_line_has_no_step_where_the_ruler_ends() {
+    let mut g = Game::cut();
+    g.use_ruler();
+    let line = g.line();
+    let ends: Vec<Point> = g.straights().iter().flat_map(|side| [side.from, side.to]).collect();
+    // The hand is 4 mm beside the line.
+    let length = path_length(&line);
+    let beside = |mm: f32| {
+        let (sin, cos) = angle_along(&line, mm).sin_cos();
+        shifted(point_along(&line, mm), 4.0 * sin, -4.0 * cos)
+    };
+    let path: Vec<Point> = (0..=(length as usize)).map(|mm| beside(mm as f32)).collect();
+    g.drag(&path, 1.0);
+    let mut near_end = 0;
+    for gesture in g.actions() {
+        let Gesture::Follow { at } = gesture else { continue };
+        if ends.iter().any(|end| end.distance(at) < 2.0) {
+            near_end += 1;
+            assert!(distance_to_path(at, &line) < 0.7, "{at:?}");
+        }
+    }
+    assert!(near_end > 8, "{near_end}");
+}
+
+#[test]
+fn the_ruler_lies_on_the_line_near_the_mouse_and_stays_there() {
+    let mut g = Game::cut();
+    assert_eq!(*g.ruler(), Ruler::default());
+    g.use_ruler();
+    let first = g.ruler().lies.expect("it lies at the next line");
+    for side in g.straights() {
+        let middle = side.from.lerp(side.to, 0.5);
+        g.point(shifted(middle, 2.0, 2.0));
+        g.frames(1);
+        let lies = g.ruler().lies.unwrap();
+        assert!(side.nearest(lies.at).distance(lies.at) < 1.0, "{lies:?} {side:?}");
+        assert!((lies.angle_rad - side.angle_rad()).sin().abs() < 1e-3);
+        assert!(!g.ruler().guides);
+    }
+    // Away from all lines, it does not move.
+    let before = g.ruler().lies;
+    g.point(Point { x: 0.0, y: 0.0 });
+    g.frames(1);
+    assert_eq!(g.ruler().lies, before);
+    g.0.world_mut().resource_mut::<Ruler>().on = false;
+    g.frames(1);
+    assert_eq!(g.ruler().lies, None);
+    assert!(first.at.is_finite());
+}
+
+#[test]
+fn the_ruler_lies_behind_the_line() {
+    let mut g = Game::cut();
+    g.use_ruler();
+    let camera = g.camera();
+    let eye = from_world(camera.translation);
+    for side in g.straights() {
+        g.point(side.from.lerp(side.to, 0.5));
+        g.frames(1);
+        let lies = g.ruler().lies.unwrap();
+        let body = shifted(lies.at, -15.0 * lies.angle_rad.sin(), 15.0 * lies.angle_rad.cos());
+        assert!(side.place_of(body).1 * side.place_of(eye).1 < 0.0, "{side:?}");
+    }
+}
+
+#[test]
+fn the_ruler_slides_along_a_long_strap() {
+    let mut g = Game::at("belt", "veg_tan", StepKind::Cut);
+    g.use_ruler();
+    let sides = g.straights();
+    let side = sides.into_iter().max_by(|a, b| a.length_mm().total_cmp(&b.length_mm())).unwrap();
+    assert!(side.length_mm() > 600.0);
+    let part = |mm: f32| side.at(side.length_mm() / 2.0 + mm);
+    g.drag(&[part(-60.0), part(60.0)], 3.0);
+    let along = |g: &Game| side.place_of(g.ruler().lies.unwrap().at).0;
+    let before = along(&g);
+    g.point(part(60.0));
+    g.settle();
+    let far = part(100.0);
+    g.drag(&[part(60.0), far], 3.0);
+    let tool = side.place_of(far).0;
+    assert!((along(&g) - tool).abs() < 151.0, "{before} {} {tool}", along(&g));
+    assert!(largest_error(&g) < 0.01);
+}
+
+#[test]
+fn the_ruler_keeps_the_chisel_on_the_line() {
+    let across = |with_ruler: bool| {
+        let mut g = Game::punch();
+        if with_ruler {
+            g.use_ruler();
+        }
+        let row = g.straights()[0];
+        let open = g.work().open_places();
+        let hole = open.iter().map(|open| open.target.at).filter(|at| row.holds(*at)).nth(2);
+        let (sin, cos) = row.angle_rad().sin_cos();
+        g.point(shifted(hole.unwrap(), -3.0 * sin, 3.0 * cos));
+        g.press();
+        g.frames(35);
+        g.release();
+        g.frames(1);
+        let at = g.sent().iter().find_map(|gesture| match gesture {
+            Gesture::Hit { at, .. } => Some(*at),
+            _ => None,
+        });
+        row.place_of(at.expect("one hit")).1.abs()
+    };
+    assert!(across(false) > 0.9);
+    assert!(across(true) < 0.01, "{}", across(true));
+}
+
+#[test]
+fn a_short_open_line_beside_a_complete_one_can_be_drawn_with_the_ruler_on() {
+    let mut g = Game::at("bookmark", "pull_up", StepKind::Mark);
+    g.use_ruler();
+    g.work_on_step();
+    assert_eq!(g.work().open_lines().len(), 0);
+
+    // One stroke goes around the short ends of a loop, and of a strand 2 mm wide.
+    for (item, leather) in [("shoulder_bag", "bridle"), ("rawhide_key_ring", "rawhide")] {
+        let mut g = Game::at(item, leather, StepKind::Bevel);
+        g.use_ruler();
+        g.work_on_step();
+    }
+}
+
+#[test]
+fn the_ruler_goes_away_when_the_lines_are_complete() {
+    let mut g = Game::at("key_fob", "veg_tan", StepKind::Mark);
+    g.use_ruler();
+    assert!(g.ruler().lies.is_some());
+    g.work_on_step();
+    g.frames(1);
+    assert_eq!(g.ruler().lies, None);
+    assert!(g.ruler().on);
 }
 
 #[test]

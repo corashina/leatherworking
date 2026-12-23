@@ -11,6 +11,7 @@
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `color <id>` | Selects a colour for the thread, dye, paint or metal of this step |
 //! | `tool <id>` | Takes a tool. `data-tool` has the id of the correct one |
+//! | `ruler` | Takes the ruler, or puts it away |
 //! | `design <id>` | Selects a design to carve or stamp |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
@@ -18,6 +19,7 @@
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `aim` | Writes the places for the mouse to `data-aim`. See `aim.rs` |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
+//! | `free <on or off>` | Goes to free mode, or back to the normal game |
 //! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
 
 use bevy::prelude::*;
@@ -141,6 +143,7 @@ fn parse(text: &str) -> Option<Command> {
         ["color", id] => Command::Do(UiAction::SelectColor(id.into())),
         ["tool", id] => Command::Do(UiAction::TakeTool(id.into())),
         ["design", id] => Command::Do(UiAction::SelectDesign(id.into())),
+        ["ruler"] => Command::Do(UiAction::UseRuler),
         ["back"] => Command::Do(UiAction::StepBack),
         ["finish_row"] => Command::Do(UiAction::FinishRow),
         ["go", "choose"] => Command::Go(Place::Choose),
@@ -153,6 +156,8 @@ fn parse(text: &str) -> Option<Command> {
         ["make_order", id] => Command::Order(id.into()),
         ["refuse_order", id] => Command::Do(UiAction::RefuseOrder(id.into())),
         ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
+        ["free", "on"] => Command::Do(UiAction::SetFreeMode(true)),
+        ["free", "off"] => Command::Do(UiAction::SetFreeMode(false)),
         ["sell"] => Command::Do(UiAction::Sell),
         ["go", "photo"] => Command::Go(Place::Photo),
         ["go", "character"] => Command::Go(Place::Character),

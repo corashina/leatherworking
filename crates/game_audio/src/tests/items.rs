@@ -457,3 +457,19 @@ fn the_fingers_press_wet_leather() {
     }
     assert!(level(&game.app, Sound::WetPress).volume > 0.0);
 }
+
+#[test]
+fn the_ruler_sounds_when_it_goes_to_a_new_place_and_not_while_the_mouse_moves() {
+    use leather_core::ecs::{Ruler, RulerPlace};
+    let mut game = Game::at("card_holder", "veg_tan", StepKind::Cut);
+    let mut ruler = |angle_rad: f32, guides: bool| {
+        let lies = Some(RulerPlace { at: Point::default(), angle_rad });
+        *game.app.world_mut().resource_mut::<Ruler>() = Ruler { on: true, lies, guides };
+        game.heard().contains(&Sound::RulerPlace)
+    };
+    assert!(ruler(0.0, false), "the player takes it");
+    assert!(!ruler(1.0, false), "the mouse goes to a different line");
+    assert!(ruler(1.0, true), "the tool works there");
+    assert!(!ruler(1.0, true));
+    assert!(!ruler(1.0, false));
+}

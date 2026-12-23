@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput, HeldTool};
 use craft::{Change, Gesture, HitTarget, ItemWork, Target};
-use leather_core::ecs::ToolPose;
+use leather_core::ecs::{Ruler, RulerPlace, ToolPose};
 use leather_core::{FULL_PUNCH_FORCE, Point, distance_to_path, polygon_contains};
 use leather_data::{Action, Edge, Step, StepKind};
 
@@ -42,6 +42,22 @@ pub struct Before {
     tool: Option<String>,
     pattern: Option<String>,
     slide_s: f32,
+}
+
+/// The ruler makes a sound when the player takes it, and when the tool first works along it at a new
+/// place. While the mouse only moves over the lines, the ruler is silent.
+pub fn ruler_sounds(ruler: Res<Ruler>, mut before: Local<Option<RulerPlace>>, mut play: Play) {
+    if !ruler.on {
+        *before = None;
+        return;
+    }
+    // On a long line the ruler slides with the tool.
+    let is_new = |lies: &RulerPlace| before.is_none_or(|old| old.angle_rad != lies.angle_rad);
+    if let Some(lies) = ruler.lies.filter(|lies| is_new(lies) && (before.is_none() || ruler.guides))
+    {
+        *before = Some(lies);
+        play.once(Sound::RulerPlace);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

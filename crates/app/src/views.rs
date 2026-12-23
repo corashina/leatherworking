@@ -4,12 +4,13 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
 use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused, Target};
 use game_audio::Volumes;
-use game_ui::Settings;
 use game_ui::guide::Cutouts;
 use game_ui::view::*;
+use game_ui::{Place, Screens, Settings};
 use leather_data::{
     Color, ColorUse, Edge, Fact, Leather, Reaction, Stamp, Tan, ToolGroup, catalog,
 };
+use shop::SaveGame;
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
@@ -18,7 +19,7 @@ use crate::designs::{self, DesignPictures};
 use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
 use crate::pictures::Pictures;
-use crate::save::{Made, read_made};
+use crate::save::{Made, has_work, read_made};
 use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
@@ -101,7 +102,10 @@ impl Plugin for ViewsPlugin {
             .init_resource::<DesignPictures>()
             .insert_resource(tool_book())
             .add_systems(Startup, (add_cutouts, add_book_pictures).chain())
-            .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
+            .add_systems(
+                Update,
+                (show_catalog.after(FlowSet::Leave).run_if(not(is_open)), set_volumes),
+            )
             .add_systems(
                 Update,
                 (
@@ -130,21 +134,40 @@ fn set_volumes(settings: Res<Settings>, mut volumes: ResMut<Volumes>) {
 /// The number of steps depends on the leather that the player selected.
 fn show_catalog(
     choice: Res<Choice>,
+    stages: Res<Stages>,
+    screens: Res<Screens>,
+    save: Res<Save>,
     pictures: Res<Pictures>,
     mut view: ResMut<Catalog>,
     mut shown: Local<Option<String>>,
 ) {
     let leather = choice.leather.as_deref().unwrap_or(LEATHERS[0]);
-    if shown.as_deref() != Some(leather) {
+    // The shop fills the same view, so it must be new after a change of the mode.
+    let comes = screens.is_changed() && screens.place() == Place::Choose;
+    if shown.as_deref() != Some(leather) || stages.is_changed() || comes {
         *view = catalog_view(leather);
         for item in &mut view.items {
             item.picture = pictures.get(&item.id);
+            item.ready = unfinished_first(&save.0, item);
         }
         for leather in &mut view.leathers {
             leather.picture = pictures.get(&leather.id);
         }
         *shown = Some(leather.into());
     }
+}
+
+/// The leathers of an item that the player started. The leather of the unfinished work is first, so
+/// the player continues it. Empty without unfinished work.
+fn unfinished_first(save: &SaveGame, item: &ItemView) -> Vec<Id> {
+    let suits = |id: &&str| !item.not_suitable.iter().any(|(bad, _)| bad == id);
+    let is_started = |id: &&str| has_work(save, &item.id, id);
+    let (mut ready, others): (Vec<&str>, Vec<&str>) =
+        LEATHERS.into_iter().filter(suits).partition(is_started);
+    if !ready.is_empty() {
+        ready.extend(others);
+    }
+    ready.into_iter().map(Id::from).collect()
 }
 
 fn add_book_pictures(pictures: Res<Pictures>, cutouts: Res<Cutouts>, mut book: ResMut<ToolBook>) {

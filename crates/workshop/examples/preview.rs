@@ -22,9 +22,9 @@ use craft::{Gesture, ItemWork};
 use game_ui::nav::{ModelSide, ModelView};
 use game_ui::view::{
     Catalog, ChangeView, Choice, ExerciseResult, ItemView, LeatherAbout, LeatherView, Notice,
-    ResultView, Shelf, ShelfItem,
+    ResultView, Shelf, ShelfItem, SoldItem, Stages,
 };
-use game_ui::{Canvas, GameUiPlugin, Place, Screens, Settings};
+use game_ui::{Canvas, GameUiPlugin, Panel, Place, Screens, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ContractPlugin, RoomThings, SceneReady};
 use leather_data::{ColorUse, catalog};
@@ -50,8 +50,10 @@ enum Show {
     Shelf(usize),
     /// A page of the shelf with all items. The first page is 0.
     Page(usize),
-    /// The shelf with large items, and with the small photos of the sold items.
+    /// The shelf with large items. Two items are sold.
     LargeShelf,
+    /// The list of the sold items above that shelf.
+    Sold,
 }
 
 const USUAL: PhotoLook = PhotoLook { focus: 0.0, blur: 0.3, window: 1.0, lamp: 1.0, turn: 0.0 };
@@ -96,6 +98,7 @@ const SHOTS: &[(&str, Show)] = &[
     ("shelf_pages", Show::Shelf(11)),
     ("shelf_empty", Show::Shelf(0)),
     ("shelf_large", Show::LargeShelf),
+    ("sold", Show::Sold),
 ];
 
 fn main() {
@@ -216,15 +219,26 @@ fn main() {
                 world.insert_resource(*look);
                 world.resource_mut::<Screens>().go(Place::Photo);
             }
-            Show::LargeShelf => {
+            Show::LargeShelf | Show::Sold => {
                 fill_shelf(world, &LARGE, LARGE.len());
                 sell_two(&mut app, &folder);
                 let world = app.world_mut();
-                world.resource_mut::<Screens>().go(Place::Shelf);
+                let mut screens = world.resource_mut::<Screens>();
+                screens.go(Place::Shelf);
+                if matches!(show, Show::Sold) {
+                    screens.open(Panel::Sold);
+                }
                 layers = RenderLayers::layer(SHELF_LAYER);
             }
             Show::Shelf(count) => {
                 fill_shelf(world, &KINDS, *count);
+                if *count > 8 {
+                    // All tabs and all buttons.
+                    let mut stages = world.resource_mut::<Stages>();
+                    (stages.shop, stages.orders, stages.character) = (true, true, true);
+                    let mut shelf = world.resource_mut::<Shelf>();
+                    shelf.sold = vec![SoldItem::default(); 12];
+                }
                 world.resource_mut::<Screens>().go(Place::Shelf);
                 layers = RenderLayers::layer(SHELF_LAYER);
             }
@@ -410,7 +424,7 @@ fn fill_shelf(world: &mut World, kinds: &[Kind], count: usize) {
             ..default()
         });
     }
-    world.insert_resource(Shelf { items });
+    world.insert_resource(Shelf { items, ..default() });
 }
 
 /// Eight items of the game on one page, each in one of its leathers and in its own colours.
@@ -442,12 +456,12 @@ fn fill_page(world: &mut World, page: usize) {
             ..default()
         });
     }
-    world.insert_resource(Shelf { items });
+    world.insert_resource(Shelf { items, ..default() });
 }
 
-/// The last two items on the shelf are sold. Their small photos are also files.
+/// The last two items are sold. Their small photos are also files.
 fn sell_two(app: &mut App, folder: &str) {
-    for i in [4, 5] {
+    for i in [5, 4] {
         let world = app.world_mut();
         world.insert_resource(Bench(made(LARGE[i].0, LARGE[i].2, &Player::PERFECT)));
         world.resource_mut::<Screens>().go(Place::Result);
@@ -471,7 +485,15 @@ fn sell_two(app: &mut App, folder: &str) {
         );
         let picture = app.world_mut().resource_mut::<Assets<Image>>().add(image.expect("a PNG"));
         let mut shelf = app.world_mut().resource_mut::<Shelf>();
-        (shelf.items[i].sold, shelf.items[i].picture) = (true, Some(picture));
+        let item = shelf.items.pop().expect("the shelf has all items");
+        shelf.sold.push(SoldItem {
+            name: item.name,
+            leather: item.leather,
+            quality: item.quality,
+            picture: Some(picture),
+            price: 90 + 14 * i as u32,
+            buyer: if i == 4 { "Rosa".into() } else { "the shop".into() },
+        });
         app.world_mut().insert_resource(ItemPhoto::default());
     }
 }

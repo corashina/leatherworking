@@ -222,6 +222,7 @@ fn make_with_mistakes(item: &str, leather: &str, seed: u64) -> Vec<String> {
     let mut b = Game::empty();
     b.0.insert_resource(free_space());
     b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
+    b.0.world_mut().resource_mut::<Ruler>().on = std::env::var("RULER").is_ok();
     b.settle();
     // `Back` can open earlier steps again, so a step can come more than one time.
     for _ in 0..400 {

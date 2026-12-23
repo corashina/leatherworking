@@ -77,8 +77,12 @@ pub enum UiAction {
     ChangeDesign(DesignChange),
     /// Buy all that the selected item needs. These are the `offers` of `ToBuy`.
     BuyAll(Vec<Id>),
+    /// Go to free mode, or back to the normal game. Only the first screen sends it.
+    SetFreeMode(bool),
     /// Stop the work on the bench and make the same item from the beginning. The player said yes.
     StartOver,
+    /// Lay the ruler on the straight lines, or put it away.
+    UseRuler,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

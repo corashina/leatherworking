@@ -485,8 +485,12 @@ fn start(
 ) {
     let theme = &v.theme;
     let check = v.choice.check(&v.catalog);
-    let continues = check.is_ok() && check.as_ref().ok() == v.catalog.on_bench.as_ref();
+    let on_bench = check.is_ok() && check.as_ref().ok() == v.catalog.on_bench.as_ref();
+    // Without the shop, the leather of the unfinished work is the first one.
+    let started = item.filter(|_| !v.stages.shop).and_then(|item| item.ready.first());
+    let continues = on_bench || check.is_ok() && started == v.choice.leather.as_ref();
     let line = match &check {
+        _ if continues && !on_bench => Some("You started this item in this leather.".into()),
         _ if continues => Some("This item is on the bench. It is not finished.".into()),
         Ok(_) => None,
         Err(CannotStart::NoItem) => Some("Select a level first.".into()),

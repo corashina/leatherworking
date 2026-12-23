@@ -13,7 +13,7 @@ use crate::trade::OnBench;
 use crate::views::ITEMS;
 
 /// The game as the player gets it.
-fn full_game() -> App {
+pub fn full_game() -> App {
     let mut app = shop_game();
     let mut stages = app.world_mut().resource_mut::<Stages>();
     (stages.levels, stages.things) = (true, true);
@@ -40,13 +40,13 @@ fn reload(app: &mut App, text: &str) {
     settle(app);
 }
 
-fn reload_page(app: &mut App) {
+pub fn reload_page(app: &mut App) {
     let text = save(app).export();
     reload(app, &text);
 }
 
 /// Uses a control of the screens.
-fn click(app: &mut App, control: Do) {
+pub fn click(app: &mut App, control: Do) {
     let entity = app.world_mut().spawn(control).id();
     app.world_mut().trigger(Activate { entity });
     app.world_mut().despawn(entity);
@@ -58,7 +58,7 @@ fn shop_now(app: &App) -> &Shop {
 }
 
 /// The main button of the leather screen can be used.
-fn can_start(app: &App) -> Result<(), String> {
+pub fn can_start(app: &App) -> Result<(), String> {
     let choice = app.world().resource::<Choice>();
     choice.check(app.world().resource::<Catalog>()).map(drop).map_err(|e| format!("{e:?}"))
 }
@@ -186,7 +186,13 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             for _ in 0..3 {
                 controls.push(Do::PickLevel((*r.pick(&open).unwrap()).into()));
             }
-            controls.extend([Place::Shop, Place::Shelf, Place::Orders].map(Do::Go));
+            let free = world.resource::<Stages>().free;
+            controls.push(Do::Send(UiAction::SetFreeMode(!free)));
+            controls.push(Do::Go(Place::Shelf));
+            // Free mode does not have these.
+            if !free {
+                controls.extend([Place::Shop, Place::Orders].map(Do::Go));
+            }
             controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
         }
         Place::Leather => {
@@ -199,8 +205,12 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
                 let buy = Do::Send(UiAction::BuyAll(buy.offers.clone()));
                 controls.extend([buy.clone(), buy]);
             }
-            controls.push(Do::Practice);
-            controls.extend([Place::Choose, Place::Shop].map(Do::Go));
+            // Free mode does not have these.
+            if !world.resource::<Stages>().free {
+                controls.push(Do::Practice);
+                controls.push(Do::Go(Place::Shop));
+            }
+            controls.push(Do::Go(Place::Choose));
         }
         Place::Shop => {
             let shop = world.resource::<ShopView>();
@@ -284,6 +294,25 @@ fn assert_can_continue(app: &mut App) {
     assert_eq!(place(app), Place::Result, "{job:?} at {}: {}", step(app), notice(app));
 }
 
+/// The player can make a difficult item in free mode, then goes back to the normal game.
+fn assert_free_mode_works(app: &mut App) {
+    go(app, Place::Choose);
+    click(app, Do::Send(UiAction::SetFreeMode(true)));
+    let before = shop_now(app).clone();
+    click(app, Do::SelectLeather("goatskin".into()));
+    click(app, Do::PickLevel("shoulder_bag".into()));
+    if place(app) == Place::Leather {
+        assert_eq!(can_start(app), Ok(()));
+        click(app, Do::Start);
+    }
+    assert_eq!(place(app), Place::Bench, "{}", notice(app));
+    play(app, "end", CAREFUL);
+    assert_eq!(place(app), Place::Result, "at {}: {}", step(app), notice(app));
+    go(app, Place::Choose);
+    click(app, Do::Send(UiAction::SetFreeMode(false)));
+    assert!(*shop_now(app) == before, "free mode does not change the coins and the tools");
+}
+
 /// The player earns coins with the free leather.
 fn assert_can_earn(app: &mut App) {
     go(app, Place::Choose);
@@ -316,6 +345,7 @@ fn random_player(seed: u64, tier: u8, start_coins: u32) {
             log.push(random_click(&mut app, &mut r));
         }
         let check = std::panic::AssertUnwindSafe(|| {
+            assert_free_mode_works(&mut app);
             assert_can_continue(&mut app);
             assert_can_earn(&mut app);
         });

@@ -3,7 +3,7 @@
 //! `cargo run -p game_ui --example preview` opens a window.
 //! `cargo run -p game_ui --example preview -- <folder> [width height text_size]` saves a picture
 //! of each screen, without a window. `PICTURES=$PWD/crates/app/pictures` gives it the
-//! pictures of the game. `ONLY=bench,choose` saves only these screens.
+//! pictures of the game. `ONLY=bench,choose` saves only these screens. `FREE=1` shows free mode.
 
 use std::path::PathBuf;
 
@@ -204,6 +204,12 @@ fn fill_levels(
                 state: state(i),
             })
             .collect(),
+        ruler: Some(ToolSlot {
+            id: "steel_ruler".into(),
+            name: "Steel ruler".into(),
+            state: ToolState::InHand,
+            ..default()
+        }),
         names_on_mouse: true,
         bubble: Some(Bubble {
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),
@@ -506,6 +512,7 @@ const SCREENS: &[(&str, Setup)] = &[
     }),
     ("orders", |s, _, _, _, _| s.go(Place::Orders)),
     ("shelf", |s, _, _, _, _| s.go(Place::Shelf)),
+    ("sold", |s, _, _, _, _| s.open(Panel::Sold)),
     ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
     ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
     ("shop_sell", |_, _, _, _, page| page.tab = ShopTab::Sell),
@@ -598,7 +605,9 @@ fn fill(
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, levels: true, orders: true, ..default() };
+    let free = std::env::var("FREE").is_ok();
+    *stages =
+        Stages { shop: !free, character: true, levels: true, orders: !free, free, ..default() };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),
@@ -769,8 +778,19 @@ fn fill(
             leather: leathers[2 - i].1.into(),
             quality: 60 + 11 * i as u8,
             picture: picture(image),
-            sold: i == 0,
-            offer: (i > 0).then(|| 20 + 14 * i as u32),
+            offer: Some(20 + 14 * i as u32),
         })
         .collect();
+    let sold = |i: usize| {
+        let (_, name, .., image) = &items[i % items.len()];
+        SoldItem {
+            name: (*name).into(),
+            leather: leathers[i % leathers.len()].1.into(),
+            quality: 92 - 5 * i as u8,
+            picture: picture(image),
+            price: 20 + 14 * i as u32,
+            buyer: if i % 3 == 1 { "Rosa".into() } else { "the shop".into() },
+        }
+    };
+    shelf.sold = (0..9).map(sold).collect();
 }

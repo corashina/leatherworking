@@ -79,6 +79,32 @@ fn the_player_selects_the_tool() {
 }
 
 #[test]
+fn the_ruler_lies_beside_the_tool_in_the_hand() {
+    use leather_core::ecs::Ruler;
+    let mut app = game_with_levels();
+    let is_on = |app: &App| app.world().resource::<Ruler>().on;
+    start(&mut app, "card_holder", "veg_tan");
+    act(&mut app, UiAction::UseRuler);
+    assert!(!is_on(&app) && view(&app).ruler.is_none(), "patterns need no ruler");
+
+    play_to(&mut app, "mark");
+    take(&mut app, "scratch_awl");
+    assert_eq!(view(&app).ruler.as_ref().unwrap().state, ToolState::Free);
+    act(&mut app, UiAction::UseRuler);
+    assert!(is_on(&app));
+    assert_eq!(view(&app).ruler.as_ref().unwrap().state, ToolState::InHand);
+    assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
+    assert_eq!(view(&app).wrong, None);
+
+    // It stays for the next step.
+    play_to(&mut app, "cut");
+    assert_eq!(view(&app).ruler.as_ref().unwrap().state, ToolState::InHand);
+    act(&mut app, UiAction::UseRuler);
+    assert!(!is_on(&app));
+    assert_eq!(view(&app).ruler.as_ref().unwrap().state, ToolState::Free);
+}
+
+#[test]
 fn each_step_gives_a_score() {
     let mut app = game_with_levels();
     start(&mut app, "key_fob", "veg_tan");
