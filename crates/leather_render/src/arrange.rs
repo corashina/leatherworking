@@ -12,6 +12,7 @@ use leather_data::{
 use crate::assembly::{
     Stands, clips, join_groups, line_piece, place_to_keep, same_size, stand_up, strap_ends,
 };
+use crate::boot::{close_boots, lace_boots};
 use crate::closed::{box_sides, braid, braided, handles, is_box, round_cover};
 use crate::dress::{dress, side_rings};
 use crate::fold::{fold_group, is_flap, mm, on_leather};
@@ -64,7 +65,9 @@ impl Drawings {
         let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
         let parts = self.fitted.iter().flat_map(|part| match &part.what {
             What::Zip(zip) => zip.tapes.iter().flatten().map(|(at, _)| *at * MM_TO_WORLD).collect(),
-            What::Clip => Vec::new(),
+            What::Clip | What::Lace(_) => Vec::new(),
+            // The nails are in the heel.
+            What::Hardware(id) if id == "heel_nails" => Vec::new(),
             What::Hardware(id) => {
                 let [x, z, y] = catalog().hardware(id).map_or([0.0; 3], |h| h.size_mm);
                 let size = Vec3::new(x, y, z) * MM_TO_WORLD;
@@ -173,11 +176,13 @@ impl<'a> Build<'a> {
             round_cover(job, &mut drawn);
             close_garment(job, &mut drawn);
             close_gloves(work, job, &mut others, &mut drawn);
+            close_boots(job, &mut others, &mut drawn);
         }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
         if work.step().is_none() {
             button_up(job, &mut fitted);
+            lace_boots(job, &mut fitted);
         }
         braid(work, job, &mut drawn, &mut fitted);
         Some(Self { active, stack, joined: (drawn, fitted), others })

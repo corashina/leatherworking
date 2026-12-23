@@ -29,6 +29,8 @@ pub enum What {
     /// A clip that holds two edges together. It goes to +x, and is open to -x.
     Clip,
     Zip(Zip),
+    /// The lines of a lace, in mm.
+    Lace(Vec<Vec<Vec3>>),
 }
 
 impl Fitted {
@@ -89,6 +91,11 @@ impl Stock {
         };
         let models = match &part.what {
             What::Zip(zip) => add(zip_meshes(zip)),
+            What::Lace(lines) => {
+                let mut mesh = Builder::default();
+                lines.iter().for_each(|line| wire(&mut mesh, line, |_| 1.4, false));
+                add(vec![(mesh.build(), Metal::Cloth)])
+            }
             What::Clip => self.meshes.entry("clip".into()).or_insert_with(|| add(clip())).clone(),
             What::Hardware(id) => {
                 self.meshes.entry(id.clone()).or_insert_with(|| add(model(id))).clone()

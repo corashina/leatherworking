@@ -3,6 +3,7 @@
 mod arrange;
 mod assembly;
 mod bend;
+mod boot;
 mod closed;
 mod dress;
 mod fold;
