@@ -123,8 +123,12 @@ impl CoverTarget {
     pub fn parts<'a>(&self, logs: impl Iterator<Item = &'a CoverLog>) -> Vec<f32> {
         let mut parts = vec![0.0; self.samples().len()];
         for log in logs {
+            if log.full {
+                parts.iter_mut().for_each(|part| *part += 1.0);
+                continue;
+            }
             for (part, pressure) in parts.iter_mut().zip(self.pressures(log)) {
-                *part += if log.full || pressure >= MIN_PRESSURE { 1.0 } else { 0.0 };
+                *part += if pressure >= MIN_PRESSURE { 1.0 } else { 0.0 };
             }
         }
         parts

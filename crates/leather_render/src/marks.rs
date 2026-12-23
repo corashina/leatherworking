@@ -197,13 +197,13 @@ fn edge_marks(edge: &EdgeState, lines: &mut impl FnMut(&[Point], [f32; 4], f32))
 
 /// Makes each value the mean of the near values in one direction. `next` is 1 for a row, or the
 /// number of columns.
-fn spread(values: &mut [f32], columns: usize, next: usize) {
-    const FAR: usize = 2;
+/// `far`: how many values on each side.
+fn spread(values: &mut [f32], columns: usize, next: usize, far: usize) {
     let old = values.to_vec();
     for (i, value) in values.iter_mut().enumerate() {
         let (at, count) =
             if next == 1 { (i % columns, columns) } else { (i / columns, old.len() / columns) };
-        let (first, last) = (at.saturating_sub(FAR), (at + FAR).min(count - 1));
+        let (first, last) = (at.saturating_sub(far), (at + far).min(count - 1));
         let sum: f32 = (first..=last).map(|n| old[i + n * next - at * next]).sum();
         *value = sum / (last - first + 1) as f32;
     }
@@ -261,8 +261,9 @@ pub fn marks(view: &PieceView, extra: &Extra) -> Vec<[f32; 4]> {
     }
     // Dye goes a small distance into the leather around it. Thus strokes do not make a grid.
     let mut dye: Vec<f32> = amounts.iter().map(|amount| amount[0]).collect();
-    spread(&mut dye, columns, 1);
-    spread(&mut dye, columns, columns);
+    let far = ((dye_mm / CELL_MM - 1.0) / 2.0).round().max(2.0) as usize;
+    spread(&mut dye, columns, 1, far);
+    spread(&mut dye, columns, columns, far);
     amounts.iter_mut().zip(dye).for_each(|(amount, dye)| amount[0] = dye);
     // A healed skin is darker than the leather around it.
     for (at, radius) in &extra.flaws {
@@ -320,15 +321,15 @@ mod tests {
     #[test]
     fn dye_becomes_even_and_an_even_area_does_not_change() {
         let mut dye: Vec<f32> = (0..70).map(|i| if i % 5 == 2 { 1.0 } else { 0.0 }).collect();
-        spread(&mut dye, 10, 1);
+        spread(&mut dye, 10, 1, 2);
         assert!(
             dye.iter()
                 .enumerate()
                 .all(|(i, d)| !(2..8).contains(&(i % 10)) || (d - 0.2).abs() < 1e-5)
         );
         let mut even = vec![0.4; 70];
-        spread(&mut even, 10, 1);
-        spread(&mut even, 10, 10);
+        spread(&mut even, 10, 1, 2);
+        spread(&mut even, 10, 10, 2);
         assert!(even.iter().all(|d| (d - 0.4).abs() < 1e-5));
     }
 

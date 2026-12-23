@@ -17,7 +17,7 @@ use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 17] = [
+pub const ITEMS: [&str; 24] = [
     "key_fob",
     "bookmark",
     "cable_wrap",
@@ -33,10 +33,41 @@ pub const ITEMS: [&str; 17] = [
     "watch_strap",
     "dog_collar",
     "knife_sheath",
+    "rawhide_key_ring",
     "clutch",
     "zip_wallet",
+    "shoulder_bag",
+    "tote",
+    "flap_purse",
+    "travel_bag",
+    "satchel",
+    "backpack",
 ];
-pub const LEATHERS: [&str; 3] = ["veg_tan", "pull_up", "carpincho"];
+pub const LEATHERS: [&str; 23] = [
+    "veg_tan",
+    "pull_up",
+    "carpincho",
+    "bridle",
+    "latigo",
+    "harness",
+    "calfskin",
+    "goatskin",
+    "kangaroo",
+    "deerskin",
+    "pebbled_cowhide",
+    "embossed_cowhide",
+    "garment_cowhide",
+    "lambskin_nappa",
+    "nubuck",
+    "suede_split",
+    "water_buffalo",
+    "ostrich",
+    "shell_cordovan",
+    "patent",
+    "hair_on_cowhide",
+    "sole_leather",
+    "rawhide",
+];
 
 pub struct ViewsPlugin;
 

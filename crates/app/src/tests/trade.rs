@@ -132,7 +132,8 @@ fn a_player_goes_from_a_key_fob_to_a_wallet_with_earned_coins_only() {
         }
     }
     assert!(count <= 15, "{count} items");
-    assert_eq!(app.world().resource::<ShopView>().next, None, "there are no harder items yet");
+    let next = app.world().resource::<ShopView>().next.clone();
+    assert!(next.is_some_and(|next| next.text.contains("clutch")), "tier 4 is open");
     assert!(app.world().resource::<Shelf>().items.is_empty(), "all items are sold");
 }
 
@@ -388,12 +389,14 @@ fn each_action_gives_one_output() {
 fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
-    assert_eq!((view.tools.len(), view.leathers.len()), (47, 3));
+    assert_eq!((view.tools.len(), view.leathers.len()), (53, 23));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
     };
     let all = view.tools.iter().chain(&view.leathers);
-    assert!(all.clone().all(|goods| offers(goods).len() >= 3), "each one has three prices");
+    for goods in all.clone() {
+        assert!(offers(goods).len() >= 3, "{} has three prices", goods.name);
+    }
     assert!(view.leathers.iter().all(|leather| leather.rows.len() > 1));
     assert!(view.scrap.as_ref().unwrap().contains("150 x 100 mm"));
 }

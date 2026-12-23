@@ -6,7 +6,7 @@ use crate::plan::{Plan, PullOn};
 use crate::score::{mean, open};
 use crate::seam::{exact_holes, line_piece, nearest_edge, open_lines, through};
 use crate::target::{HitTarget, Target};
-use crate::work::ItemWork;
+use crate::work::{ItemWork, units};
 
 /// Everything that the graphics need for one piece. It is calculated from the records.
 /// All points are in the space of this piece: its centre is 0,0 and its grain side is up.
@@ -287,11 +287,12 @@ impl ItemWork {
     fn seam_holes(&self, seam: &str, line: usize) -> Vec<Hole> {
         let job = self.job();
         let Some(data) = job.seam(seam) else { return Vec::new() };
-        for (step, plan, log) in self.worked() {
+        for ((step, part), log) in units(&job).zip(&self.log).filter(|(_, log)| !log.is_empty()) {
             let Action::PunchSeam { seams } = &step.action else { continue };
             if !seams.iter().any(|s| s == seam) {
                 continue;
             }
+            let plan = self.plan_of(step, part);
             let (lines, rows) = (open_lines(&job, step, seams).unwrap_or_default(), plan.rows());
             let row = |line| lines.iter().position(|l| l.seam == seam && l.line == line);
             // One hit goes through all edges that lie on each other.
@@ -349,7 +350,8 @@ impl ItemWork {
                 let Some((a, b)) = stitch_ends(back, i, holes.len()) else { break };
                 let place = |i: usize| Some(self.to_layer(data, from, piece, &holes[i])?.at);
                 let (Some(a), Some(b)) = (place(a), place(b)) else { continue };
-                match nearest_edge(&job, &piece.id, a.lerp(b, 0.5)).filter(|_| over_edge) {
+                let edge = || nearest_edge(&job, &piece.id, a.lerp(b, 0.5));
+                match over_edge.then(edge).flatten() {
                     Some(edge) => stitches.extend([(a, edge, *tension), (edge, b, *tension)]),
                     None => stitches.push((a, b, *tension)),
                 }
@@ -392,10 +394,12 @@ impl ItemWork {
 }
 
 /// The lines of a seam that are on this piece. A layer below the lines gets all of them.
+/// A piece that the seam does not touch gets none.
 fn lines_on(seam: &Seam, piece: &Piece) -> Vec<usize> {
     let own = |i: &usize| line_piece(&seam.lines[*i]) == piece.id;
     let lines: Vec<usize> = (0..seam.lines.len()).filter(own).collect();
-    if lines.is_empty() { (0..seam.lines.len()).collect() } else { lines }
+    let all = lines.is_empty() && seam.layers.contains(&piece.id);
+    if all { (0..seam.lines.len()).collect() } else { lines }
 }
 
 fn other_side(p: Point) -> Point {
