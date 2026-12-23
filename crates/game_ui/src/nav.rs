@@ -3,6 +3,7 @@
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 
 use crate::action::UiAction;
@@ -234,7 +235,7 @@ pub(crate) fn look_at_level(
     levels: Query<(&Do, &Hovered)>,
     focus: Res<InputFocus>,
     keyboard: Res<InputFocusVisible>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    pressed: Query<(), With<Pressed>>,
     catalog: Res<Catalog>,
     liked: Res<Liked>,
     mut choice: ResMut<Choice>,
@@ -259,7 +260,7 @@ pub(crate) fn look_at_level(
     resting.1 += time.delta_secs();
     // A new tag builds the screen again, and a click must not lose its button.
     if resting.1 >= REST_SECONDS
-        && !mouse.pressed(MouseButton::Left)
+        && pressed.is_empty()
         && let Some(id) = &resting.0
         && choice.item.as_ref() != Some(id)
     {

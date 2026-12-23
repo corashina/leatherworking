@@ -216,6 +216,39 @@ fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
 }
 
 #[test]
+fn a_slow_click_on_a_level_is_not_lost() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    click(&mut app, "Wallet");
+    app.world_mut().resource_mut::<Sent>().0.clear();
+    let fob = control(&mut app, "Key fob").unwrap();
+    let place = middle(&mut app, fob);
+    move_mouse(&mut app, place);
+    mouse_button(&mut app, ButtonState::Pressed);
+    // The tag changes after a short rest, but not below the finger.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    settle(&mut app);
+    mouse_button(&mut app, ButtonState::Released);
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
+
+#[test]
+fn the_levels_do_not_hide_the_workshop() {
+    let mut app = game();
+    let above = Vec2::new(400.0, 200.0);
+    move_mouse(&mut app, above);
+    assert!(app.world().resource::<MouseOnUi>().0, "without a room, the leather is high");
+    app.world_mut().resource_mut::<Stages>().room_scene = true;
+    settle(&mut app);
+    move_mouse(&mut app, above);
+    assert!(!app.world().resource::<MouseOnUi>().0);
+    rest_on(&mut app, "Key fob");
+    click(&mut app, "Veg-tan");
+    click(&mut app, "Start work");
+    assert_eq!(app.world().resource::<Sent>().0.len(), 1, "the buttons still work");
+}
+
+#[test]
 fn a_locked_item_does_not_start() {
     let mut app = game();
     click(&mut app, "Wallet");
@@ -769,4 +802,55 @@ fn an_exercise_starts_and_can_be_done_again() {
     settle(&mut app);
     click(&mut app, "Other exercises");
     assert_eq!(screens(&app).place(), Place::Exercises);
+}
+
+#[test]
+fn a_tool_can_show_its_name_only_under_the_mouse() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    let is_visible = |app: &mut App, name: &str| {
+        let mut texts = app.world_mut().query::<(&Text, &ComputedNode)>();
+        texts.iter(app.world()).any(|(text, node)| text.0 == name && !node.is_empty())
+    };
+    assert!(is_visible(&mut app, "Tool 2"));
+    app.world_mut().resource_mut::<guide::GuideView>().names_on_mouse = true;
+    settle(&mut app);
+    assert!(!is_visible(&mut app, "Tool 2"));
+    rest_on(&mut app, "tool 2");
+    assert!(is_visible(&mut app, "Tool 2") && !is_visible(&mut app, "Tool 3"));
+    app.world_mut().resource_mut::<guide::GuideView>().tools[2].state = guide::ToolState::Shown;
+    settle(&mut app);
+    assert!(is_visible(&mut app, "Tool 3"), "the player must take this tool");
+}
+
+#[test]
+fn stars_bring_things_into_the_workshop() {
+    let stars = |earned: usize| {
+        let star = |i| guide::Star { goal: String::new(), earned: i < earned };
+        (0..3).map(star).collect()
+    };
+    let level = guide::LevelView { id: "fob".into(), stars: stars(2), ..default() };
+    let thing = |stars, name: &str| guide::Thing { name: name.into(), stars };
+    let levels = guide::Levels {
+        groups: vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }],
+        things: vec![thing(2, "a plant"), thing(3, "a mug")],
+        ..default()
+    };
+    let mut app = game();
+    app.insert_resource(levels);
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    let has = |app: &mut App, line: &str| {
+        app.world_mut().query::<&Text>().iter(app.world()).any(|text| text.0 == line)
+    };
+    assert!(has(&mut app, "1 more star brings a mug to your workshop."));
+    app.insert_resource(guide::LevelResult {
+        id: Some("fob".into()),
+        new_things: vec!["a plant".into()],
+        ..default()
+    });
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    assert!(has(&mut app, "New in your workshop: a plant"));
 }
