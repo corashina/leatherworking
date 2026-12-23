@@ -103,6 +103,9 @@ pub struct GuideView {
     pub all: usize,
     pub unit: String,
     pub tools: Vec<ToolSlot>,
+    /// The ruler, when this step has a straight line. The key L takes it, and it stays beside the
+    /// tool in the hand. It is `None` when `tools` has it.
+    pub ruler: Option<ToolSlot>,
     /// The name of a tool shows only while the mouse is on it.
     pub names_on_mouse: bool,
     /// The player uses the fingers in this step. No tool is necessary.
@@ -149,7 +152,7 @@ pub struct ScreenPlace {
 pub struct ToolSlot {
     pub id: Id,
     pub name: String,
-    /// The number key that takes it, 1..=9.
+    /// The number key that takes it, 1..=9. The ruler has 0, because its key is L.
     pub key: u8,
     pub state: ToolState,
 }

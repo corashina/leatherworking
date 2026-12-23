@@ -53,6 +53,7 @@ impl Plugin for GameAudioPlugin {
                 (
                     start,
                     tools::item_sounds,
+                    tools::ruler_sounds,
                     screens::screen_sounds,
                     screens::shop_sounds,
                     music::next_piece,

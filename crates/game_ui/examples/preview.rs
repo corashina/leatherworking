@@ -204,6 +204,12 @@ fn fill_levels(
                 state: state(i),
             })
             .collect(),
+        ruler: Some(ToolSlot {
+            id: "steel_ruler".into(),
+            name: "Steel ruler".into(),
+            state: ToolState::InHand,
+            ..default()
+        }),
         names_on_mouse: true,
         bubble: Some(Bubble {
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),

@@ -11,7 +11,7 @@ use game_ui::guide::{
 use game_ui::view::Stages;
 use game_ui::{Screens, Settings, UiAction};
 use leather_core::Point;
-use leather_core::ecs::{BenchCamera, BenchSet, to_world};
+use leather_core::ecs::{BenchCamera, BenchSet, Ruler, to_world};
 use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
@@ -32,6 +32,8 @@ const KEYS: [KeyCode; craft::TRAY] = [
     KeyCode::Digit8,
     KeyCode::Digit9,
 ];
+/// The ruler is not in the hand. It lies beside the tool, so each step with a straight line has it.
+const RULER: &str = "steel_ruler";
 /// A smaller move of the next place is not visible, so the screen does not change.
 const STILL_PX: f32 = 0.5;
 
@@ -94,12 +96,17 @@ fn take_tool(
     mut tries: ResMut<Tries>,
     mut progress: ResMut<Progress>,
     mut save: ResMut<Save>,
+    mut ruler: ResMut<Ruler>,
 ) {
-    let from_screen = actions.read().filter_map(|action| match action {
-        UiAction::TakeTool(id) => Some(id.clone()),
-        _ => None,
-    });
-    let mut wanted = from_screen.last();
+    let mut wanted = None;
+    let mut use_ruler = screens.bench_is_active() && keys.just_pressed(KeyCode::KeyL);
+    for action in actions.read() {
+        match action {
+            UiAction::TakeTool(id) => wanted = Some(id.clone()),
+            UiAction::UseRuler => use_ruler = true,
+            _ => {}
+        }
+    }
     let Some(work) = bench.as_ref().map(|bench| &bench.0) else {
         if tries.at.is_some() {
             *tries = Tries::default();
@@ -128,6 +135,12 @@ fn take_tool(
     {
         wanted = Some((*tool).into());
     }
+    if use_ruler || wanted.as_ref().is_some_and(|tool| is_guide(tool, work)) {
+        if work.has_straights() {
+            ruler.on = !ruler.on;
+        }
+        return;
+    }
     let Some(tool) = wanted else { return };
     let fit = work.fit(&tool);
     // With the fingers, the player needs no tool, so nothing is wrong.
@@ -143,6 +156,11 @@ fn take_tool(
     }
     tries.line = line;
     picked.set_if_neq(Picked { on: true, tool: Some(tool) });
+}
+
+/// True when this tool guides the tool in the hand. A zip can need the ruler itself.
+fn is_guide(tool: &str, work: &ItemWork) -> bool {
+    tool == RULER && work.fit(tool) != Fit::Correct && work.has_straights()
 }
 
 fn same_step(a: Option<&PlaceInWork>, b: Option<&PlaceInWork>) -> bool {
@@ -234,6 +252,7 @@ fn show_guide(
     show: Res<ShowMe>,
     progress: Res<Progress>,
     settings: Res<Settings>,
+    ruler: Res<Ruler>,
     mut view: ResMut<GuideView>,
     mut lines: Local<(Option<PlaceInWork>, Vec<StepLine>)>,
 ) {
@@ -241,7 +260,10 @@ fn show_guide(
         view.set_if_neq(GuideView::default());
         return;
     };
+    // The place of the ruler changes with the mouse, but the screen does not show it.
+    let is_ruler_new = view.ruler.as_ref().is_some_and(|slot| slot.state != ruler_state(&ruler));
     let changed = bench.is_changed()
+        || is_ruler_new
         || picked.is_changed()
         || tries.is_changed()
         || stages.is_changed()
@@ -266,6 +288,7 @@ fn show_guide(
         name: catalog().tool(id).map_or_else(String::new, |tool| tool.name.clone()),
         key: i as u8 + 1,
         state: match () {
+            () if is_guide(id, work) => ruler_state(&ruler),
             () if hand == Some(id) => ToolState::InHand,
             () if show.is_on() && work.tool() == Some(id) => ToolState::Shown,
             () if tries.wrong.iter().any(|wrong| wrong == id) => ToolState::Wrong,
@@ -282,19 +305,29 @@ fn show_guide(
         done: amount.done,
         all: amount.all,
         unit: amount.unit.word().into(),
+        ruler: (work.has_straights() && !work.tray().contains(&RULER)).then(|| ToolSlot {
+            id: RULER.into(),
+            name: catalog().tool(RULER).map_or_else(String::new, |tool| tool.name.clone()),
+            key: 0,
+            state: ruler_state(&ruler),
+        }),
         tools: work.tray().into_iter().enumerate().map(slot).collect(),
         // The player knows the tools after the first group.
         names_on_mouse: tier(work.item()) > 1,
         fingers: work.tool().is_none(),
         wrong: tries.line.clone(),
         bubble: (settings.first_help && progress.is_learning(step.action.kind()))
-            .then(|| bubble(work, hand)),
+            .then(|| bubble(work, hand, ruler.on)),
         example: show.is_on(),
     });
 }
 
+fn ruler_state(ruler: &Ruler) -> ToolState {
+    if ruler.on { ToolState::InHand } else { ToolState::Free }
+}
+
 /// Help that opens by itself: first the tool, then the work, then the next step.
-fn bubble(work: &ItemWork, hand: Option<&str>) -> Bubble {
+fn bubble(work: &ItemWork, hand: Option<&str>, has_ruler: bool) -> Bubble {
     let tool = work.tool().filter(|tool| hand != Some(*tool) && !work.can_go_next());
     match tool.and_then(|id| catalog().tool(id)) {
         Some(tool) => Bubble {
@@ -302,6 +335,10 @@ fn bubble(work: &ItemWork, hand: Option<&str>) -> Bubble {
             text: tool.purpose.clone(),
             tool: Some(tool.id.clone()),
         },
+        None if !has_ruler && work.has_straights() && !work.can_go_next() => {
+            let text = format!("{} For a straight line, take the ruler with L.", task(work));
+            Bubble { text, ..default() }
+        }
         None => Bubble { text: task(work).into(), ..default() },
     }
 }
