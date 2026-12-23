@@ -157,3 +157,55 @@ fn a_careless_hand_makes_clean_edges_3() {
 fn a_careless_hand_makes_clean_edges_4() {
     check(3);
 }
+
+/// The same work as an old version of the game kept it: each tremble of the hand is in the record.
+fn old_text(work: &ItemWork, chance: &mut Chance) -> String {
+    let mut text: serde_json::Value = serde_json::from_str(&work.to_text()).unwrap();
+    text.as_object_mut().unwrap().remove("steady");
+    let last = text["log"].as_array_mut().unwrap().last_mut().unwrap();
+    for path in last["paths"].as_array_mut().unwrap() {
+        let ints: Vec<i64> =
+            path["points"].as_array().unwrap().iter().map(|n| n.as_i64().unwrap()).collect();
+        let (mut x, mut y) = (0, 0);
+        let points = ints.chunks_exact(2).map(|step| {
+            (x, y) = (x + step[0], y + step[1]);
+            Point { x: x as f32 / 100.0, y: y as f32 / 100.0 }
+        });
+        let points: Vec<Point> = points.collect();
+        let count = path_length(&points).ceil().max(1.0) as usize;
+        let (mut x, mut y) = (0, 0);
+        let mut old = Vec::new();
+        for i in 0..=count {
+            let p = point_along(&points, path_length(&points) * i as f32 / count as f32);
+            let rough = |mm: f32, chance: &mut Chance| ((mm + 1.5 * chance.next()) * 100.0) as i64;
+            let to = (rough(p.x, chance), rough(p.y, chance));
+            old.extend([to.0 - x, to.1 - y]);
+            (x, y) = to;
+        }
+        path["points"] = old.into();
+    }
+    text.to_string()
+}
+
+#[test]
+fn an_old_rough_cut_becomes_clean() {
+    for (i, id) in ["key_fob", "card_holder", "belt", "satchel", "hat"].into_iter().enumerate() {
+        let mut work = before_cut(id).unwrap();
+        play_step(&mut work, &Player::PERFECT);
+        let text = old_text(&work, &mut Chance(i as u32));
+        let new = ItemWork::from_text(&text).unwrap();
+        assert_eq!(new.progress(), 1.0, "{id}");
+        assert!(new.can_go_next());
+        let job = new.job();
+        let cut = job.pieces().filter(|p| new.piece_view(&p.id).cut_free && !p.ready_cut);
+        let mut pieces = 0;
+        for piece in cut {
+            pieces += 1;
+            let view = new.piece_view(&piece.id);
+            let faults = faults(&view.outline, job.cut_outline(piece));
+            assert!(faults.is_empty(), "{id} {}: {faults:?}", piece.id);
+        }
+        assert!(pieces > 0);
+        assert_eq!(ItemWork::from_text(&new.to_text()).unwrap(), new, "{id}");
+    }
+}

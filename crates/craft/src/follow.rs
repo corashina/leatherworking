@@ -77,6 +77,21 @@ pub struct Stroke {
 }
 
 impl Stroke {
+    fn new(path: usize, mm: f32, raw: Point, side_mm: f32) -> Self {
+        Self {
+            path,
+            mm,
+            forward: true,
+            raw,
+            side_mm,
+            slope: 0.0,
+            one_way: false,
+            points_back: false,
+            // The first small movement shows the direction.
+            against_mm: TURN_MM - 0.5,
+        }
+    }
+
     /// The place of the tool, and the direction of the work.
     pub fn place(&self, paths: &[PathTarget]) -> (Point, f32) {
         let line = Beside::new(&paths[self.path]);
@@ -160,6 +175,29 @@ pub fn advance(
         marked |= step(logs, stroke, paths, lines, raw);
     }
     marked
+}
+
+/// Work from an older version of the game can have rough edges. This makes the same work again with
+/// a steady tool.
+pub fn smooth_old(logs: &mut Vec<PathLog>, paths: &[PathTarget]) {
+    let mut all: Vec<usize> = logs.iter().map(|l| l.path).collect();
+    all.sort_unstable();
+    all.dedup();
+    for path in all {
+        let old: Vec<PathLog> = logs.iter().filter(|l| l.path == path).cloned().collect();
+        let mut new = Vec::new();
+        for part in &old {
+            let mut stroke = None;
+            for at in &part.points.0 {
+                advance(&mut new, &mut stroke, paths, &[path], *at);
+            }
+        }
+        // Complete work stays complete.
+        if is_line_done(&new, paths, path) || !is_line_done(&old, paths, path) && !new.is_empty() {
+            logs.retain(|l| l.path != path);
+            logs.extend(new);
+        }
+    }
 }
 
 /// The lines of a design are near each other and meet at small angles. So one stroke works on only
@@ -376,18 +414,7 @@ fn start(
     let Some((path, hit)) = nearest else { return false };
     let (line, mm) = (Beside::new(&paths[path]), hit.along_mm);
     let side_mm = line.permitted(mm, line.side_of(raw, mm), &ends(logs, path, &line));
-    *stroke = Some(Stroke {
-        path,
-        mm,
-        forward: true,
-        raw,
-        side_mm,
-        slope: 0.0,
-        one_way: false,
-        points_back: false,
-        // The first small movement shows the direction.
-        against_mm: TURN_MM - 0.5,
-    });
+    *stroke = Some(Stroke::new(path, mm, raw, side_mm));
     let gaps = gaps(logs, path, line.length);
     let Some((low, high)) = gaps.into_iter().find(|gap| gap.0 <= mm && mm <= gap.1) else {
         return false;
