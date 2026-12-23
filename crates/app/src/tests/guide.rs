@@ -1,7 +1,8 @@
 //! Tool choice, step scores and levels in the full game.
 
 use craft::ecs::{HeldTool, Picked};
-use game_ui::guide::{GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
+use game_ui::guide::{Anchor, GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
+use leather_core::ecs::Example;
 
 use super::*;
 
@@ -164,4 +165,52 @@ fn an_old_save_keeps_its_items_as_levels() {
     let levels = levels(&app);
     assert_eq!(levels.groups[0].levels[0].earned(), 2);
     assert!(levels.groups[1].locked.is_none());
+}
+
+#[test]
+fn show_me_moves_a_tool_until_the_player_works() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    play_to(&mut app, "mark");
+    act(&mut app, UiAction::ShowMe);
+    assert!(view(&app).example);
+    assert_eq!(state(&app, "scratch_awl"), ToolState::Shown);
+    let example = app.world().resource::<Example>().clone();
+    assert_eq!(example.tool.as_deref(), Some("scratch_awl"));
+    assert!(example.pose.visible);
+    assert_eq!(work(&app).progress(), 0.0, "the example does no work");
+
+    let first = work(&app).example().remove(0);
+    send(&mut app, first);
+    settle(&mut app);
+    assert!(!view(&app).example);
+    assert_eq!(*app.world().resource::<Example>(), Example::default());
+
+    // A second one stops it too.
+    act(&mut app, UiAction::ShowMe);
+    act(&mut app, UiAction::ShowMe);
+    assert!(!view(&app).example);
+}
+
+#[test]
+fn help_opens_by_itself_only_the_first_time() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    play_to(&mut app, "mark");
+    let bubble = view(&app).bubble.clone().unwrap();
+    assert_eq!(bubble.at, Anchor::Tools);
+    assert!(bubble.text.starts_with("Take this tool: scratch awl."), "{bubble:?}");
+    take(&mut app, "scratch_awl");
+    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
+    command(&mut app, Command::Play { until: None, player: Player::PERFECT });
+    assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::NextStep);
+
+    finish_item(&mut app, "key_fob", Player::PERFECT);
+    start(&mut app, "card_holder", "veg_tan");
+    assert_eq!(view(&app).bubble, None);
+    play_to(&mut app, "cut");
+    assert_eq!(view(&app).bubble, None);
+    play_to(&mut app, "stitch_rim");
+    assert!(view(&app).bubble.is_some(), "sewing is new");
 }

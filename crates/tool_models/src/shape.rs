@@ -824,7 +824,8 @@ impl Finished {
         let positions: Vec<[f32; 3]> = self.positions.iter().map(|p| p.to_array()).collect();
         let normals: Vec<[f32; 3]> = self.normals.iter().map(|n| n.to_array()).collect();
         let uvs: Vec<[f32; 2]> = self.uvs.iter().map(|u| u.to_array()).collect();
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        // `leather_render` reads the shape again for the see-through tool.
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)

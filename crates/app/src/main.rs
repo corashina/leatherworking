@@ -12,6 +12,7 @@ mod pictures;
 mod probe;
 mod save;
 mod shop_views;
+mod show_me;
 mod test_hook;
 #[cfg(test)]
 mod tests;
@@ -77,6 +78,7 @@ impl Plugin for GamePlugin {
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
                 guide::GuidePlugin,
+                show_me::ShowMePlugin,
                 levels::LevelsPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,

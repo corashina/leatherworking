@@ -6,7 +6,8 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
 use craft::{Change, Fit, ItemWork};
 use game_ui::guide::{
-    GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
+    Anchor, Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot,
+    ToolState,
 };
 use game_ui::view::Stages;
 use game_ui::{Screens, UiAction};
@@ -17,6 +18,8 @@ use shop::ecs::Save;
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::levels::{Progress, Special, special};
+use crate::show_me::ShowMe;
+use crate::views::task;
 
 const KEYS: [KeyCode; craft::TRAY] = [
     KeyCode::Digit1,
@@ -181,6 +184,8 @@ fn show_score(
     bench: Option<Res<Bench>>,
     tries: Res<Tries>,
     mut result: ResMut<StepResult>,
+    mut progress: ResMut<Progress>,
+    mut save: ResMut<Save>,
 ) {
     let Some(bench) = bench else {
         outputs.clear();
@@ -196,6 +201,9 @@ fn show_score(
     let Some(kind) = work.job().steps().find(|s| s.id == id).map(|s| s.action.kind()) else {
         return;
     };
+    if progress.bypass_change_detection().learn(kind) {
+        progress.store(&mut save.0);
+    }
     let feedback = work.feedback();
     let change = feedback.change.iter().find(|f| f.step_id == id);
     let good = feedback.good.iter().find(|f| f.step_id == id);
@@ -214,11 +222,14 @@ fn name_of(kind: StepKind) -> String {
     catalog().help.get(&kind).map_or_else(String::new, |help| help.name.clone())
 }
 
+#[expect(clippy::too_many_arguments, reason = "the view joins all that the player must know")]
 fn show_guide(
     bench: Option<Res<Bench>>,
     picked: Res<Picked>,
     tries: Res<Tries>,
     stages: Res<Stages>,
+    show: Res<ShowMe>,
+    progress: Res<Progress>,
     mut view: ResMut<GuideView>,
     mut lines: Local<(Option<PlaceInWork>, Vec<StepLine>)>,
 ) {
@@ -226,7 +237,12 @@ fn show_guide(
         view.set_if_neq(GuideView::default());
         return;
     };
-    if !(bench.is_changed() || picked.is_changed() || tries.is_changed() || stages.is_changed()) {
+    let changed = bench.is_changed()
+        || picked.is_changed()
+        || tries.is_changed()
+        || stages.is_changed()
+        || show.is_changed();
+    if !changed {
         return;
     }
     let work = &bench.0;
@@ -246,6 +262,7 @@ fn show_guide(
         key: i as u8 + 1,
         state: match () {
             () if hand == Some(id) => ToolState::InHand,
+            () if show.is_on() && work.tool() == Some(id) => ToolState::Shown,
             () if tries.wrong.iter().any(|wrong| wrong == id) => ToolState::Wrong,
             () => ToolState::Free,
         },
@@ -263,8 +280,23 @@ fn show_guide(
         tools: work.tray().into_iter().enumerate().map(slot).collect(),
         fingers: work.tool().is_none(),
         wrong: tries.line.clone(),
-        ..default()
+        bubble: progress.is_learning(step.action.kind()).then(|| bubble(work, hand)),
+        example: show.is_on(),
     });
+}
+
+/// Help that opens by itself: first the tool, then the work, then the next step.
+fn bubble(work: &ItemWork, hand: Option<&str>) -> Bubble {
+    let title = work.step().map_or_else(String::new, |step| name_of(step.action.kind()));
+    let tool = work.tool().filter(|tool| hand != Some(*tool)).and_then(|id| catalog().tool(id));
+    if work.can_go_next() {
+        Bubble { title, text: task(work).into(), at: Anchor::NextStep }
+    } else if let Some(tool) = tool {
+        let text = format!("Take this tool: {}. {}", tool.name.to_lowercase(), tool.purpose);
+        Bubble { title, text, at: Anchor::Tools }
+    } else {
+        Bubble { title, text: task(work).into(), at: Anchor::Work }
+    }
 }
 
 fn step_lines(work: &ItemWork) -> Vec<StepLine> {

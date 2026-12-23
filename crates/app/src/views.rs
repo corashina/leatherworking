@@ -353,7 +353,7 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 }
 
 /// What the player does now. `mouse_help` has more details.
-fn task(work: &ItemWork) -> &'static str {
+pub fn task(work: &ItemWork) -> &'static str {
     if work.can_go_next() {
         return "This step is complete. Press Next step.";
     }
