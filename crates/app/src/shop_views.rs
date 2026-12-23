@@ -25,7 +25,8 @@ impl Plugin for ShopViewsPlugin {
                 read_shop,
                 open_orders,
                 select_work,
-                (show_choice, show_goods, show_shelf, show_price, show_orders, show_order_offer),
+                (show_choice, keep_leather).chain(),
+                (show_goods, show_shelf, show_price, show_orders, show_order_offer),
             )
                 .chain()
                 .after(FlowSet::Leave)
@@ -119,6 +120,16 @@ fn show_choice(
     }
     for leather in &mut view.leathers {
         leather.picture = pictures.get(read_leather_id(&leather.id).0);
+    }
+}
+
+/// The last sheet of a grade can go away. Then the same leather stays selected with its new id.
+fn keep_leather(view: Res<Catalog>, mut choice: ResMut<Choice>) {
+    let Some(id) = choice.leather.as_ref().filter(|id| view.leather(id).is_none()) else { return };
+    let leather = read_leather_id(id).0;
+    let same = view.leathers.iter().find(|view| read_leather_id(&view.id).0 == leather);
+    if let Some(same) = same {
+        choice.leather = Some(same.id.clone());
     }
 }
 

@@ -175,6 +175,8 @@ impl Game<'_, '_> {
                 *self.choice = Choice { item: Some(item.into()), leather: Some(leather) };
             }
         }
+        // If the new work cannot start, `leave` must not save the old work again.
+        self.commands.remove_resource::<Bench>();
         self.screens.close(Panel::Menu);
         self.start_again(work);
     }

@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use character::{Look, PlayerLook};
 use craft::ItemWork;
 use craft::ecs::Bench;
-use game_ui::view::Notice;
+use game_ui::view::{Choice, Notice};
 use game_ui::{Place, Screens, Settings};
 use serde::{Deserialize, Serialize};
 use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
@@ -211,6 +211,7 @@ fn load(
     mut look: ResMut<PlayerLook>,
     mut exercises: ResMut<Results>,
     mut progress: ResMut<Progress>,
+    mut choice: ResMut<Choice>,
     mut trade: Trade,
 ) {
     let mut loaded = false;
@@ -224,6 +225,8 @@ fn load(
     if !loaded {
         return;
     }
+    // The first screen selects a level before the browser gives the save. That level can be wrong.
+    choice.set_if_neq(Choice::default());
     // A line about the old game, for example about a file that was not a save, is not correct now.
     notice.set_if_neq(Notice::default());
     let save = &mut save.0;

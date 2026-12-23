@@ -12,7 +12,7 @@ use leather_core::Point;
 use leather_data::catalog as data;
 use shop::ecs::{ShopCatalog, ShopOutput};
 use shop::{
-    Catalog, Grade, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
+    Catalog, Grade, Job, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
     ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
 };
 
@@ -152,11 +152,10 @@ impl Trade<'_> {
     ) -> Result<(), CannotStart> {
         let (leather, grade) = read_leather_id(leather);
         let grade = usable_grade(save.shop(), &self.catalog.0, item, leather, grade).or(grade);
-        if let Some(job) = save.shop().job(mode) {
-            if (job.item.as_str(), job.leather.as_str()) == (item, leather) {
-                *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
-                return Ok(());
-            }
+        let same = |job: &&Job| (job.item.as_str(), job.leather.as_str()) == (item, leather);
+        if let Some(job) = save.shop().job(mode).filter(same) {
+            *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
+            return Ok(());
         }
         // First the check, so the player does not lose an item for one that cannot start.
         let shop = save.shop();
@@ -364,7 +363,7 @@ impl Trade<'_> {
     }
 }
 
-const NO_LEATHER: &str = "Your leather is too small for this item. Buy a larger sheet in the shop.";
+const NO_LEATHER: &str = "You do not have enough leather for this item. The shop sells it.";
 
 /// The game does this without a question, so it makes no sound.
 fn new_free_sheet(save: &mut SaveGame, catalog: &Catalog, mode: Mode) {

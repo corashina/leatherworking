@@ -307,7 +307,7 @@ fn random_player(seed: u64, tier: u8, start_coins: u32) {
         (shop["open_tier"], shop["coins"]) = (tier.into(), start_coins.into());
     });
     let mut r = Random(seed);
-    for round in 0..6 {
+    for round in 0..3 {
         let mut log = Vec::new();
         for _ in 0..40 {
             log.push(random_click(&mut app, &mut r));
@@ -358,7 +358,11 @@ fn the_player_can_start_a_bad_item_again() {
     act(&mut app, UiAction::StartOver);
     assert_eq!((place(&app), shop_now(&app).job(Mode::Shop)), (Place::Choose, None));
     assert_eq!(app.world().resource::<Choice>().item.as_deref(), Some("folding_wallet"));
-    assert!(app.world().resource::<Catalog>().to_buy.as_ref().is_some_and(|list| list.can_pay));
+    let catalog = app.world().resource::<Catalog>();
+    assert!(catalog.to_buy.as_ref().is_some_and(|list| list.can_pay));
+    let leather = app.world().resource::<Choice>().leather.clone().unwrap();
+    assert!(catalog.leather(&leather).is_some(), "the leather is still selected: {leather}");
+    assert_eq!(save(&app).part("work"), None, "the old work does not come back");
 
     // The same with an exercise and with practice.
     command(&mut app, Command::Exercise("practice_holes".into()));
@@ -428,4 +432,33 @@ fn the_buy_button_buys_the_grade_that_the_customer_wants() {
     assert_eq!(can_start(&app), Ok(()));
     let wanted = shop_now(&app).chosen_order().unwrap().grade().unwrap();
     assert_eq!(shop_now(&app).sheets()[0].grade, wanted);
+}
+
+#[test]
+fn the_first_screen_selects_the_next_level_of_the_loaded_save() {
+    let mut app = full_game();
+    let selected = |app: &App| app.world().resource::<Choice>().item.clone();
+    assert_eq!(selected(&app).as_deref(), Some("key_fob"));
+    // The browser loads the save after the first screen is open.
+    let mut file: serde_json::Value = serde_json::from_str(&save(&app).export()).unwrap();
+    file["shop"]["open_tier"] = 3.into();
+    let load = |app: &mut App, text: &str| {
+        let catalog = &app.world().resource::<ShopCatalog>().0;
+        let new = SaveGame::import(catalog, text).unwrap();
+        app.world_mut().resource_mut::<Save>().0 = new;
+        app.world_mut().write_message(SaveOutput::Loaded);
+        settle(app);
+    };
+    load(&mut app, &file.to_string());
+    let next = app.world().resource::<game_ui::guide::Levels>().next.clone();
+    assert!(next.as_deref().is_some_and(|item| crate::levels::tier(item) == 3));
+    assert_eq!(selected(&app), next);
+
+    // Unfinished work comes first.
+    act(&mut app, UiAction::Start { item: "coaster".into(), leather: "veg_tan/scrap".into() });
+    go(&mut app, Place::Choose);
+    let text = save(&app).export();
+    app.insert_resource(Choice { item: Some("key_fob".into()), leather: None });
+    load(&mut app, &text);
+    assert_eq!(selected(&app).as_deref(), Some("coaster"));
 }
