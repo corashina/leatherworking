@@ -7,7 +7,7 @@ use crate::enter::{Enter, Way};
 use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough};
 use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::view::{ColorChoice, DesignChoice};
-use crate::widgets::{card, color_choice, list_choice, picture, rivet};
+use crate::widgets::{OnMouse, card, color_choice, list_choice, picture, rivet};
 
 const BOARD: f32 = 540.0;
 /// The width of the colours and the letters.
@@ -527,7 +527,12 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
             };
             font.font_size = FontSize::Rem(name * size);
             let layout = TextLayout { justify: Justify::Center, ..default() };
-            p.spawn((text, font, color, layout, Pickable::IGNORE));
+            let mut name = p.spawn((text, font, color, layout, Pickable::IGNORE));
+            // "Take this" needs the name of the tool.
+            let is_alone = v.guide.names_on_mouse && !chosen;
+            if is_alone {
+                name.insert((OnMouse, Node { display: Display::None, ..default() }));
+            }
             let line = match tool.state {
                 ToolState::InHand => format!("{}, in hand", tool.key),
                 ToolState::Wrong => format!("{}, not now", tool.key),
@@ -536,7 +541,7 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
             };
             let (text, mut font, color) =
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
-            font.font_size = FontSize::Rem(0.87 * size);
+            font.font_size = FontSize::Rem(if is_alone { 1.1 } else { 0.87 } * size);
             p.spawn((text, font, color, Pickable::IGNORE));
             // A click on the picture takes the tool too. With a tool in the hand, the mouse goes
             // through the pictures to the leather behind.

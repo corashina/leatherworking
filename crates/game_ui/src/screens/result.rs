@@ -41,7 +41,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        p.spawn((Node::default(), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((column(4.0), Pickable::IGNORE)).with_children(|p| {
             let title = match &result.exercise {
                 Some(_) => result.item.clone(),
                 None => format!("Your {} is finished", result.item.to_lowercase()),
@@ -51,6 +51,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             // Large text needs the space for the item.
             font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
             p.spawn((text, font, color, shadow, Pickable::IGNORE));
+            things(p, v);
         });
         if result.picture.is_some() {
             let mut picture =
@@ -207,6 +208,27 @@ fn goals(p: &mut ChildSpawnerCommands, theme: &Theme, stars: &[Star]) {
             super::choose::goal(p, one, Ground::Dark, text);
         }
     });
+}
+
+/// The new things of the workshop, or how many stars the next one needs.
+fn things(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    if v.level_result.id.is_none() {
+        return;
+    }
+    let new = &v.level_result.new_things;
+    if !new.is_empty() {
+        let line = format!("New in your workshop: {}", names(new));
+        let gold = theme.palette.gold;
+        p.spawn((
+            theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, line),
+            Pickable::IGNORE,
+            Enter::new(Way::Pop, FIRST_STAR + NEXT_STAR * 3.0),
+        ));
+    } else if let Some(thing) = v.levels.next_thing() {
+        let line = super::choose::missing_stars(thing, v.levels.earned());
+        p.spawn((theme.light_text(TextStyle::Body, line), Pickable::IGNORE));
+    }
 }
 
 /// Papers below the item: what to practise, and what the player gets.

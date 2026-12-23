@@ -704,3 +704,54 @@ fn an_exercise_starts_and_can_be_done_again() {
     click(&mut app, "Other exercises");
     assert_eq!(screens(&app).place(), Place::Exercises);
 }
+
+#[test]
+fn a_tool_can_show_its_name_only_under_the_mouse() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    let is_visible = |app: &mut App, name: &str| {
+        let mut texts = app.world_mut().query::<(&Text, &ComputedNode)>();
+        texts.iter(app.world()).any(|(text, node)| text.0 == name && !node.is_empty())
+    };
+    assert!(is_visible(&mut app, "Tool 2"));
+    app.world_mut().resource_mut::<guide::GuideView>().names_on_mouse = true;
+    settle(&mut app);
+    assert!(!is_visible(&mut app, "Tool 2"));
+    rest_on(&mut app, "tool 2");
+    assert!(is_visible(&mut app, "Tool 2") && !is_visible(&mut app, "Tool 3"));
+    app.world_mut().resource_mut::<guide::GuideView>().tools[2].state = guide::ToolState::Shown;
+    settle(&mut app);
+    assert!(is_visible(&mut app, "Tool 3"), "the player must take this tool");
+}
+
+#[test]
+fn stars_bring_things_into_the_workshop() {
+    let stars = |earned: usize| {
+        let star = |i| guide::Star { goal: String::new(), earned: i < earned };
+        (0..3).map(star).collect()
+    };
+    let level = guide::LevelView { id: "fob".into(), stars: stars(2), ..default() };
+    let thing = |stars, name: &str| guide::Thing { name: name.into(), stars };
+    let levels = guide::Levels {
+        groups: vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }],
+        things: vec![thing(2, "a plant"), thing(3, "a mug")],
+        ..default()
+    };
+    let mut app = game();
+    app.insert_resource(levels);
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    let has = |app: &mut App, line: &str| {
+        app.world_mut().query::<&Text>().iter(app.world()).any(|text| text.0 == line)
+    };
+    assert!(has(&mut app, "1 more star brings a mug to your workshop."));
+    app.insert_resource(guide::LevelResult {
+        id: Some("fob".into()),
+        new_things: vec!["a plant".into()],
+        ..default()
+    });
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    assert!(has(&mut app, "New in your workshop: a plant"));
+}

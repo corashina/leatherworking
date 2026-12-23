@@ -18,6 +18,7 @@ mod show_me;
 mod test_hook;
 #[cfg(test)]
 mod tests;
+mod things;
 mod tool_help;
 mod trade;
 mod views;

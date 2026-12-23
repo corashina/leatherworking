@@ -17,7 +17,7 @@ use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
 use crate::flow::FlowSet;
-use crate::levels::{Progress, Special, is_level, special};
+use crate::levels::{Progress, Special, is_level, special, tier};
 use crate::show_me::ShowMe;
 use crate::trade::OnBench;
 use crate::views::task;
@@ -284,6 +284,8 @@ fn show_guide(
         all: amount.all,
         unit: amount.unit.word().into(),
         tools: work.tray().into_iter().enumerate().map(slot).collect(),
+        // The player knows the tools after the first group.
+        names_on_mouse: tier(work.item()) > 1,
         fingers: work.tool().is_none(),
         wrong: tries.line.clone(),
         bubble: (settings.first_help && progress.is_learning(step.action.kind()))

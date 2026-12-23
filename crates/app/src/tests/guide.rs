@@ -4,7 +4,7 @@ use craft::ecs::{HeldTool, Picked};
 use game_ui::guide::{
     Anchor, GuideView, LevelResult, Levels, NextPlace, StepResult, StepState, ToolState,
 };
-use leather_core::ecs::Example;
+use leather_core::ecs::{Example, RoomThings};
 use leather_data::StepKind;
 
 use super::trade::{CAREFUL, make, sell, shop_game};
@@ -106,6 +106,7 @@ fn each_step_gives_a_score() {
 #[test]
 fn a_finished_level_gives_stars_and_opens_the_next_group() {
     let mut app = game_with_levels();
+    app.world_mut().resource_mut::<Stages>().things = true;
     let groups = &levels(&app).groups;
     assert_eq!(groups.len(), 6);
     assert_eq!(groups.iter().map(|g| g.levels.len()).sum::<usize>(), crate::views::ITEMS.len());
@@ -118,6 +119,9 @@ fn a_finished_level_gives_stars_and_opens_the_next_group() {
     let result = app.world().resource::<LevelResult>().clone();
     assert_eq!((result.id.as_deref(), result.new_stars), (Some("key_fob"), 3), "{result:?}");
     assert_eq!((result.best_before, result.opened.len()), (None, 0));
+    assert_eq!(result.new_things, ["a small plant"]);
+    assert_eq!(app.world().resource::<RoomThings>().0, ["small_plant"]);
+    assert_eq!(levels(&app).next_thing().unwrap().name, "a mug");
     assert_eq!(result.next.as_deref(), Some("bookmark"));
 
     finish_item(&mut app, "bookmark", Player::PERFECT);
@@ -127,7 +131,10 @@ fn a_finished_level_gives_stars_and_opens_the_next_group() {
 
     // The stars stay after a restart, and a worse item does not remove them.
     let mut app = restart(app);
-    app.world_mut().resource_mut::<Stages>().levels = true;
+    let mut stages = app.world_mut().resource_mut::<Stages>();
+    (stages.levels, stages.things) = (true, true);
+    settle(&mut app);
+    assert_eq!(app.world().resource::<RoomThings>().0, ["small_plant"]);
     go(&mut app, Place::Choose);
     assert!(levels(&app).groups[1].locked.is_none());
     assert_eq!(app.world().resource::<Catalog>().item("card_holder").unwrap().locked, None);
@@ -136,6 +143,17 @@ fn a_finished_level_gives_stars_and_opens_the_next_group() {
     assert!(!result.stars[1].earned && result.new_stars == 0, "{result:?}");
     assert!(result.best_before.unwrap() >= 95);
     assert_eq!(levels(&app).groups[0].levels[0].earned(), 3);
+}
+
+#[test]
+fn the_names_of_the_tools_always_show_only_in_the_first_group() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    assert!(!view(&app).names_on_mouse);
+    finish_item(&mut app, "key_fob", Player::PERFECT);
+    finish_item(&mut app, "bookmark", Player::PERFECT);
+    start(&mut app, "card_holder", "veg_tan");
+    assert!(view(&app).names_on_mouse);
 }
 
 #[test]
