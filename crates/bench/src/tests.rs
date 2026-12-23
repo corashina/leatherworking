@@ -817,6 +817,30 @@ fn a_pattern_beside_the_leather_goes_back_to_its_good_place() {
     assert!(g.work().off_sheet().is_empty() && g.work().can_go_next());
 }
 
+/// A pattern lies on the good place of a different pattern. Clicks at the places that the game shows
+/// put all patterns in order.
+#[test]
+fn a_click_sends_back_a_pattern_that_is_in_the_way() {
+    let mut g = Game::at("card_holder", "veg_tan", StepKind::ChooseLeather);
+    let sheet = g.work().sheet();
+    let (first, last) = (&sheet.pieces[0], sheet.pieces.last().unwrap());
+    let wrong = Gesture::Place { piece: first.piece.clone(), at: last.at, turn_deg: 0.0 };
+    g.0.world_mut().write_message(CraftInput(wrong));
+    g.frames(2);
+    assert!(g.work().is_in_the_way(&sheet, &first.piece));
+    for _ in 0..2 * sheet.pieces.len() {
+        let Some(at) = g.work().open_pattern(&sheet) else { break };
+        g.point(at);
+        g.press();
+        g.frames(1);
+        g.release();
+        g.frames(1);
+    }
+    assert!(g.work().can_go_next());
+    let placed = g.work().placed();
+    assert_eq!(placed.iter().find(|(id, ..)| *id == first.piece).unwrap().1, first.at);
+}
+
 #[test]
 fn a_click_gets_a_pattern_of_an_old_save_that_is_beside_the_leather() {
     let mut work = ItemWork::start("bookmark", "carpincho", "AB").unwrap();

@@ -4,6 +4,8 @@ use leather_core::{Point, angle_along, path_length, point_along};
 use leather_data::{Sheet, StepKind};
 
 use crate::follow::{Stroke, cut_out, gaps};
+use crate::hide::overlap;
+use crate::log::PlaceLog;
 use crate::plan::{HitTool, Plan, PullOn, PullRow};
 use crate::target::{HitTarget, OpenPlace};
 use crate::view::stitch_ends;
@@ -198,13 +200,43 @@ impl ItemWork {
     }
 
     /// The good place of the next pattern in the layout step. The centre of the sheet is 0,0.
-    /// `sheet` is `ItemWork::sheet`. `None` for the other steps, and when all patterns are there.
+    /// `sheet` is `ItemWork::sheet`. On a sheet of the player, a pattern that is in the way comes
+    /// after all patterns are there. `None` for the other steps, and when nothing is left to do.
     pub fn open_pattern(&self, sheet: &Sheet) -> Option<Point> {
         let Plan::Place(_) = &*self.plan()? else { return None };
         let (off, places) = (self.off_sheet(), &self.current().places);
         let lies = |id: &str| places.iter().any(|p| p.piece == id) && !off.contains(&id);
-        let next = sheet.pieces.iter().find(|p| !p.mirrored && !lies(&p.piece))?;
-        Some(Point { x: next.at.x - sheet.width_mm / 2.0, y: next.at.y - sheet.height_mm / 2.0 })
+        let next = sheet.pieces.iter().find(|p| !p.mirrored && !lies(&p.piece)).map(|p| p.at);
+        let next = next.or_else(|| {
+            let mut own = places.iter().filter(|_| self.hide().is_some());
+            own.find(|p| self.is_in_the_way(sheet, &p.piece)).map(|p| p.at)
+        })?;
+        Some(Point { x: next.x - sheet.width_mm / 2.0, y: next.y - sheet.height_mm / 2.0 })
+    }
+
+    /// True when this pattern lies on a different pattern, on the good place of a pattern that is
+    /// not on the sheet yet, or not on free leather.
+    pub fn is_in_the_way(&self, sheet: &Sheet, piece: &str) -> bool {
+        let (job, places) = (self.job(), &self.current().places);
+        let lies = |id: &str| places.iter().find(|p| p.piece == id);
+        let outline = |place: &PlaceLog| {
+            Some(place.on_sheet(job.cut_outline(job.piece(&place.piece)?))).filter(|o| o.len() > 2)
+        };
+        // A piece of another leather lies beside the sheet.
+        if !sheet.pieces.iter().any(|p| p.piece == piece) {
+            return false;
+        }
+        let Some(own) = lies(piece).and_then(outline) else { return false };
+        if self.off_sheet().contains(&piece) || self.hide().is_some_and(|hide| hide.is_off(&own)) {
+            return true;
+        }
+        let others = sheet.pieces.iter().filter(|p| p.piece != piece && !p.mirrored);
+        let mut others = others.filter_map(|p| {
+            let turn_deg = if p.turned { 90.0 } else { 0.0 };
+            let good = PlaceLog { piece: p.piece.clone(), at: p.at, turn_deg, scale: 1.0 };
+            outline(lies(&p.piece).unwrap_or(&good))
+        });
+        others.any(|other| overlap(&own, &other))
     }
 
     fn next_on_line(&self, plan: &Plan) -> Option<HitTarget> {
