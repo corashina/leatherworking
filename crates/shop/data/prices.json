@@ -63,7 +63,7 @@
     "card_holder": 40, "coin_pouch": 42, "glasses_case": 55, "phone_sleeve": 58, "drawstring_pouch": 45, "valet_tray": 65, "passport_cover": 60,
     "folding_wallet": 120, "belt": 130, "dog_lead": 115, "braided_bracelet": 88, "watch_strap": 75, "notebook_cover": 120, "mate_cup_cover": 85, "polishing_mitt": 95,
     "zip_wallet": 220, "clutch": 240, "shoulder_bag": 340, "knife_sheath": 180, "belt_pouch": 190, "tool_roll": 230, "rawhide_key_ring": 130, "dog_collar": 160,
-    "tote": 650, "flap_purse": 560, "satchel": 800, "backpack": 1000, "travel_bag": 1200,
+    "tote": 650, "flap_purse": 560, "satchel": 800, "apron": 1150, "backpack": 1000, "travel_bag": 1200,
     "gloves": 700, "vest": 1300, "ankle_boots": 1500, "jacket": 2800
   },
   "tools": {

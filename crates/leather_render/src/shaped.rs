@@ -432,6 +432,36 @@ fn ring(from: f32, to: f32, ends: [f32; 2], thick: f32) -> Wrap {
     Wrap((0..=count).map(stand).collect())
 }
 
+/// A strap along x that turns over an edge and comes back above itself.
+fn turned_over(edge: f32, ends: [f32; 2], thick: f32) -> Wrap {
+    const FREE_MM: f32 = 12.0;
+    const RADIUS_MM: f32 = 9.0;
+    /// The caps of the rivets are below the strap.
+    const CAP_MM: f32 = 2.5;
+    const DOWN_MM: f32 = 60.0;
+    let start = edge + FREE_MM;
+    let low = 2.0 * thick + CAP_MM;
+    let at = |x: f32| {
+        let on = x - start;
+        let angle = (on / RADIUS_MM).clamp(0.0, PI);
+        let back = (on - PI * RADIUS_MM).max(0.0);
+        let part = (back / DOWN_MM).min(1.0);
+        let down = (2.0 * RADIUS_MM - low) * part * part * (3.0 - 2.0 * part);
+        let up = RADIUS_MM * (1.0 - angle.cos()) - down;
+        Vec3::new(start + on.min(0.0) + RADIUS_MM * angle.sin() - back, up, 0.0)
+    };
+    const STEP_MM: f32 = 2.0;
+    let count = ((ends[1] - ends[0]) / STEP_MM).ceil().max(1.0) as usize;
+    let stand = |i: usize| {
+        let x = ends[0] + (ends[1] - ends[0]) * i as f32 / count as f32;
+        let ahead = (at(x + 0.5) - at(x - 0.5)).normalize_or(Vec3::X);
+        let out = Vec3::Z.cross(ahead);
+        let turn = Quat::from_mat3(&Mat3::from_cols(ahead, out, Vec3::Z));
+        Stand { x, at: at(x), turn }
+    };
+    Wrap((0..=count).map(stand).collect())
+}
+
 /// Gives the finished item its form. `fitted` has the parts that hang in folds.
 pub fn close(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mut Vec<Fitted>) {
     let Some(closed) = job.item.closed.as_ref().filter(|_| work.step().is_none()) else { return };
@@ -488,6 +518,19 @@ pub fn close(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mu
             for drawing in group.iter_mut() {
                 let to = own.inverse() * drawing.place;
                 drawing.extra.form.wrap(mm(to), wrap.clone());
+            }
+        }
+        Closed::Straps { pieces } => {
+            let Some(base) = find(&job.item.base) else { return };
+            let (_, high) = leather_data::shape::bounds(&group[base].view.outline);
+            let top = mm(group[base].place) * Vec3::new(0.0, 0.0, -high.y);
+            let straps: Vec<usize> = pieces.iter().filter_map(|id| find(id)).collect();
+            for strap in straps {
+                let (low, high) = leather_data::shape::bounds(&group[strap].view.outline);
+                let edge = (mm(group[strap].place).inverse() * top).x;
+                let thick = group[strap].view.thickness_mm;
+                let wrap = turned_over(edge, [low.x, high.x], thick);
+                group[strap].extra.form.wrap(Isometry3d::IDENTITY, wrap);
             }
         }
         Closed::Tray { piece, base_mm } => {

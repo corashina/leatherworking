@@ -125,7 +125,8 @@ impl MadeItem {
 }
 
 /// These items get their form here. All others come from `leather_render`.
-const FOLLOWS_BODY: [&str; 6] = ["belt", "watch_strap", "vest", "jacket", "gloves", "ankle_boots"];
+const FOLLOWS_BODY: [&str; 7] =
+    ["belt", "watch_strap", "vest", "jacket", "gloves", "ankle_boots", "apron"];
 
 /// From 0 at `from` to 1 at `to`, without a corner.
 fn smooth(from: f32, to: f32, x: f32) -> f32 {

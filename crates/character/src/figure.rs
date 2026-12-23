@@ -186,7 +186,7 @@ impl Maker {
         let has = |id: &str| items.iter().any(|item| item.item == id);
         let over = Over {
             belt: has("belt"),
-            garment: has("vest") || has("jacket"),
+            garment: has("vest") || has("jacket") || has("apron"),
             boots: has("ankle_boots"),
             gloves: has("gloves"),
         };

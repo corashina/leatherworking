@@ -1,5 +1,5 @@
 use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
-use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, StepKind, StitchKind};
+use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, Step, StepKind, StitchKind};
 
 use crate::log::{State, StepLog};
 use crate::parts::{Work, parts};
@@ -34,6 +34,8 @@ pub struct PieceView {
     pub edge_finish: Vec<EdgeState>,
     /// The letters so far, their centre, their angle in radians and their depth, 0..=1.
     pub stamp: Option<(String, Point, f32, f32)>,
+    /// The letters are gold foil.
+    pub is_foil: bool,
     /// The line of the knife and the new thickness at the edge.
     pub skived: Vec<(Vec<Point>, f32)>,
     /// Water before a shape is made, and its pressure. Empty when the leather is dry again.
@@ -60,6 +62,11 @@ pub struct EdgeState {
     /// Where the work is: equal parts of `path`, from its start. Each number is 0..=1.
     pub sanded_parts: Vec<f32>,
     pub finished_parts: Vec<f32>,
+}
+
+/// A hot tool presses foil. It does not need water.
+pub fn is_foil(step: &Step) -> bool {
+    step.tools.iter().any(|tool| tool == "hot_foil_tool")
 }
 
 impl ItemWork {
@@ -188,6 +195,7 @@ impl ItemWork {
                             ) {
                                 let letters = self.initials.chars().take(count).collect();
                                 view.stamp = Some((letters, Point { x, y }, angle, force));
+                                view.is_foil = is_foil(step);
                             }
                         }
                         Action::PunchSeam { seams } => {

@@ -78,6 +78,7 @@ Folds and seams close most items. The field `closed` closes the others:
 | `tray` | The sides of `piece` go up around a base of `base_mm`. Its corners are pinched |
 | `gathered` | The lace `lace` pulls the holes of the disc `piece` together |
 | `ring` | The strap `piece` closes to a ring. Its two `holes` meet |
+| `straps` | The long straps `pieces` turn over the top edge and lie on the item |
 
 A fitting with hardware `leather_lace_...` goes through its holes in sequence, down and up. One hit pulls it through one hole.
 A seam of the kind `lace` goes around the edge. The game draws a leather lace in place of the thread.

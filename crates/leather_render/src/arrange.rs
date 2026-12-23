@@ -2,7 +2,7 @@
 //! glued to it above and below it, all other pieces in columns at its sides.
 
 use bevy::prelude::*;
-use craft::{EdgeState, ItemWork, PieceView, Target, surface_reach_mm};
+use craft::{EdgeState, ItemWork, PieceView, Target, is_foil, surface_reach_mm};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{
@@ -694,6 +694,7 @@ pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, 
     }
     // The player wets the leather before the stamps.
     if kind == Some(StepKind::Stamp)
+        && !work.step().is_some_and(is_foil)
         && let Target::Hits(hits) = work.target()
     {
         extra.wet = hits.iter().filter(|h| h.piece == piece.id).map(|h| (h.at, 9.0)).collect();

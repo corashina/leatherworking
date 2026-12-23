@@ -168,6 +168,8 @@ struct Marks {
     inside: f32,
     press: f32,
     line: f32,
+    // Gold foil in a letter.
+    foil: f32,
     // Near the line of a fold.
     fold: f32,
     // Distance to the nearest edge with work on it, then its state: finish, sanded, bevelled, finished.
@@ -234,6 +236,7 @@ fn work_marks(p: vec2<f32>) -> Marks {
             let deep = 1.0 - smoothstep(0.28, 0.55, line_distance(p, mark));
             out.press = max(out.press, deep * (0.5 + 0.5 * more.y));
             out.height = min(out.height, -0.22 * deep * (0.4 + 0.6 * more.y));
+            out.foil = max(out.foil, deep * more.z);
         } else if kind == 5u {
             // The line of a fold.
             let d = line_distance(p, mark);
@@ -456,6 +459,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             shine = mix(shine, 0.06, drop.z);
             color *= 1.0 - drop.z * (0.12 + 0.30 * drop.w);
         }
+        color = mix(color, vec3<f32>(0.86, 0.60, 0.20), m0.foil);
+        pbr.material.metallic = m0.foil;
+        shine = mix(shine, 0.36, m0.foil);
         pbr.material.perceptual_roughness = shine;
         pbr.material.base_color = vec4<f32>(color, 1.0);
         pbr.material.reflectance = vec3<f32>(mix(shows, 0.55, on.glue) * (1.0 - inside) * (1.0 - 0.55 * params.nap));
