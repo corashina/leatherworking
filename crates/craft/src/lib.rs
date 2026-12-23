@@ -11,8 +11,10 @@
 //! All lengths are in mm. Gestures and targets are in the space of `ItemWork::active_piece`:
 //! its centre is 0,0, +y is up and the grain side is up. Only `Place` uses the space of the hide.
 
+mod beside;
 mod carve;
 mod check;
+mod corner;
 mod cover;
 mod feedback;
 mod follow;
@@ -32,6 +34,7 @@ mod target;
 mod view;
 mod work;
 
+pub use beside::MAX_LINE_ERROR_MM;
 pub use carve::{Carving, GROUND_REACH_MM};
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use follow::LINE_REACH_MM;
@@ -41,7 +44,7 @@ pub use hide::*;
 pub use later::slits;
 pub use parts::{Part, Work, parts as parts_of};
 pub use plan::surface_reach_mm;
-pub use score::PartScores;
+pub use score::{LINE_ERROR_FOR_0_MM, PartScores};
 pub use target::*;
 pub use view::*;
 pub use work::*;

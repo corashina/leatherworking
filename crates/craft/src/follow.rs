@@ -2,14 +2,16 @@
 //!
 //! The player can start at any place on a line, go in the two directions, stop, and continue at a
 //! different place. The record of a line is a list of parts. Parts that meet become one part.
+//!
+//! The record does not copy each small movement of the hand. The tool has a distance from the line,
+//! and this distance changes slowly while the tool goes on. See `beside.rs`. So a record is always
+//! a clean line: a careless hand gives a cut at the wrong place, but not a rough edge.
 
 use std::f32::consts::PI;
 
-use leather_core::{
-    MAX_CUT_ERROR_MM, Point, angle_along, distance_to_path, nearest_on_path, path_length,
-    point_along,
-};
+use leather_core::{Point, distance_to_path, nearest_on_path, path_length, point_along};
 
+use crate::beside::{Beside, MAX_LINE_ERROR_MM};
 use crate::log::{PathLog, Points, exact, exact_point};
 use crate::target::PathTarget;
 
@@ -28,7 +30,7 @@ const SMALL_MM: f32 = 1.0;
 /// When the tool starts this near to the end of a line or of a part, it starts at that end.
 const SNAP_MM: f32 = 4.0;
 /// A smaller move changes nothing.
-const MIN_STEP_MM: f32 = 0.5;
+const MIN_STEP_MM: f32 = 0.1;
 /// A longer move is divided into parts of this length.
 const WALK_MM: f32 = 1.0;
 /// One part of a move cannot go farther than this along the line.
@@ -38,7 +40,18 @@ const CHANGE_MM: f32 = 0.5;
 /// A straight part of the record needs only one point in this length.
 const MAX_GAP_MM: f32 = 5.0;
 /// A point nearer to the straight line than this is not needed.
-const STRAIGHT_MM: f32 = 0.03;
+const STRAIGHT_MM: f32 = 0.02;
+/// Two points nearer than this are one point.
+const SAME_MM: f32 = 0.025;
+/// The line does not go back by less than this.
+const BACK_MM: f32 = 0.3;
+/// The distance from the line follows the hand over about two times this length. So the tremble of
+/// a hand does not show, but a hand that stays beside the line does.
+const STEADY_MM: f32 = 5.0;
+/// The tool turns around only after it goes back this far.
+const TURN_MM: f32 = 2.0;
+/// The direction of the tool is the direction of the line over this length to each side.
+const AHEAD_MM: f32 = 1.5;
 
 /// The tool on a line, from the start of a stroke.
 #[derive(Clone, Copy, Debug)]
@@ -49,19 +62,29 @@ pub struct Stroke {
     pub mm: f32,
     /// False: the tool goes to the start of the target.
     pub forward: bool,
-    /// The place of the tool without a limit.
+    /// The place of the hand.
     raw: Point,
-    /// The place that the record gets.
-    at: Point,
+    /// The distance from the target. More than 0: to its left.
+    side_mm: f32,
+    /// The change of `side_mm` for each mm along the target.
+    slope: f32,
     /// The tool can go only in the direction of `forward`.
     one_way: bool,
+    /// The tool points to the start of the target.
+    points_back: bool,
+    /// How far the tool went against its direction.
+    against_mm: f32,
 }
 
 impl Stroke {
     /// The place of the tool, and the direction of the work.
     pub fn place(&self, paths: &[PathTarget]) -> (Point, f32) {
-        let angle_rad = angle_along(&paths[self.path].path, self.mm);
-        (self.at, if self.forward { angle_rad } else { angle_rad + PI })
+        let line = Beside::new(&paths[self.path]);
+        let angle_rad = line.direction(self.mm, AHEAD_MM);
+        (
+            line.tool_at(self.mm, self.side_mm),
+            if self.points_back { angle_rad + PI } else { angle_rad },
+        )
     }
 }
 
@@ -265,14 +288,15 @@ fn step(
         return start(logs, stroke, paths, lines, raw);
     };
     let path = &paths[old.path];
-    let length = path_length(&path.path);
-    let Some((distance, mm, at)) = project(path, length, &old, raw) else { return false };
+    let line = Beside::new(path);
+    let length = line.length;
+    let Some((distance, mm)) = project(path, length, &old, raw) else { return false };
     if distance > LINE_REACH_MM {
         *stroke = None;
         return false;
     }
     let at_end = !path.closed && (mm < 0.01 || mm > length - 0.01);
-    if at_end || is_covered(logs, old.path, mm.rem_euclid(length)) {
+    if at_end || is_covered(logs, old.path, line.wrap(mm)) {
         let others = lines.iter().filter(|i| **i != old.path);
         let nearer = others
             .filter(|i| !is_line_done(logs, paths, **i))
@@ -283,21 +307,50 @@ fn step(
         }
     }
     let forward = if mm == old.mm { old.forward } else { mm > old.mm };
-    let mut mark = |a: (f32, Point), b: (f32, Point)| {
+    let mut new = Stroke { mm: line.wrap(mm), forward, raw, ..old };
+    new.steer((mm - old.mm).abs(), line.side_of(raw, new.mm));
+    let side_mm = line.permitted(new.mm, new.side_mm, &ends(logs, old.path, &line));
+    if side_mm != new.side_mm {
+        (new.side_mm, new.slope) = (side_mm, 0.0);
+    }
+    if (mm < old.mm) != old.points_back && mm != old.mm {
+        new.against_mm += (mm - old.mm).abs();
+        if new.against_mm > TURN_MM {
+            (new.points_back, new.against_mm) = (!old.points_back, 0.0);
+        }
+    } else {
+        new.against_mm = 0.0;
+    }
+    let mut mark = |a: (f32, f32), b: (f32, f32)| {
         let (low, high) = if a.0 <= b.0 { (a, b) } else { (b, a) };
-        work(logs, old.path, path, low, high)
+        work(logs, old.path, &line, low, high)
     };
+    let (from, to) = (old.side_mm, new.side_mm);
     // A closed line goes on over its start.
     let marked = if mm > length {
-        mark((old.mm, old.at), (length, at)) | mark((0.0, at), (mm - length, at))
+        mark((old.mm, from), (length, to)) | mark((0.0, to), (mm - length, to))
     } else if mm < 0.0 {
-        mark((old.mm, old.at), (0.0, at)) | mark((length, at), (mm + length, at))
+        mark((old.mm, from), (0.0, to)) | mark((length, to), (mm + length, to))
     } else {
-        mark((old.mm, old.at), (mm, at))
+        mark((old.mm, from), (mm, to))
     };
-    let mm = if (0.0..=length).contains(&mm) { mm } else { mm.rem_euclid(length) };
-    *stroke = Some(Stroke { mm, forward, raw, at, ..old });
+    *stroke = Some(new);
     marked
+}
+
+impl Stroke {
+    /// Moves the tool to the hand, which is `hand_mm` beside the line. It is a spring without
+    /// swing, over the length `moved_mm`. Without a movement along the line, nothing changes: a
+    /// tool in the leather cannot go to the side.
+    fn steer(&mut self, moved_mm: f32, hand_mm: f32) {
+        let hand_mm = hand_mm.clamp(-MAX_LINE_ERROR_MM, MAX_LINE_ERROR_MM);
+        // The slope is for the direction of the movement.
+        let away = self.side_mm - hand_mm;
+        let rate = self.slope + away / STEADY_MM;
+        let rest = (-moved_mm / STEADY_MM).exp();
+        self.side_mm = hand_mm + (away + rate * moved_mm) * rest;
+        self.slope = (self.slope - rate * moved_mm / STEADY_MM) * rest;
+    }
 }
 
 /// The tool goes down on the nearest line.
@@ -321,27 +374,59 @@ fn start(
     };
     let nearest = lines.iter().filter_map(near).min_by(|a, b| cost(a).total_cmp(&cost(b)));
     let Some((path, hit)) = nearest else { return false };
-    let (length, mm) = (length(path), hit.along_mm);
-    let at = limited(hit.at, hit.distance_mm, raw);
-    *stroke = Some(Stroke { path, mm, forward: true, raw, at, one_way: false });
-    let gaps = gaps(logs, path, length);
+    let (line, mm) = (Beside::new(&paths[path]), hit.along_mm);
+    let side_mm = line.permitted(mm, line.side_of(raw, mm), &ends(logs, path, &line));
+    *stroke = Some(Stroke {
+        path,
+        mm,
+        forward: true,
+        raw,
+        side_mm,
+        slope: 0.0,
+        one_way: false,
+        points_back: false,
+        // The first small movement shows the direction.
+        against_mm: TURN_MM - 0.5,
+    });
+    let gaps = gaps(logs, path, line.length);
     let Some((low, high)) = gaps.into_iter().find(|gap| gap.0 <= mm && mm <= gap.1) else {
         return false;
     };
-    let snap = SNAP_MM.min(length / 4.0);
+    let snap = SNAP_MM.min(line.length / 4.0);
     let from = if mm - low <= snap { low } else { mm };
     let to = if high - mm <= snap { high } else { mm };
-    add(logs, path, &paths[path], (from, to), &[at]);
+    let (before, after) = (end_at(logs, path, &line, from), end_at(logs, path, &line, to));
+    let mut points = Vec::new();
+    points.extend(line.points((from, before.unwrap_or(side_mm)), (mm, side_mm)));
+    points.extend(line.points((mm, side_mm), (to, after.unwrap_or(side_mm))));
+    add(logs, path, &line, (from, to), points);
     true
 }
 
-/// Adds the parts between two places that have no work yet. True: there was such a part.
+/// The ends of all parts of a line: the place along the line, and the distance from it.
+fn ends(logs: &[PathLog], path: usize, line: &Beside) -> Vec<(f32, f32)> {
+    let parts = logs.iter().filter(|l| l.path == path);
+    let ends = parts.flat_map(|l| {
+        let end = |mm: f32, p: Option<&Point>| p.map(|p| (mm, line.side_of(*p, mm)));
+        [end(l.from, l.points.0.first()), end(l.mm, l.points.0.last())]
+    });
+    ends.flatten().collect()
+}
+
+/// The distance from the line at the end of a part that is at `mm`.
+fn end_at(logs: &[PathLog], path: usize, line: &Beside, mm: f32) -> Option<f32> {
+    let all = ends(logs, path, line);
+    all.into_iter().find(|end| line.is_same(end.0, mm)).map(|end| end.1)
+}
+
+/// Adds the parts between two places that have no work yet. A place has its position along the line
+/// and its distance from the line. True: there was such a part.
 fn work(
     logs: &mut Vec<PathLog>,
     path: usize,
-    target: &PathTarget,
-    low: (f32, Point),
-    high: (f32, Point),
+    line: &Beside,
+    low: (f32, f32),
+    high: (f32, f32),
 ) -> bool {
     let mut done: Vec<_> = logs.iter().filter(|l| l.path == path).map(|l| (l.from, l.mm)).collect();
     done.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -354,15 +439,11 @@ fn work(
     open.push((start, high.0));
     let mut marked = false;
     for (from, to) in open.into_iter().filter(|(from, to)| to - from > 0.005) {
-        let mut points = Vec::new();
-        // The part before this one already has its last point.
-        if from == low.0 && !is_covered(logs, path, from) {
-            points.push(low.1);
-        }
-        if to == high.0 && !is_covered(logs, path, to) {
-            points.push(high.1);
-        }
-        add(logs, path, target, (from, to), &points);
+        let (before, after) = (end_at(logs, path, line, from), end_at(logs, path, line, to));
+        let from_side = before.unwrap_or(if from == low.0 { low.1 } else { high.1 });
+        let to_side = after.unwrap_or(if to == high.0 { high.1 } else { low.1 });
+        let points = line.points((from, from_side), (to, to_side));
+        add(logs, path, line, (from, to), points);
         marked = true;
     }
     marked
@@ -377,11 +458,11 @@ fn is_covered(logs: &[PathLog], path: usize, mm: f32) -> bool {
 fn add(
     logs: &mut Vec<PathLog>,
     path: usize,
-    target: &PathTarget,
+    line: &Beside,
     (from, to): (f32, f32),
-    points: &[Point],
+    points: Vec<Point>,
 ) {
-    let length = path_length(&target.path);
+    let length = line.length;
     let join = join_mm(length);
     let mut part = PathLog { path, from: exact(from), mm: exact(to), points: Points::default() };
     let mut take = |is_beside: &dyn Fn(&PathLog) -> bool| {
@@ -390,53 +471,85 @@ fn add(
     };
     let before = take(&|l| l.from <= from && (from - l.mm).abs() <= join);
     let after = take(&|l| l.mm >= to && (l.from - to).abs() <= join);
-    // The exact places in a space that the player did not work on.
-    let space = |from: f32, to: f32| {
-        let exact = if to - from > SMALL_MM { cut_out(&target.path, from, to) } else { Vec::new() };
-        exact.into_iter().map(exact_point)
+    let side = |mm: f32, p: Option<&Point>| p.map(|p| line.side_of(*p, mm));
+    // The line goes on through a space that the player did not work on.
+    let space = |a: (f32, Option<f32>), b: (f32, Option<f32>)| match (a.1.or(b.1), b.1.or(a.1)) {
+        (Some(side_a), Some(side_b)) if b.0 - a.0 > SMALL_MM => {
+            line.points((a.0, side_a), (b.0, side_b))
+        }
+        _ => Vec::new(),
     };
+    let mut all = Vec::new();
     if let Some(before) = before {
-        (part.from, part.points) = (before.from, before.points);
-        space(before.mm, from).for_each(|p| push(&mut part.points.0, p));
+        let first = points.first().or(after.as_ref().and_then(|l| l.points.0.first()));
+        let end = (before.mm, side(before.mm, before.points.0.last()));
+        let space = space(end, (from, side(from, first)));
+        part.from = before.from;
         part.mm = part.mm.max(before.mm);
+        all = before.points.0;
+        space.into_iter().for_each(|p| push(&mut all, p));
     }
-    for p in points {
-        push(&mut part.points.0, exact_point(*p));
-    }
-    if let Some(after) = &after {
-        space(to, after.from).for_each(|p| push(&mut part.points.0, p));
-    }
+    points.into_iter().for_each(|p| push(&mut all, p));
     if let Some(after) = after {
+        let end = (after.from, side(after.from, after.points.0.first()));
+        let space = space((to, side(to, all.last())), end);
+        space.into_iter().for_each(|p| push(&mut all, p));
         part.mm = after.mm;
         let mut rest = after.points.0;
         // The new points are at the front of a long record. Only the first ones can be unnecessary.
-        if part.points.0.len() < rest.len() {
-            let mut front: Vec<Point> = part.points.0.into_iter().rev().collect();
+        if all.len() < rest.len() {
             rest.reverse();
-            for p in front.drain(..) {
-                push(&mut rest, p);
-            }
+            all.into_iter().rev().for_each(|p| push(&mut rest, p));
             rest.reverse();
-            part.points.0 = rest;
+            all = rest;
         } else {
-            rest.into_iter().for_each(|p| push(&mut part.points.0, p));
+            rest.into_iter().for_each(|p| push(&mut all, p));
         }
     }
-    if part.is_done(target) {
-        let (first, last) = (space(0.0, part.from), space(part.mm, length));
+    if all.is_empty() {
+        // The tool is so near to a corner that its place is not on the final line.
+        let middle = (from + to) / 2.0;
+        push(&mut all, line.tool_at(middle, 0.0));
+    }
+    if part.from <= join && part.mm >= length - join {
+        // The start and the end of a closed line are one place.
+        let sides = (side(part.from, all.first()), side(part.mm, all.last()));
+        let is_near = (part.from <= SMALL_MM, part.mm >= length - SMALL_MM);
+        let middle = sides.0.zip(sides.1).filter(|_| line.closed).map(|(a, b)| match is_near {
+            (true, _) => a,
+            (_, true) => b,
+            _ => (a + b) / 2.0,
+        });
         if part.from > SMALL_MM {
-            part.points.0.splice(0..0, first);
+            let first = space((0.0, middle), (part.from, sides.0));
+            all.reverse();
+            first.into_iter().rev().for_each(|p| push(&mut all, p));
+            all.reverse();
             part.from = 0.0;
         }
         if part.mm < length - SMALL_MM {
-            part.points.0.extend(last);
+            let last = space((part.mm, sides.1), (length, middle));
+            last.into_iter().for_each(|p| push(&mut all, p));
             part.mm = exact(length);
         }
     }
+    part.points.0 = all;
     logs.push(part);
 }
 
 fn push(points: &mut Vec<Point>, p: Point) {
+    let p = exact_point(p);
+    // Two parts that meet have the same place at their ends.
+    if points.last().is_some_and(|last| last.distance(p) <= SAME_MM) {
+        return;
+    }
+    // The place of a corner moves a little when the distance from the line changes.
+    if let [.., a, b] = points[..]
+        && b.distance(p) < BACK_MM
+        && (b.x - a.x) * (p.x - b.x) + (b.y - a.y) * (p.y - b.y) < 0.0
+    {
+        return;
+    }
     if let [.., a, b] = points[..]
         && a.distance(p) <= MAX_GAP_MM
         && distance_to_path(b, &[a, p]) <= STRAIGHT_MM
@@ -446,10 +559,9 @@ fn push(points: &mut Vec<Point>, p: Point) {
     points.push(p);
 }
 
-/// The nearest place on the part of the line around the tool. Gives its distance, its position along the
-/// line, and `p` moved to the largest permitted error or less. On a closed line the position can be
-/// less than 0 or more than the length.
-fn project(target: &PathTarget, length: f32, tool: &Stroke, p: Point) -> Option<(f32, f32, Point)> {
+/// The nearest place on the part of the line around the tool. Gives its distance and its position
+/// along the line. On a closed line the position can be less than 0 or more than the length.
+fn project(target: &PathTarget, length: f32, tool: &Stroke, p: Point) -> Option<(f32, f32)> {
     // The end of a small ring is near its start. The tool must go around it.
     let ends = target.path[0].distance(target.path[target.path.len() - 1]);
     let is_ring = ends < length / 2.0;
@@ -458,7 +570,7 @@ fn project(target: &PathTarget, length: f32, tool: &Stroke, p: Point) -> Option<
     if tool.one_way {
         (from, to) = if tool.forward { (tool.mm, to) } else { (from, tool.mm) };
     }
-    let mut best: Option<(f32, f32, Point)> = None;
+    let mut best: Option<(f32, f32)> = None;
     let turns: &[f32] = if target.closed { &[0.0, -1.0, 1.0] } else { &[0.0] };
     for turn in turns {
         let mut start = turn * length;
@@ -472,17 +584,11 @@ fn project(target: &PathTarget, length: f32, tool: &Stroke, p: Point) -> Option<
                 let at = |mm: f32| pair[0].lerp(pair[1], (mm - start) / part);
                 let hit = nearest_on_path(p, &[at(low), at(high)])?;
                 if best.is_none_or(|b| hit.distance_mm < b.0) {
-                    best = Some((hit.distance_mm, low + hit.along_mm, hit.at));
+                    best = Some((hit.distance_mm, low + hit.along_mm));
                 }
             }
             start += part;
         }
     }
-    let (distance, mm, at) = best?;
-    Some((distance, mm, limited(at, distance, p)))
-}
-
-/// `p` at the largest permitted distance from the place `at` on the line, or nearer.
-fn limited(at: Point, distance: f32, p: Point) -> Point {
-    at.lerp(p, (MAX_CUT_ERROR_MM / distance.max(1e-6)).min(1.0))
+    best
 }

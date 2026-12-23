@@ -6,6 +6,7 @@ use leather_core::{Point, SLIT_SLANT_RAD};
 use leather_data::shape::bounds;
 use leather_data::{Action, EdgeSpan, Fitting, Ground, Job, Space, StampWhat, Step};
 
+use crate::beside::measure_space;
 use crate::carve;
 use crate::later;
 use crate::log::PlaceLog;
@@ -320,6 +321,7 @@ fn outlines(job: &Job<'static>, pieces: &[String]) -> Option<Vec<PathTarget>> {
             paths.push(PathTarget::new(id, path));
         }
     }
+    measure_space(&mut paths);
     Some(paths)
 }
 

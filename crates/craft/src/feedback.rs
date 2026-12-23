@@ -5,14 +5,14 @@
 use std::f32::consts::{FRAC_PI_4, PI, TAU};
 
 use leather_core::{
-    HOLE_ERROR_FOR_0_MM, MAX_CUT_ERROR_MM, Point, SLIT_SLANT_RAD, TENSION_ERROR_FOR_0,
-    distance_to_path, nearest_on_path, polygon_contains,
+    HOLE_ERROR_FOR_0_MM, Point, SLIT_SLANT_RAD, TENSION_ERROR_FOR_0, distance_to_path,
+    nearest_on_path, polygon_contains,
 };
 use leather_data::{Job, StepKind, catalog};
 
 use crate::log::{CoverLog, HitMark, PathLog, StepLog};
 use crate::plan::{HitTool, Plan, PullOn, PullRow, Shape};
-use crate::score::{PartScores, mean, open, step_score};
+use crate::score::{LINE_ERROR_FOR_0_MM, PartScores, mean, open, step_score};
 use crate::target::{HitTarget, PathTarget};
 use crate::view::stitch_ends;
 use crate::work::ItemWork;
@@ -211,7 +211,7 @@ fn lines(job: &Job, kind: StepKind, paths: &[PathTarget], log: &StepLog) -> Vec<
     let average = mean(all().map(|s| s.error_mm.abs())).unwrap_or(0.0);
     let sway = mean(all().map(|s| (s.error_mm - offset).abs())).unwrap_or(0.0);
     let most = all().map(|s| s.error_mm.abs()).fold(0.0, f32::max);
-    let points = |mm: f32| (100.0 * mm / MAX_CUT_ERROR_MM).min(100.0);
+    let points = |mm: f32| (100.0 * mm / LINE_ERROR_FOR_0_MM).min(100.0);
 
     let limit = if most > LINE_ERROR_MM { LINE_ERROR_MM } else { most * 0.6 };
     let mut found: Vec<(f32, Mark)> = Vec::new();

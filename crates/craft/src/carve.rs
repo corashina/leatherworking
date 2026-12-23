@@ -21,7 +21,7 @@ const WET_MM: f32 = 3.0;
 /// The player can finish the lines after this many good ones.
 const GOOD_LINES: usize = 3;
 /// The largest mean error of a good line.
-const GOOD_LINE_MM: f32 = 0.9;
+const GOOD_LINE_MM: f32 = 0.75;
 
 /// The marks of the tools on one piece.
 #[derive(Clone, Debug, Default, PartialEq)]
