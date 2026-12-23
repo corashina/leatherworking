@@ -6,6 +6,8 @@
 
 use bevy::prelude::*;
 
+use crate::action::UiAction;
+
 pub type Id = String;
 
 /// The items and leathers that the player can select.
@@ -15,6 +17,8 @@ pub struct Catalog {
     pub leathers: Vec<LeatherView>,
     /// The item and the leather that the player started. The player can continue this work.
     pub on_bench: Option<(Id, Id)>,
+    /// The item of the selected order, and one line about the order.
+    pub order: Option<(Id, String)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -148,6 +152,8 @@ pub struct ResultView {
     pub price: Option<u32>,
     /// The player cannot keep or sell a practice item.
     pub practice: bool,
+    /// What a customer pays for this item. `None` when no order fits.
+    pub order: Option<OrderOffer>,
     /// `None` when the 3D item itself is behind the screen.
     pub picture: Option<Handle<Image>>,
 }
@@ -253,6 +259,63 @@ pub struct Offer {
     pub price: u32,
     /// The player has this level or a better one.
     pub owned: bool,
+}
+
+/// The orders of the customers.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct OrdersView {
+    pub coins: u32,
+    /// The number of orders that the player completed.
+    pub done: usize,
+    pub orders: Vec<OrderView>,
+    /// What the customer says after a delivery.
+    pub thanks: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OrderView {
+    pub id: Id,
+    pub item: String,
+    pub picture: Option<Handle<Image>>,
+    /// For example `Rosa, baker`.
+    pub customer: String,
+    pub reason: String,
+    pub wishes: Vec<WishView>,
+    /// One line about the price.
+    pub price: String,
+    /// What the player must do first, for example buy a tool.
+    pub need: Option<String>,
+    /// The player makes this order now.
+    pub chosen: bool,
+    /// The best item that the player has for this order.
+    pub offer: Option<OrderOffer>,
+}
+
+/// What a customer pays for one item.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OrderOffer {
+    pub order: Id,
+    pub made: Id,
+    /// Only the name.
+    pub customer: String,
+    pub price: u32,
+    pub quality: u8,
+    pub wishes: Vec<WishView>,
+}
+
+impl OrderOffer {
+    pub fn action(&self) -> UiAction {
+        UiAction::GiveOrder { order: self.order.clone(), made: self.made.clone() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WishView {
+    pub text: String,
+    /// The price rises by this percentage.
+    pub bonus: u32,
+    /// `None` without an item.
+    pub met: Option<bool>,
 }
 
 /// One line for the player, for example when the save fails. `app` sets it.

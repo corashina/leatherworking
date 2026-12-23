@@ -83,6 +83,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     p.spawn(theme.text(TextStyle::Heading, format!("{price} coins")));
                 }
             });
+            if let Some(order) = &result.order {
+                p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
+                    let line = format!("{} pays {} coins", order.customer, order.price);
+                    p.spawn(theme.text(TextStyle::Heading, line));
+                    super::orders::wish_list(p, theme, &order.wishes);
+                });
+            }
             for part in &result.parts {
                 p.spawn(Node { flex_shrink: 0.0, ..column(5.0) }).with_children(|p| {
                     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() })
@@ -104,7 +111,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     button(p, theme, ButtonLook::Normal, "Leave").insert(Do::Go(Place::Choose));
                     return;
                 }
-                entry(ButtonLook::Main, "Put on shelf", UiAction::PutOnShelf);
+                let shelf_look = if let Some(order) = &result.order {
+                    entry(ButtonLook::Main, &format!("Give to {}", order.customer), order.action());
+                    ButtonLook::Normal
+                } else {
+                    ButtonLook::Main
+                };
+                entry(shelf_look, "Put on shelf", UiAction::PutOnShelf);
                 if result.price.is_some() && v.stages.shop {
                     entry(ButtonLook::Normal, "Sell", UiAction::Sell);
                 }

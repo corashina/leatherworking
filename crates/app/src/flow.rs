@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::{Change, Gesture, ItemWork, Refused};
-use game_ui::view::Notice;
+use game_ui::view::{Choice, Notice};
 use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
@@ -57,6 +57,7 @@ struct Game<'w, 's> {
     notice: ResMut<'w, Notice>,
     trade: Trade<'w>,
     settings: Res<'w, Settings>,
+    choice: ResMut<'w, Choice>,
 }
 
 impl Game<'_, '_> {
@@ -84,7 +85,8 @@ impl Game<'_, '_> {
 
     /// The same with the rules of the shop.
     fn start_job(&mut self, item: &str, leather: &str, mode: Mode) {
-        let initials = self.initials().to_owned();
+        let letters = self.trade.order_letters(&self.save.0, item, mode);
+        let initials = letters.clone().unwrap_or_else(|| self.initials().to_owned());
         let save = &mut self.save.0;
         match self.trade.start(save, item, leather, mode) {
             Ok(()) => {}
@@ -99,7 +101,11 @@ impl Game<'_, '_> {
             }
         }
         let (leather, _) = trade::read_leather_id(leather);
-        let saved = save::read_job(save, mode, &mut self.notice);
+        let mut saved = save::read_job(save, mode, &mut self.notice);
+        if let (Some(work), Some(letters)) = (&mut saved, &letters) {
+            // Letters that are already on the leather stay.
+            let _ = work.set_initials(letters);
+        }
         let mut on_sheet =
             |mut work: ItemWork| self.trade.lay_sheet(save, &mut work).then_some(work);
         let work = match saved.and_then(&mut on_sheet) {
@@ -205,6 +211,19 @@ fn act(
                 game.show_error(result);
             }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
+            UiAction::MakeOrder(id) => {
+                let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
+                game.show_error(result);
+            }
+            UiAction::PutBackOrder => game.trade.put_back_order(&mut game.save.0),
+            UiAction::RefuseOrder(id) => {
+                let result = game.trade.refuse_order(&mut game.save.0, id);
+                game.show_error(result);
+            }
+            UiAction::GiveOrder { order, made } => {
+                let result = game.trade.give_order(&mut game.save.0, order, made);
+                game.show_error(result);
+            }
         }
     }
 }

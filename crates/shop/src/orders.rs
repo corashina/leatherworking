@@ -153,10 +153,11 @@ impl Shop {
         order: u32,
         made: u32,
     ) -> Result<ShopEvent, ShopError> {
-        let OrderOffer { price, .. } = self.order_offer(catalog, order, made)?;
+        let OrderOffer { price, met } = self.order_offer(catalog, order, made)?;
         let customer = self.replace_order(catalog, order)?.customer;
         self.sell_to(made, price, Some(customer))?;
-        Ok(ShopEvent::Delivered { order, made, price })
+        let all_met = met.iter().all(|met| *met);
+        Ok(ShopEvent::Delivered { order, made, price, all_met })
     }
 
     /// Closes an order. A new one takes its place in the list.

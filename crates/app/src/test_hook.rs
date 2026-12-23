@@ -10,7 +10,7 @@
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
-//! | `go <choose, shelf, shop, photo or character>` | Leaves the bench. `photo` needs a finished item |
+//! | `go <choose, shelf, shop, orders, photo or character>` | Leaves the bench. `photo` needs a finished item |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
 
@@ -122,6 +122,7 @@ fn parse(text: &str) -> Option<Command> {
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
         ["go", "shop"] => Command::Go(Place::Shop),
+        ["go", "orders"] => Command::Go(Place::Orders),
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
         }

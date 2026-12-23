@@ -17,6 +17,8 @@ pub enum Place {
     Shop,
     /// Stage 3. The `character` crate gives the content.
     Character,
+    /// What the customers ask for. It opens with the shop.
+    Orders,
 }
 
 /// A panel above a full screen.

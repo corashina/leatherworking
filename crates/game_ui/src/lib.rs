@@ -74,6 +74,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<view::ToolBook>()
             .init_resource::<view::ResultView>()
             .init_resource::<view::Shelf>()
+            .init_resource::<view::OrdersView>()
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))

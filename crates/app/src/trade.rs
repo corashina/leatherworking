@@ -16,6 +16,7 @@ use shop::{
     ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
 };
 
+use crate::orders::details;
 use crate::own_sheet;
 use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
@@ -83,7 +84,7 @@ pub enum CannotStart {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Trade<'w> {
     stages: Res<'w, Stages>,
-    catalog: Res<'w, ShopCatalog>,
+    pub catalog: Res<'w, ShopCatalog>,
     pub on_bench: ResMut<'w, OnBench>,
     question: ResMut<'w, Question>,
     outputs: MessageWriter<'w, ShopOutput>,
@@ -125,6 +126,9 @@ impl Trade<'_> {
         if self.mode() == Mode::Practice {
             view.item.push_str(" (practice)");
             return;
+        }
+        if let Some(name) = self.customer_name(save, work) {
+            view.item.push_str(&format!(" for {name}"));
         }
         let tool = work.step().and_then(|step| step.tools.first());
         let level = tool.and_then(|tool| save.shop().tool_level(tool));
@@ -277,7 +281,8 @@ impl Trade<'_> {
         let mode = self.mode();
         save.set_part(work_part(mode), work.to_text());
         save::close_work(save);
-        let result = self.act(save, ShopAction::Finish { mode, parts: work.part_scores() });
+        let (parts, details) = (work.part_scores(), details(work));
+        let result = self.act(save, ShopAction::Finish { mode, parts, details });
         match result {
             Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
                 self.on_bench.made = Some(made);
@@ -333,7 +338,8 @@ impl Trade<'_> {
         made.0.retain(|old| {
             let Ok(work) = save::read_made(save, &old.id.to_string()) else { return true };
             let (parts, text) = (work.part_scores(), work.to_text());
-            save.add_old_item(&self.catalog.0, &old.item, &old.leather, parts, text);
+            let details = details(&work);
+            save.add_old_item(&self.catalog.0, &old.item, &old.leather, parts, details, text);
             save::remove_made(save, old.id);
             false
         });

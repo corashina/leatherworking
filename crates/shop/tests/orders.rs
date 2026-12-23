@@ -187,9 +187,10 @@ fn a_delivery_pays_once_and_a_new_order_comes() {
     assert_eq!(save.act(&c, deliver(99)), Err(ShopError::NoItem));
     assert_eq!(save, before);
 
-    let price = save.shop().order_offer(&c, order.id, first).unwrap().price;
+    let OrderOffer { price, met } = save.shop().order_offer(&c, order.id, first).unwrap();
+    let all_met = !met.contains(&false);
     let event = save.act(&c, deliver(first));
-    assert_eq!(event, Ok(ShopEvent::Delivered { order: order.id, made: first, price }));
+    assert_eq!(event, Ok(ShopEvent::Delivered { order: order.id, made: first, price, all_met }));
     let shop = save.shop();
     assert_eq!((shop.coins(), shop.chosen_order()), (50 + price, None));
     let made = &shop.made()[0];

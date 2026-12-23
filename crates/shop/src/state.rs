@@ -194,6 +194,8 @@ pub enum ShopEvent {
         order: u32,
         made: u32,
         price: u32,
+        /// The item met all wishes.
+        all_met: bool,
     },
 }
 

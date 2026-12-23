@@ -145,6 +145,8 @@ pub(crate) fn on_activate(
                 UiAction::PutOnShelf => screens.go(Place::Shelf),
                 UiAction::Sell => screens.go(Place::Shop),
                 UiAction::MakeAgain => screens.go(Place::Bench),
+                UiAction::MakeOrder(_) => screens.go(Place::Choose),
+                UiAction::GiveOrder { .. } => screens.go(Place::Orders),
                 _ => {}
             }
             actions.write(action);
