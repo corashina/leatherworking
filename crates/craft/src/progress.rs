@@ -3,7 +3,8 @@
 use leather_core::path_length;
 
 use crate::cover::is_sufficient;
-use crate::log::{PathLog, StepLog};
+use crate::follow::is_line_done;
+use crate::log::StepLog;
 use crate::plan::Plan;
 
 /// The number of complete coats on target `i`.
@@ -17,10 +18,10 @@ impl Plan {
     pub(crate) fn part_done(&self, log: &StepLog, i: usize) -> f32 {
         match self {
             Self::Follow(paths) => {
-                let part = |l: &PathLog| {
-                    if l.is_done(&paths[i]) { 1.0 } else { l.mm / path_length(&paths[i].path) }
-                };
-                log.paths.iter().find(|l| l.path == i).map_or(0.0, part)
+                if is_line_done(&log.paths, paths, i) {
+                    return 1.0;
+                }
+                worked_mm(log, i) / path_length(&paths[i].path)
             }
             Self::Cover { coats, .. } => coats_on(self, log, i) / *coats as f32,
             _ => 0.0,
@@ -35,24 +36,36 @@ impl Plan {
     }
 }
 
+/// The length of the work on line `path`.
+fn worked_mm(log: &StepLog, path: usize) -> f32 {
+    log.paths.iter().filter(|l| l.path == path).map(|l| l.mm - l.from).sum()
+}
+
+/// The first target without a hit or a pull.
+fn first_open(log: &StepLog, all: usize) -> Option<usize> {
+    if log.order.is_empty() {
+        return Some(log.count()).filter(|n| *n < all);
+    }
+    log.at_targets(all).iter().position(Option::is_none)
+}
+
 pub fn progress(plan: &Plan, log: &StepLog) -> f32 {
     let part = |done: usize, all: usize| if all == 0 { 1.0 } else { done as f32 / all as f32 };
     let part = match plan {
         Plan::Place(pieces) => part(log.places.len(), pieces.len()),
         Plan::Follow(paths) => {
-            let all: f32 = paths.iter().map(|p| path_length(&p.path)).sum();
-            let done = |l: &PathLog| {
-                if l.is_done(&paths[l.path]) { path_length(&paths[l.path].path) } else { l.mm }
-            };
-            let complete = |i| log.paths.iter().any(|l| l.path == i && l.is_done(&paths[i]));
-            if (0..paths.len()).all(complete) {
-                1.0
-            } else {
-                (log.paths.iter().map(done).sum::<f32>() / all).min(0.999)
+            let (mut all, mut done, mut complete) = (0.0, 0.0, true);
+            for (i, path) in paths.iter().enumerate() {
+                let length = path_length(&path.path);
+                let is_done = is_line_done(&log.paths, paths, i);
+                all += length;
+                done += if is_done { length } else { worked_mm(log, i) };
+                complete &= is_done;
             }
+            if complete { 1.0 } else { (done / all).min(0.999) }
         }
         Plan::Hit { hits, .. } => part(log.hits.0.len(), hits.len()),
-        Plan::Pull(_) => part(log.pulls.len(), plan.rows().iter().sum()),
+        Plan::Pull(_) => part(log.pulls.len(), plan.count()),
         Plan::Cover { targets, coats } => {
             let done: f32 = (0..targets.len()).map(|i| coats_on(plan, log, i)).sum();
             done / (targets.len() * coats).max(1) as f32
@@ -72,21 +85,54 @@ pub fn is_ready(plan: &Plan, log: &StepLog) -> bool {
     }
 }
 
-/// The piece of the first target that is not complete.
-pub fn first_open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
+/// The piece to work on: the last one when it has open targets, or the piece of the first open target.
+pub fn open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
+    if let Some(piece) = worked_piece(plan, log)
+        && has_open(plan, log, piece)
+    {
+        return Some(piece.into());
+    }
     match plan {
         Plan::Place(pieces) => {
             pieces.iter().find(|p| !log.places.iter().any(|l| l.piece == **p)).cloned()
         }
         Plan::Follow(paths) => {
-            let open = |i: &usize| !log.paths.iter().any(|l| l.path == *i && l.is_done(&paths[*i]));
+            let open = |i: &usize| !is_line_done(&log.paths, paths, *i);
             (0..paths.len()).find(open).map(|i| paths[i].piece.clone())
         }
-        Plan::Hit { hits, .. } => hits.get(log.hits.0.len()).map(|h| h.piece.clone()),
-        Plan::Pull(rows) => plan.row_of(log.pulls.len()).map(|row| rows[row.0].piece.clone()),
+        Plan::Hit { hits, .. } => first_open(log, hits.len()).map(|n| hits[n].piece.clone()),
+        Plan::Pull(_) => {
+            first_open(log, plan.count()).and_then(|n| plan.piece_of(n)).map(str::to_string)
+        }
         Plan::Cover { targets, coats } => {
             let full = |i| log.covers.iter().filter(|l| l.target == i && l.full).count();
             (0..targets.len()).find(|i| full(*i) < *coats).map(|i| targets[i].piece.clone())
+        }
+    }
+}
+
+/// The piece that the player worked on last.
+fn worked_piece<'a>(plan: &'a Plan, log: &StepLog) -> Option<&'a str> {
+    match plan {
+        Plan::Place(_) => None,
+        Plan::Follow(paths) => Some(&paths.get(log.paths.last()?.path)?.piece),
+        Plan::Hit { .. } | Plan::Pull(_) => plan.piece_of(log.targets().next_back()?),
+        Plan::Cover { targets, .. } => Some(&targets.get(log.covers.last()?.target)?.piece),
+    }
+}
+
+fn has_open(plan: &Plan, log: &StepLog, piece: &str) -> bool {
+    match plan {
+        Plan::Place(_) => false,
+        Plan::Follow(paths) => (0..paths.len())
+            .any(|i| paths[i].piece == piece && !is_line_done(&log.paths, paths, i)),
+        Plan::Hit { .. } | Plan::Pull(_) => {
+            let done = log.at_targets(plan.count());
+            (0..done.len()).any(|n| done[n].is_none() && plan.piece_of(n) == Some(piece))
+        }
+        Plan::Cover { targets, coats } => {
+            let full = |i| log.covers.iter().filter(|l| l.target == i && l.full).count();
+            (0..targets.len()).any(|i| targets[i].piece == piece && full(i) < *coats)
         }
     }
 }
@@ -111,17 +157,13 @@ pub fn remove_last_piece(plan: &Plan, log: &mut StepLog) {
                 log.paths.retain(|l| paths[l.path].piece != piece);
             }
         }
-        Plan::Hit { hits, .. } => {
-            if let Some(piece) = log.hits.0.len().checked_sub(1).map(|n| &hits[n].piece) {
-                let keep = hits[..log.hits.0.len()].iter().rposition(|h| h.piece != *piece);
-                log.hits.0.truncate(keep.map_or(0, |i| i + 1));
-            }
-        }
-        Plan::Pull(rows) => {
-            let piece_of = |n| plan.row_of(n).map(|row| &rows[row.0].piece);
-            if let Some(piece) = log.pulls.len().checked_sub(1).and_then(piece_of) {
-                let keep = (0..log.pulls.len()).rposition(|n| piece_of(n) != Some(piece));
-                log.pulls.truncate(keep.map_or(0, |i| i + 1));
+        Plan::Hit { .. } | Plan::Pull(_) => {
+            let last = log.targets().next_back();
+            if let Some(last) = last {
+                let piece = plan.piece_of(last);
+                let keep = log.targets().collect::<Vec<_>>();
+                let keep = keep.into_iter().rposition(|n| plan.piece_of(n) != piece);
+                log.keep_first(keep.map_or(0, |i| i + 1));
             }
         }
         Plan::Cover { targets, .. } => {

@@ -1,12 +1,12 @@
-use leather_core::{Hole, Point, angle_along, point_along, polygon_contains};
+use leather_core::{Hole, Point, polygon_contains};
 use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, StepKind, StitchKind};
 
-use crate::log::{State, StepLog};
+use crate::log::{HitMark, State, StepLog};
 use crate::parts::{Work, parts};
 use crate::plan::{Plan, PullOn};
 use crate::score::{mean, open};
 use crate::seam::{exact_holes, line_piece, nearest_edge, open_lines, through};
-use crate::target::{HitTarget, Target};
+use crate::target::Target;
 use crate::work::{ItemWork, units};
 
 /// Everything that the graphics need for one piece. It is calculated from the records.
@@ -139,7 +139,7 @@ impl ItemWork {
                     let mut logs: Vec<_> =
                         log.paths.iter().filter(|l| paths[l.path].piece == piece.id).collect();
                     // The strokes of a cut go around the piece in the order of the targets.
-                    logs.sort_by_key(|l| l.path);
+                    logs.sort_by(|a, b| a.path.cmp(&b.path).then(a.from.total_cmp(&b.from)));
                     let lines = logs.iter().map(|l| l.points.0.clone());
                     match &step.action {
                         // Some items have more than one cut step. Each piece is in one of them.
@@ -164,30 +164,39 @@ impl ItemWork {
                 }
                 Plan::Hit { hits, .. } => {
                     let made = || {
-                        let made = log.hits.0.iter().zip(hits);
-                        made.filter(|(_, target)| target.piece == piece.id).map(|(hit, _)| *hit)
+                        let made = log.targets().zip(&log.hits.0);
+                        made.filter(|(n, _)| hits[*n].piece == piece.id).map(|(_, hit)| *hit)
                     };
                     match &step.action {
                         Action::PunchRound { holes } => {
-                            let size = |name: &String| {
-                                let (id, hole) = name.split_once('.')?;
+                            let round = |(n, hit): (usize, &HitMark)| {
+                                let (id, hole) = holes.get(n)?.split_once('.')?;
                                 let hole = piece.holes.iter().find(|h| h.id == hole)?;
-                                (id == piece.id).then_some(hole.mm)
+                                (id == piece.id).then_some((hit.at, hole.mm))
                             };
-                            let sizes = holes.iter().filter_map(size);
-                            view.round_holes.extend(made().map(|hit| hit.at).zip(sizes));
+                            view.round_holes
+                                .extend(log.targets().zip(&log.hits.0).filter_map(round));
                         }
                         Action::Stamp { .. } => {
-                            let count = made().count();
-                            let middle = |f: fn(Point) -> f32| mean(made().map(|h| f(h.at)));
+                            // A space holds the place of a letter that comes later.
+                            let done = log.at_targets(hits.len());
+                            let count = done.iter().rposition(Option::is_some).map_or(0, |n| n + 1);
+                            let letters = self.initials.chars().zip(&done[..count]);
+                            let letters = letters.map(|(c, done)| done.map_or(' ', |_| c));
+                            // The letters stand around the centre of their exact places.
+                            let middle = |f: fn(Point) -> f32| {
+                                let error = |(n, hit): (usize, &HitMark)| f(hit.at) - f(hits[n].at);
+                                let error = mean(log.targets().zip(&log.hits.0).map(error))?;
+                                Some(mean(hits[..count].iter().map(|h| f(h.at)))? + error)
+                            };
                             if let (Some(x), Some(y), Some(angle), Some(force)) = (
                                 middle(|p| p.x),
                                 middle(|p| p.y),
                                 made().next().map(|h| h.angle_rad),
                                 mean(made().map(|h| open(h.force))),
                             ) {
-                                let letters = self.initials.chars().take(count).collect();
-                                view.stamp = Some((letters, Point { x, y }, angle, force));
+                                let at = Point { x, y };
+                                view.stamp = Some((letters.collect(), at, angle, force));
                             }
                         }
                         Action::PunchSeam { seams } => {
@@ -204,18 +213,24 @@ impl ItemWork {
                     }
                 }
                 Plan::Pull(rows) => {
-                    let mut rest = &log.pulls[..];
+                    let mut start = 0;
                     for row in rows {
-                        let (pulls, after) = rest.split_at(row.count.min(rest.len()));
-                        rest = after;
+                        // The number in the row and the tension, in the order of the work.
+                        let in_row = |(n, t): (usize, &f32)| {
+                            let n = n.checked_sub(start).filter(|n| *n < row.count)?;
+                            Some((n, *t))
+                        };
+                        let pulls: Vec<(usize, f32)> =
+                            log.targets().zip(&log.pulls).filter_map(in_row).collect();
+                        start += row.count;
                         match &row.on {
                             PullOn::Seam(seam) => {
                                 let back = kind == StepKind::SecureThread;
-                                view.stitches.extend(self.stitches_on(seam, piece, pulls, back));
+                                view.stitches.extend(self.stitches_on(seam, piece, &pulls, back));
                             }
                             PullOn::Places(places) if row.piece == piece.id => {
-                                let made = places.iter().zip(pulls);
-                                view.pulls.extend(made.map(|(p, t)| (kind, p.at, p.angle_rad, *t)));
+                                let made = pulls.iter().map(|(n, t)| (&places[*n], *t));
+                                view.pulls.extend(made.map(|(p, t)| (kind, p.at, p.angle_rad, t)));
                             }
                             PullOn::Places(_) => {}
                         }
@@ -241,45 +256,6 @@ impl ItemWork {
             }
         }
         view
-    }
-
-    /// The place where the tool must go next: the next hit, the hole where the next stitch ends, or
-    /// the place where a line starts or continues. The angle is the direction of the tool or line.
-    /// `None` for the other steps.
-    pub fn next_place(&self) -> Option<HitTarget> {
-        let (plan, log) = (self.plan()?, self.current());
-        match &*plan {
-            Plan::Hit { .. } => self.next_hit(),
-            Plan::Follow(paths) => {
-                let piece = self.active_piece()?;
-                let mm = |i| log.paths.iter().find(|l| l.path == i).map_or(0.0, |l| l.mm);
-                let open = |i: &usize| {
-                    paths[*i].piece == piece
-                        && !log.paths.iter().any(|l| l.path == *i && l.is_done(&paths[*i]))
-                };
-                // The line in work comes first.
-                let started = log.paths.last().map(|l| l.path).filter(open);
-                let i = started.or_else(|| (0..paths.len()).find(open))?;
-                let (at, angle_rad) =
-                    (point_along(&paths[i].path, mm(i)), angle_along(&paths[i].path, mm(i)));
-                Some(HitTarget { piece: piece.into(), at, angle_rad })
-            }
-            Plan::Pull(rows) => {
-                let (row, start, _) = plan.row_of(log.pulls.len())?;
-                let n = log.pulls.len() - start;
-                let seam = match &rows[row].on {
-                    PullOn::Seam(seam) => seam,
-                    PullOn::Places(places) => return places.get(n).cloned(),
-                };
-                let holes = self.seam_holes(seam, 0);
-                let back = self.step()?.action.kind() == StepKind::SecureThread;
-                let (a, b) = stitch_ends(back, n, holes.len())?;
-                let (a, b) = (holes.get(a)?.at, holes.get(b)?.at);
-                let angle_rad = (b.y - a.y).atan2(b.x - a.x);
-                Some(HitTarget { piece: rows[row].piece.clone(), at: b, angle_rad })
-            }
-            Plan::Place(_) | Plan::Cover { .. } => None,
-        }
     }
 
     /// The patterns on the sheet in the layout step: piece, centre and turn in degrees. The lower
@@ -336,6 +312,7 @@ impl ItemWork {
 
     /// The real holes of a seam, on the piece that holds this line of it. A seam that needs no
     /// holes before the stitch gives the exact places.
+    /// During the punch step it gives only the holes that are made.
     pub(crate) fn seam_holes(&self, seam: &str, line: usize) -> Vec<Hole> {
         let job = self.job();
         let Some(data) = job.seam(seam) else { return Vec::new() };
@@ -350,14 +327,14 @@ impl ItemWork {
             // One hit goes through all edges that lie on each other.
             let Some(at) = row(line).or_else(|| row(0)) else { continue };
             let start: usize = rows[..at].iter().sum();
-            let holes = log.hits.0.iter().skip(start).take(rows[at]);
-            let holes =
-                holes.map(|h| Hole { at: h.at, angle_rad: h.angle_rad, open: open(h.force) });
+            let made = &log.at_targets(plan.count())[start..start + rows[at]];
+            let made = made.iter().enumerate().filter_map(|(n, i)| Some((n, log.hits.0[(*i)?])));
+            let holes = made
+                .map(|(n, h)| (n, Hole { at: h.at, angle_rad: h.angle_rad, open: open(h.force) }));
             if row(line).is_some() {
-                return holes.collect();
+                return holes.map(|(_, hole)| hole).collect();
             }
-            let moved = |(i, h): (usize, Hole)| through(&job, data, line, i, &h);
-            return holes.enumerate().filter_map(moved).collect();
+            return holes.filter_map(|(n, h)| through(&job, data, line, n, &h)).collect();
         }
         let free = data.kind == StitchKind::Running;
         if free { exact_holes(&job, data, line) } else { Vec::new() }
@@ -387,7 +364,7 @@ impl ItemWork {
         &self,
         seam: &str,
         piece: &Piece,
-        pulls: &[f32],
+        pulls: &[(usize, f32)],
         back: bool,
     ) -> Vec<(Point, Point, f32)> {
         let job = self.job();
@@ -400,8 +377,8 @@ impl ItemWork {
             let holes = self.seam_holes(seam, line);
             let on_piece = holes.iter().map(to_layer(&job, data, from, piece));
             let on_piece: Vec<_> = on_piece.map(|hole| Some(hole?.at)).collect();
-            for (i, tension) in pulls.iter().enumerate() {
-                let Some((a, b)) = stitch_ends(back, i, holes.len()) else { break };
+            for (i, tension) in pulls {
+                let Some((a, b)) = stitch_ends(back, *i, holes.len()) else { continue };
                 let (Some(a), Some(b)) = (on_piece[a], on_piece[b]) else { continue };
                 let edge = || nearest_edge(&job, &piece.id, a.lerp(b, 0.5));
                 match over_edge.then(edge).flatten() {

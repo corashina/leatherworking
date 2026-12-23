@@ -19,6 +19,7 @@ mod gesture;
 mod hide;
 mod later;
 mod log;
+mod next;
 mod parts;
 mod plan;
 mod progress;
@@ -30,6 +31,7 @@ mod view;
 mod work;
 
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
+pub use follow::LINE_REACH_MM;
 pub use gesture::*;
 pub use hide::*;
 pub use later::slits;

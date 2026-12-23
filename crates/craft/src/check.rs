@@ -40,6 +40,16 @@ impl ItemWork {
     }
 }
 
+/// True when each hit or pull has its own target.
+fn order_fits(plan: &Plan, log: &StepLog) -> bool {
+    let mut order = log.order.clone();
+    order.sort_unstable();
+    order.dedup();
+    log.order.is_empty()
+        || order.len() == log.count() && order.len() == log.order.len()
+            && order.last().is_some_and(|n| *n < plan.count())
+}
+
 /// True when all records belong to the targets.
 fn fits(plan: &Plan, log: &StepLog) -> bool {
     let empty =
@@ -56,19 +66,25 @@ fn fits(plan: &Plan, log: &StepLog) -> bool {
         Plan::Follow(paths) => {
             let good = |l: &PathLog| {
                 let length = paths.get(l.path).map(|p| path_length(&p.path));
-                length.is_some_and(|length| (0.0..=length + 0.1).contains(&l.mm))
+                let apart = |k: &PathLog| k.path != l.path || k.mm <= l.from || k.from >= l.mm;
+                length.is_some_and(|length| (l.from..=length + 0.1).contains(&l.mm))
+                    && l.from >= 0.0
                     && !l.points.0.is_empty()
-                    && log.paths.iter().filter(|k| k.path == l.path).count() == 1
+                    // Two parts of one line cannot be at the same place.
+                    && log.paths.iter().filter(|k| !apart(k) || std::ptr::eq(*k, l)).count() == 1
             };
             log.paths.iter().all(good) && *log == StepLog { paths: log.paths.clone(), ..empty }
         }
         Plan::Hit { hits, .. } => {
-            log.hits.0.len() <= hits.len() && *log == StepLog { hits: log.hits.clone(), ..empty }
+            log.hits.0.len() <= hits.len()
+                && order_fits(plan, log)
+                && *log == StepLog { hits: log.hits.clone(), order: log.order.clone(), ..empty }
         }
         Plan::Pull(_) => {
-            log.pulls.len() <= plan.rows().iter().sum()
+            log.pulls.len() <= plan.count()
+                && order_fits(plan, log)
                 && log.pulls.iter().all(|t| (0.0..=MAX_TENSION).contains(t))
-                && *log == StepLog { pulls: log.pulls.clone(), ..empty }
+                && *log == StepLog { pulls: log.pulls.clone(), order: log.order.clone(), ..empty }
         }
         Plan::Cover { targets, coats } => {
             let good = |l: &CoverLog| {
