@@ -48,9 +48,9 @@ const items = [
   ["backpack", "nubuck"], ["gloves", "lambskin_nappa"], ["ankle_boots", "calfskin"], ["vest", "suede_split"],
   ["jacket", "garment_cowhide"],
 ];
-// `PART=0/3` makes one third of the items, so three runs at the same time are faster.
-const [part, parts] = (process.env.PART ?? "0/1").split("/").map(Number);
-for (const [item, leather] of items.filter((_, i) => i % parts === part)) {
+// `ONLY=vest,jacket` makes only these items. All 28 items need about 15 minutes.
+const only = process.env.ONLY?.split(",");
+for (const [item, leather] of items.filter(([item]) => !only || only.includes(item))) {
   await act(`start ${item} ${leather}`);
   await act("play_to end");
   const { step, place, scores } = await state();

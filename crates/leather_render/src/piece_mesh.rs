@@ -20,9 +20,6 @@ const BAND_MM: f32 = 0.7;
 /// The band lies this far above the leather, so it does not flicker.
 const BAND_LIFT_MM: f32 = 0.012;
 
-/// With more rows than this, a piece starts with as few triangles as possible.
-const MANY_ROWS: usize = 40;
-
 const TOP: f32 = 0.0;
 const SIDE: f32 = 1.0;
 const BOTTOM: f32 = 2.0;
@@ -263,7 +260,7 @@ fn divide_loop(points: &[Vec2], form: &Form) -> Vec<Vec2> {
 fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>) {
     let mut points = loops.concat();
     let mut first = 0;
-    let mut rings: Vec<Vec<usize>> = loops
+    let rings: Vec<Vec<usize>> = loops
         .iter()
         .map(|l| {
             first += l.len();
@@ -271,38 +268,24 @@ fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>
         })
         .collect();
     let rows = form.map(Form::rows).unwrap_or_default();
-    if rows.len() > MANY_ROWS {
-        // The points on a straight side make long thin triangles. Each row cuts all of them, so
-        // these points go away. The rows make them again.
-        for ring in &mut rings {
-            let n = ring.len();
-            let is_corner = |i: &usize| {
-                let [a, b, c] = [i + n - 1, *i, i + 1].map(|k| points[ring[k % n]]);
-                (b - a).perp_dot(c - b).abs() > 1e-3 * (a.distance(b) * b.distance(c)).max(1e-6)
-            };
-            let corners: Vec<usize> = (0..n).filter(is_corner).map(|i| ring[i]).collect();
-            if corners.len() > 2 {
-                *ring = corners;
-            }
-        }
-    }
-    let mut faces = triangles(&points, &join(&points, rings));
+    let faces = triangles(&points, &join(&points, rings));
+    // A cut makes no new triangles. If it did, the next row would cut them all again.
+    let mut areas: Vec<Vec<usize>> = faces.iter().map(|f| f.to_vec()).collect();
     for row in rows {
         let away: Vec<f32> = points.iter().map(|p| row.normal.dot(*p) - row.at).collect();
         // The round of the edge moves the points a little away from the line.
         let side = |i: usize| if away[i].abs() < ROUND_MM * 1.5 { 0.0 } else { away[i].signum() };
         let mut new_points: HashMap<(usize, usize), usize> = HashMap::default();
-        let mut divided = Vec::with_capacity(faces.len());
-        for face in &faces {
-            let sides = face.map(side);
-            if sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0) {
-                divided.push(*face);
+        let mut divided = Vec::with_capacity(areas.len());
+        for area in areas {
+            if area.iter().all(|i| side(*i) >= 0.0) || area.iter().all(|i| side(*i) <= 0.0) {
+                divided.push(area);
                 continue;
             }
             for keep in [-1.0, 1.0] {
-                let mut part = Vec::with_capacity(4);
-                for k in 0..3 {
-                    let (a, b) = (face[k], face[(k + 1) % 3]);
+                let mut part = Vec::with_capacity(area.len() + 1);
+                for k in 0..area.len() {
+                    let (a, b) = (area[k], area[(k + 1) % area.len()]);
                     if side(a) * keep >= 0.0 {
                         part.push(a);
                     }
@@ -315,11 +298,13 @@ fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>
                         }));
                     }
                 }
-                divided.extend((2..part.len()).map(|k| [part[0], part[k - 1], part[k]]));
+                divided.push(part);
             }
         }
-        faces = divided;
+        areas = divided;
     }
+    let fan = |a: &Vec<usize>| (2..a.len()).map(|k| [a[0], a[k - 1], a[k]]).collect::<Vec<_>>();
+    let faces = areas.iter().flat_map(fan).collect();
     (points, faces)
 }
 
@@ -504,6 +489,28 @@ mod tests {
             let expected = signed_area(&outline);
             assert!((top - expected).abs() < expected * 0.01, "{top} is not {expected}");
         }
+    }
+
+    #[test]
+    fn many_rows_in_two_directions_do_not_make_millions_of_points() {
+        // A long side panel of a bag, with a bend at each end and along the middle.
+        let step = |i: i32| i as f32 * 5.0;
+        let ahead = (0..=100).map(|i| Point { x: step(i), y: 0.0 });
+        let back = (0..=100).rev().map(|i| Point { x: step(i), y: 50.0 });
+        let outline: Vec<Point> = ahead.chain(back).collect();
+        let mut form = Form::default();
+        for (x, y, turn) in [(125.0, 25.0, 0.0), (375.0, 25.0, 0.0), (250.0, 25.0, FRAC_PI_4 * 2.0)]
+        {
+            let turned = Isometry3d::from_rotation(Quat::from_rotation_y(turn));
+            let to_fold = turned * Isometry3d::from_xyz(-x, 0.0, y);
+            form.bend(Bend::new(to_fold, 3.0, 3.0, 1.5, -1.0, false));
+        }
+        let shape = Shape { outline: &outline, thickness_mm: 1.5, form: Some(&form), ..default() };
+        let mesh = piece_mesh(&shape);
+        assert_closed(&mesh);
+        let count = mesh.count_vertices();
+        assert!(form.rows().len() > 70, "{}", form.rows().len());
+        assert!(count < 60_000, "{count} points");
     }
 
     fn circle(x: f32, y: f32, r: f32) -> Vec<Point> {
