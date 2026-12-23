@@ -7,7 +7,7 @@ use bevy::render::storage::ShaderBuffer;
 use craft::Gesture;
 use craft::ecs::{Bench, CraftInput, HeldTool};
 use leather_core::ecs::BenchSet;
-use leather_data::{ColorUse, catalog};
+use leather_data::{ColorUse, StepKind, catalog};
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
 use crate::form::Form;
@@ -17,7 +17,7 @@ use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 use crate::scene::Table;
 use crate::targets::target_mesh;
-use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
+use crate::thread::{COARSE, Detail, bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
 use crate::tint::{Tint, srgb};
 
 pub struct PiecesPlugin;
@@ -79,14 +79,13 @@ fn prepare(
     mut threads: ResMut<Assets<ThreadMaterial>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
-    for (strong, alpha) in [(false, 0.38), (true, 0.75)] {
+    for strong in [false, true] {
         commands.spawn((
             TargetDrawing { strong },
             NotShadowCaster,
             Visibility::Hidden,
             Mesh3d::default(),
             MeshMaterial3d(plain.add(StandardMaterial {
-                base_color: Color::srgba(0.93, 0.90, 0.82, alpha),
                 alpha_mode: AlphaMode::Blend,
                 perceptual_roughness: 1.0,
                 reflectance: 0.0,
@@ -137,14 +136,14 @@ pub fn leather_material(
 }
 
 /// All stitches of a piece in one mesh. Height 0 is the top of the flat leather.
-pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
+pub(crate) fn all_stitches(piece: &PieceDrawing, detail: Detail) -> Mesh {
     let view = &piece.view;
     let ends = view
         .stitches
         .iter()
         .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
     let form = Some(&piece.extra.form).filter(|f| !f.is_flat());
-    stitches_mesh(ends, form, view.thickness_mm)
+    stitches_mesh(ends, form, view.thickness_mm, detail)
 }
 
 /// The leather and the stitches of a piece without its 3D form. For the stitches, height 0 is the
@@ -152,7 +151,7 @@ pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
 pub fn flat_meshes(piece: &PieceDrawing) -> [Mesh; 2] {
     let mut flat = piece.clone();
     flat.extra.form = Form::default();
-    [shape(&flat), all_stitches(&flat)]
+    [shape(&flat), all_stitches(&flat, COARSE)]
 }
 
 /// The mesh of a piece without its stitches.
@@ -264,7 +263,7 @@ fn draw_pieces(
         if is_simple {
             if piece.stitches.is_empty() && !list.is_empty() {
                 let stitches = (
-                    Mesh3d(meshes.add(all_stitches(new))),
+                    Mesh3d(meshes.add(all_stitches(new, COARSE))),
                     MeshMaterial3d(shared.thread(&new.extra.tint)),
                     stitch_place(top),
                     ChildOf(piece.entity),
@@ -297,14 +296,46 @@ fn draw_pieces(
 fn draw_targets(
     drawings: Res<Drawings>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut targets: Query<(&TargetDrawing, &mut Mesh3d, &mut Visibility)>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut targets: Query<(
+        &TargetDrawing,
+        &mut Mesh3d,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
 ) {
-    for (target, mut mesh, mut visibility) in &mut targets {
+    for (target, mut mesh, mut visibility, paint) in &mut targets {
         let any = drawings.targets.iter().any(|t| t.strong == target.strong);
         visibility.set_if_neq(if any { Visibility::Inherited } else { Visibility::Hidden });
         if any {
             mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong));
+            let color = target_color(&drawings, target.strong);
+            if plain.get(paint).is_some_and(|paint| paint.base_color != color)
+                && let Some(mut paint) = plain.get_mut(paint)
+            {
+                paint.base_color = color;
+            }
         }
+    }
+}
+
+/// Light lines on dark leather, and dark lines on light leather. A placed pattern is light card.
+fn target_color(drawings: &Drawings, strong: bool) -> Color {
+    /// Dye makes the leather darker by about this factor.
+    const DYED: f32 = 0.35;
+    const LIGHT: f32 = 0.18;
+    let light_of = |piece: &PieceDrawing| {
+        let dyed = piece.view.dabs.iter().any(|(kind, ..)| *kind == StepKind::Dye);
+        piece.look.color.to_linear().luminance() * if dyed { DYED } else { 1.0 }
+    };
+    let pattern = drawings.targets.iter().any(|t| t.pattern);
+    if pattern && strong {
+        return Color::srgba(0.93, 0.90, 0.82, 0.85);
+    }
+    if drawings.pieces.first().is_some_and(|piece| light_of(piece) > LIGHT) {
+        Color::srgba(0.16, 0.09, 0.05, if strong || pattern { 0.8 } else { 0.5 })
+    } else {
+        Color::srgba(0.93, 0.90, 0.82, if strong || pattern { 0.75 } else { 0.38 })
     }
 }
 

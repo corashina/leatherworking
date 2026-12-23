@@ -5,6 +5,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::math::{DMat2, DVec2};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -19,6 +20,9 @@ const ROUND_MM: f32 = 0.1;
 const BAND_MM: f32 = 0.7;
 /// The band lies this far above the leather, so it does not flicker.
 const BAND_LIFT_MM: f32 = 0.012;
+
+/// Two times the area of the smallest useful triangle, in mm².
+const LEAST_AREA: f32 = 1e-3;
 
 const TOP: f32 = 0.0;
 const SIDE: f32 = 1.0;
@@ -436,44 +440,77 @@ fn fill(loops: &[Vec<Vec2>], form: Option<&Form>) -> (Vec<Vec2>, Vec<[usize; 3]>
         })
         .collect();
     let rows = form.map(Form::rows).unwrap_or_default();
-    let faces = triangles(&points, &join(&points, rings));
+    let across = across_rows(&rows);
+    let mut faces = triangles(&points, &join(&points, rings), across);
+    if !rows.is_empty() {
+        turn_across(&points, &mut faces, across);
+    }
     // A cut makes no new triangles. If it did, the next row would cut them all again.
     let mut areas: Vec<Vec<usize>> = faces.iter().map(|f| f.to_vec()).collect();
-    for row in rows {
-        let away: Vec<f32> = points.iter().map(|p| row.normal.dot(*p) - row.at).collect();
-        // The round of the edge moves the points a little away from the line.
-        let side = |i: usize| if away[i].abs() < ROUND_MM * 1.5 { 0.0 } else { away[i].signum() };
-        let mut new_points: HashMap<(usize, usize), usize> = HashMap::default();
+    for rows in parallel(rows) {
+        let mut new_points: HashMap<(usize, usize, usize), usize> = HashMap::default();
         let mut divided = Vec::with_capacity(areas.len());
-        for area in areas {
-            if area.iter().all(|i| side(*i) >= 0.0) || area.iter().all(|i| side(*i) <= 0.0) {
-                divided.push(area);
-                continue;
-            }
-            for keep in [-1.0, 1.0] {
-                let mut part = Vec::with_capacity(area.len() + 1);
-                for k in 0..area.len() {
-                    let (a, b) = (area[k], area[(k + 1) % area.len()]);
-                    if side(a) * keep >= 0.0 {
-                        part.push(a);
+        for mut area in areas {
+            let along = |i: &usize| rows[0].normal.dot(points[*i]);
+            let low = area.iter().map(along).fold(f32::INFINITY, f32::min);
+            let high = area.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
+            let first = rows.partition_point(|row| row.at <= low);
+            // Each row takes the lower part away.
+            for (k, row) in rows.iter().enumerate().skip(first).take_while(|(_, r)| r.at < high) {
+                // The round of the edge moves the points a little away from the line.
+                let side = |p: Vec2| {
+                    let away = row.normal.dot(p) - row.at;
+                    if away.abs() < ROUND_MM * 1.5 { 0.0 } else { away.signum() }
+                };
+                let sides: Vec<f32> = area.iter().map(|i| side(points[*i])).collect();
+                if sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0) {
+                    continue;
+                }
+                let [mut lower, mut upper] = [(); 2].map(|()| Vec::with_capacity(area.len() + 1));
+                for i in 0..area.len() {
+                    let j = (i + 1) % area.len();
+                    if sides[i] <= 0.0 {
+                        lower.push(area[i]);
                     }
-                    if side(a) * side(b) < 0.0 {
-                        let key = (a.min(b), a.max(b));
-                        part.push(*new_points.entry(key).or_insert_with(|| {
-                            let t = away[key.0] / (away[key.0] - away[key.1]);
-                            points.push(points[key.0].lerp(points[key.1], t));
+                    if sides[i] >= 0.0 {
+                        upper.push(area[i]);
+                    }
+                    if sides[i] * sides[j] < 0.0 {
+                        let (a, b) = (area[i].min(area[j]), area[i].max(area[j]));
+                        // The area on the other side of this line gets the same point.
+                        let new = *new_points.entry((k, a, b)).or_insert_with(|| {
+                            let away = [a, b].map(|p| row.normal.dot(points[p]) - row.at);
+                            let part = away[0] / (away[0] - away[1]);
+                            points.push(points[a].lerp(points[b], part));
                             points.len() - 1
-                        }));
+                        });
+                        lower.push(new);
+                        upper.push(new);
                     }
                 }
-                divided.push(part);
+                divided.push(lower);
+                area = upper;
             }
+            divided.push(area);
         }
         areas = divided;
     }
     let fan = |a: &Vec<usize>| (2..a.len()).map(|k| [a[0], a[k - 1], a[k]]).collect::<Vec<_>>();
     let faces = areas.iter().flat_map(fan).collect();
     (points, faces)
+}
+
+/// Groups of rows with the same direction, each from the lowest to the highest.
+fn parallel(rows: Vec<Row>) -> Vec<Vec<Row>> {
+    let mut groups: Vec<Vec<Row>> = Vec::new();
+    for row in rows {
+        match groups.iter_mut().find(|g| g[0].normal.abs_diff_eq(row.normal, 1e-5)) {
+            Some(group) => group.push(row),
+            None => groups.push(vec![row]),
+        }
+    }
+    groups.iter_mut().for_each(|g| g.sort_by(|a, b| a.at.total_cmp(&b.at)));
+    groups
 }
 
 /// Joins the openings to the outer line with cuts of no width. Gives one line.
@@ -513,9 +550,10 @@ fn join(points: &[Vec2], mut rings: Vec<Vec<usize>>) -> Vec<usize> {
                     })
         };
         let near = |k: &usize| points[outer[*k]].distance_squared(from);
-        let nearest = |a: &usize, b: &usize| near(a).total_cmp(&near(b));
-        let all = 0..outer.len();
-        let to = all.clone().filter(|k| is_free(*k)).min_by(nearest).or(all.min_by(nearest));
+        // The test for a free cut needs time, so the nearest corner comes first.
+        let mut to: Vec<usize> = (0..outer.len()).collect();
+        to.sort_by(|a, b| near(a).total_cmp(&near(b)));
+        let to = to.iter().copied().find(|k| is_free(*k)).or(to.first().copied());
         let Some(to) = to else { continue };
         let around = (0..=ring.len()).map(|i| ring[(start + i) % ring.len()]);
         let insert: Vec<usize> = around.chain([outer[to]]).collect();
@@ -524,39 +562,138 @@ fn join(points: &[Vec2], mut rings: Vec<Vec<usize>>) -> Vec<usize> {
     outer
 }
 
-/// Divides a counter-clockwise line into triangles by cutting off its ears.
-fn triangles(points: &[Vec2], line: &[usize]) -> Vec<[usize; 3]> {
+/// Divides a counter-clockwise line into triangles by cutting off its ears. The ear with the
+/// shortest new side comes first, so few triangles cross many rows. `across` measures this side.
+fn triangles(points: &[Vec2], line: &[usize], across: DMat2) -> Vec<[usize; 3]> {
+    /// A corner of the line that is left.
+    #[derive(Clone, Copy)]
+    struct Corner {
+        point: usize,
+        /// The length of the new side. Infinite: this corner is not an ear now.
+        score: f64,
+        /// This point is inside the triangle of the corner.
+        inside: Option<usize>,
+    }
     let turn = |a: Vec2, b: Vec2, c: Vec2| (b - a).perp_dot(c - b);
-    let mut left = line.to_vec();
-    let mut result = Vec::with_capacity(left.len());
-    let mut start = 0;
-    while left.len() > 3 {
+    let ear = |left: &[Corner], i: usize| {
         let n = left.len();
-        let corner = |i: usize| [left[(i + n - 1) % n], left[i], left[(i + 1) % n]];
-        let is_ear = |i: &usize| {
-            let [a, b, c] = corner(*i).map(|k| points[k]);
-            turn(a, b, c) > 0.0
-                && left.iter().all(|k| {
-                    let p = points[*k];
-                    // A cut to an opening uses its points two times.
-                    p == a
-                        || p == b
-                        || p == c
-                        || turn(a, b, p) < 0.0
-                        || turn(b, c, p) < 0.0
-                        || turn(c, a, p) < 0.0
-                })
-        };
+        [left[(i + n - 1) % n].point, left[i].point, left[(i + 1) % n].point]
+    };
+    let score = |left: &mut [Corner], i: usize, least: f32| {
+        let [a, b, c] = ear(left, i).map(|k| points[k]);
+        let new_side = (across * (c - a).as_dvec2()).length_squared();
+        let score = if turn(a, b, c) > least { new_side } else { f64::INFINITY };
+        left[i] = Corner { score, inside: None, ..left[i] };
+    };
+    let inside = |left: &[Corner], i: usize| {
+        let [a, b, c] = ear(left, i).map(|k| points[k]);
+        left.iter().map(|corner| corner.point).find(|k| {
+            let p = points[*k];
+            // A cut to an opening uses its points two times.
+            ![a, b, c].contains(&p)
+                && turn(a, b, p) >= 0.0
+                && turn(b, c, p) >= 0.0
+                && turn(c, a, p) >= 0.0
+        })
+    };
+    let new = |point: &usize| Corner { point: *point, score: f64::INFINITY, inside: None };
+    let mut left: Vec<Corner> = line.iter().map(new).collect();
+    let mut result = Vec::with_capacity(left.len());
+    (0..left.len()).for_each(|i| score(&mut left, i, LEAST_AREA));
+    let mut with_no_area = false;
+    while left.len() > 3 {
+        let best =
+            (0..left.len()).min_by(|a, b| left[*a].score.total_cmp(&left[*b].score)).unwrap_or(0);
+        if left[best].score.is_finite() {
+            left[best].inside = inside(&left, best);
+            if left[best].inside.is_some() {
+                left[best].score = f64::INFINITY;
+                continue;
+            }
+        } else if !with_no_area {
+            // An ear with no area comes last. It would stop `turn_across`.
+            with_no_area = true;
+            for i in (0..left.len()).filter(|i| left[*i].inside.is_none()).collect::<Vec<_>>() {
+                score(&mut left, i, 0.0);
+            }
+            continue;
+        }
         // A bad polygon has no ear. Then any corner is better than an endless loop.
-        let i = (0..n).map(|i| (start + i) % n).find(is_ear).unwrap_or(0);
-        result.push(corner(i));
-        left.remove(i);
-        start = i;
+        result.push(ear(&left, best));
+        let gone = left.remove(best).point;
+        let n = left.len();
+        score(&mut left, (best + n - 1) % n, LEAST_AREA);
+        score(&mut left, best % n, LEAST_AREA);
+        if left.iter().all(|corner| corner.point != gone) {
+            for i in 0..n {
+                if left[i].inside == Some(gone) {
+                    score(&mut left, i, LEAST_AREA);
+                }
+            }
+        }
+        with_no_area = false;
     }
     if let [a, b, c] = left[..] {
-        result.push([a, b, c]);
+        result.push([a, b, c].map(|corner| corner.point));
     }
     result
+}
+
+/// Makes a line long when it crosses many rows. All other lengths become small.
+fn across_rows(rows: &[Row]) -> DMat2 {
+    const ALONG: f64 = 0.02;
+    let mut sum = DMat2::ZERO;
+    for row in rows {
+        let n = row.normal.as_dvec2();
+        sum += DMat2::from_cols(n * n.x, n * n.y);
+    }
+    sum * (1.0 / rows.len().max(1) as f64) + DMat2::IDENTITY * ALONG
+}
+
+/// Changes the triangles so that each one crosses few rows. A long triangle along a rolled strap
+/// crosses hundreds of rows, and each row divides it. The points and the outer sides stay.
+///
+/// This is the method of Lawson: two triangles with a common side can use the other diagonal of their
+/// four corners. `across` comes from `across_rows`.
+fn turn_across(points: &[Vec2], faces: &mut [[usize; 3]], across: DMat2) {
+    let points: Vec<DVec2> = points.iter().map(|p| p.as_dvec2()).collect();
+    let area = |[a, b, c]: [usize; 3]| (points[b] - points[a]).perp_dot(points[c] - points[a]);
+    // The sine and the cosine of the angle at `c`.
+    let angle = |a: usize, b: usize, c: usize| {
+        let (a, b) = (across * (points[a] - points[c]), across * (points[b] - points[c]));
+        let size = (a.length() * b.length()).max(1e-12);
+        (a.perp_dot(b) / size, a.dot(b) / size)
+    };
+    // The triangle on the left of each side.
+    let mut left: HashMap<(usize, usize), usize> = HashMap::default();
+    let sides = |[a, b, c]: [usize; 3]| [(a, b), (b, c), (c, a)];
+    for (face, corners) in faces.iter().enumerate() {
+        left.extend(sides(*corners).map(|side| (side, face)));
+    }
+    let mut open: Vec<(usize, usize)> =
+        faces.iter().flat_map(|f| sides(*f)).filter(|(a, b)| a < b).collect();
+    // The method ends by itself. The limit is for a bad polygon.
+    for _ in 0..200 * faces.len() {
+        let Some((a, b)) = open.pop() else { break };
+        let (Some(&one), Some(&two)) = (left.get(&(a, b)), left.get(&(b, a))) else { continue };
+        let apex = |face: [usize; 3]| face.into_iter().find(|p| *p != a && *p != b);
+        let (Some(c), Some(d)) = (apex(faces[one]), apex(faces[two])) else { continue };
+        let (new_one, new_two) = ([a, d, c], [d, b, c]);
+        if c == d || area(new_one).min(area(new_two)) < f64::from(LEAST_AREA) {
+            continue;
+        }
+        let ((sin_c, cos_c), (sin_d, cos_d)) = (angle(a, b, c), angle(b, a, d));
+        if sin_c * cos_d + cos_c * sin_d > -1e-9 {
+            continue;
+        }
+        left.remove(&(a, b));
+        left.remove(&(b, a));
+        for (face, corners) in [(one, new_one), (two, new_two)] {
+            faces[face] = corners;
+            left.extend(sides(corners).map(|side| (side, face)));
+        }
+        open.extend([(a, d), (d, b), (b, c), (c, a)]);
+    }
 }
 
 /// A thin band along each cut. The leather shader draws the dark gap in it.
@@ -566,6 +703,26 @@ pub fn cut_band_mesh(cuts: &[Vec<Point>], top_mm: f32) -> Mesh {
         add_band(&mut mesh, cut, BAND_MM, top_mm + BAND_LIFT_MM);
     }
     mesh.build()
+}
+
+/// Adds a flat area inside a closed line, for example a pattern on the leather.
+pub(crate) fn add_area(mesh: &mut Builder, line: &[Point], height_mm: f32) {
+    let mut points: Vec<Vec2> = line.iter().map(|p| Vec2::new(p.x, p.y)).collect();
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    if points.len() < 3 {
+        return;
+    }
+    let (points, faces) = fill(&[points], None);
+    let first = mesh.len();
+    for p in &points {
+        let at = to_world(Point { x: p.x, y: p.y }, height_mm);
+        mesh.add(at, Vec3::Y, p.to_array(), [0.0, 0.0]);
+    }
+    for [a, b, c] in faces {
+        mesh.triangle(first + a as u32, first + b as u32, first + c as u32);
+    }
 }
 
 /// `half_mm` is half of the width.
@@ -591,6 +748,7 @@ pub(crate) fn add_band(mesh: &mut Builder, cut: &[Point], half_mm: f32, height_m
 mod tests {
     use super::*;
     use crate::bend::Bend;
+    use crate::form::{Stand, Wrap};
     use leather_core::{BenchEvent, PieceRecord, PieceSpec};
 
     fn positions(mesh: &Mesh) -> Vec<Vec3> {
@@ -679,6 +837,39 @@ mod tests {
         let count = mesh.count_vertices();
         assert!(form.rows().len() > 70, "{}", form.rows().len());
         assert!(count < 60_000, "{count} points");
+    }
+
+    #[test]
+    fn a_rolled_strap_has_few_points() {
+        // A strap with a hole at each end, as a belt. Its x follows a circle with many places.
+        let outline = [(-300.0, -12.0), (300.0, -12.0), (300.0, 12.0), (-300.0, 12.0)]
+            .map(|(x, y)| Point { x, y });
+        let hole = |x: f32| -> Vec<Point> {
+            (0..12)
+                .map(|i| Vec2::from_angle(i as f32 * FRAC_PI_4 * 2.0 / 3.0) * 3.0)
+                .map(|p| Point { x: x + p.x, y: p.y })
+                .collect()
+        };
+        let openings = [hole(-280.0), hole(280.0)];
+        let stand = |i: i32| {
+            let x = -300.0 + 1.5 * i as f32;
+            let turn = Quat::from_rotation_z(x / 100.0);
+            Stand { x, at: turn * Vec3::NEG_Y * 100.0, turn }
+        };
+        let mut form = Form::default();
+        form.wrap(Isometry3d::IDENTITY, Wrap((0..=400).map(stand).collect()));
+        let shape = Shape {
+            outline: &outline,
+            openings: &openings,
+            thickness_mm: 3.0,
+            form: Some(&form),
+            ..default()
+        };
+        let mesh = piece_mesh(&shape);
+        assert_closed(&mesh);
+        // The sides need 8 points for each part of the outline. The top and the back need about 2.
+        let count = mesh.count_vertices();
+        assert!(count < 12_000, "{count} points");
     }
 
     fn wider(outline: &[Point], mm: f32) -> Vec<Point> {

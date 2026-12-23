@@ -13,6 +13,7 @@
 //! The right button turns the camera, and the wheel zooms.
 
 mod camera;
+mod easy;
 mod follow;
 mod goal;
 mod hit;
@@ -24,8 +25,8 @@ mod tool;
 
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use game_ui::MouseOnUi;
 use game_ui::screen::Screens;
+use game_ui::{MouseOnUi, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchSet, MM_TO_WORLD, from_world};
 
@@ -42,14 +43,14 @@ impl Plugin for BenchPlugin {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<tool::Hand>()
             .init_resource::<goal::CurrentGoal>()
-            .add_systems(Startup, mark::spawn_mark)
+            .add_systems(Startup, mark::spawn_marks)
             .add_systems(
                 Update,
                 (goal::read_goal, camera::move_camera, tool::use_tool)
                     .chain()
                     .in_set(BenchSet::Input),
             )
-            .add_systems(Update, mark::move_mark.in_set(BenchSet::Draw));
+            .add_systems(Update, mark::move_marks.in_set(BenchSet::Draw));
     }
 }
 
@@ -83,11 +84,22 @@ fn ease(rate: f32, seconds: f32) -> f32 {
 struct Ui<'w> {
     screens: Option<Res<'w, Screens>>,
     mouse: Option<Res<'w, MouseOnUi>>,
+    settings: Option<Res<'w, Settings>>,
 }
 
 impl Ui<'_> {
     fn bench_is_active(&self) -> bool {
         self.screens.as_ref().is_none_or(|s| s.bench_is_active())
+    }
+
+    /// The setting `Easy mouse`.
+    fn is_easy(&self) -> bool {
+        self.settings.as_ref().is_some_and(|s| s.easy_mouse)
+    }
+
+    /// The setting `Less movement`.
+    fn is_still(&self) -> bool {
+        self.settings.as_ref().is_some_and(|s| s.less_motion)
     }
 
     /// True when a new press or the wheel is for the bench.
