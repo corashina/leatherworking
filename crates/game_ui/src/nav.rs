@@ -1,13 +1,14 @@
 //! What each control does.
 
-use bevy::input_focus::InputFocus;
+use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::action::UiAction;
+use crate::guide::Levels;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::view::{Catalog, Choice, Id, Notice, StepView, ToolBook};
+use crate::view::{Catalog, Choice, Id, Notice, ResultView, StepView, ToolBook};
 
 /// The page that is open in the tool book.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -70,6 +71,10 @@ pub enum Do {
     Toggle(Panel),
     SelectItem(Id),
     SelectLeather(Id),
+    /// Selects this level on the path. When it is selected already, the work starts.
+    PickLevel(Id),
+    /// Opens the levels with this one selected.
+    NextLevel(Id),
     ShowPage(OpenPage),
     ShowGoods(ShopPage),
     Start,
@@ -100,8 +105,15 @@ pub(crate) fn on_activate(
     mut actions: MessageWriter<UiAction>,
     book: Res<ToolBook>,
     step: Res<StepView>,
+    result: Res<ResultView>,
+    mut focus: ResMut<InputFocus>,
+    keyboard: Res<InputFocusVisible>,
 ) {
     let Ok(control) = controls.get(activate.entity) else { return };
+    // After a click, the Space key belongs to the camera, not to the button.
+    if !keyboard.0 {
+        focus.clear();
+    }
     match control.clone() {
         Do::Go(place) => screens.go(place),
         Do::Open(panel) => {
@@ -119,7 +131,14 @@ pub(crate) fn on_activate(
         Do::SelectItem(id) => choice.item = Some(id),
         Do::SelectLeather(id) => choice.leather = Some(id),
         Do::ShowPage(new) => *page = new,
-        Do::Start => {
+        Do::PickLevel(id) if choice.item.as_ref() != Some(&id) => {
+            select_level(&mut choice, &catalog, id);
+        }
+        Do::NextLevel(id) => {
+            select_level(&mut choice, &catalog, id);
+            screens.go(Place::Choose);
+        }
+        Do::Start | Do::PickLevel(_) => {
             if let Ok((item, leather)) = choice.check(&catalog) {
                 screens.go(Place::Bench);
                 actions.write(UiAction::Start { item, leather });
@@ -154,7 +173,12 @@ pub(crate) fn on_activate(
         Do::Send(action) => {
             match action {
                 UiAction::PutOnShelf => screens.go(Place::Shelf),
-                UiAction::Sell => screens.go(Place::Shop),
+                UiAction::Sell => {
+                    if let Some(price) = result.price {
+                        notice.0 = Some(format!("Sold. You get {price} coins."));
+                    }
+                    screens.go(Place::Shop);
+                }
                 UiAction::MakeAgain | UiAction::StartExercise(_) => screens.go(Place::Bench),
                 UiAction::MakeOrder(_) => screens.go(Place::Choose),
                 UiAction::GiveOrder { .. } => screens.go(Place::Orders),
@@ -162,6 +186,44 @@ pub(crate) fn on_activate(
             }
             actions.write(action);
         }
+    }
+}
+
+/// Selects the item. A leather that is not possible for it changes to the first good one.
+fn select_level(choice: &mut Choice, catalog: &Catalog, id: Id) {
+    let leathers = std::iter::once(choice.leather.clone())
+        .chain(catalog.leathers.iter().map(|leather| Some(leather.id.clone())));
+    let options = leathers.map(|leather| Choice { item: Some(id.clone()), leather });
+    // Nothing is locked here, because a locked level still shows a good leather.
+    let good = options.into_iter().find(|option| option.check_practice(catalog).is_ok());
+    *choice = good.unwrap_or(Choice { item: Some(id), leather: None });
+}
+
+/// When the game starts, the next level is ready to start.
+pub(crate) fn choose_next_level(
+    levels: Res<Levels>,
+    catalog: Res<Catalog>,
+    mut choice: ResMut<Choice>,
+) {
+    if choice.item.is_none()
+        && let Some(next) = &levels.next
+        && catalog.item(next).is_some()
+    {
+        // Unfinished work comes first.
+        let on_bench = catalog.on_bench.as_ref().map(|(item, _)| item);
+        select_level(&mut choice, &catalog, on_bench.unwrap_or(next).clone());
+    }
+}
+
+/// A message is for the screen that was open when it came.
+pub(crate) fn close_old_notice(
+    screens: Res<Screens>,
+    mut notice: ResMut<Notice>,
+    mut last: Local<Option<Place>>,
+) {
+    let is_new_place = last.replace(screens.place()).is_some_and(|last| last != screens.place());
+    if is_new_place && notice.0.is_some() && !notice.is_changed() {
+        notice.0 = None;
     }
 }
 

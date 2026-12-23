@@ -394,6 +394,8 @@ pub struct Stages {
     pub character: bool,
     /// A different crate builds the shelf as a 3D scene. It finds the root with `ScreenRoot`.
     pub shelf_scene: bool,
+    /// A different crate shows the 3D room behind the full screens. If not, they lie on wood.
+    pub room_scene: bool,
     /// The player selects the tools, and the items are levels with stars. See `guide`.
     pub levels: bool,
 }

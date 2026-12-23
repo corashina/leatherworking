@@ -13,17 +13,22 @@ mod shop;
 mod tool_book;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
+use bevy::ecs::system::EntityCommands;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 
+use crate::guide::{Cutout, Cutouts, GuideView, LevelResult, Levels};
 use crate::nav::Do;
 use crate::screen::{Panel, Place, Screens};
 use crate::scroll::scroll_column;
 use crate::settings::Settings;
-use crate::theme::{TextStyle, Theme};
+use crate::skin::{Ground, Hide, Skin};
+use crate::theme::{TextStyle, Theme, Weight};
 use crate::view::*;
-use crate::widgets::{ButtonLook, button, wrapped_row};
-pub(crate) use bench::place_help;
+use crate::widgets::{
+    ButtonLook, ButtonText, FocusKey, button, column, dark_panel, own_button, paper_sheet, row,
+    shadow, wrapped_row,
+};
 pub use result::SIDE;
 
 /// The top of one built screen or panel.
@@ -66,9 +71,35 @@ pub(crate) struct Views<'w> {
     pub notice: Res<'w, Notice>,
     pub exercises: Res<'w, Exercises>,
     pub orders: Res<'w, OrdersView>,
+    pub levels: Res<'w, Levels>,
+    pub level_result: Res<'w, LevelResult>,
+    pub guide: Res<'w, GuideView>,
+    pub cutouts: Res<'w, Cutouts>,
+    pub canvas: Res<'w, crate::Canvas>,
+    pub shown_step: Res<'w, ShownStep>,
+}
+
+/// The step that the bench screen showed last, and its item.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ShownStep(String, usize);
+
+pub(crate) fn remember_step(
+    screens: Res<Screens>,
+    step: Res<StepView>,
+    mut shown: ResMut<ShownStep>,
+) {
+    if screens.place() != Place::Bench {
+        shown.set_if_neq(ShownStep::default());
+    } else if shown.1 != step.number || shown.0 != step.item {
+        *shown = ShownStep(step.item.clone(), step.number);
+    }
 }
 
 impl Views<'_> {
+    fn step_is_new(&self) -> bool {
+        self.shown_step.1 != self.step.number || self.shown_step.0 != self.step.item
+    }
+
     fn changed(&self, root: ScreenRoot) -> bool {
         if self.theme.is_changed() {
             return true;
@@ -78,13 +109,22 @@ impl Views<'_> {
                 self.catalog.is_changed()
                     || self.choice.is_changed()
                     || self.stages.is_changed()
-                    // Large text has a different layout.
+                    || self.levels.is_changed()
+                    // Large text and wide windows have a different layout.
                     || self.settings.is_changed()
+                    || self.canvas.is_changed()
             }
             // The Help button changes when help opens.
-            ScreenRoot::Place(Place::Bench) => self.step.is_changed() || self.screens.is_changed(),
+            ScreenRoot::Place(Place::Bench) => {
+                self.step.is_changed()
+                    || self.guide.is_changed()
+                    || self.screens.is_changed()
+                    || self.canvas.is_changed()
+            }
             ScreenRoot::Place(Place::Result) => {
-                self.result.is_changed() || self.stages.is_changed()
+                self.result.is_changed()
+                    || self.level_result.is_changed()
+                    || self.stages.is_changed()
             }
             ScreenRoot::Place(Place::Shelf) => {
                 !self.stages.shelf_scene && self.shelf.is_changed() || self.stages.is_changed()
@@ -145,6 +185,9 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
         if modal {
             entity.insert((BackgroundColor(v.theme.palette.shade), Pickable::default()));
         }
+        if has_wood(*root, &v.stages) {
+            entity.insert((Skin::Wood, Pickable::default()));
+        }
         entity.with_children(|p| match root {
             ScreenRoot::Place(Place::Choose) => choose::build(p, &v),
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
@@ -166,58 +209,164 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
     }
 }
 
-/// A sheet in the middle of the window, for a panel.
-fn sheet(theme: &Theme, width: f32, height: Val) -> impl Bundle + use<> {
-    (
-        Node {
-            width: px(width),
-            max_width: percent(94),
-            height,
-            max_height: percent(94),
-            margin: UiRect::all(auto()),
-            padding: UiRect::all(px(theme.gap * 2.0)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(theme.gap),
-            border_radius: BorderRadius::all(px(theme.radius)),
-            ..default()
-        },
-        BackgroundColor(theme.palette.sheet),
-    )
+/// These screens have no 3D scene behind them.
+fn has_wood(root: ScreenRoot, stages: &Stages) -> bool {
+    match root {
+        ScreenRoot::Place(Place::Choose | Place::Exercises | Place::Orders | Place::Shop) => {
+            !stages.room_scene
+        }
+        ScreenRoot::Place(Place::Shelf) => !stages.shelf_scene,
+        _ => false,
+    }
 }
 
-/// A title with a Close button.
-fn panel_top(p: &mut ChildSpawnerCommands, v: &Views, title: &str, panel: Panel) {
-    p.spawn(Node {
-        justify_content: JustifyContent::SpaceBetween,
-        align_items: AlignItems::Center,
-        flex_shrink: 0.0,
-        ..default()
-    })
-    .with_children(|p| {
-        p.spawn(v.theme.text(TextStyle::Title, title));
-        p.spawn(Node { flex_shrink: 0.0, ..default() }).with_children(|p| {
-            button(p, &v.theme, ButtonLook::Normal, "Close").insert(Do::Close(panel));
+/// The distance between the leather and the edge of the window.
+pub const EDGE: f32 = 18.0;
+
+/// A panel in the middle of the window: dark leather with a title, and a sheet of paper on it.
+fn panel(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    title: &str,
+    panel: Panel,
+    size: (f32, Val),
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    let theme = &v.theme;
+    let node = Node {
+        width: px(size.0),
+        max_width: percent(96),
+        height: size.1,
+        max_height: percent(96),
+        margin: UiRect::all(auto()),
+        padding: UiRect::all(px(26)),
+        ..column(14.0)
+    };
+    p.spawn(dark_panel(node)).with_children(|p| {
+        p.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            padding: UiRect::horizontal(px(8)),
+            ..default()
+        })
+        .with_children(|p| {
+            p.spawn(theme.light_text(TextStyle::Title, title));
+            p.spawn(Node { flex_shrink: 0.0, ..default() }).with_children(|p| {
+                button(p, theme, ButtonLook::Normal, "Close").insert(Do::Close(panel));
+            });
         });
+        let paper = Node {
+            flex_grow: 1.0,
+            min_height: px(0),
+            padding: UiRect::axes(px(26), px(22)),
+            ..column(theme.gap)
+        };
+        p.spawn(paper_sheet(paper)).with_children(content);
     });
 }
 
-/// The buttons that go to the other full screens. Each full screen shows them at the top.
+/// A full screen: the tabs at the top, and a large piece of dark leather with a title.
+/// `beside` gives the content beside the title.
+fn page(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    here: Place,
+    title: &str,
+    beside: impl FnOnce(&mut ChildSpawnerCommands),
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    let theme = &v.theme;
+    p.spawn(Node { width: percent(100), height: percent(100), ..column(12.0) }).with_children(
+        |p| {
+            place_buttons(p, theme, &v.stages, here);
+            let node = Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                margin: UiRect { left: px(EDGE), right: px(EDGE), top: px(0), bottom: px(EDGE) },
+                padding: UiRect::axes(px(38), px(26)),
+                ..column(theme.gap)
+            };
+            p.spawn(dark_panel(node)).with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    flex_shrink: 0.0,
+                    ..wrapped_row(theme.gap)
+                })
+                .with_children(|p| {
+                    p.spawn(theme.light_text(TextStyle::Title, title));
+                    beside(p);
+                });
+                content(p);
+            });
+        },
+    );
+}
+
+/// The tabs that go to the other full screens. Each full screen shows them at the top edge.
+/// The parent must start at the top of the window.
 pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
     let places = [
-        ("Make", Place::Choose, true),
+        ("Levels", Place::Choose, true),
         ("Exercises", Place::Exercises, true),
         ("Shelf", Place::Shelf, true),
         ("Shop", Place::Shop, stages.shop),
-        ("Character", Place::Character, stages.character),
         ("Orders", Place::Orders, stages.shop),
+        ("Character", Place::Character, stages.character),
     ];
-    p.spawn(wrapped_row(theme.gap * 0.5)).with_children(|p| {
+    let node = Node {
+        flex_wrap: FlexWrap::Wrap,
+        align_items: AlignItems::FlexStart,
+        column_gap: px(8),
+        row_gap: px(6),
+        padding: UiRect::horizontal(px(EDGE + 10.0)),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    p.spawn((node, Pickable::IGNORE)).with_children(|p| {
         for (name, place, exists) in places {
-            if exists && place != here {
-                button(p, theme, ButtonLook::Normal, name).insert(Do::Go(place));
+            if exists {
+                tab(p, theme, name, place == here).insert(Do::Go(place));
             }
         }
-        button(p, theme, ButtonLook::Normal, "Tool book").insert(Do::Open(Panel::ToolBook));
-        button(p, theme, ButtonLook::Normal, "Settings").insert(Do::Open(Panel::Settings));
+        tab(p, theme, "Tool book", false).insert(Do::Open(Panel::ToolBook));
+        tab(p, theme, "Settings", false).insert(Do::Open(Panel::Settings));
     });
+}
+
+/// A strap that hangs from the top edge. The one of the open screen is longer and dark.
+fn tab<'a>(
+    p: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    name: &str,
+    open: bool,
+) -> EntityCommands<'a> {
+    let node = Node {
+        min_height: px(if open { 58 } else { 50 }),
+        // The upper end is above the window.
+        margin: UiRect::top(px(-8)),
+        padding: UiRect { left: px(18), right: px(18), top: px(14), bottom: px(8) },
+        border_radius: BorderRadius::bottom(px(14)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let look = if open { ButtonLook::Chosen } else { ButtonLook::Normal };
+    own_button(p, look, name, false, node, |p| {
+        let text = theme.text_in(TextStyle::Name, Weight::Bold, theme.palette.ink, name);
+        p.spawn((text, ButtonText, Pickable::IGNORE));
+    })
+}
+
+/// A cutout in the middle of a box, as large as the box permits.
+fn cutout_in(cutout: &Cutout, space: Vec2) -> impl Bundle + use<> {
+    let size = fit(cutout.size, space);
+    let node = Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() };
+    (node, ImageNode::new(cutout.image.clone()), Pickable::IGNORE)
+}
+
+fn fit(size: Vec2, space: Vec2) -> Vec2 {
+    let size = size.max(Vec2::ONE);
+    (size * (space / size).min_element()).round()
 }

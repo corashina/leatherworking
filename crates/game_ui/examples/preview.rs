@@ -2,17 +2,21 @@
 //!
 //! `cargo run -p game_ui --example preview` opens a window.
 //! `cargo run -p game_ui --example preview -- <folder> [width height text_size]` saves a picture
-//! of each screen, without a window. `PICTURES=<folder>` gives it example pictures.
+//! of each screen, without a window. `PICTURES=$PWD/crates/app/pictures` gives it the
+//! pictures of the game. `ONLY=bench,choose` saves only these screens.
 
 use std::path::PathBuf;
 
 use bevy::app::ScheduleRunnerPlugin;
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
+use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use game_ui::guide::*;
 use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
 use game_ui::scroll::scroll_column;
 use game_ui::view::*;
@@ -20,7 +24,7 @@ use game_ui::widgets::*;
 use game_ui::*;
 
 /// The frames between the change of screen and the picture. Fonts and pictures load in this time.
-const WAIT: u32 = 30;
+const WAIT: u32 = 60;
 
 #[derive(Resource)]
 struct Capture {
@@ -72,7 +76,7 @@ fn main() {
     }
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
-        .add_systems(Startup, (fill, fill_shop, fill_orders))
+        .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels))
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -80,6 +84,154 @@ fn main() {
             }
         })
         .run();
+}
+
+/// The levels of the game: the group, the id and the stars.
+const LEVELS: [&[(&str, usize)]; 3] = [
+    &[
+        ("key_fob", 3),
+        ("cable_wrap", 2),
+        ("coaster", 3),
+        ("bookmark", 2),
+        ("tassel", 1),
+        ("luggage_tag", 3),
+        ("polishing_mitt", 2),
+    ],
+    &[
+        ("drawstring_pouch", 2),
+        ("coin_pouch", 1),
+        ("card_holder", 0),
+        ("valet_tray", 0),
+        ("passport_cover", 0),
+        ("glasses_case", 0),
+        ("phone_sleeve", 0),
+    ],
+    &[
+        ("mate_cup_cover", 0),
+        ("braided_bracelet", 0),
+        ("dog_lead", 0),
+        ("folding_wallet", 0),
+        ("notebook_cover", 0),
+        ("belt", 0),
+    ],
+];
+
+fn title(id: &str) -> String {
+    let name = id.replace('_', " ");
+    let (first, rest) = name.split_at(1);
+    first.to_uppercase() + rest
+}
+
+fn stars(earned: usize) -> Vec<Star> {
+    ["Finish the item", "Quality 75 or more", "Take each correct tool the first time"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, goal)| Star { goal: goal.into(), earned: i < earned })
+        .collect()
+}
+
+fn fill_levels(
+    mut images: ResMut<Assets<Image>>,
+    mut levels: ResMut<Levels>,
+    mut guide: ResMut<GuideView>,
+    mut result: ResMut<LevelResult>,
+    mut cutouts: ResMut<Cutouts>,
+    mut next: ResMut<NextPlace>,
+) {
+    let mut number = 0;
+    for (i, group) in LEVELS.into_iter().enumerate() {
+        let mut level = |&(id, earned): &(&str, usize)| {
+            number += 1;
+            LevelView {
+                id: id.into(),
+                name: title(id),
+                number,
+                stars: stars(earned),
+                best: (earned > 0).then_some(60 + 9 * earned as u8),
+                started: (id == "card_holder").then_some(0.4),
+            }
+        };
+        let line = "Make 2 items of group 2 with quality 60 or more.";
+        levels.groups.push(LevelGroup {
+            number: i + 1,
+            levels: group.iter().map(&mut level).collect(),
+            locked: (i == 2).then(|| line.into()),
+            open_done: 1,
+            open_all: 2,
+        });
+    }
+    levels.next = Some("card_holder".into());
+    *result = LevelResult {
+        id: Some("card_holder".into()),
+        stars: stars(2),
+        new_stars: 2,
+        best_before: Some(79),
+        opened: vec!["Folding wallet".into(), "Belt".into()],
+        next: Some("folding_wallet".into()),
+    };
+    let tools = [
+        ("steel_ruler", "Steel ruler"),
+        ("scratch_awl", "Scratch awl"),
+        ("craft_knife", "Craft knife"),
+        ("cutting_mat", "Cutting mat"),
+        ("stitching_chisel_4mm", "Stitching chisel, 4 mm"),
+        ("mallet", "Mallet"),
+        ("harness_needles", "Harness needles"),
+        ("edge_beveler", "Edge beveler"),
+        ("wood_burnisher", "Wood burnisher"),
+    ];
+    let state = |i| match i {
+        1 => ToolState::Wrong,
+        4 => ToolState::InHand,
+        _ => ToolState::Free,
+    };
+    *guide = GuideView {
+        job: "Make the row of holes for the stitches.".into(),
+        done: 15,
+        all: 36,
+        unit: "holes".into(),
+        tools: tools
+            .iter()
+            .enumerate()
+            .map(|(i, (id, name))| ToolSlot {
+                id: (*id).into(),
+                name: (*name).into(),
+                key: i as u8 + 1,
+                state: state(i),
+            })
+            .collect(),
+        bubble: Some(Bubble {
+            title: "The next hole".into(),
+            text: "Put the first tooth in the last hole. Then hold the left button.".into(),
+            at: Anchor::Work,
+        }),
+        ..default()
+    };
+    next.0 = Some(ScreenPlace { at: Vec2::new(560.0, 380.0), in_view: true });
+    let Ok(folder) = std::env::var("PICTURES") else { return };
+    let mut read = |path: String| {
+        let bytes = std::fs::read(format!("{folder}/{path}.png")).ok()?;
+        let image = Image::from_buffer(
+            &bytes,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::linear(),
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let image = image.expect("a correct picture");
+        Some(Cutout { size: image.size_f32(), image: images.add(image) })
+    };
+    for (id, _) in LEVELS.into_iter().flatten() {
+        if let Some(cutout) = read(format!("items/{id}")) {
+            cutouts.items.insert((*id).into(), cutout);
+        }
+    }
+    for (id, _) in tools {
+        if let Some(cutout) = read(format!("tools/{id}")) {
+            cutouts.tools.insert(id.into(), cutout);
+        }
+    }
 }
 
 fn wish(text: &str, bonus: u32, met: Option<bool>) -> WishView {
@@ -124,11 +276,23 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
                     wish("Letters RV", 10, None),
                 ],
                 chosen: true,
-                ..order("1", "Key fob", "fob", "Rosa, baker", "I lose my keys in my bag each day.")
+                ..order(
+                    "1",
+                    "Key fob",
+                    "key_fob",
+                    "Rosa, baker",
+                    "I lose my keys in my bag each day.",
+                )
             },
             OrderView {
                 offer: Some(example_offer()),
-                ..order("2", "Card holder", "card", "Hugo, piano tuner", "I carry only four cards.")
+                ..order(
+                    "2",
+                    "Card holder",
+                    "card_holder",
+                    "Hugo, piano tuner",
+                    "I carry only four cards.",
+                )
             },
             OrderView {
                 wishes: vec![
@@ -139,7 +303,7 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
                 ..order(
                     "3",
                     "Folding wallet",
-                    "wallet",
+                    "folding_wallet",
                     "Mei, architect",
                     "My wallet is ten years old, and its seams are open.",
                 )
@@ -158,7 +322,7 @@ fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: 
         group: group.into(),
         text: "Makes a row of holes for the thread. A better chisel keeps the holes in line."
             .into(),
-        picture: picture("move"),
+        picture: picture("tools/stitching_chisel_4mm"),
         locked: (owned == 9).then(|| "Tier 3 is not open yet.".into()),
         stock: None,
         columns: words(&["Basic", "Good", "Master"]),
@@ -220,9 +384,9 @@ fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: 
             tool("Edges", "Wood slicker", 6, 1),
         ],
         leathers: vec![
-            leather("Smooth veg-tan", "s1", 14),
-            leather("Waxy pull-up", "s2", 18),
-            leather("Carpincho", "s3", 26),
+            leather("Smooth veg-tan", "veg_tan", 14),
+            leather("Waxy pull-up", "pull_up", 18),
+            leather("Carpincho", "carpincho", 26),
         ],
         scrap: Some("Smooth veg-tan, 150 x 100 mm.".into()),
     };
@@ -317,7 +481,11 @@ type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mu
 const SCREENS: &[(&str, Setup)] = &[
     ("choose", |_, _, _, _, _| {}),
     ("bench", |s, _, _, _, _| s.go(Place::Bench)),
-    ("help", |s, _, _, _, _| s.open(Panel::Help)),
+    ("bench_done", |_, _, _, step, _| step.can_go_next = true),
+    ("help", |s, _, _, step, _| {
+        step.can_go_next = false;
+        s.open(Panel::Help);
+    }),
     ("notice", |_, _, _, _, _| {}),
     ("menu", |s, _, _, _, _| s.open(Panel::Menu)),
     ("settings", |s, _, _, _, _| s.open(Panel::Settings)),
@@ -383,12 +551,18 @@ fn capture(
         }
         return;
     };
+    let only = std::env::var("ONLY").unwrap_or_default();
+    let wanted = only.is_empty() || only.split(',').any(|one| one == *name);
     if part == 0 {
         setup(&mut screens, &mut page, &mut result, &mut step, &mut shop);
         let text = "The last change is not saved. The browser has no more space.";
         notice.0 = (*name == "notice").then(|| text.into());
     }
-    if part == WAIT - 2 {
+    if !wanted {
+        // The next screen starts at once.
+        capture.frame = (index as u32 + 1) * WAIT;
+    }
+    if wanted && part == WAIT - 2 {
         commands
             .spawn(Screenshot::image(capture.target.clone()))
             .observe(save_to_disk(capture.folder.join(format!("{name}.png"))));
@@ -414,16 +588,16 @@ fn fill(
         id: name.into(),
         name: name.into(),
         goal: "The line has the same distance from the edge everywhere.".into(),
-        picture: picture("move"),
+        picture: picture("tools/stitching_chisel_4mm"),
         best: (i % 3 == 0).then_some(74),
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, ..default() };
+    *stages = Stages { shop: true, character: true, levels: true, ..default() };
     let items = [
-        ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "fob"),
-        ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card"),
-        ("wallet", "Folding wallet", 30, "Skive, fold, layers", 17, 21, "wal"),
+        ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
+        ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),
+        ("folding_wallet", "Folding wallet", 30, "Skive, fold, layers", 17, 21, "folding_wallet"),
     ];
     catalog.items = items
         .map(|(id, name, minutes, skills, steps, tools, image)| ItemView {
@@ -434,14 +608,14 @@ fn fill(
             steps,
             tools,
             picture: picture(image),
-            locked: (id == "wallet").then(|| "Make two card holders first.".into()),
+            locked: (id == "folding_wallet").then(|| "Make two card holders first.".into()),
             not_suitable: vec![],
         })
         .into();
     let leathers = [
-        ("veg", "Smooth veg-tan", "Stamp: yes. Edge: burnish.", "s1"),
-        ("pull", "Waxy pull-up", "Stamp: weak. Edge: burnish or paint.", "s2"),
-        ("carp", "Carpincho", "Stamp: no. Edge: fold or paint.", "s3"),
+        ("veg", "Smooth veg-tan", "Stamp: yes. Edge: burnish.", "veg_tan"),
+        ("pull", "Waxy pull-up", "Stamp: weak. Edge: burnish or paint.", "pull_up"),
+        ("carp", "Carpincho", "Stamp: no. Edge: fold or paint.", "carpincho"),
     ];
     catalog.leathers = leathers
         .map(|(id, name, facts, image)| LeatherView {
@@ -484,7 +658,7 @@ fn fill(
         why: "Even holes make even stitches. A tilted chisel makes a crooked line on the back."
             .into(),
         mistake: "The holes on the back are not in line.".into(),
-        movement: picture("move"),
+        movement: picture("tools/stitching_chisel_4mm"),
     };
     let texts = |first: &str| {
         let second = "This text comes from the data files.";
@@ -512,7 +686,7 @@ fn fill(
             name: name.into(),
             group: group.into(),
             texts: texts("This text comes from the data files."),
-            picture: picture("move"),
+            picture: picture("tools/stitching_chisel_4mm"),
         })
         .into();
     book.leathers = leathers
@@ -545,7 +719,7 @@ fn fill(
         ],
         price: None,
         order: None,
-        picture: picture("card"),
+        picture: picture("card_holder"),
         exercise: None,
     };
     shelf.items = items

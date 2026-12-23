@@ -2,6 +2,7 @@
 //!
 //! A level is one item. The texts are ready for the player.
 
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::view::Id;
@@ -11,6 +12,7 @@ pub struct GuidePlugin;
 impl Plugin for GuidePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Levels>()
+            .init_resource::<Cutouts>()
             .init_resource::<GuideView>()
             .init_resource::<NextPlace>()
             .init_resource::<StepResult>()
@@ -186,4 +188,20 @@ pub struct LevelResult {
     pub opened: Vec<String>,
     /// The next level on the path.
     pub next: Option<Id>,
+}
+
+/// A picture without a background, and its size in pixels.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cutout {
+    pub image: Handle<Image>,
+    pub size: Vec2,
+}
+
+/// The pictures that lie on the leather of the screens. `app` fills it when the game starts.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Cutouts {
+    /// By the id of the tool. The working end is at the top.
+    pub tools: HashMap<Id, Cutout>,
+    /// By the id of the item.
+    pub items: HashMap<Id, Cutout>,
 }

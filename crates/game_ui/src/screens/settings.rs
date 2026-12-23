@@ -6,13 +6,12 @@ use super::*;
 use crate::action::UiAction;
 use crate::nav::{Question, SetTo};
 use crate::settings::{LETTERS, TEXT_SIZES};
-use crate::widgets::{column, list_choice, row, slider, wrapped_row};
+use crate::widgets::{list_choice, slider};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let now = &*v.settings;
-    p.spawn(sheet(theme, 620.0, auto())).with_children(|p| {
-        panel_top(p, v, "Settings", Panel::Settings);
+    panel(p, v, "Settings", Panel::Settings, (680.0, auto()), |p| {
         scroll_column(p, theme, "settings", theme.gap * 1.25, |p| {
             let shown = if now.initials.is_empty() { "None" } else { &now.initials };
             let name = format!("Initials: {shown}");
