@@ -60,6 +60,8 @@ const SHOTS: &[(&str, Show)] = &[
     ("room_right", Show::Bench([-130.0, 50.0, 100.0], [220.0, 5.0, -160.0])),
     ("room_front", Show::Bench([30.0, 60.0, -110.0], [20.0, 20.0, 300.0])),
     ("counter", Show::Bench([-30.0, 38.0, -60.0], [-40.0, 4.0, -230.0])),
+    // The usual view behind the levels. See `tour_view`.
+    ("tour", Show::Bench([15.0, 88.0, 112.0], [30.0, -20.0, -205.0])),
     ("room_sun", Show::Bench([95.0, 40.0, 40.0], [-120.0, 70.0, -230.0])),
     ("result_fob", Show::Result("key_fob")),
     ("result_holder", Show::Result("card_holder")),

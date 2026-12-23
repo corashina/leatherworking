@@ -187,8 +187,8 @@ impl Default for RoomTour {
 /// The camera of the tour after this many seconds.
 pub(crate) fn tour_view(seconds: f32) -> Transform {
     let wave = |rate: f32, start: f32| (seconds * rate + start).sin();
-    let eye = Vec3::new(18.0 + 42.0 * wave(0.05, 0.0), 58.0 + 9.0 * wave(0.037, 1.0), 142.0);
-    let to = Vec3::new(-14.0 + 34.0 * wave(0.043, 2.0), 30.0, -230.0);
+    let eye = Vec3::new(15.0 + 22.0 * wave(0.05, 0.0), 88.0 + 5.0 * wave(0.037, 1.0), 112.0);
+    let to = Vec3::new(30.0 + 16.0 * wave(0.043, 2.0), -20.0, -205.0);
     Transform::from_translation(eye).looking_at(to, Vec3::Y)
 }
 
