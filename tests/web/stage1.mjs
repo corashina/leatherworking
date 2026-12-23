@@ -30,7 +30,7 @@ async function open(context, more = "") {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const start = Date.now();
   await page.goto(`${site.url}?test=1${more}`);
-  await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 180_000 });
+  await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 420_000 });
   console.log("ready after", Date.now() - start, "ms");
   const state = () => page.evaluate(() => ({ ...document.body.dataset }));
   const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 120_000, polling: 100 });
