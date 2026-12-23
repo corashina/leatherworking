@@ -66,6 +66,8 @@ pub struct LeatherView {
     pub picture: Option<Handle<Image>>,
     /// Why the player cannot use this leather yet. `None` when it is available.
     pub locked: Option<String>,
+    /// The player has no sheet that is large enough, but the shop sells it.
+    pub for_sale: bool,
     pub about: LeatherAbout,
 }
 

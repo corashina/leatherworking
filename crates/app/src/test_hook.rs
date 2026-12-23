@@ -191,7 +191,7 @@ fn act(
                 actions.write(UiAction::StartExercise(id));
             }
             Command::Order(id) => {
-                screens.go(Place::Choose);
+                screens.go(Place::Leather);
                 actions.write(UiAction::MakeOrder(id));
             }
         }

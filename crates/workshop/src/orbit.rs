@@ -46,7 +46,7 @@ const TURN_PER_SECOND: f32 = 0.22;
 fn side_view(side: ModelSide) -> View {
     match side {
         ModelSide::Full => ON_STAND,
-        ModelSide::Near => View { yaw: 0.22, pitch: 0.12, zoom: 0.4 },
+        ModelSide::Near => View { yaw: 0.22, pitch: 0.12, zoom: 0.5 },
         ModelSide::Back => View { yaw: PI - 0.35, ..ON_STAND },
     }
 }

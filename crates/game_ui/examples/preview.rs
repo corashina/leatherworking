@@ -636,6 +636,7 @@ fn fill(
             name: format!("{name}, {grade}"),
             picture: picture(image),
             locked: (id == "ostrich").then(|| "You have no sheet of it. The shop sells it.".into()),
+            for_sale: id == "ostrich",
             about: LeatherAbout {
                 kind: name.into(),
                 grade: Some(grade.into()),

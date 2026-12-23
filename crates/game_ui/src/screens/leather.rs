@@ -399,7 +399,8 @@ fn list(p: &mut ChildSpawnerCommands, v: &Views, item: Option<&ItemView>) {
             for leather in leathers.into_iter().skip(page * count).take(count) {
                 let note = match rank(&leather) {
                     2 => Some("Not for this item"),
-                    1 => Some("Not here yet"),
+                    1 if leather.for_sale => Some("In the shop"),
+                    1 => Some("Locked"),
                     _ => None,
                 };
                 swatch(p, v, leather, chosen(leather), note);
@@ -441,7 +442,7 @@ fn swatch(
             if note.is_some() {
                 image
                     .entry::<ImageNode>()
-                    .and_modify(|mut image| image.color = Color::srgb(0.45, 0.42, 0.40));
+                    .and_modify(|mut image| image.color = Color::srgb(0.68, 0.64, 0.60));
             }
             // The note is more important than the grade.
             if let Some(label) = note.or(leather.about.grade.as_deref()) {
@@ -509,6 +510,7 @@ fn start(
             if v.stages.shop {
                 let mut practice = button(p, theme, ButtonLook::Normal, "Practice");
                 practice.insert(Do::Practice);
+                practice.entry::<Node>().and_modify(|mut node| node.flex_grow = 1.0);
                 if v.choice.check_practice(&v.catalog).is_err() {
                     practice.insert(bevy::ui::InteractionDisabled);
                 }

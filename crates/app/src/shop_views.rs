@@ -247,7 +247,8 @@ fn leather_choices(
         None => shown_grades(shop, catalog, &leather.id),
     };
     if grades.is_empty() {
-        return vec![locked("You have no sheet of it. The shop sells it.".into())];
+        let reason = "You have no sheet of it. The shop sells it.".into();
+        return vec![LeatherView { for_sale: true, ..locked(reason) }];
     }
     let entry = |grade: Grade| {
         // An unsuitable leather has its own reason.
@@ -264,6 +265,7 @@ fn leather_choices(
             id: leather_id(&leather.id, grade),
             name: format!("{}, {}", leather.name, grade_name(grade)),
             locked: locked.then(|| lock.into()),
+            for_sale: locked,
             about: LeatherAbout {
                 grade: Some(grade_name(grade).into()),
                 price: price_change(catalog, grade),
