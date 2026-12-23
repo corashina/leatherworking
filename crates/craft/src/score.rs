@@ -76,7 +76,8 @@ pub fn step_score(job: &Job<'static>, hide: Option<&Hide>, plan: &Plan, log: &St
         Plan::Follow(paths) => mean(log.paths.iter().flat_map(|l| line_errors(&paths[l.path], l)))
             .map(|error| 100.0 * (1.0 - error / MAX_CUT_ERROR_MM)),
         Plan::Hit { hits, tool, .. } => {
-            mean(log.hits.0.iter().zip(hits).map(|(hit, target)| hit_score(*tool, target, hit)))
+            let made = log.targets().zip(&log.hits.0);
+            mean(made.map(|(n, hit)| hit_score(*tool, &hits[n], hit)))
         }
         Plan::Pull(_) => mean(log.pulls.iter().map(|t| pull_score(*t))),
         // A free choice has no score. `ItemWork::scores` does not use this value.

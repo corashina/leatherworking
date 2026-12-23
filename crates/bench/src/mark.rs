@@ -9,7 +9,13 @@ use craft::Target;
 use craft::ecs::Bench;
 use leather_core::ecs::{MM_TO_WORLD, to_world, world_rotation};
 
+use crate::goal::CurrentGoal;
+use crate::mark::NextMark::Here;
+use crate::tool::Hand;
+
 const RADIUS_MM: f32 = 1.3;
+/// The ring at the pointer.
+const HERE_MM: f32 = 0.8;
 const LINE_MM: f32 = 0.2;
 /// A dark line around the marks. Without it, a player cannot see them on light leather.
 const DARK_MM: f32 = 0.25;
@@ -25,6 +31,8 @@ const ABOVE_MM: f32 = 0.1;
 pub enum NextMark {
     Ring,
     Arrow,
+    /// A smaller ring at the pointer: the tool can also work here.
+    Here,
 }
 
 pub fn spawn_marks(
@@ -36,6 +44,7 @@ pub fn spawn_marks(
         commands.spawn((mark, Transform::default(), Visibility::Hidden)).id()
     };
     let (ring, arrow) = (new(&mut commands, NextMark::Ring), new(&mut commands, NextMark::Arrow));
+    let here = new(&mut commands, NextMark::Here);
     // A test without graphics has no meshes.
     let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else { return };
     let flat = Quat::from_rotation_x(-FRAC_PI_2);
@@ -67,6 +76,8 @@ pub fn spawn_marks(
         (ring, annulus(RADIUS_MM - LINE_MM, RADIUS_MM), &light),
         (arrow, triangle(DARK_MM), &dark),
         (arrow, triangle(0.0), &light),
+        (here, annulus(HERE_MM - LINE_MM - DARK_MM, HERE_MM + DARK_MM), &dark),
+        (here, annulus(HERE_MM - LINE_MM, HERE_MM), &light),
     ];
     for (mark, mesh, paint) in shapes {
         commands.entity(mark).with_child((
@@ -80,8 +91,19 @@ pub fn spawn_marks(
 
 pub fn move_marks(
     bench: Option<Res<Bench>>,
+    goal: Res<CurrentGoal>,
+    hand: Res<Hand>,
     mut marks: Query<(&NextMark, &mut Transform, &mut Visibility)>,
 ) {
+    for (_, mut transform, mut visibility) in marks.iter_mut().filter(|m| matches!(m.0, Here)) {
+        let place = hand.here.zip(goal.0.as_ref());
+        if let Some((at, goal)) = place {
+            let at = to_world(at, goal.top_mm + ABOVE_MM);
+            transform.set_if_neq(Transform::from_translation(at));
+        }
+        let shown = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        visibility.set_if_neq(shown);
+    }
     if bench.as_ref().is_some_and(|bench| !bench.is_changed()) {
         return;
     }
@@ -97,9 +119,9 @@ pub fn move_marks(
         };
         Some((to_world(next.at, top_mm + ABOVE_MM), arrow_rad))
     });
-    for (mark, mut transform, mut visibility) in &mut marks {
+    for (mark, mut transform, mut visibility) in marks.iter_mut().filter(|m| !matches!(m.0, Here)) {
         let place = next.and_then(|(place, arrow_rad)| match mark {
-            NextMark::Ring => Some(Transform::from_translation(place)),
+            NextMark::Ring | Here => Some(Transform::from_translation(place)),
             NextMark::Arrow => {
                 Some(Transform::from_translation(place).with_rotation(world_rotation(arrow_rad?)))
             }

@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, photo, restart, careless, mouse, shop, orders, wishes. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse, controls, places, shop, orders, wishes. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -58,9 +58,54 @@ async function open(context, more = "") {
     await picture(name);
     await act("scene off");
   };
+  /** Waits until the camera is still. */
+  const settle = async () => {
+    await page.waitForTimeout(1200);
+    await frames(2);
+  };
   await act("scene off");
   const noErrors = () => check("no errors", !errors.length, errors.join(" | ").slice(0, 600));
-  return { page, state, until, act, frames, shot, noErrors };
+  return { page, state, until, act, frames, settle, shot, noErrors };
+}
+
+/** A real mouse and real keys at the bench. */
+function hand(game) {
+  const { page, frames } = game;
+  const progress = async () => Number((await game.state()).progress);
+  const aim = async () => {
+    await game.act("aim");
+    return JSON.parse((await game.state()).aim);
+  };
+  const press = async (point, work) => {
+    await page.mouse.move(...point);
+    await frames(2);
+    await page.mouse.down();
+    await work();
+    await page.mouse.up();
+    await frames(3);
+  };
+  const drag = (points, still = 1) => press(points[0], async () => {
+    await frames(still);
+    for (const point of points.slice(1)) {
+      await page.mouse.move(...point);
+      await frames(1);
+    }
+  });
+  const hit = (point) => press(point, () => page.waitForTimeout(500));
+  const key = async (name, ms = 60) => {
+    await page.keyboard.down(name);
+    await page.waitForTimeout(ms);
+    await frames(1);
+    await page.keyboard.up(name);
+    await game.settle();
+  };
+  const rises = async (name, work) => {
+    const before = await progress();
+    await work();
+    const after = await progress();
+    check(name, after > before, `${before} ${after}`);
+  };
+  return { aim, drag, hit, key, rises };
 }
 
 /** Clicks a place on the screen of 1280 x 720. */
@@ -192,6 +237,55 @@ const cases = {
     const state = await game.state();
     check("the step stays open", state.step === step, state.step);
     await game.shot("5-after");
+    game.noErrors();
+  },
+  /** Works at different places of a line, and moves the view with the keys. */
+  async controls(context) {
+    const game = await open(context);
+    const { aim, drag, key, rises } = hand(game);
+    await game.act("start card_holder carpincho");
+    await game.act("play");
+    await game.act("next");
+    await game.settle();
+    await game.shot("8-line");
+    const [line] = await aim();
+    const part = (from, to) => line.slice(Math.floor(line.length * from), Math.floor(line.length * to));
+    check("the bar is not in front of the line", line.every(([, y]) => y < height * 0.87), `${line[0]}`);
+    await rises("the work starts in the middle of the line", () => drag(part(0.5, 0.65)));
+    await rises("it goes on in the other direction", () => drag(part(0.2, 0.35).reverse()));
+    await game.shot("8-parts");
+    const first = async () => (await aim())[0][0];
+    const usual = await first();
+    await key("d", 300);
+    const moved = await first();
+    check("D moves the view to the right", moved[0] < usual[0] - 20, `${usual} ${moved}`);
+    await key("ArrowLeft", 300);
+    const back = await first();
+    check("the left arrow moves it back", back[0] > moved[0] + 20, `${moved} ${back}`);
+    await key("c");
+    await game.shot("8-key-c");
+    await key(" ");
+    await key(" ");
+    const [x, y] = await first();
+    check("Space goes back to the work", x > 0 && x < width && y > 0 && y < height * 0.87, `${x} ${y}`);
+    game.noErrors();
+  },
+  /** Makes holes and a stitch at different places of a seam. */
+  async places(context) {
+    const game = await open(context);
+    const { aim, drag, hit, rises } = hand(game);
+    await game.act("start card_holder veg_tan");
+    await game.act("play_to punch_rim");
+    await game.settle();
+    const holes = await aim();
+    for (const i of [Math.floor(holes.length / 2), 1]) {
+      await rises(`hit ${i} of ${holes.length}`, () => hit(holes[i][0]));
+    }
+    await game.shot("9-holes");
+    await game.act("play_to stitch_rim");
+    await game.settle();
+    await rises("a stitch", async () => drag((await aim())[0], 3));
+    await game.shot("9-stitch");
     game.noErrors();
   },
   /** Earns coins, buys a tool, sells with the shop, and finds all of it after a restart. */
