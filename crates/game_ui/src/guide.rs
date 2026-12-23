@@ -129,6 +129,13 @@ pub struct ToolSlot {
     pub state: ToolState,
 }
 
+impl GuideView {
+    /// The player can work: the tool is in the hand, or no tool is necessary.
+    pub fn has_tool(&self) -> bool {
+        self.fingers || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolState {
     #[default]
@@ -144,21 +151,8 @@ pub enum ToolState {
 pub struct Bubble {
     pub title: String,
     pub text: String,
-    pub at: Anchor,
-    /// The tool to take. The bubble points to it.
+    /// The tool to take. The help stands above it. `None`: the help is on the paper of the job.
     pub tool: Option<Id>,
-}
-
-/// The thing that a bubble explains.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Anchor {
-    /// The list of tools.
-    #[default]
-    Tools,
-    /// `NextPlace`.
-    Work,
-    /// The button for the next step.
-    NextStep,
 }
 
 /// The last complete step. Show it for a short time after each change of `count`.

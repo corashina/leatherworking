@@ -386,7 +386,7 @@ pub fn task(work: &ItemWork) -> &'static str {
         return "This step is complete. Press Next step.";
     }
     match work.target() {
-        Target::Layout { .. } => "Click in each outline to put the patterns on the leather.",
+        Target::Layout { .. } => "Click in each outline to put its pattern there.",
         Target::Paths(_) => "Hold the left button on the line and follow it. Start at any place.",
         Target::Hits(_) => {
             "Hold the left button at a mark for half a second, then release it. Use any order."
@@ -403,10 +403,6 @@ pub fn task(work: &ItemWork) -> &'static str {
         Target::Press { .. } => "Hold the left button on the line and move slowly along it.",
     }
 }
-
-/// How to move the view. See `bench/src/camera.rs`.
-const VIEW_HELP: &str = "View: W, A, S, D or the arrow keys move it, the right button turns it, and \
-                         the wheel zooms. Space goes back to the work. C shows the full piece.";
 
 /// How to do the gesture of this target. `bench` gives the control.
 fn mouse_help(target: &Target) -> &'static str {
@@ -451,7 +447,7 @@ fn show_help(bench: Option<Res<Bench>>, mut view: ResMut<HelpView>) {
         Some(note) => format!("{note} {}", help.what),
         None => help.what.clone(),
     };
-    let what = format!("{what} {} {VIEW_HELP}", mouse_help(&work.target()));
+    let what = format!("{what} {}", mouse_help(&work.target()));
     let (why, mistake) = (help.why.clone(), help.mistake.clone());
     view.set_if_neq(HelpView { what, why, mistake, movement: None });
 }

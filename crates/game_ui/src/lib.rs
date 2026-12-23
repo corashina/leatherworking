@@ -117,7 +117,7 @@ impl Plugin for GameUiPlugin {
                     focus::keep_focus,
                     follow::find_free_space,
                     follow::place_help,
-                    follow::show_next_place,
+                    (follow::show_next_place, follow::call_for_a_tool).chain(),
                     (
                         follow::show_goals,
                         follow::show_score,
