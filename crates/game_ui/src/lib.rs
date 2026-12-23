@@ -19,6 +19,7 @@
 //! This crate does not read the records of `leather_core`.
 
 pub mod action;
+pub mod cover;
 pub mod enter;
 mod focus;
 pub mod follow;
@@ -39,6 +40,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 pub use action::UiAction;
+pub use cover::Cover;
 pub use nav::Do;
 pub use screen::{Panel, Place, Screens};
 pub use screens::ScreenRoot;
@@ -83,6 +85,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<MouseOnUi>()
             .init_resource::<FreeSpace>()
             .init_resource::<Canvas>()
+            .init_resource::<cover::Cover>()
             .init_resource::<screens::ShownStep>()
             .init_resource::<nav::Liked>()
             .init_resource::<nav::GoalsOf>()
@@ -110,7 +113,7 @@ impl Plugin for GameUiPlugin {
             .add_systems(
                 Update,
                 (
-                    nav::keys,
+                    (cover::play, nav::keys.run_if(cover::is_away)).chain(),
                     nav::close_old_notice,
                     nav::look_at_level,
                     set_sizes,
@@ -121,7 +124,7 @@ impl Plugin for GameUiPlugin {
                     follow::place_help,
                     (follow::show_next_place, follow::call_for_a_tool).chain(),
                     (
-                        follow::show_goals,
+                        follow::show_goals.run_if(cover::is_away),
                         follow::show_score,
                         follow::place_patch,
                         follow::let_mouse_through,
@@ -134,7 +137,7 @@ impl Plugin for GameUiPlugin {
                     widgets::move_slider_parts,
                     (widgets::paint_buttons, widgets::show_on_mouse),
                     (widgets::paint_focus, widgets::show_hand).chain(),
-                    enter::play,
+                    enter::play.run_if(cover::is_away),
                     skin::dress,
                 )
                     .chain()

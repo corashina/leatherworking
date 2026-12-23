@@ -7,10 +7,13 @@ use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 
 use crate::action::UiAction;
+use crate::cover::Cover;
 use crate::guide::Levels;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::view::{Catalog, Choice, Id, Notice, ResultView, StepView, ToolBook};
+use crate::view::{
+    Catalog, Choice, Exercises, Id, Notice, ResultView, Shelf, Stages, StepView, ToolBook,
+};
 
 /// The page that is open in the tool book.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -98,6 +101,63 @@ pub enum Do {
 #[derive(Resource, Clone, Debug, Default)]
 pub(crate) struct Liked(Option<Id>);
 
+/// The change to a different 3D scene. With `Stages::covers`, the loading screen comes first.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct SceneChange<'w> {
+    stages: Res<'w, Stages>,
+    cover: ResMut<'w, Cover>,
+    catalog: Res<'w, Catalog>,
+    exercises: Res<'w, Exercises>,
+    shelf: Res<'w, Shelf>,
+    result: Res<'w, ResultView>,
+}
+
+impl SceneChange<'_> {
+    fn start(
+        &mut self,
+        screens: &mut Screens,
+        actions: &mut MessageWriter<UiAction>,
+        place: Option<Place>,
+        action: Option<UiAction>,
+    ) {
+        if self.stages.covers {
+            let title = self.title(place, action.as_ref());
+            return self.cover.hide(title, place, action);
+        }
+        if let Some(place) = place {
+            screens.go(place);
+        }
+        if let Some(action) = action {
+            actions.write(action);
+        }
+    }
+
+    /// The name of the item, or the name of the place.
+    fn title(&self, place: Option<Place>, action: Option<&UiAction>) -> String {
+        let name = match action {
+            Some(
+                UiAction::Start { item, .. }
+                | UiAction::StartPractice { item, .. }
+                | UiAction::Replace { item, .. },
+            ) => self.catalog.item(item).map(|item| &item.name),
+            Some(UiAction::StartExercise(id)) => {
+                self.exercises.0.iter().find(|e| e.id == *id).map(|e| &e.name)
+            }
+            Some(UiAction::ShowItem(id)) => {
+                self.shelf.items.iter().find(|item| item.id == *id).map(|item| &item.name)
+            }
+            Some(UiAction::MakeAgain) => Some(&self.result.item),
+            _ => None,
+        };
+        let place = match place {
+            Some(Place::Shelf) => "Your shelf",
+            Some(Place::Character) => "Your character",
+            _ => "Your bench",
+        };
+        name.filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| place.into())
+    }
+}
+
 /// The bench shows the goals of this level when the work starts.
 #[derive(Resource, Clone, Debug, Default)]
 pub(crate) struct GoalsOf(pub Option<Id>);
@@ -106,7 +166,6 @@ pub(crate) struct GoalsOf(pub Option<Id>);
 pub(crate) fn on_activate(
     activate: On<Activate>,
     controls: Query<&Do>,
-    catalog: Res<Catalog>,
     mut screens: ResMut<Screens>,
     mut choice: ResMut<Choice>,
     (mut liked, mut goals): (ResMut<Liked>, ResMut<GoalsOf>),
@@ -118,16 +177,22 @@ pub(crate) fn on_activate(
     mut actions: MessageWriter<UiAction>,
     book: Res<ToolBook>,
     step: Res<StepView>,
-    result: Res<ResultView>,
+    mut scene: SceneChange,
     mut focus: ResMut<InputFocus>,
     keyboard: Res<InputFocusVisible>,
 ) {
     let Ok(control) = controls.get(activate.entity) else { return };
+    if scene.cover.is_on() {
+        return;
+    }
     // After a click, the Space key belongs to the camera, not to the button.
     if !keyboard.0 {
         focus.clear();
     }
     match control.clone() {
+        Do::Go(place @ (Place::Shelf | Place::Character)) => {
+            scene.start(&mut screens, &mut actions, Some(place), None);
+        }
         Do::Go(place) => screens.go(place),
         Do::Open(panel) => {
             // On the bench, the tool book opens at the tool in use.
@@ -148,26 +213,26 @@ pub(crate) fn on_activate(
         }
         Do::ShowPage(new) => *page = new,
         Do::NextLevel(id) => {
-            select_level(&mut choice, &catalog, &liked, id);
+            select_level(&mut choice, &scene.catalog, &liked, id);
             screens.go(Place::Choose);
         }
         start @ (Do::Start | Do::PickLevel(_)) => {
             if let Do::PickLevel(id) = start
-                && (choice.item.as_ref() != Some(&id) || choice.check(&catalog).is_err())
+                && (choice.item.as_ref() != Some(&id) || choice.check(&scene.catalog).is_err())
             {
-                select_level(&mut choice, &catalog, &liked, id);
+                select_level(&mut choice, &scene.catalog, &liked, id);
             }
-            if let Ok((item, leather)) = choice.check(&catalog) {
+            if let Ok((item, leather)) = choice.check(&scene.catalog) {
                 goals.0 = Some(item.clone());
-                screens.go(Place::Bench);
-                actions.write(UiAction::Start { item, leather });
+                let start = UiAction::Start { item, leather };
+                scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(start));
             }
         }
         Do::ShowGoods(new) => *shop_page = new,
         Do::Practice => {
-            if let Ok((item, leather)) = choice.check_practice(&catalog) {
-                screens.go(Place::Bench);
-                actions.write(UiAction::StartPractice { item, leather });
+            if let Ok((item, leather)) = choice.check_practice(&scene.catalog) {
+                let start = UiAction::StartPractice { item, leather };
+                scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(start));
             }
         }
         Do::Ask(new) => {
@@ -176,7 +241,12 @@ pub(crate) fn on_activate(
         }
         Do::Yes => {
             screens.close(Panel::Question);
-            actions.write(question.action.clone());
+            let action = question.action.clone();
+            if matches!(action, UiAction::Replace { .. }) {
+                scene.start(&mut screens, &mut actions, None, Some(action));
+            } else {
+                actions.write(action);
+            }
         }
         Do::CloseNotice => notice.0 = None,
         Do::Set(value) => {
@@ -192,22 +262,40 @@ pub(crate) fn on_activate(
             actions.write(UiAction::ChangeSettings(settings.clone()));
         }
         Do::Send(action) => {
-            match action {
-                UiAction::PutOnShelf => screens.go(Place::Shelf),
-                UiAction::Sell => {
-                    if let Some(price) = result.price {
-                        notice.0 = Some(format!("Sold. You get {price} coins."));
-                    }
-                    screens.go(Place::Shop);
+            let place = match action {
+                UiAction::PutOnShelf => Some(Place::Shelf),
+                UiAction::MakeAgain | UiAction::StartExercise(_) => Some(Place::Bench),
+                // `app` goes to the result.
+                UiAction::ShowItem(_) => None,
+                _ => {
+                    return send(action, &scene.result, &mut screens, &mut notice, &mut actions);
                 }
-                UiAction::MakeAgain | UiAction::StartExercise(_) => screens.go(Place::Bench),
-                UiAction::MakeOrder(_) => screens.go(Place::Choose),
-                UiAction::GiveOrder { .. } => screens.go(Place::Orders),
-                _ => {}
-            }
-            actions.write(action);
+            };
+            scene.start(&mut screens, &mut actions, place, Some(action));
         }
     }
+}
+
+/// Sends an action that does not change the 3D scene.
+fn send(
+    action: UiAction,
+    result: &ResultView,
+    screens: &mut Screens,
+    notice: &mut Notice,
+    actions: &mut MessageWriter<UiAction>,
+) {
+    match action {
+        UiAction::Sell => {
+            if let Some(price) = result.price {
+                notice.0 = Some(format!("Sold. You get {price} coins."));
+            }
+            screens.go(Place::Shop);
+        }
+        UiAction::MakeOrder(_) => screens.go(Place::Choose),
+        UiAction::GiveOrder { .. } => screens.go(Place::Orders),
+        _ => {}
+    }
+    actions.write(action);
 }
 
 /// Selects the item. A leather that is not possible for it changes to the first good one.

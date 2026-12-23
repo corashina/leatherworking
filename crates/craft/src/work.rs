@@ -116,7 +116,7 @@ impl ItemWork {
     }
 
     /// True for the steps of an exercise that the game does. A usual item has no such steps.
-    fn is_prepared(&self, step_id: &str) -> bool {
+    pub(crate) fn is_prepared(&self, step_id: &str) -> bool {
         catalog().exercise(&self.item).is_some_and(|e| !e.practise.iter().any(|id| id == step_id))
     }
 

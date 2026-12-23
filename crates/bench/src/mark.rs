@@ -7,7 +7,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use craft::Target;
 use craft::ecs::Bench;
-use leather_core::ecs::{MM_TO_WORLD, to_world, world_rotation};
+use leather_core::ecs::{MM_TO_WORLD, WarmUp, to_world, world_rotation};
 
 use crate::goal::CurrentGoal;
 use crate::mark::NextMark::Here;
@@ -79,6 +79,11 @@ pub fn spawn_marks(
         (here, annulus(HERE_MM - LINE_MM - DARK_MM, HERE_MM + DARK_MM), &dark),
         (here, annulus(HERE_MM - LINE_MM, HERE_MM), &light),
     ];
+    let sample = Mesh3d(meshes.add(annulus(HERE_MM - LINE_MM, HERE_MM)));
+    for paint in [&dark, &light] {
+        let sample = (sample.clone(), MeshMaterial3d(paint.clone()));
+        commands.spawn((WarmUp, sample, NotShadowCaster, NotShadowReceiver));
+    }
     for (mark, mesh, paint) in shapes {
         commands.entity(mark).with_child((
             Mesh3d(meshes.add(mesh)),

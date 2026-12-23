@@ -1,6 +1,7 @@
 //! Joins the crates and starts the game.
 
 mod aim;
+mod cover;
 mod cutouts;
 mod designs;
 mod exercises;
@@ -59,6 +60,8 @@ fn main() {
 /// The parts of the game for the player. Most tests play the steps without the tool choice.
 fn open_stages(mut stages: ResMut<Stages>) {
     (stages.levels, stages.things) = (true, true);
+    // The page draws the loading screen. A desktop build has no page.
+    stages.covers = probe::read_body_attribute("data-ready").is_some();
     // The browser tests make all items without coins. `?shop=1` opens the shop for them.
     let is_set = |name| probe::read_body_attribute(name).is_some();
     stages.shop = !is_set("data-test") || is_set("data-shop");
@@ -83,7 +86,7 @@ impl Plugin for GamePlugin {
             ))
             .add_plugins((
                 exercises::ExercisesPlugin,
-                flow::FlowPlugin,
+                (cover::CoverPlugin, flow::FlowPlugin),
                 save::SavePlugin,
                 views::ViewsPlugin,
                 wear::WearPlugin,

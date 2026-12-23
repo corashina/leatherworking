@@ -857,3 +857,28 @@ fn stars_bring_things_into_the_workshop() {
     // A wider line leaves the window while it grows.
     assert!(new.is_some_and(|(_, node)| node.size().x < 500.0), "{new:?}");
 }
+
+#[test]
+fn a_loading_screen_covers_the_change_to_the_bench() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().covers = true;
+    rest_on(&mut app, "Key fob");
+    click(&mut app, "Veg-tan");
+    click(&mut app, "Start work");
+    let cover = |app: &App| app.world().resource::<Cover>().clone();
+    assert_eq!(cover(&app).title, "Key fob");
+    assert_eq!(screens(&app).place(), Place::Choose, "the player sees the cover first");
+    assert_eq!(app.world().resource::<Sent>().0, []);
+    let mut wait = |app: &mut App, is_done: &dyn Fn(&App) -> bool| {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !is_done(app) {
+            assert!(std::time::Instant::now() < end, "the cover does not go on");
+            app.update();
+        }
+    };
+    wait(&mut app, &|app| screens(app).place() == Place::Bench);
+    assert_eq!(app.world().resource::<Sent>().0.len(), 1);
+    assert!(cover(&app).is_on(), "the scene is not ready");
+    wait(&mut app, &|app| !cover(app).is_on());
+    assert_eq!(app.world().resource::<Sent>().0.len(), 1, "the action comes only one time");
+}
