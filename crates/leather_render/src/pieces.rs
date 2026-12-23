@@ -17,7 +17,7 @@ use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 use crate::scene::Table;
 use crate::targets::target_mesh;
-use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
+use crate::thread::{COARSE, Detail, bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
 use crate::tint::{Tint, srgb};
 
 pub struct PiecesPlugin;
@@ -137,14 +137,14 @@ pub fn leather_material(
 }
 
 /// All stitches of a piece in one mesh. Height 0 is the top of the flat leather.
-pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
+pub(crate) fn all_stitches(piece: &PieceDrawing, detail: Detail) -> Mesh {
     let view = &piece.view;
     let ends = view
         .stitches
         .iter()
         .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
     let form = Some(&piece.extra.form).filter(|f| !f.is_flat());
-    stitches_mesh(ends, form, view.thickness_mm)
+    stitches_mesh(ends, form, view.thickness_mm, detail)
 }
 
 /// The leather and the stitches of a piece without its 3D form. For the stitches, height 0 is the
@@ -152,7 +152,7 @@ pub(crate) fn all_stitches(piece: &PieceDrawing) -> Mesh {
 pub fn flat_meshes(piece: &PieceDrawing) -> [Mesh; 2] {
     let mut flat = piece.clone();
     flat.extra.form = Form::default();
-    [shape(&flat), all_stitches(&flat)]
+    [shape(&flat), all_stitches(&flat, COARSE)]
 }
 
 /// The mesh of a piece without its stitches.
@@ -264,7 +264,7 @@ fn draw_pieces(
         if is_simple {
             if piece.stitches.is_empty() && !list.is_empty() {
                 let stitches = (
-                    Mesh3d(meshes.add(all_stitches(new))),
+                    Mesh3d(meshes.add(all_stitches(new, COARSE))),
                     MeshMaterial3d(shared.thread(&new.extra.tint)),
                     stitch_place(top),
                     ChildOf(piece.entity),

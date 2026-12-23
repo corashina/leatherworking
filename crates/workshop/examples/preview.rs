@@ -1,6 +1,8 @@
 //! Takes pictures of the workshop, the photo mode and the shelf without a window.
 //! `cargo run -p workshop --example preview -- <folder> [names] [width]`
-//! `names` is a list with commas, or `all`. See `SHOTS`.
+//! `names` is a list with commas, or `all`. See `SHOTS`. Other names:
+//! `page_1` is a page of the shelf with all items of the game, in different leathers and colours.
+//! `result:tote:bridle:thread=red+edge=black` and `photo:tote:bridle:` show any item.
 //! `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
 use bevy::asset::RenderAssetUsages;
@@ -13,12 +15,13 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin};
-use craft::robot::{Player, finish, gestures};
+use craft::robot::{Player, Style, finish, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use game_ui::view::{ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem};
 use game_ui::{GameUiPlugin, Place, Screens};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
+use leather_data::{ColorUse, catalog};
 use leather_render::{LeatherRenderPlugin, finished};
 use workshop::{ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
 
@@ -30,11 +33,15 @@ enum Show {
     Bench([f32; 3], [f32; 3]),
     /// The result screen with this item.
     Result(&'static str),
+    /// This item at the result or in the photo mode.
+    Item(Place, Box<ItemWork>),
     /// The result screen of this exercise after a player with small errors.
     Exercise(&'static str),
     Photo(PhotoLook),
     /// The number of items.
     Shelf(usize),
+    /// A page of the shelf with all items. The first page is 0.
+    Page(usize),
     /// The shelf with large items, and with the small photos of the sold items.
     LargeShelf,
 }
@@ -117,10 +124,14 @@ fn main() {
         quality: 91,
         ..default()
     });
-    for (name, show) in SHOTS {
-        if names != "all" && !names.split(',').any(|n| n == *name) {
-            continue;
-        }
+    let usual =
+        SHOTS.iter().filter(|(name, _)| names == "all" || names.split(',').any(|n| n == *name));
+    let others: Vec<(String, Show)> = names
+        .split(',')
+        .filter_map(|name| Some((name.replace([':', '=', '+'], "_"), other(name)?)))
+        .collect();
+    let others = others.iter().map(|(name, show)| (name.as_str(), show));
+    for (name, show) in usual.map(|(name, show)| (*name, show)).chain(others) {
         let world = app.world_mut();
         let mut layers = RenderLayers::default();
         match show {
@@ -159,6 +170,16 @@ fn main() {
                 world.resource_mut::<Screens>().go(Place::Choose);
                 app.update();
                 app.world_mut().resource_mut::<Screens>().go(Place::Result);
+            }
+            Show::Item(place, work) => {
+                world.insert_resource(Bench((**work).clone()));
+                world.insert_resource(USUAL);
+                world.resource_mut::<Screens>().go(*place);
+            }
+            Show::Page(page) => {
+                fill_page(world, *page);
+                world.resource_mut::<Screens>().go(Place::Shelf);
+                layers = RenderLayers::layer(SHELF_LAYER);
             }
             Show::Photo(look) => {
                 world.insert_resource(Bench(work.clone()));
@@ -225,6 +246,31 @@ fn wait(app: &mut App) {
 fn made(item: &str, leather: &str, player: &Player) -> ItemWork {
     let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
     finish(&mut work, player);
+    work
+}
+
+/// The names that are not in `SHOTS`.
+fn other(name: &str) -> Option<Show> {
+    if let Some(page) = name.strip_prefix("page_") {
+        return Some(Show::Page(page.parse::<usize>().ok()?.checked_sub(1)?));
+    }
+    let words: Vec<&str> = name.split(':').collect();
+    let &[place, item, leather, style] = words.as_slice() else { return None };
+    let place = match place {
+        "result" => Place::Result,
+        "photo" => Place::Photo,
+        _ => return None,
+    };
+    Some(Show::Item(place, Box::new(styled(item, leather, &Style::parse(style)?))))
+}
+
+fn styled(item: &str, leather: &str, style: &Style) -> ItemWork {
+    let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
+    while work.step().is_some() {
+        style.select(&mut work);
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).expect("the step is complete");
+    }
     work
 }
 
@@ -302,6 +348,38 @@ fn fill_shelf(world: &mut World, kinds: &[Kind], count: usize) {
             name: name.into(),
             leather: leather_name.into(),
             quality: 96 - 7 * (i % 6) as u8,
+            ..default()
+        });
+    }
+    world.insert_resource(Shelf { items });
+}
+
+/// Eight items of the game on one page, each in one of its leathers and in its own colours.
+fn fill_page(world: &mut World, page: usize) {
+    const EACH: usize = 8;
+    let mut all: Vec<_> = catalog().items.iter().collect();
+    all.sort_by_key(|item| (item.tier, item.id.as_str()));
+    world.resource_mut::<ShelfModels>().0.clear();
+    let mut items = Vec::new();
+    for (i, item) in all.into_iter().enumerate().skip(page * EACH).take(EACH) {
+        let leather = &item.leathers[i * 5 % item.leathers.len()].leather;
+        let color = |what: ColorUse, step: usize| {
+            let known = catalog().colors_for(what);
+            (what, known[i * step % known.len()].id.clone())
+        };
+        let colors = vec![
+            color(ColorUse::Dye, 1),
+            color(ColorUse::Thread, 4),
+            color(ColorUse::Edge, 3),
+            color(ColorUse::Metal, 1),
+        ];
+        let work = styled(&item.id, leather, &Style { colors });
+        world.resource_mut::<ShelfModels>().0.insert(item.id.clone(), finished(&work).item);
+        items.push(ShelfItem {
+            id: item.id.clone(),
+            name: item.name.clone(),
+            leather: catalog().leather(leather).map(|l| l.name.clone()).unwrap_or_default(),
+            quality: 90,
             ..default()
         });
     }

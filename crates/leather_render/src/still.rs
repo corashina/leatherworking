@@ -10,7 +10,7 @@ use crate::hair::Strand;
 use crate::hardware::Stock;
 use crate::material::LeatherMaterial;
 use crate::pieces::{Shared, all_stitches, leather_material, shape};
-use crate::thread::stitch_place;
+use crate::thread::{COARSE, FAR, stitch_place};
 
 pub struct StillPlugin;
 
@@ -21,7 +21,8 @@ impl Plugin for StillPlugin {
 }
 
 /// Draws an item as children of this entity. Make the content with `finished` or `arrange`, and use
-/// `Drawings::bounds` to find its size. It can also have only `fitted` parts, without pieces. The threads have less detail than on the bench.
+/// `Drawings::bounds` to find its size. It can also have only `fitted` parts, without pieces. The threads
+/// have less detail than on the bench, and the least detail if the entity makes the item smaller.
 ///
 /// If the entity has `RenderLayers` when it is spawned, all its parts get the same layers.
 /// The leather needs the turn of its `Transform`, so insert the item again after a new turn.
@@ -39,9 +40,12 @@ fn draw(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut leathers: ResMut<Assets<LeatherMaterial>>,
 ) {
+    /// An item that is smaller than this part of its true size has the simplest threads.
+    const SMALL: f32 = 0.8;
     let Some(shared) = shared else { return };
     for (item, StillItem(drawings), place, layers) in &items {
         let layers = layers.cloned().unwrap_or_default();
+        let detail = if place.scale.max_element() < SMALL { FAR } else { COARSE };
         commands.entity(item).despawn_children().with_children(|item| {
             for piece in &drawings.pieces {
                 let view = &piece.view;
@@ -58,7 +62,7 @@ fn draw(
                 if view.stitches.is_empty() {
                     continue;
                 }
-                let mesh = all_stitches(piece);
+                let mesh = all_stitches(piece, detail);
                 entity.with_child((
                     Mesh3d(meshes.add(mesh)),
                     MeshMaterial3d(shared.thread(&piece.extra.tint)),
