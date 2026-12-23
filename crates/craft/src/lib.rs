@@ -21,6 +21,7 @@ mod guide;
 mod hide;
 mod later;
 mod log;
+mod next;
 mod parts;
 mod plan;
 mod progress;
@@ -33,6 +34,7 @@ mod work;
 
 pub use carve::{Carving, GROUND_REACH_MM};
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
+pub use follow::LINE_REACH_MM;
 pub use gesture::*;
 pub use guide::{Amount, Fit, TRAY, Unit, used_parts};
 pub use hide::*;

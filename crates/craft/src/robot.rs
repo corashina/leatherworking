@@ -7,7 +7,7 @@ use leather_core::{
 };
 use leather_data::{ColorUse, DESIGNS, find_design, shape::bounds};
 
-use crate::{Change, GROUND_REACH_MM, Gesture, ItemWork, Target, surface_reach_mm};
+use crate::{Change, GROUND_REACH_MM, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
 
 /// How exact the player is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,17 +93,23 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
                 out.push(Gesture::Lift);
             }
         }
-        Target::Hits(hits) => {
-            let next = work.next_hit();
-            let done = hits.iter().position(|h| Some(h) == next.as_ref()).unwrap_or(hits.len());
-            out.extend(hits[done..].iter().map(|h| Gesture::Hit {
+        Target::Hits(_) => {
+            let hit = |h: &HitTarget| Gesture::Hit {
                 at: Point { x: h.at.x + player.error_mm, y: h.at.y },
                 angle_rad: h.angle_rad,
                 force: 0.9,
-            }));
-        }
-        Target::Stitches { count, .. } => {
-            out.extend((0..count).map(|_| Gesture::Pull { tension: player.tension }));
+            };
+            let open = work.open_places();
+            // The work goes on by itself, but not after somebody worked in a different order.
+            let first = open.first().map(|open| open.place);
+            let last = work.current().targets().next_back();
+            let is_usual = first == work.next_index() && last != first.map(|n| n + 1);
+            for open in open {
+                if !is_usual {
+                    out.push(Gesture::GoTo { place: open.place });
+                }
+                out.push(hit(&open.target));
+            }
         }
         Target::Edge(paths) => {
             for path in paths.iter().filter(|p| p.piece == active) {
@@ -139,7 +145,7 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
             out.extend(places.into_iter().map(|at| Gesture::Press { at, pressure: 0.8 }));
             out.push(Gesture::Lift);
         }
-        Target::Pulls { .. } => {
+        Target::Stitches { .. } | Target::Pulls { .. } => {
             let count = work.pulls_left();
             out.extend((0..count).map(|_| Gesture::Pull { tension: player.tension }));
         }

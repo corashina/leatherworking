@@ -269,16 +269,38 @@ impl Plan {
         }
     }
 
+    /// The number of hits or pulls.
+    pub fn count(&self) -> usize {
+        match self {
+            Self::Hit { hits, .. } => hits.len(),
+            Self::Pull(rows) => rows.iter().map(|r| r.count).sum(),
+            _ => 0,
+        }
+    }
+
+    /// The piece of hit or pull `n`.
+    pub fn piece_of(&self, n: usize) -> Option<&str> {
+        match self {
+            Self::Hit { hits, .. } => hits.get(n).map(|h| h.piece.as_str()),
+            Self::Pull(rows) => self.row_of(n).map(|row| rows[row.0].piece.as_str()),
+            _ => None,
+        }
+    }
+
     /// The row that holds number `n`: its index, its first number and its length.
     pub fn row_of(&self, n: usize) -> Option<(usize, usize, usize)> {
         let mut start = 0;
-        for (i, count) in self.rows().into_iter().enumerate() {
-            if n < start + count {
-                return Some((i, start, count));
-            }
+        let mut rows = 0..;
+        let mut find = |count: usize| {
+            let (row, first) = (rows.next()?, start);
             start += count;
+            (n < start).then_some((row, first, count))
+        };
+        match self {
+            Self::Hit { rows, .. } => rows.iter().find_map(|count| find(*count)),
+            Self::Pull(rows) => rows.iter().find_map(|row| find(row.count)),
+            _ => None,
         }
-        None
     }
 }
 

@@ -6,11 +6,13 @@ use leather_data::{Ground, Laid, Space};
 pub enum Target {
     /// Put these patterns on the hide.
     Layout { pieces: Vec<String> },
-    /// Follow these lines, from the first point to the last. The lines of one piece can be in any order.
+    /// Follow these lines. The player can start at any place, go in the two directions, and continue
+    /// at a different place. `ItemWork::open_lines` gives the parts without work.
     Paths(Vec<PathTarget>),
-    /// Hit these places in this order. `ItemWork::next_hit` gives the next one.
+    /// Hit these places. `ItemWork::next_hit` gives the usual next one, and `ItemWork::open_places`
+    /// gives all that are possible now.
     Hits(Vec<HitTarget>),
-    /// Pull `count` stitches on this row. The next row comes after that.
+    /// Pull `count` stitches on this row. `ItemWork::open_places` gives all that are possible now.
     Stitches { seam: String, line: usize, count: usize },
     /// Cover these edges.
     Edge(Vec<PathTarget>),
@@ -20,7 +22,7 @@ pub enum Target {
     Press { piece: String, line: [Point; 2] },
     /// Press the full piece, from the centre to the edges.
     PressArea { piece: String, outline: Vec<Point> },
-    /// Pull at each of these places, in this order. The pull goes to the left of
+    /// Pull at each of these places. A braid needs their order. The pull goes to the left of
     /// `HitTarget::angle_rad`: across the braid, or out over the edge of the last.
     /// `ItemWork::next_place` gives the next one.
     Pulls { piece: String, places: Vec<HitTarget> },
@@ -44,6 +46,16 @@ pub struct HitTarget {
     pub at: Point,
     /// The direction of the tool. The slant of a slit is included. 0.0 for a round tool.
     pub angle_rad: f32,
+}
+
+/// A place where the next hit or pull can be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenPlace {
+    /// For `Gesture::GoTo`.
+    pub place: usize,
+    pub target: HitTarget,
+    /// The other hole of a stitch. The player can also pull the stitch there.
+    pub other: Option<Point>,
 }
 
 impl PathTarget {

@@ -8,38 +8,48 @@ use crate::goal::Goal;
 
 /// The tool goes to the line, but this much of the player's error stays.
 const KEPT_ERROR_MM: f32 = 1.0;
-/// The pointer must be this near to the exact place of the next hit.
-const REACH_MM: f32 = 6.0;
+/// The pointer must be this near to the exact place of a hit.
+pub const REACH_MM: f32 = 6.0;
 const FULL_FORCE_S: f32 = 0.6;
 /// A very short hold still makes a small mark.
 const LEAST_FORCE: f32 = 0.2;
 
-/// Where the tool stands for the next hit. `None` when the pointer is too far away, or when it is
-/// still at the last hit.
-pub fn hit_place(pointer: Point, goal: &Goal) -> Option<Point> {
-    let next = goal.next.as_ref()?;
-    let distance = pointer.distance(next.at);
-    let at_last = goal.last_hit.is_some_and(|last| last.distance(pointer) < distance);
-    if distance > REACH_MM || at_last {
+/// Where the tool stands for a hit at one of the open places.
+#[derive(Clone, Copy)]
+pub struct HitPlace {
+    /// For `Gesture::GoTo`.
+    pub place: usize,
+    pub at: Point,
+    pub angle_rad: f32,
+}
+
+/// `None` when the pointer is too far away, or when it is at a place that already has a hit.
+pub fn hit_place(pointer: Point, goal: &Goal) -> Option<HitPlace> {
+    let (open, _, distance) = goal.nearest_open(pointer)?;
+    let on_done = goal.done.iter().any(|done| done.distance(pointer) < distance);
+    if distance > REACH_MM || on_done {
         return None;
     }
-    let (x, y) = (pointer.x - next.at.x, pointer.y - next.at.y);
+    let (place, target) = (open.place, &open.target);
+    let (x, y) = (pointer.x - target.at.x, pointer.y - target.at.y);
     let slant = match goal.kind {
         StepKind::PunchSeam => SLIT_SLANT_RAD,
         StepKind::JoinPanel | StepKind::LastShape => 0.0,
         _ => {
             let part = (KEPT_ERROR_MM / distance.max(1e-6)).min(1.0);
-            return Some(next.at.lerp(pointer, part));
+            let at = target.at.lerp(pointer, part);
+            return Some(HitPlace { place, at, angle_rad: target.angle_rad });
         }
     };
     // The chisel or the clip stays near to the line, but it can be too far along the line.
-    let (sin, cos) = (next.angle_rad - slant).sin_cos();
+    let (sin, cos) = (target.angle_rad - slant).sin_cos();
     let along = x * cos + y * sin;
     let across = (y * cos - x * sin).clamp(-KEPT_ERROR_MM, KEPT_ERROR_MM);
-    Some(Point {
-        x: next.at.x + along * cos - across * sin,
-        y: next.at.y + along * sin + across * cos,
-    })
+    let at = Point {
+        x: target.at.x + along * cos - across * sin,
+        y: target.at.y + along * sin + across * cos,
+    };
+    Some(HitPlace { place, at, angle_rad: target.angle_rad })
 }
 
 /// A hit and a press get more force while the player holds the button.

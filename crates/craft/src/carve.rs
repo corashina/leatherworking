@@ -6,7 +6,8 @@ use leather_core::{Point, angle_along, nearest_on_path, path_length, point_along
 use leather_data::shape::bounds;
 use leather_data::{Action, Drawn, Job, Step, StepKind, find_design};
 
-use crate::log::{PathLog, PlaceLog, exact};
+use crate::follow::{advance, gaps};
+use crate::log::{PathLog, PlaceLog};
 use crate::parts::Work;
 use crate::plan::{CoverTarget, HitTool, Plan, Shape};
 use crate::score::{line_errors, mean};
@@ -139,26 +140,19 @@ impl ItemWork {
         let error = mean(errors.iter().rev().take(GOOD_LINES).copied()).unwrap_or(0.0);
         let mut lines = self.current().paths.clone();
         for (i, PathTarget { path, .. }) in paths.iter().enumerate() {
-            let old = lines.iter().position(|l| l.path == i);
-            if old.is_some_and(|n| lines[n].is_done(&paths[i])) {
-                continue;
-            }
-            let mut line = old.map_or_else(|| PathLog::new(i), |n| lines.remove(n));
             let length = path_length(path);
-            let from = line.mm;
-            let count = (length - from).ceil().max(1.0) as usize;
-            for n in 0..=count {
-                let mm = from + (length - from) * n as f32 / count as f32;
-                let (at, angle) = (point_along(path, mm), angle_along(path, mm));
-                // The hand goes to the two sides. The mean of this wave is the error.
-                let side = error * FRAC_PI_2 * (mm / 9.0 + i as f32).sin();
-                let at = Point { x: at.x - side * angle.sin(), y: at.y + side * angle.cos() };
-                line.advance(path, at);
+            for (from, to) in gaps(&lines, i, length) {
+                let count = (to - from).ceil().max(1.0) as usize;
+                let mut stroke = None;
+                for n in 0..=count {
+                    let mm = from + (to - from) * n as f32 / count as f32;
+                    let (at, angle) = (point_along(path, mm), angle_along(path, mm));
+                    // The hand goes to the two sides. The mean of this wave is the error.
+                    let side = error * FRAC_PI_2 * (mm / 9.0 + i as f32).sin();
+                    let at = Point { x: at.x - side * angle.sin(), y: at.y + side * angle.cos() };
+                    advance(&mut lines, &mut stroke, paths, &[i], at);
+                }
             }
-            // A point that is too near to the last one is not in the record.
-            line.advance(path, point_along(path, length));
-            line.mm = line.mm.max(exact(length));
-            lines.push(line);
         }
         lines
     }
