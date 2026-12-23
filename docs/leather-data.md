@@ -68,6 +68,7 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 - `mirrored_copy`: cut the piece and its mirrored copy. Do each step and each seam on the two sides.
   A seam between such a piece and a single piece is also on the two sides.
 - `place` gives the position of a flat piece on the base piece. `flipped` means that the grain side is down.
+  `on` names a different piece below, for example a hat band on the wall of a hat.
 - `ease_mm` of a fold: the outer piece is longer. In the closed item, the inner layers move `ease_mm / 2` away from the fold line, on each side.
 
 ## Closed form
@@ -80,6 +81,7 @@ Folds and seams close most items. The field `closed` closes the others:
 | `tray` | The sides of `piece` go up around a base of `base_mm`. Its corners are pinched |
 | `gathered` | The lace `lace` pulls the holes of the disc `piece` together |
 | `ring` | The strap `piece` closes to a ring. Its two `holes` meet |
+| `straps` | The long straps `pieces` turn over the top edge and lie on the item |
 
 A fitting with hardware `leather_lace_...` goes through its holes in sequence, down and up. One hit pulls it through one hole.
 A seam of the kind `lace` goes around the edge. The game draws a leather lace in place of the thread.

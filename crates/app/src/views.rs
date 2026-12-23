@@ -19,7 +19,7 @@ use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 38] = [
+pub const ITEMS: [&str; 40] = [
     "key_fob",
     "bookmark",
     "coaster",
@@ -54,7 +54,9 @@ pub const ITEMS: [&str; 38] = [
     "travel_bag",
     "satchel",
     "backpack",
+    "apron",
     "gloves",
+    "hat",
     "ankle_boots",
     "vest",
     "jacket",
@@ -371,6 +373,8 @@ fn task(work: &ItemWork) -> &'static str {
             "Hold the left button at the ring, pull in the direction of the arrow, then release it."
         }
         Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
+        // The line of the part tells it.
+        Target::Design { laid: None, .. } => "",
         Target::Design { .. } => "Press Next step when the design is in its place.",
         Target::Ground { .. } => "Hold the left button and rub all of the ground.",
         Target::PressArea { .. } => "Hold the left button and press on all of the area.",

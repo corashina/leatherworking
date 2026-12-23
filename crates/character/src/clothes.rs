@@ -76,12 +76,14 @@ pub const BASE: [Piece; 2] = [
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Over {
     pub belt: bool,
-    /// A vest or a jacket.
+    /// A vest, a jacket or an apron.
     pub garment: bool,
     /// Leather boots take the place of the shoes.
     pub boots: bool,
     /// They hide the hands.
     pub gloves: bool,
+    /// It hides the hair above its brim.
+    pub hat: bool,
 }
 
 /// The pieces on top of the base layer.
@@ -178,6 +180,7 @@ pub fn over_piece(mesh: &'static str, fit: (f32, usize, f32)) -> Piece {
     let kind = match mesh {
         "boot" => Kind::Shoe,
         "glove" => Kind::Glove,
+        "skirt_knee" => Kind::Skirt,
         _ => Kind::Top,
     };
     piece(mesh, Fabric::Wool, BASE_COLOR, fit, kind)
