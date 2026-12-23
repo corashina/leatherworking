@@ -77,6 +77,8 @@ pub enum UiAction {
     ChangeDesign(DesignChange),
     /// Buy all that the selected item needs. These are the `offers` of `ToBuy`.
     BuyAll(Vec<Id>),
+    /// Stop the work on the bench and make the same item from the beginning. The player said yes.
+    StartOver,
     /// Lay the ruler on the straight lines, or put it away.
     UseRuler,
 }

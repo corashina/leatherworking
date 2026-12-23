@@ -471,7 +471,7 @@ fn in_the_shop(tab: nav::ShopTab) -> App {
     let locked = Goods {
         id: "saw".into(),
         name: "Saw".into(),
-        locked: Some("Tier 2 is not open yet.".into()),
+        locked: Some("Group 2 is not open yet.".into()),
         columns: vec!["Basic".into()],
         rows: vec![GoodsRow { offers: vec![offer("saw basic", 1, false)], ..default() }],
         ..default()
@@ -882,7 +882,7 @@ fn a_loading_screen_covers_the_change_to_the_bench() {
     assert_eq!(cover(&app).title, "Key fob");
     assert_eq!(screens(&app).place(), Place::Choose, "the player sees the cover first");
     assert_eq!(app.world().resource::<Sent>().0, []);
-    let mut wait = |app: &mut App, is_done: &dyn Fn(&App) -> bool| {
+    let wait = |app: &mut App, is_done: &dyn Fn(&App) -> bool| {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !is_done(app) {
             assert!(std::time::Instant::now() < end, "the cover does not go on");

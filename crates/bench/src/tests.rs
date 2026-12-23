@@ -2040,6 +2040,11 @@ fn a_short_open_line_beside_a_complete_one_can_be_drawn_with_the_ruler_on() {
     g.use_ruler();
     g.work_on_step();
     assert_eq!(g.work().open_lines().len(), 0);
+
+    // One stroke goes around the short ends of a loop.
+    let mut g = Game::at("shoulder_bag", "bridle", StepKind::Bevel);
+    g.use_ruler();
+    g.work_on_step();
 }
 
 #[test]

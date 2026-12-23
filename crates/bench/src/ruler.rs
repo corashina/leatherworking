@@ -11,6 +11,8 @@ use crate::goal::Goal;
 
 /// While the tool works, the mouse can go this far from the ruler.
 const HOLD_MM: f32 = 20.0;
+/// But when a different line is nearer by this distance, the tool goes there.
+const LEAVE_MM: f32 = 5.0;
 /// A different line must be nearer by this distance before the ruler goes there.
 const CHANGE_MM: f32 = 1.0;
 /// Two straight lines that are nearer than this meet in a corner.
@@ -124,13 +126,14 @@ pub fn corner(old: Option<Straight>, new: Option<Straight>, p: Point) -> Vec<Opt
 }
 
 fn find(p: Point, goal: &Goal, old: Option<Straight>, holds: bool) -> Option<Straight> {
+    let distance = distance(p, goal);
     if let Some(old) = old.filter(|_| holds) {
         let (along, side) = old.place_of(p);
-        if (0.0..=old.length_mm()).contains(&along) && side.abs() <= HOLD_MM {
+        let reach = HOLD_MM.min(distance + LEAVE_MM);
+        if (0.0..=old.length_mm()).contains(&along) && side.abs() <= reach {
             return Some(old);
         }
     }
-    let distance = distance(p, goal);
     if distance > LINE_REACH_MM {
         return None;
     }
