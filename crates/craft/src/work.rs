@@ -231,6 +231,11 @@ impl ItemWork {
         self.log.last().expect("the log is never empty")
     }
 
+    /// The number of the current part of a step, from 0. See `units`.
+    pub(crate) fn current_unit(&self) -> usize {
+        self.log.len() - 1
+    }
+
     fn current_mut(&mut self) -> &mut StepLog {
         self.log.last_mut().expect("the log is never empty")
     }

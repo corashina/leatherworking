@@ -1,0 +1,185 @@
+//! What the screens show about levels, tools and guidance. `app` fills it, `game_ui` draws it.
+//!
+//! A level is one item. The texts are ready for the player.
+
+use bevy::prelude::*;
+
+use crate::view::Id;
+
+pub struct GuidePlugin;
+
+impl Plugin for GuidePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Levels>()
+            .init_resource::<GuideView>()
+            .init_resource::<StepResult>()
+            .init_resource::<LevelResult>();
+    }
+}
+
+/// One goal of a level.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Star {
+    /// For example `Quality 75 or more`.
+    pub goal: String,
+    pub earned: bool,
+}
+
+/// All levels, in the order of the path.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Levels {
+    pub groups: Vec<LevelGroup>,
+    /// The level that the player should make now.
+    pub next: Option<Id>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LevelGroup {
+    /// Starts at 1.
+    pub number: usize,
+    pub levels: Vec<LevelView>,
+    /// What opens this group. `None` when it is open.
+    pub locked: Option<String>,
+    /// How much of `locked` is done, for example 1 of 2 items.
+    pub open_done: usize,
+    pub open_all: usize,
+}
+
+/// `Catalog` has the picture, the skills and the minutes of the item with this id.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LevelView {
+    /// The id of the item. Send `UiAction::Start` with it.
+    pub id: Id,
+    pub name: String,
+    /// Its place on the path. Starts at 1.
+    pub number: usize,
+    pub stars: Vec<Star>,
+    /// The best quality until now, 0..=100. `None` before the first time.
+    pub best: Option<u8>,
+    /// There is unfinished work on this item: the complete part of it, 0..=1.
+    pub started: Option<f32>,
+}
+
+impl LevelView {
+    pub fn earned(&self) -> usize {
+        self.stars.iter().filter(|star| star.earned).count()
+    }
+}
+
+/// The work on the bench. `StepView` has the name of the item and the buttons that work now.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct GuideView {
+    /// What to do now, in one line. It does not tell the tool.
+    pub job: String,
+    pub steps: Vec<StepLine>,
+    /// The amount of the current step, for example 14 of 22 `holes`. The unit can be `%`.
+    pub done: usize,
+    pub all: usize,
+    pub unit: String,
+    /// `None` when nothing is on the bench, or when the step is complete.
+    pub next: Option<NextPlace>,
+    pub tools: Vec<ToolSlot>,
+    /// The player uses the fingers in this step. No tool is necessary.
+    pub fingers: bool,
+    /// One line after a wrong tool. It goes away with the correct tool.
+    pub wrong: Option<String>,
+    /// Help that opens by itself, only while the player learns.
+    pub bubble: Option<Bubble>,
+    /// The game shows the movement now.
+    pub example: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepLine {
+    pub name: String,
+    pub state: StepState,
+    /// 0..=100, only for a complete step.
+    pub score: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StepState {
+    #[default]
+    Open,
+    Now,
+    Done,
+    Skipped,
+}
+
+/// The place where the work continues, in logical pixels from the top left of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NextPlace {
+    pub at: Vec2,
+    /// `false`: the place is outside the window. Then show an arrow at the border.
+    pub in_view: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToolSlot {
+    pub id: Id,
+    pub name: String,
+    /// The number key that takes it, 1..=9.
+    pub key: u8,
+    pub state: ToolState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolState {
+    #[default]
+    Free,
+    InHand,
+    /// The player tried it in this step, and it is wrong.
+    Wrong,
+    /// "Show me" points at it.
+    Shown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bubble {
+    pub title: String,
+    pub text: String,
+    pub at: Anchor,
+}
+
+/// The thing that a bubble explains.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Anchor {
+    /// The list of tools.
+    #[default]
+    Tools,
+    /// `GuideView::next`.
+    Work,
+    /// The button for the next step.
+    NextStep,
+}
+
+/// The last complete step. Show it for a short time after each change of `count`.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepResult {
+    /// It becomes larger with each complete step. 0: no step is complete.
+    pub count: u32,
+    pub name: String,
+    /// 0..=100
+    pub score: u8,
+    /// What was good, or what to change.
+    pub line: String,
+    /// A star that is not possible now, because of this step. The text of its goal.
+    pub lost_star: Option<String>,
+}
+
+/// The rewards of the finished item. `ResultView` has the quality and the parts.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct LevelResult {
+    /// The level, or `None` for an exercise and for an item from the shelf.
+    pub id: Option<Id>,
+    /// The goals, with the stars of this time.
+    pub stars: Vec<Star>,
+    /// The number of stars that the player did not have before.
+    pub new_stars: usize,
+    /// `None` after the first time.
+    pub best_before: Option<u8>,
+    /// What is open now, for example `Folding wallet`.
+    pub opened: Vec<String>,
+    /// The next level on the path.
+    pub next: Option<Id>,
+}
