@@ -1,14 +1,52 @@
-//! The room around the bench: one box with a picture that is already out of focus.
+//! The room around the bench: a workshop with a stove, plants and two windows.
+//!
+//! No light of the game shines on it. `tools/room3d` calculates the light one time, and the files
+//! in `assets` hold it. Thus the full room is one mesh with one cheap shader, and it makes no
+//! shadows.
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{
+    Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology,
+    VertexAttributeValues,
+};
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use half::f16;
+use bevy::render::render_resource::{
+    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+    TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension, VertexFormat,
+};
+use bevy::shader::ShaderRef;
+use image::{ImageFormat, RgbImage};
+use miniz_oxide::inflate::decompress_to_vec_zlib;
 
-use crate::walls::{BORDER, PICTURE, WALLS, to_light};
+/// The files of `tools/room3d`.
+const MESH: &[u8] = include_bytes!("../assets/room.mesh");
+const PAGES: [&[u8]; 2] =
+    [include_bytes!("../assets/room-0.jpg"), include_bytes!("../assets/room-1.jpg")];
+const GARDEN: &[u8] = include_bytes!("../assets/garden.jpg");
+const DETAIL: &[u8] = include_bytes!("../assets/detail.png");
+
+/// The value 1.0 in a picture is this much light. `finish.py` has the same number.
+const BRIGHTEST: f32 = 4.0;
+/// `detail.png` shows this much, in cm. Then it repeats.
+const DETAIL_CM: f32 = 22.0;
+/// One step of the detail place in the file, in cm.
+const DETAIL_STEP: f32 = 100.0 / 4000.0;
+/// A point with this page has its own light, for example a leaf or a bulb.
+const NO_PAGE: u8 = 255;
+
+/// The eye of the garden picture, and its sides in degrees: left, right, down, up. 0 is the back
+/// wall. `bake.py` has the same numbers.
+const GARDEN_EYE: Vec3 = Vec3::new(-35.0, 40.0, -20.0);
+const GARDEN_SIDES: [f32; 4] = [-128.0, 52.0, -28.0, 38.0];
+/// The picture is this far away, so it moves less than the window when the camera moves.
+const GARDEN_FAR: f32 = 900.0;
+
+/// Gloss, metal, kind of detail and strength of detail. Each is 0 to 1.
+const FINISH: MeshVertexAttribute =
+    MeshVertexAttribute::new("RoomFinish", 0x0600_1ea7, VertexFormat::Unorm8x4);
 
 /// How bright the room is. 1.0 is a clear day. The photo mode changes it.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -20,193 +58,473 @@ impl Default for RoomLight {
     }
 }
 
+#[derive(Clone, Copy, Debug, ShaderType)]
+pub(crate) struct RoomParams {
+    /// The light of a picture value of 1.0.
+    light: f32,
+    /// The same number without the photo mode.
+    usual: f32,
+}
+
+impl RoomParams {
+    fn new(light: RoomLight) -> Self {
+        Self { light: BRIGHTEST * light.0, usual: BRIGHTEST }
+    }
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub(crate) struct RoomMaterial {
+    #[uniform(0)]
+    params: RoomParams,
+    #[texture(1, dimension = "2d_array")]
+    #[sampler(2)]
+    pages: Handle<Image>,
+    #[texture(3)]
+    #[sampler(4)]
+    detail: Handle<Image>,
+}
+
+const SHADER: &str = "embedded://workshop/room.wesl";
+
+impl Material for RoomMaterial {
+    fn vertex_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
+    // The room is behind all other things, so a pass for its depth only costs time.
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+            Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+            Mesh::ATTRIBUTE_NORMAL.at_shader_location(1),
+            Mesh::ATTRIBUTE_UV_0.at_shader_location(2),
+            Mesh::ATTRIBUTE_UV_1.at_shader_location(3),
+            Mesh::ATTRIBUTE_COLOR.at_shader_location(4),
+            FINISH.at_shader_location(5),
+        ])?];
+        // A leaf has one layer of triangles, and it shows from the two sides.
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+pub(crate) fn add_room(app: &mut App) {
+    embedded_asset!(app, "room.wesl");
+    app.add_plugins(MaterialPlugin::<RoomMaterial>::default());
+}
+
 #[derive(Component)]
-pub(crate) struct Room;
+pub(crate) struct Garden;
 
 pub(crate) fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut rooms: ResMut<Assets<RoomMaterial>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let light = RoomLight::default();
+    let room = RoomMaterial {
+        params: RoomParams::new(light),
+        pages: images.add(pages()),
+        detail: images.add(detail()),
+    };
+    let mesh = room_mesh();
+    commands.insert_resource(Bulbs::find(&mesh));
     commands.spawn((
-        Room,
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(rooms.add(room)),
         NotShadowCaster,
         NotShadowReceiver,
-        Mesh3d(meshes.add(room_mesh())),
-        // The picture has its light. No lamp and no window changes it.
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(picture())),
+    ));
+    commands.spawn((
+        Garden,
+        Mesh3d(meshes.add(garden_mesh())),
+        MeshMaterial3d(plain.add(StandardMaterial {
+            base_color: garden_light(light),
+            base_color_texture: Some(images.add(garden())),
             unlit: true,
+            cull_mode: None,
             ..default()
         })),
+        NotShadowCaster,
+        NotShadowReceiver,
     ));
+}
+
+/// The garden is brighter than the room, so its picture has a larger limit.
+fn garden_light(light: RoomLight) -> Color {
+    LinearRgba::gray(2.0 * BRIGHTEST * light.0).into()
 }
 
 pub(crate) fn set_light(
     light: Res<RoomLight>,
-    room: Query<&MeshMaterial3d<StandardMaterial>, With<Room>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    garden: Query<&MeshMaterial3d<StandardMaterial>, With<Garden>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut rooms: ResMut<Assets<RoomMaterial>>,
 ) {
     if light.is_changed() && !light.is_added() {
-        for handle in &room {
-            if let Some(mut material) = materials.get_mut(&handle.0) {
-                material.base_color = LinearRgba::gray(light.0).into();
+        for (_, room) in rooms.iter_mut() {
+            room.params = RoomParams::new(*light);
+        }
+        for handle in &garden {
+            if let Some(mut material) = plain.get_mut(&handle.0) {
+                material.base_color = garden_light(*light);
             }
         }
+    }
+}
+
+/// Reads the numbers of `room.mesh`. `write` in `finish.py` gives the layout.
+struct File<'a>(&'a [u8]);
+
+impl<'a> File<'a> {
+    fn bytes(&mut self, count: usize) -> &'a [u8] {
+        let (first, rest) = self.0.split_at(count);
+        self.0 = rest;
+        first
+    }
+
+    fn numbers<const N: usize>(&mut self) -> [u32; N] {
+        let bytes = self.bytes(4 * N).as_chunks::<4>().0;
+        std::array::from_fn(|i| u32::from_le_bytes(bytes[i]))
+    }
+
+    /// Each value in the file is the step from the value before.
+    fn small(&mut self, count: usize) -> Vec<u8> {
+        let mut now = 0u8;
+        self.bytes(count)
+            .iter()
+            .map(|step| {
+                now = now.wrapping_add(*step);
+                now
+            })
+            .collect()
+    }
+
+    /// The low bytes of all values are first, then the high bytes.
+    fn large(&mut self, count: usize) -> Vec<u16> {
+        let (low, high) = (self.bytes(count), self.bytes(count));
+        let mut now = 0u16;
+        low.iter()
+            .zip(high)
+            .map(|(low, high)| {
+                now = now.wrapping_add(u16::from_le_bytes([*low, *high]));
+                now
+            })
+            .collect()
+    }
+
+    fn order(&mut self, count: usize) -> Vec<u32> {
+        let parts: [&[u8]; 4] = std::array::from_fn(|_| self.bytes(count));
+        let mut now = 0i32;
+        (0..count)
+            .map(|i| {
+                let step = u32::from_le_bytes(parts.map(|part| part[i]));
+                now += (step >> 1) as i32 ^ -((step & 1) as i32);
+                now as u32
+            })
+            .collect()
+    }
+}
+
+/// A direction from two bytes. The eight sides of the ball lie flat in one square.
+fn direction(x: u8, y: u8) -> Vec3 {
+    let [x, y] = [x, y].map(|v| (f32::from(v) - 128.0) / 127.0);
+    let z = 1.0 - x.abs() - y.abs();
+    let back = (-z).max(0.0);
+    Vec3::new(x - back.copysign(x), y - back.copysign(y), z).normalize_or(Vec3::Y)
+}
+
+/// The middle of each bulb and flame of the room. `air.rs` gives them a glow.
+#[derive(Resource, Default)]
+pub(crate) struct Bulbs(pub Vec<Vec3>);
+
+impl Bulbs {
+    /// The points of one bulb are near to each other.
+    const SIZE: f32 = 4.5;
+    const BRIGHT: f32 = 20.0;
+
+    fn find(mesh: &Mesh) -> Self {
+        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|p| p.as_float3());
+        let colors = mesh.attribute(Mesh::ATTRIBUTE_COLOR);
+        let (Some(points), Some(VertexAttributeValues::Float32x4(colors))) = (points, colors)
+        else {
+            return Self::default();
+        };
+        let mut bulbs: Vec<(Vec3, Vec3)> = Vec::new();
+        for (point, _) in points.iter().zip(colors).filter(|(_, c)| c[0] > Self::BRIGHT) {
+            let p = Vec3::from(*point);
+            let near =
+                |(low, high): &&mut (Vec3, Vec3)| p.distance((*low + *high) / 2.0) < Self::SIZE;
+            match bulbs.iter_mut().find(near) {
+                Some((low, high)) => (*low, *high) = (low.min(p), high.max(p)),
+                None => bulbs.push((p, p)),
+            }
+        }
+        Self(bulbs.into_iter().map(|(low, high)| (low + high) / 2.0).collect())
     }
 }
 
 fn room_mesh() -> Mesh {
-    let (mut positions, mut normals, mut uvs, mut indices) = (vec![], vec![], vec![], vec![]);
-    for wall in WALLS {
-        let [wide, high] = wall.size.map(|n| n as f32);
-        let first = positions.len() as u32;
-        for (x, y) in [(0.0, 0.0), (wide, 0.0), (wide, high), (0.0, high)] {
-            positions.push(wall.place(x, y));
-            let mut normal = [0.0; 3];
-            normal[wall.axis] = if wall.high { -1.0 } else { 1.0 };
-            normals.push(normal);
-            uvs.push([
-                (wall.at[0] as f32 + x) / PICTURE[0] as f32,
-                (wall.at[1] as f32 + y) / PICTURE[1] as f32,
-            ]);
-        }
-        let corner = |i: u32| Vec3::from(positions[(first + i) as usize]);
-        let faces = (corner(1) - corner(0)).cross(corner(2) - corner(0));
-        let inside = faces.dot(Vec3::from(normals[first as usize])) > 0.0;
-        let order = if inside { [0, 1, 2, 0, 2, 3] } else { [0, 2, 1, 0, 3, 2] };
-        indices.extend(order.map(|i| first + i));
-    }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+    let data = decompress_to_vec_zlib(MESH).expect("the mesh is part of the program");
+    let mut file = File(&data);
+    let [points, corners, finishes] = file.numbers().map(|n| n as usize);
+    let sides = file.numbers::<6>().map(f32::from_bits);
+    let (low, size) = (Vec3::from_slice(&sides[..3]), Vec3::from_slice(&sides[3..]));
+    let table = file.bytes(4 * finishes).as_chunks::<4>().0;
+
+    let place: [_; 3] = std::array::from_fn(|_| file.large(points));
+    let flat: [_; 2] = std::array::from_fn(|_| file.large(points));
+    let normal: [_; 2] = std::array::from_fn(|_| file.small(points));
+    // The place in the picture. For a point with its own light: three colours and their power of 2.
+    let four: [_; 4] = std::array::from_fn(|_| file.small(points));
+    let page = file.small(points);
+    let finish = file.small(points);
+    let order = file.order(corners);
+
+    let part = |value: u16| f32::from(value) / 65535.0;
+    let positions: Vec<[f32; 3]> = (0..points)
+        .map(|i| (low + size * Vec3::from(place.each_ref().map(|p| part(p[i])))).into())
+        .collect();
+    let normals: Vec<[f32; 3]> =
+        (0..points).map(|i| direction(normal[0][i], normal[1][i]).into()).collect();
+    let uvs: Vec<[f32; 2]> = (0..points)
+        .map(|i| [0, 2].map(|k| part(u16::from_le_bytes([four[k][i], four[k + 1][i]]))))
+        .collect();
+    let details: Vec<[f32; 2]> = (0..points)
+        .map(|i| flat.each_ref().map(|p| f32::from(p[i]) * DETAIL_STEP / DETAIL_CM))
+        .collect();
+    // The last value is the page. -1 is a point with its own light.
+    let colors: Vec<[f32; 4]> = (0..points)
+        .map(|i| {
+            if page[i] == NO_PAGE {
+                let power = 2f32.powi(i32::from(four[3][i]) - 128) / 255.0;
+                let [r, g, b] = [0, 1, 2].map(|k: usize| f32::from(four[k][i]) * power);
+                [r, g, b, -1.0]
+            } else {
+                [1.0, 1.0, 1.0, f32::from(page[i])]
+            }
+        })
+        .collect();
+    let finish = finish.iter().map(|i| table[usize::from(*i)]).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, details)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+        .with_inserted_attribute(FINISH, VertexAttributeValues::Unorm8x4(finish))
+        .with_inserted_indices(Indices::U32(order))
 }
 
-/// The file has 8 bits for each value. The windows are 1000 times brighter than the dark corners,
-/// so the graphics card gets 16-bit numbers.
-fn picture() -> Image {
-    let file = Image::from_buffer(
-        include_bytes!("../assets/room.png"),
-        ImageType::Extension("png"),
-        CompressedImageFormats::NONE,
-        false,
-        ImageSampler::linear(),
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .expect("the picture is part of the program");
-    assert_eq!(file.size().to_array(), PICTURE.map(|n| n as u32), "make the picture again");
-    let bytes = file.data.as_deref().unwrap_or_default();
-    let light: Vec<f32> = (0..=255).map(|value| to_light(value as f32 / 255.0)).collect();
-    let mut values = vec![[0.0f32; 3]; PICTURE[0] * PICTURE[1]];
-    for (value, pixel) in values.iter_mut().zip(bytes.as_chunks::<4>().0) {
-        *value = [light[pixel[0] as usize], light[pixel[1] as usize], light[pixel[2] as usize]];
-    }
-    for wall in WALLS {
-        smooth(&mut values, wall.at.map(|n| n - BORDER), wall.size.map(|n| n + 2 * BORDER));
-    }
-    let one = f16::ONE.to_le_bytes();
-    let data = values
-        .iter()
-        .flat_map(|p| p.iter().flat_map(|v| f16::from_f32(*v).to_le_bytes()).chain(one));
-    let mut image = Image::new(
-        Extent3d { width: PICTURE[0] as u32, height: PICTURE[1] as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data.collect(),
-        TextureFormat::Rgba16Float,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.sampler = ImageSampler::linear();
-    image
-}
-
-/// Mixes near pixels in one part of the picture. This removes the noise and the steps of the file.
-fn smooth(values: &mut [[f32; 3]], at: [usize; 2], size: [usize; 2]) {
-    const SHARE: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
-    for (step, count, other, lines) in
-        [(1, size[0], PICTURE[0], size[1]), (PICTURE[0], size[1], 1, size[0])]
-    {
-        let start = at[1] * PICTURE[0] + at[0];
-        let mut line = vec![[0.0f32; 3]; count];
-        for i in 0..lines {
-            let first = start + i * other;
-            for (k, value) in line.iter_mut().enumerate() {
-                *value = values[first + k * step];
-            }
-            for k in 0..count {
-                let mut sum = [0.0; 3];
-                for (j, share) in SHARE.iter().enumerate() {
-                    let near = line[(k + j).saturating_sub(2).min(count - 1)];
-                    for (sum, near) in sum.iter_mut().zip(near) {
-                        *sum += near * share;
-                    }
-                }
-                values[first + k * step] = sum;
+/// A part of a ball around the room.
+fn garden_mesh() -> Mesh {
+    const STEPS: (u32, u32) = (48, 16);
+    let [left, right, down, up] = GARDEN_SIDES.map(f32::to_radians);
+    let (mut positions, mut uvs, mut order) = (vec![], vec![], vec![]);
+    for row in 0..=STEPS.1 {
+        for column in 0..=STEPS.0 {
+            let (u, v) = (column as f32 / STEPS.0 as f32, row as f32 / STEPS.1 as f32);
+            let (yaw, pitch) = (left.lerp(right, u), up.lerp(down, v));
+            let way = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos());
+            positions.push((GARDEN_EYE + way * GARDEN_FAR).to_array());
+            uvs.push([u, v]);
+            if row < STEPS.1 && column < STEPS.0 {
+                let a = row * (STEPS.0 + 1) + column;
+                let b = a + STEPS.0 + 1;
+                order.extend([a, b, a + 1, a + 1, b, b + 1]);
             }
         }
     }
+    let normals = vec![[0.0, 0.0, 1.0]; positions.len()];
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(order))
+}
+
+fn read(file: &[u8]) -> RgbImage {
+    image::load_from_memory_with_format(file, ImageFormat::Jpeg)
+        .expect("the picture is part of the program")
+        .into_rgb8()
+}
+
+/// Colour and light of the room together, one layer for each page.
+fn pages() -> Image {
+    // Each page needs much memory, so there is only one at a time.
+    let mut data = Vec::new();
+    let mut last = (UVec2::ZERO, 0);
+    for page in PAGES {
+        let page = read(page);
+        last = (UVec2::from(page.dimensions()), add_page(&page, &mut data));
+    }
+    let mut image = stack(last, PAGES.len() as u32, data, TextureFormat::Rgba8UnormSrgb);
+    image.texture_view_descriptor =
+        Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..default() });
+    image.sampler = sampler(ImageAddressMode::ClampToEdge);
+    image
+}
+
+fn garden() -> Image {
+    let page = read(GARDEN);
+    let mut data = Vec::new();
+    let sizes = add_page(&page, &mut data);
+    let mut image =
+        stack((page.dimensions().into(), sizes), 1, data, TextureFormat::Rgba8UnormSrgb);
+    image.sampler = sampler(ImageAddressMode::ClampToEdge);
+    image
+}
+
+fn detail() -> Image {
+    let page = image::load_from_memory_with_format(DETAIL, ImageFormat::Png)
+        .expect("the picture is part of the program")
+        .into_rgb8();
+    let mut data = Vec::new();
+    let sizes = add_page(&page, &mut data);
+    let mut image = stack((page.dimensions().into(), sizes), 1, data, TextureFormat::Rgba8Unorm);
+    image.sampler = sampler(ImageAddressMode::Repeat);
+    image
+}
+
+fn stack((size, sizes): (UVec2, u32), layers: u32, data: Vec<u8>, format: TextureFormat) -> Image {
+    let mut image = Image::new_uninit(
+        Extent3d { width: size.x, height: size.y, depth_or_array_layers: layers },
+        TextureDimension::D2,
+        format,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = sizes;
+    image
+}
+
+fn sampler(address: ImageAddressMode) -> ImageSampler {
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: address,
+        address_mode_v: address,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        // The floor and the ceiling are far from square to the view.
+        anisotropy_clamp: 8,
+        ..default()
+    })
+}
+
+/// Adds the picture with 4 bytes for each pixel, then its smaller sizes. Gives the number of sizes.
+/// The parts of the picture have a border of some pixels, so very small sizes would mix them.
+fn add_page(page: &RgbImage, data: &mut Vec<u8>) -> u32 {
+    const SMALLEST: usize = 32;
+    let (mut wide, mut high) = (page.width() as usize, page.height() as usize);
+    data.reserve(wide * high * 4 * 4 / 3);
+    let (mut start, mut sizes) = (data.len(), 1);
+    for pixel in page.pixels() {
+        data.extend([pixel[0], pixel[1], pixel[2], 255]);
+    }
+    while wide.min(high) >= 2 * SMALLEST && wide.is_multiple_of(2) && high.is_multiple_of(2) {
+        let end = data.len();
+        let mut next = Vec::with_capacity(end - start);
+        for rows in data[start..end].chunks_exact(8 * wide) {
+            let (up, down) = rows.split_at(4 * wide);
+            for (a, b) in up.as_chunks::<8>().0.iter().zip(down.as_chunks::<8>().0) {
+                for k in 0..4 {
+                    let sum = [a[k], a[k + 4], b[k], b[k + 4]].map(u16::from).iter().sum::<u16>();
+                    next.push(((sum + 2) / 4) as u8);
+                }
+            }
+        }
+        data.extend(next);
+        start = end;
+        (wide, high, sizes) = (wide / 2, high / 2, sizes + 1);
+    }
+    sizes
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walls::{BRIGHTEST, EYE, HIGH, LOW, to_value};
 
     #[test]
-    fn the_parts_of_the_picture_do_not_touch() {
-        let mut used = vec![false; PICTURE[0] * PICTURE[1]];
-        for wall in WALLS {
-            for y in wall.at[1] - BORDER..wall.at[1] + wall.size[1] + BORDER {
-                for x in wall.at[0] - BORDER..wall.at[0] + wall.size[0] + BORDER {
-                    assert!(x < PICTURE[0], "{wall:?}");
-                    let pixel = &mut used[y * PICTURE[0] + x];
-                    assert!(!*pixel, "{wall:?} at {x}, {y}");
-                    *pixel = true;
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn each_wall_reaches_the_corners_of_the_room() {
-        for wall in WALLS {
-            let [wide, high] = wall.size.map(|n| n as f32);
-            for (x, y) in [(0.0, 0.0), (wide, high)] {
-                for (k, value) in wall.place(x, y).into_iter().enumerate() {
-                    assert!((value - LOW[k]).abs() < 0.01 || (value - HIGH[k]).abs() < 0.01);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_walls_look_to_the_bench() {
+    fn the_file_holds_a_full_room() {
         let mesh = room_mesh();
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
-        let order: Vec<usize> = mesh.indices().unwrap().iter().collect();
-        for face in order.chunks(3) {
-            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(points[face[i]]));
-            assert!((b - a).cross(c - a).dot(Vec3::from(EYE) - a) > 0.0);
+        let (low, high) = points.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), p| {
+            (low.min(Vec3::from(*p)), high.max(Vec3::from(*p)))
+        });
+        // The floor is below the bench, and the walls are around it.
+        assert!((-94.0..=-86.0).contains(&low.y), "{low}");
+        assert!(low.x < -200.0 && low.z < -200.0 && high.min_element() > 180.0, "{low} {high}");
+        let most = mesh.indices().unwrap().iter().max().unwrap();
+        assert_eq!(most, points.len() - 1);
+    }
+
+    #[test]
+    fn each_point_has_a_place_in_a_picture_or_its_own_light() {
+        let mesh = room_mesh();
+        let Some(VertexAttributeValues::Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("four numbers for each point")
+        };
+        assert!(colors.iter().all(|c| [-1.0, 0.0, 1.0].contains(&c[3])));
+        // The small lights, the lamps and the candles.
+        let bulbs = Bulbs::find(&mesh).0;
+        assert!((75..90).contains(&bulbs.len()), "{}", bulbs.len());
+    }
+
+    #[test]
+    fn the_space_of_the_player_is_free() {
+        let mesh = room_mesh();
+        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+        // The bench of the game stands here, and the player looks at it from all sides.
+        let is_in_way =
+            |p: &&[f32; 3]| p[0].abs() < 90.0 && p[1] > -5.0 && p[1] < 100.0 && p[2].abs() < 60.0;
+        assert_eq!(points.iter().find(is_in_way), None);
+    }
+
+    #[test]
+    fn a_direction_needs_two_bytes() {
+        for wanted in [Vec3::X, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
+            let flat = Vec2::new(wanted.x, wanted.y);
+            let flat = if wanted.z < 0.0 { Vec2::ONE } else { flat };
+            let [x, y] = [flat.x, flat.y].map(|v| (v * 127.0 + 128.0) as u8);
+            assert!(direction(x, y).dot(wanted) > 0.999, "{wanted}");
         }
     }
 
     #[test]
-    fn a_value_gives_the_light_back() {
-        for light in [0.01, 0.2, 1.0, 6.0] {
-            assert!((to_light(to_value(light)) / light - 1.0).abs() < 1e-3);
-        }
-        assert_eq!(to_value(0.0), 0.0);
-        assert_eq!(to_value(2.0 * BRIGHTEST), 1.0);
+    fn a_smaller_picture_has_the_mean_colour() {
+        let page =
+            RgbImage::from_fn(128, 64, |x, _| image::Rgb([if x % 2 == 0 { 0 } else { 100 }; 3]));
+        let mut data = vec![];
+        assert_eq!(add_page(&page, &mut data), 2);
+        assert_eq!(data.len(), 4 * (128 * 64 + 64 * 32));
+        assert_eq!(&data[4 * 128 * 64..][..4], [50, 50, 50, 255]);
     }
 
     #[test]
-    fn the_picture_has_dark_corners_and_bright_windows() {
-        let image = picture();
-        let data = image.data.unwrap();
-        let red = data.as_chunks::<8>().0.iter().map(|p| f16::from_le_bytes([p[0], p[1]]).to_f32());
-        let (low, high) = red.fold((f32::MAX, 0.0f32), |(a, b), v| (a.min(v), b.max(v)));
-        assert!(low < 0.02 && high > 3.0, "{low} {high}");
+    fn the_pictures_have_the_same_size() {
+        for page in PAGES {
+            let size =
+                image::ImageReader::with_format(std::io::Cursor::new(page), ImageFormat::Jpeg);
+            assert_eq!(size.into_dimensions().unwrap(), (4096, 4096));
+        }
     }
 }
