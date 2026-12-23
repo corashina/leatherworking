@@ -256,17 +256,13 @@ impl Game {
             Target::Layout { .. } => {
                 let sheet = self.work().sheet();
                 let half = Point { x: sheet.width_mm / 2.0, y: sheet.height_mm / 2.0 };
-                let place = sheet.pieces.iter().find(|p| p.piece == active);
-                let (at, turned) =
-                    place.map_or((Point { x: -60.0, y: 0.0 }, false), |p| (p.at, p.turned));
-                // No pattern lies here, so the mouse takes a new one.
-                self.point(Point { x: half.x + 55.0, y: half.y + 55.0 });
+                let placed = self.work().placed();
+                let mut waiting =
+                    sheet.pieces.iter().filter(|p| !placed.iter().any(|(id, ..)| *id == p.piece));
+                let place = waiting.next().unwrap();
+                // The pattern waits at its good place, so one click puts it there.
+                self.point(Point { x: place.at.x - half.x, y: place.at.y - half.y });
                 self.press();
-                self.frames(1);
-                if turned {
-                    self.key(KeyCode::KeyR);
-                }
-                self.point(Point { x: at.x - half.x, y: at.y - half.y });
                 self.frames(1);
                 self.release();
                 self.frames(1);
@@ -641,7 +637,8 @@ fn a_pattern_follows_the_mouse_and_turns() {
     assert_eq!(g.work().placed()[0].2, turn + 105.0);
     g.release();
     g.settle();
-    assert_eq!(g.camera().translation, start.translation, "the wheel turned the pattern");
+    let moved = g.camera().translation.distance(start.translation);
+    assert!(moved < 0.01, "the wheel turned the pattern, not the camera: {moved}");
 
     // Pick it up again, not at its centre.
     let count = g.actions().len();

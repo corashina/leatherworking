@@ -6,7 +6,9 @@ use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused,
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
-use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
+use leather_data::{
+    Color, ColorUse, Edge, Fact, Leather, Stamp, StepKind, Tan, ToolGroup, catalog,
+};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
