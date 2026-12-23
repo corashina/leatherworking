@@ -262,7 +262,7 @@ pub(crate) fn place_camera(
     };
     let size_px = window.as_vec2();
     let top = (height_px(Cover::Top) + MARGIN_PX * scale).min(size_px.y * 0.3);
-    let bottom = height_px(Cover::Bottom).min(size_px.y * 0.4);
+    let bottom = (height_px(Cover::Bottom) + MARGIN_PX * scale).min(size_px.y * 0.4);
     let right = (PANEL_PX * scale).min(size_px.x * 0.6);
     let free = size_px - Vec2::new(right, top + bottom);
     let offset = Vec2::new(right, bottom - top) / 2.0;

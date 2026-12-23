@@ -38,6 +38,7 @@ pub struct Finding {
     pub kind: StepKind,
     /// The name of the step, for example `Cut`.
     pub step: &'static str,
+    pub step_id: &'static str,
     /// The points that it cost, 0..=100.
     pub loss: f32,
     /// What the leather shows.
@@ -122,6 +123,7 @@ impl ItemWork {
                 let finding = Finding {
                     kind,
                     step: name,
+                    step_id: &step.id,
                     loss: topic.loss,
                     text: if change { topic.bad } else { topic.good },
                     change: if change { topic.change } else { "" },

@@ -104,6 +104,15 @@ fn click(app: &mut App, key: &str) {
     mouse_button(app, ButtonState::Released);
 }
 
+/// The mouse stays on the control, but does not click.
+fn rest_on(app: &mut App, key: &str) {
+    let entity = control(app, key).unwrap_or_else(|| panic!("no control {key}"));
+    let position = middle(app, entity);
+    move_mouse(app, position);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    settle(app);
+}
+
 fn press_key(app: &mut App, key_code: KeyCode) {
     let window = window(app);
     for state in [ButtonState::Pressed, ButtonState::Released] {
@@ -135,14 +144,52 @@ fn on_the_bench() -> App {
     app
 }
 
+/// Puts nine tools in the tool roll.
+fn fill_roll(app: &mut App) {
+    let tool = |key: u8| guide::ToolSlot {
+        id: key.to_string(),
+        name: format!("Tool {key}"),
+        key,
+        ..default()
+    };
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    app.world_mut().resource_mut::<guide::GuideView>().tools = (1..10).map(tool).collect();
+    settle(app);
+}
+
 #[test]
 fn the_player_selects_and_starts_with_the_mouse() {
     let mut app = game();
     click(&mut app, "Start work");
     assert_eq!(screens(&app).place(), Place::Choose, "nothing is selected yet");
-    click(&mut app, "Key fob");
+    rest_on(&mut app, "Key fob");
     click(&mut app, "Veg-tan");
     click(&mut app, "Start work");
+    assert_eq!(screens(&app).place(), Place::Bench);
+    let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+}
+
+#[test]
+fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    let level = |id: &str, name: &str| guide::LevelView {
+        id: id.into(),
+        name: name.into(),
+        number: 1,
+        stars: vec![guide::Star { goal: "Finish the item".into(), earned: false }],
+        ..default()
+    };
+    app.world_mut().resource_mut::<guide::Levels>().groups = vec![guide::LevelGroup {
+        number: 1,
+        levels: vec![level("fob", "Key fob"), level("wallet", "Wallet")],
+        ..default()
+    }];
+    settle(&mut app);
+    click(&mut app, "Wallet");
+    assert_eq!(screens(&app).place(), Place::Choose, "it is locked");
+    click(&mut app, "Key fob");
     assert_eq!(screens(&app).place(), Place::Bench);
     let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
     assert_eq!(app.world().resource::<Sent>().0, [start]);
@@ -322,6 +369,7 @@ fn the_list_follows_the_keyboard() {
 #[test]
 fn the_help_stays_above_the_bar_with_large_text() {
     let mut app = on_the_bench();
+    fill_roll(&mut app);
     app.world_mut().resource_mut::<HelpView>().what = "Hold the left button. ".repeat(40);
     app.world_mut().resource_mut::<Settings>().text_size = 200;
     press_key(&mut app, KeyCode::F1);
@@ -332,8 +380,8 @@ fn the_help_stays_above_the_bar_with_large_text() {
     };
     let mut areas = app.world_mut().query::<(Entity, &ScrollKey)>();
     let help = areas.iter(app.world()).find(|(_, k)| k.0.starts_with("help")).unwrap().0;
-    let menu = control(&mut app, "Menu").unwrap();
-    assert!(edge(&mut app, help, 1.0) < edge(&mut app, menu, -1.0));
+    let tool = control(&mut app, "tool 2").unwrap();
+    assert!(edge(&mut app, help, 1.0) < edge(&mut app, tool, -1.0));
 }
 
 fn in_the_shop(tab: nav::ShopTab) -> App {
@@ -451,15 +499,59 @@ fn a_new_game_needs_a_yes() {
 }
 
 #[test]
-fn a_notice_stays_until_the_player_closes_it() {
+fn a_notice_closes_by_a_click_or_with_its_screen() {
     let mut app = on_the_bench();
-    app.world_mut().resource_mut::<Notice>().0 = Some("The last change is not saved.".into());
-    settle(&mut app);
-    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
-    settle(&mut app);
+    let show = |app: &mut App| {
+        app.world_mut().resource_mut::<Notice>().0 = Some("The last change is not saved.".into());
+        settle(app);
+        settle(app);
+        assert!(control(app, "Close notice").is_some());
+    };
+    show(&mut app);
     click(&mut app, "Close notice");
     assert_eq!(app.world().resource::<Notice>().0, None);
     assert!(control(&mut app, "Close notice").is_none());
+    show(&mut app);
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    assert!(control(&mut app, "Close notice").is_none());
+}
+
+#[test]
+fn a_pocket_gives_its_tool() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    click(&mut app, "tool 2");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::TakeTool("2".into())]);
+}
+
+#[test]
+fn the_free_space_is_between_the_parts_of_the_bench() {
+    let mut app = game();
+    let full = app.world().resource::<FreeSpace>().0;
+    app.world_mut().resource_mut::<Screens>().go(Place::Bench);
+    fill_roll(&mut app);
+    let free = app.world().resource::<FreeSpace>().0;
+    let tool = control(&mut app, "tool 2").unwrap();
+    let menu = control(&mut app, "Menu").unwrap();
+    assert!(free.max.y < middle(&mut app, tool).y && free.max.x < middle(&mut app, menu).x);
+    assert!(free.min.y > 0.0 && free.width() > 0.6 * full.width(), "{free:?} of {full:?}");
+}
+
+#[test]
+fn the_result_opens_the_next_level() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    app.insert_resource(guide::LevelResult {
+        id: Some("wallet".into()),
+        next: Some("fob".into()),
+        ..default()
+    });
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    click(&mut app, "Next: Key fob");
+    assert_eq!(screens(&app).place(), Place::Choose);
+    assert_eq!(app.world().resource::<Choice>().item.as_deref(), Some("fob"));
 }
 
 #[test]
@@ -502,7 +594,8 @@ fn the_player_can_continue_the_item_on_the_bench() {
     app.world_mut().resource_mut::<Catalog>().on_bench = Some(("fob".into(), "veg".into()));
     settle(&mut app);
     assert!(control(&mut app, "Continue work").is_none(), "nothing is selected");
-    for key in ["Key fob", "Veg-tan", "Continue work"] {
+    rest_on(&mut app, "Key fob");
+    for key in ["Veg-tan", "Continue work"] {
         click(&mut app, key);
     }
     let started = UiAction::Start { item: "fob".into(), leather: "veg".into() };

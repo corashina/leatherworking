@@ -8,12 +8,13 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use craft::{Finding, ItemWork};
+use game_ui::guide::Cutouts;
 use game_ui::view::{ChangeView, ExerciseResult, ExerciseView, Exercises};
 use leather_data::catalog;
 use serde::{Deserialize, Serialize};
 use shop::SaveGame;
 
-use crate::pictures::read_png;
+use crate::cutouts::add_cutouts;
 use crate::save;
 
 /// All exercises use this leather. It shows each mark well.
@@ -24,7 +25,7 @@ pub struct ExercisesPlugin;
 impl Plugin for ExercisesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Results>()
-            .add_systems(Startup, fill)
+            .add_systems(Startup, fill.after(add_cutouts))
             .add_systems(Update, show_best.run_if(resource_changed::<Results>));
     }
 }
@@ -77,16 +78,16 @@ pub fn result(work: &ItemWork, results: &Results) -> ExerciseResult {
 }
 
 /// The picture is the main tool.
-fn fill(mut images: ResMut<Assets<Image>>, mut view: ResMut<Exercises>) {
+fn fill(cutouts: Res<Cutouts>, mut view: ResMut<Exercises>) {
     let all = catalog().exercises.iter().filter_map(|exercise| {
         let job = catalog().job(&exercise.item.id, LEATHER).ok()?;
         let step = job.steps().find(|step| exercise.practise.contains(&step.id))?;
-        let png = step.tools.first().and_then(|tool| tool_models::picture(tool));
+        let tool = step.tools.first().and_then(|tool| cutouts.tools.get(tool));
         Some(ExerciseView {
             id: exercise.item.id.clone(),
             name: exercise.item.name.clone(),
             goal: exercise.goal.clone(),
-            picture: png.map(|png| images.add(read_png(png))),
+            picture: tool.map(|cutout| cutout.image.clone()),
             best: None,
         })
     });

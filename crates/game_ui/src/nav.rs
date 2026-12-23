@@ -1,13 +1,15 @@
 //! What each control does.
 
-use bevy::input_focus::InputFocus;
+use bevy::input_focus::{InputFocus, InputFocusVisible};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::action::UiAction;
+use crate::guide::Levels;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::view::{Catalog, Choice, Id, Notice, StepView, ToolBook};
+use crate::view::{Catalog, Choice, Id, Notice, ResultView, StepView, ToolBook};
 
 /// The page that is open in the tool book.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -56,6 +58,7 @@ pub enum SetTo {
     TextSize(u16),
     EasyMouse(bool),
     LessMotion(bool),
+    FirstHelp(bool),
     /// Adds this letter to the initials.
     Letter(char),
     NoInitials,
@@ -70,6 +73,10 @@ pub enum Do {
     Toggle(Panel),
     SelectItem(Id),
     SelectLeather(Id),
+    /// Selects this level on the path. When it is selected already, the work starts.
+    PickLevel(Id),
+    /// Opens the levels with this one selected.
+    NextLevel(Id),
     ShowPage(OpenPage),
     ShowGoods(ShopPage),
     Start,
@@ -85,6 +92,14 @@ pub enum Do {
     Send(UiAction),
 }
 
+/// The leather that the player selected. A level that cannot use it does not change it.
+#[derive(Resource, Clone, Debug, Default)]
+pub(crate) struct Liked(Option<Id>);
+
+/// The bench shows the goals of this level when the work starts.
+#[derive(Resource, Clone, Debug, Default)]
+pub(crate) struct GoalsOf(pub Option<Id>);
+
 #[expect(clippy::too_many_arguments, reason = "each control can change a different resource")]
 pub(crate) fn on_activate(
     activate: On<Activate>,
@@ -92,6 +107,7 @@ pub(crate) fn on_activate(
     catalog: Res<Catalog>,
     mut screens: ResMut<Screens>,
     mut choice: ResMut<Choice>,
+    (mut liked, mut goals): (ResMut<Liked>, ResMut<GoalsOf>),
     mut settings: ResMut<Settings>,
     mut page: ResMut<OpenPage>,
     mut shop_page: ResMut<ShopPage>,
@@ -100,8 +116,15 @@ pub(crate) fn on_activate(
     mut actions: MessageWriter<UiAction>,
     book: Res<ToolBook>,
     step: Res<StepView>,
+    result: Res<ResultView>,
+    mut focus: ResMut<InputFocus>,
+    keyboard: Res<InputFocusVisible>,
 ) {
     let Ok(control) = controls.get(activate.entity) else { return };
+    // After a click, the Space key belongs to the camera, not to the button.
+    if !keyboard.0 {
+        focus.clear();
+    }
     match control.clone() {
         Do::Go(place) => screens.go(place),
         Do::Open(panel) => {
@@ -117,10 +140,23 @@ pub(crate) fn on_activate(
         Do::Close(panel) => screens.close(panel),
         Do::Toggle(panel) => screens.toggle(panel),
         Do::SelectItem(id) => choice.item = Some(id),
-        Do::SelectLeather(id) => choice.leather = Some(id),
+        Do::SelectLeather(id) => {
+            liked.0 = Some(id.clone());
+            choice.leather = Some(id);
+        }
         Do::ShowPage(new) => *page = new,
-        Do::Start => {
+        Do::NextLevel(id) => {
+            select_level(&mut choice, &catalog, &liked, id);
+            screens.go(Place::Choose);
+        }
+        start @ (Do::Start | Do::PickLevel(_)) => {
+            if let Do::PickLevel(id) = start
+                && choice.item.as_ref() != Some(&id)
+            {
+                select_level(&mut choice, &catalog, &liked, id);
+            }
             if let Ok((item, leather)) = choice.check(&catalog) {
+                goals.0 = Some(item.clone());
                 screens.go(Place::Bench);
                 actions.write(UiAction::Start { item, leather });
             }
@@ -146,6 +182,7 @@ pub(crate) fn on_activate(
                 SetTo::TextSize(size) => settings.text_size = size,
                 SetTo::EasyMouse(on) => settings.easy_mouse = on,
                 SetTo::LessMotion(on) => settings.less_motion = on,
+                SetTo::FirstHelp(on) => settings.first_help = on,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),
             }
@@ -154,7 +191,12 @@ pub(crate) fn on_activate(
         Do::Send(action) => {
             match action {
                 UiAction::PutOnShelf => screens.go(Place::Shelf),
-                UiAction::Sell => screens.go(Place::Shop),
+                UiAction::Sell => {
+                    if let Some(price) = result.price {
+                        notice.0 = Some(format!("Sold. You get {price} coins."));
+                    }
+                    screens.go(Place::Shop);
+                }
                 UiAction::MakeAgain | UiAction::StartExercise(_) => screens.go(Place::Bench),
                 UiAction::MakeOrder(_) => screens.go(Place::Choose),
                 UiAction::GiveOrder { .. } => screens.go(Place::Orders),
@@ -162,6 +204,89 @@ pub(crate) fn on_activate(
             }
             actions.write(action);
         }
+    }
+}
+
+/// Selects the item. A leather that is not possible for it changes to the first good one.
+fn select_level(choice: &mut Choice, catalog: &Catalog, liked: &Liked, id: Id) {
+    let leathers = [liked.0.clone(), choice.leather.clone()]
+        .into_iter()
+        .chain(catalog.leathers.iter().map(|leather| Some(leather.id.clone())));
+    let options = leathers.map(|leather| Choice { item: Some(id.clone()), leather });
+    // Nothing is locked here, because a locked level still shows a good leather.
+    let good = options.into_iter().find(|option| option.check_practice(catalog).is_ok());
+    *choice = good.unwrap_or(Choice { item: Some(id), leather: None });
+}
+
+/// The mouse must rest on a level for this time. So it can move across the others.
+const REST_SECONDS: f32 = 0.16;
+
+/// The tag shows the level below the mouse, or the level with the keyboard focus.
+#[expect(clippy::too_many_arguments, reason = "the mouse and the keyboard can show a level")]
+pub(crate) fn look_at_level(
+    time: Res<Time<Real>>,
+    levels: Query<(&Do, &Hovered)>,
+    focus: Res<InputFocus>,
+    keyboard: Res<InputFocusVisible>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    catalog: Res<Catalog>,
+    liked: Res<Liked>,
+    mut choice: ResMut<Choice>,
+    mut resting: Local<(Option<Id>, f32)>,
+) {
+    let level = |action: &Do| match action {
+        Do::PickLevel(id) => Some(id.clone()),
+        _ => None,
+    };
+    let focused = focus.get().filter(|_| keyboard.0).and_then(|entity| levels.get(entity).ok());
+    if let Some(id) = focused.and_then(|(action, _)| level(action)) {
+        if choice.item.as_ref() != Some(&id) {
+            select_level(&mut choice, &catalog, &liked, id);
+        }
+        return;
+    }
+    let below = levels.iter().filter(|(_, hovered)| hovered.get()).find_map(|(a, _)| level(a));
+    if below != resting.0 {
+        *resting = (below, 0.0);
+        return;
+    }
+    resting.1 += time.delta_secs();
+    // A new tag builds the screen again, and a click must not lose its button.
+    if resting.1 >= REST_SECONDS
+        && !mouse.pressed(MouseButton::Left)
+        && let Some(id) = &resting.0
+        && choice.item.as_ref() != Some(id)
+    {
+        select_level(&mut choice, &catalog, &liked, id.clone());
+    }
+}
+
+/// When the game starts, the next level is ready to start.
+pub(crate) fn choose_next_level(
+    levels: Res<Levels>,
+    catalog: Res<Catalog>,
+    liked: Res<Liked>,
+    mut choice: ResMut<Choice>,
+) {
+    if choice.item.is_none()
+        && let Some(next) = &levels.next
+        && catalog.item(next).is_some()
+    {
+        // Unfinished work comes first.
+        let on_bench = catalog.on_bench.as_ref().map(|(item, _)| item);
+        select_level(&mut choice, &catalog, &liked, on_bench.unwrap_or(next).clone());
+    }
+}
+
+/// A message is for the screen that was open when it came.
+pub(crate) fn close_old_notice(
+    screens: Res<Screens>,
+    mut notice: ResMut<Notice>,
+    mut last: Local<Option<Place>>,
+) {
+    let is_new_place = last.replace(screens.place()).is_some_and(|last| last != screens.place());
+    if is_new_place && notice.0.is_some() && !notice.is_changed() {
+        notice.0 = None;
     }
 }
 

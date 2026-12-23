@@ -2,50 +2,34 @@
 
 use super::*;
 use crate::action::UiAction;
-use crate::theme::Weight;
-use crate::widgets::{FocusKey, column, picture, row};
+use crate::widgets::{coins, picture, rivet};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    let node = Node {
-        padding: UiRect::axes(px(48), px(32)),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(theme.gap),
-        ..full_screen()
+    let done = match v.orders.done {
+        0 => String::new(),
+        1 => "1 order complete".into(),
+        done => format!("{done} orders complete"),
     };
-    p.spawn((node, BackgroundColor(theme.palette.sheet))).with_children(|p| {
-        p.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            flex_shrink: 0.0,
-            ..wrapped_row(theme.gap)
-        })
-        .with_children(|p| {
-            p.spawn(theme.text(TextStyle::Title, "Orders"));
-            place_buttons(p, theme, &v.stages, Place::Orders);
+    let beside = |p: &mut ChildSpawnerCommands| {
+        p.spawn(row(theme.gap)).with_children(|p| {
+            p.spawn(theme.soft_light_text(TextStyle::Body, done));
+            coins(p, theme, v.orders.coins);
         });
+    };
+    page(p, v, Place::Orders, "Orders", beside, |p| {
         let line = v.orders.thanks.clone().unwrap_or_else(|| {
             "Customers pay more than the shop. There is no time limit, and you can refuse.".into()
         });
-        p.spawn(Node {
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::SpaceBetween,
-            ..wrapped_row(theme.gap)
-        })
-        .with_children(|p| {
-            p.spawn(theme.text(TextStyle::Body, line));
-            let done = match v.orders.done {
-                0 => String::new(),
-                1 => "1 order complete. ".into(),
-                done => format!("{done} orders complete. "),
-            };
-            let line = format!("{done}You have {} coins.", v.orders.coins);
-            p.spawn(theme.soft_text(TextStyle::Body, line));
-        });
+        p.spawn(Node { flex_shrink: 0.0, ..default() })
+            .with_child(theme.light_text(TextStyle::Body, line));
         scroll_column(p, theme, "orders", 0.0, |p| {
             p.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Stretch,
-                ..row(theme.gap)
+                // The rivets are above the papers.
+                padding: UiRect::top(px(6)),
+                ..wrapped_row(theme.gap)
             })
             .with_children(|p| {
                 for order in &v.orders.orders {
@@ -57,25 +41,23 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 fn slip(p: &mut ChildSpawnerCommands, theme: &Theme, order: &OrderView) {
-    let width = if order.chosen { 3.0 } else { 1.0 };
-    let color = if order.chosen { theme.palette.ink } else { theme.palette.line };
     p.spawn((
         Node {
             // Three slips fill the row.
-            width: px(383),
-            border: UiRect::all(px(width)),
-            // The content stays in its place when the line is thick.
-            padding: UiRect::axes(px(21.0 - width), px(17.0 - width)),
+            width: px(374),
+            padding: UiRect { left: px(24), right: px(24), top: px(30), bottom: px(20) },
             border_radius: BorderRadius::all(px(theme.radius)),
             justify_content: JustifyContent::SpaceBetween,
             ..column(theme.gap)
         },
-        BorderColor::all(color),
+        Skin::PAPER.select(order.chosen),
+        shadow(6.0),
     ))
     .with_children(|p| {
+        p.spawn(rivet(percent(48), auto(), px(9), auto()));
         p.spawn(column(theme.gap * 0.5)).with_children(|p| {
             p.spawn(theme.text(TextStyle::Heading, order.item.clone()));
-            p.spawn(theme.soft_text(TextStyle::Body, order.customer.clone()));
+            p.spawn(theme.soft_text(TextStyle::Name, order.customer.clone()));
             if order.picture.is_some() {
                 p.spawn(picture(theme, order.picture.as_ref(), percent(100), px(120)));
             }

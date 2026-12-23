@@ -19,12 +19,16 @@
 //! This crate does not read the records of `leather_core`.
 
 pub mod action;
+pub mod enter;
 mod focus;
+pub mod follow;
+pub mod guide;
 pub mod nav;
 pub mod screen;
 pub mod screens;
 pub mod scroll;
 pub mod settings;
+pub mod skin;
 pub mod theme;
 pub mod view;
 pub mod widgets;
@@ -39,16 +43,27 @@ pub use nav::Do;
 pub use screen::{Panel, Place, Screens};
 pub use screens::ScreenRoot;
 pub use settings::Settings;
+pub use skin::Skin;
 pub use theme::{TextStyle, Theme};
 
 /// True when the mouse is on a sheet or a button. The bench must ignore the mouse then.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MouseOnUi(pub bool);
 
-/// The sheets and buttons that take the mouse, in pixels of the window. The bench keeps the work out
-/// of them.
-#[derive(Resource, Clone, Debug, Default, PartialEq)]
-pub struct UiCovers(pub Vec<Rect>);
+/// The part of the window that no screen covers, on the bench. In logical pixels of the window, the
+/// same as `Window::size`. A camera shows the work here.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct FreeSpace(pub Rect);
+
+/// The size of the window in the pixels of the screens. `Theme` sizes use these pixels.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct Canvas(pub Vec2);
+
+impl Default for Canvas {
+    fn default() -> Self {
+        Self(theme::DESIGN_SIZE)
+    }
+}
 
 /// The screens are built in this set, in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -61,12 +76,16 @@ impl Plugin for GameUiPlugin {
         if !app.is_plugin_added::<TabNavigationPlugin>() {
             app.add_plugins(TabNavigationPlugin);
         }
-        let theme = Theme::pattern_paper(&mut app.world_mut().resource_mut::<Assets<Font>>());
+        let theme = Theme::leather_and_brass(&mut app.world_mut().resource_mut::<Assets<Font>>());
         app.insert_resource(theme)
             .init_resource::<Screens>()
             .init_resource::<Settings>()
             .init_resource::<MouseOnUi>()
-            .init_resource::<UiCovers>()
+            .init_resource::<FreeSpace>()
+            .init_resource::<Canvas>()
+            .init_resource::<screens::ShownStep>()
+            .init_resource::<nav::Liked>()
+            .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
             .init_resource::<nav::ShopPage>()
             .init_resource::<nav::Question>()
@@ -82,24 +101,33 @@ impl Plugin for GameUiPlugin {
             .init_resource::<view::Shelf>()
             .init_resource::<view::Exercises>()
             .init_resource::<view::OrdersView>()
+            .add_plugins((guide::GuidePlugin, skin::SkinPlugin))
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))
-            .add_systems(PostUpdate, find_covers.after(bevy::ui::UiSystems::Layout))
             .add_systems(
                 Update,
                 (
                     nav::keys,
+                    nav::close_old_notice,
+                    (nav::choose_next_level, nav::look_at_level).chain(),
                     set_sizes,
                     screens::build_screens,
+                    screens::remember_step,
                     focus::keep_focus,
-                    screens::place_help,
+                    follow::find_free_space,
+                    follow::place_help,
+                    follow::show_next_place,
+                    (follow::show_goals, follow::show_score, follow::place_patch).chain(),
                     scroll::keep_scroll,
                     scroll::show_scroll_bars,
                     scroll::follow_focus,
+                    scroll::show_first,
                     widgets::move_slider_parts,
                     widgets::paint_buttons,
                     widgets::paint_focus,
+                    enter::play,
+                    skin::dress,
                 )
                     .chain()
                     .in_set(GameUiSet),
@@ -112,6 +140,7 @@ fn set_sizes(
     windows: Query<&Window, With<PrimaryWindow>>,
     mut rem: ResMut<RemSize>,
     mut scale: ResMut<UiScale>,
+    mut canvas: ResMut<Canvas>,
 ) {
     rem.set_if_neq(RemSize(theme::REM_PX * f32::from(settings.text_size) / 100.0));
     if let Ok(window) = windows.single() {
@@ -119,6 +148,7 @@ fn set_sizes(
         if scale.0 != new {
             scale.0 = new;
         }
+        canvas.set_if_neq(Canvas((window.size() / new).round()));
     }
 }
 
@@ -126,30 +156,4 @@ fn set_sizes(
 fn find_mouse(hover: Res<HoverMap>, nodes: Query<(), With<Node>>, mut on_ui: ResMut<MouseOnUi>) {
     let on = hover.values().flat_map(|hits| hits.keys()).any(|entity| nodes.contains(*entity));
     on_ui.set_if_neq(MouseOnUi(on));
-}
-
-type Sheet<'a> = (&'a ComputedNode, &'a UiGlobalTransform, &'a InheritedVisibility);
-
-/// A node that ignores the mouse can contain sheets. The parts of a sheet are not necessary.
-fn find_covers(
-    roots: Query<Entity, (With<Node>, Without<ChildOf>)>,
-    nodes: Query<(Sheet, Option<&Pickable>, Option<&Children>)>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    mut covers: ResMut<UiCovers>,
-) {
-    let scale = windows.single().map_or(1.0, |window| window.scale_factor());
-    let mut found = Vec::new();
-    let mut left: Vec<Entity> = roots.iter().collect();
-    while let Some(entity) = left.pop() {
-        let Ok(((node, place, visible), pickable, children)) = nodes.get(entity) else { continue };
-        if !visible.get() {
-            continue;
-        }
-        if pickable.is_some_and(|p| !p.should_block_lower && !p.is_hoverable) {
-            left.extend(children.into_iter().flatten());
-        } else if node.size().min_element() > 0.0 {
-            found.push(Rect::from_center_size(place.translation / scale, node.size() / scale));
-        }
-    }
-    covers.set_if_neq(UiCovers(found));
 }

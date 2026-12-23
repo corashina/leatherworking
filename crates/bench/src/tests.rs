@@ -12,7 +12,7 @@ use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
 use craft::robot::{self, Player};
 use craft::{Change, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
 use game_ui::screen::{Place, Screens};
-use game_ui::{MouseOnUi, Settings, UiCovers};
+use game_ui::{FreeSpace, MouseOnUi, Settings};
 use leather_core::ecs::*;
 use leather_core::*;
 use leather_data::{Laid, StepKind, find_design};
@@ -1308,13 +1308,9 @@ fn is_seen(b: &mut Game, p: Point) -> bool {
     at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all()
 }
 
-fn covers() -> UiCovers {
-    // The box and the bar of the bench screen. Their sizes are for a window of 1280 x 720.
-    let scale = VIEW / Vec2::new(1280.0, 720.0);
-    let cover = |x: f32, y: f32, right: f32, low: f32| {
-        Rect::from_corners(Vec2::new(x, y) * scale, Vec2::new(right, low) * scale)
-    };
-    UiCovers(vec![cover(24.0, 24.0, 504.0, 230.0), cover(24.0, 628.0, 1256.0, 696.0)])
+/// The parts of the bench screen are around this space.
+fn free_space() -> FreeSpace {
+    FreeSpace(Rect::from_corners(VIEW * Vec2::new(0.08, 0.16), VIEW * Vec2::new(0.88, 0.76)))
 }
 
 fn is_free(b: &mut Game, p: Point) -> bool {
@@ -1323,8 +1319,7 @@ fn is_free(b: &mut Game, p: Point) -> bool {
     let world = b.0.world_mut();
     let camera = world.query::<&Camera>().single(world).unwrap();
     let at = camera.world_to_viewport(&transform, to_world(p, top)).unwrap();
-    let free = !covers().0.iter().any(|cover| cover.contains(at));
-    free && at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all()
+    free_space().0.contains(at)
 }
 
 /// The next place of each step is in the part of the window without sheets.
@@ -1342,7 +1337,7 @@ fn the_sheets_of_the_screen_do_not_hide_the_work() {
     for (item, leather) in items {
         let mut b = Game::empty();
         b.0.insert_resource(Settings { less_motion: true, ..default() });
-        b.0.insert_resource(covers());
+        b.0.insert_resource(free_space());
         b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
         while let Some(step) = b.work().step() {
             b.frames(3);
@@ -1370,7 +1365,7 @@ fn the_sheets_of_the_screen_do_not_hide_the_work() {
 fn a_new_sheet_moves_only_a_new_view() {
     let mut b = Game::cut();
     let first = b.camera();
-    b.0.insert_resource(covers());
+    b.0.insert_resource(free_space());
     b.settle();
     let second = b.camera();
     assert!(second.translation.distance(first.translation) > 0.1);
@@ -1378,7 +1373,7 @@ fn a_new_sheet_moves_only_a_new_view() {
     b.wheel(1.0);
     b.settle();
     let third = b.camera();
-    b.0.insert_resource(UiCovers(vec![Rect::new(0.0, 0.0, 800.0, 900.0)]));
+    b.0.insert_resource(FreeSpace(Rect::new(800.0, 0.0, 1600.0, 900.0)));
     b.settle();
     assert!(b.camera().translation.distance(third.translation) < 1e-4);
 }
@@ -1749,7 +1744,7 @@ fn every_item_can_be_made_with_the_mouse() {
 fn make_with_mouse(item: &str, leather: &str) -> Vec<String> {
     let mut faults = Vec::new();
     let mut b = Game::empty();
-    b.0.insert_resource(covers());
+    b.0.insert_resource(free_space());
     b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
     b.settle();
     while let Some(step) = b.work().step() {
@@ -1787,4 +1782,35 @@ fn make_with_mouse(item: &str, leather: &str) -> Vec<String> {
         }
     }
     faults
+}
+
+#[test]
+fn the_player_must_take_the_correct_tool() {
+    #[derive(Resource, Default)]
+    struct Wrong(usize);
+    let mut game = Game::at("key_fob", "veg_tan", StepKind::Mark);
+    game.0.init_resource::<Wrong>().add_systems(
+        Last,
+        |mut new: MessageReader<craft::ecs::WrongTool>, mut wrong: ResMut<Wrong>| {
+            wrong.0 += new.read().count();
+        },
+    );
+    let take = |game: &mut Game, tool: Option<&str>| {
+        *game.0.world_mut().resource_mut::<craft::ecs::Picked>() =
+            craft::ecs::Picked { on: true, tool: tool.map(Into::into) };
+        game.frames(1);
+    };
+    let line = game.line();
+    let before = game.actions().len();
+    for (n, tool) in [None, Some("craft_knife")].into_iter().enumerate() {
+        take(&mut game, tool);
+        assert_eq!(game.tool(), tool);
+        game.drag(&line, 6.0);
+        assert_eq!(game.actions().len(), before, "{tool:?}");
+        assert_eq!(game.0.world().resource::<Wrong>().0, n + 1);
+    }
+    take(&mut game, Some("scratch_awl"));
+    game.drag(&line, 6.0);
+    assert!(game.work().progress() > 0.5);
+    assert_eq!(game.0.world().resource::<Wrong>().0, 2);
 }

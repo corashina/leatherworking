@@ -15,13 +15,12 @@
 //! - W, A, S, D or the arrow keys move it. With Shift, they turn it.
 //! - The middle button moves it. The left button does the same away from the work.
 //! - The right button turns it. The wheel or + and - zoom.
-//! - A new view shows the work in the part of the window without sheets.
+//! - A new view shows the work in the free part of the window, `game_ui::FreeSpace`.
 //! - Space goes back to the work. C changes between the full piece and the close-up.
 
 mod camera;
 mod easy;
 mod follow;
-mod free;
 mod goal;
 mod hit;
 mod mark;
@@ -33,7 +32,7 @@ mod tool;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use game_ui::screen::Screens;
-use game_ui::{MouseOnUi, Settings, UiCovers};
+use game_ui::{FreeSpace, MouseOnUi, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchSet, MM_TO_WORLD, from_world};
 
@@ -92,7 +91,7 @@ struct Ui<'w> {
     screens: Option<Res<'w, Screens>>,
     mouse: Option<Res<'w, MouseOnUi>>,
     settings: Option<Res<'w, Settings>>,
-    covers: Option<Res<'w, UiCovers>>,
+    free: Option<Res<'w, FreeSpace>>,
 }
 
 impl Ui<'_> {

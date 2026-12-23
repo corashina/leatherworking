@@ -2,7 +2,7 @@
 //! button away from the work. The right button turns it. The wheel zooms to the pointer.
 //! A new step or a new piece gets a new view that shows its work. On large work, the view shows the
 //! next place. When the next place is not in the picture, the view goes to it.
-//! The work goes in the free part of the window. See `free.rs`.
+//! The work goes in the free part of the window. The parts of the bench screen do not cover it.
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -14,7 +14,6 @@ use craft::{HitTarget, Target};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, MM_TO_WORLD, to_world};
 
-use crate::free::Free;
 use crate::goal::{CurrentGoal, Goal};
 use crate::tool::Hand;
 use crate::{Ui, ease, screen_to_leather};
@@ -79,20 +78,14 @@ impl View {
         Self { focus, yaw, pitch: -pitch, distance_cm, top_mm }
     }
 
-    /// Shows all of an area in the free frame that shows it largest. `lens` is from `lens`.
-    fn show((low, high): (Vec2, Vec2), top_mm: f32, lens: Vec2, free: &Free) -> Self {
+    /// Shows all of an area in the free frame. `lens` is from `lens`, and `free` from `free_frame`.
+    fn show((low, high): (Vec2, Vec2), top_mm: f32, lens: Vec2, free: Rect) -> Self {
         let middle = (low + high) / 2.0;
         let half = ((high - low) / 2.0 + SPACE_MM).max(LEAST_HALF_MM) * MM_TO_WORLD;
         let focus = Point { x: middle.x, y: middle.y };
         let mut view = Self { focus, yaw: 0.0, pitch: NEW_PITCH, distance_cm: 1.0, top_mm };
-        let views = free.frames().iter().map(|frame| {
-            let distance_cm = view.distance_for(half, *frame, lens);
-            (distance_cm, *frame)
-        });
-        let (distance_cm, frame) =
-            views.min_by(|a, b| a.0.total_cmp(&b.0)).expect("there is a frame");
-        view.distance_cm = distance_cm;
-        view.put(focus, frame.center(), lens);
+        view.distance_cm = view.distance_for(half, free, lens);
+        view.put(focus, free.center(), lens);
         view
     }
 
@@ -142,33 +135,32 @@ impl View {
     }
 
     /// True when a place is in the picture, not at its edge and not behind a sheet.
-    fn sees(&self, place: Point, lens: Vec2, free: &Free) -> bool {
+    fn sees(&self, place: Point, lens: Vec2, free: Rect) -> bool {
         self.on_picture(place, lens)
-            .is_some_and(|at| at.abs().max_element() <= SEEN_PART && !free.is_covered(at))
+            .is_some_and(|at| at.abs().max_element() <= SEEN_PART && free.contains(at))
     }
 
-    /// True when a sheet is in front of a part of an area.
-    fn hides(&self, (low, high): (Vec2, Vec2), lens: Vec2, free: &Free) -> bool {
+    /// True when a part of an area is not in the free frame.
+    fn hides(&self, (low, high): (Vec2, Vec2), lens: Vec2, free: Rect) -> bool {
         const PARTS: u8 = 8;
         let part = |i: u8| f32::from(i) / f32::from(PARTS);
         (0..=PARTS).flat_map(|x| (0..=PARTS).map(move |y| Vec2::new(part(x), part(y)))).any(|p| {
             let place = low + (high - low) * p;
             self.on_picture(Point { x: place.x, y: place.y }, lens)
-                .is_some_and(|at| free.is_covered(at))
+                .is_some_and(|at| !free.contains(at))
         })
     }
 
-    /// Goes to the next place. Most of the largest frame shows the leather after that place.
-    fn go_to(&mut self, next: &HitTarget, lens: Vec2, free: &Free) {
-        let frame = free.largest();
-        let half_mm = frame.half_size() * lens * self.distance_cm
+    /// Goes to the next place. Most of the free frame shows the leather after that place.
+    fn go_to(&mut self, next: &HitTarget, lens: Vec2, free: Rect) {
+        let half_mm = free.half_size() * lens * self.distance_cm
             / Vec2::new(1.0, self.pitch.sin())
             / MM_TO_WORLD;
         let (sin, cos) = (next.angle_rad - self.yaw).sin_cos();
         let ahead_mm = AHEAD_PART / (Vec2::new(cos, sin) / half_mm).abs().max_element();
         let (sin, cos) = next.angle_rad.sin_cos();
         let ahead = Point { x: next.at.x + cos * ahead_mm, y: next.at.y + sin * ahead_mm };
-        self.put(ahead, frame.center(), lens);
+        self.put(ahead, free.center(), lens);
     }
 
     fn transform(&self) -> Transform {
@@ -220,13 +212,9 @@ impl View {
         self.distance_cm = self.distance_cm.clamp(limits.nearest_cm, limits.farthest_cm);
         self.pitch = self.pitch.clamp(*PITCH.start(), *PITCH.end());
         let reach = limits.half_size + BESIDE_MM;
-        // The centre of each frame can show the same places as the centre of the picture.
-        let (mut low, mut high) = (-reach, reach);
-        for frame in limits.free.frames() {
-            let offset = self.offset(frame.center(), limits.lens);
-            low = low.min(-reach - offset);
-            high = high.max(reach - offset);
-        }
+        // The centre of the free frame can show the same places as the centre of the picture.
+        let offset = self.offset(limits.free.center(), limits.lens);
+        let (low, high) = ((-reach).min(-reach - offset), reach.max(reach - offset));
         self.focus.x = self.focus.x.clamp(low.x, high.x);
         self.focus.y = self.focus.y.clamp(low.y, high.y);
     }
@@ -241,7 +229,7 @@ impl View {
 }
 
 /// How far the player can move the camera.
-struct Limits<'a> {
+struct Limits {
     nearest_cm: f32,
     farthest_cm: f32,
     /// This distance shows the full piece.
@@ -249,11 +237,11 @@ struct Limits<'a> {
     /// Half of the piece or the sheet, in mm.
     half_size: Vec2,
     lens: Vec2,
-    free: &'a Free,
+    free: Rect,
 }
 
-impl<'a> Limits<'a> {
-    fn new(goal: &Goal, lens: Vec2, free: &'a Free) -> Self {
+impl Limits {
+    fn new(goal: &Goal, lens: Vec2, free: Rect) -> Self {
         let (low, high) = goal.full_area();
         let full_cm = View::show((low, high), goal.top_mm, lens, free).distance_cm;
         let farthest_cm = FARTHEST_CM.max(FAR_PART * full_cm);
@@ -276,13 +264,12 @@ pub struct Rig {
     turning: bool,
     moving: bool,
     left_down: bool,
-    free: Free,
-    /// The covers and the size of the window for `free`.
-    covers: (Vec<Rect>, Vec2),
+    /// The free frame of the last frame with an active bench.
+    free: Option<Rect>,
     /// The player has not moved the new view and has not worked in it.
     is_new: bool,
-    /// The covers of the last new view.
-    shown_covers: Vec<Rect>,
+    /// The free frame of the last new view.
+    shown_free: Option<Rect>,
 }
 
 /// What the player wants from the view with the keys.
@@ -346,29 +333,14 @@ pub fn move_camera(
         *rig = Rig { cursor: rig.cursor, ..default() };
         return;
     };
-    let Rig {
-        views,
-        shown,
-        next,
-        cursor,
-        turning,
-        moving,
-        left_down,
-        free,
-        covers,
-        is_new,
-        shown_covers,
-    } = &mut *rig;
+    let Rig { views, shown, next, cursor, turning, moving, left_down, free, is_new, shown_free } =
+        &mut *rig;
     let active = ui.bench_is_active();
     // A menu is in front of the bench only for a short time.
-    if let (true, Some(now), Some(size)) =
-        (active, ui.covers.as_ref(), camera.logical_viewport_size())
-        && (covers.0 != now.0 || covers.1 != size)
-    {
-        *covers = (now.0.clone(), size);
-        *free = Free::new(&now.0, size);
+    if active || free.is_none() {
+        *free = Some(free_frame(ui.free.as_ref().map(|free| free.0), camera));
     }
-    let free = &*free;
+    let free = free.expect("it is there from the first frame");
     // The leather must not move with the mouse below a tool that works.
     let tool_works = *left_down && !hand.grabs;
     let (now, goal) = views.get_or_insert_with(|| {
@@ -461,7 +433,7 @@ pub fn move_camera(
             let next = step.next.as_ref().map(|next| next.at);
             goal.distance_cm = (CLOSE_WIDTH_CM / (2.0 * lens.x)).min(limits.full_cm / 2.0);
             if let Some(place) = below.or(next) {
-                goal.put(place, free.largest().center(), lens);
+                goal.put(place, free.center(), lens);
             }
         }
         goal.limit(&limits);
@@ -469,10 +441,10 @@ pub fn move_camera(
     }
     // The sheets of a new step get their size after the step starts.
     let is_hidden = *is_new && goal.hides(step.work_area(), lens, free);
-    if shown.as_ref() != Some(&step.view) || is_hidden && *shown_covers != covers.0 {
+    if shown.as_ref() != Some(&step.view) || is_hidden && *shown_free != Some(free) {
         *shown = Some(step.view.clone());
         *is_new = true;
-        shown_covers.clone_from(&covers.0);
+        *shown_free = Some(free);
         *goal = View::show(step.work_area(), step.top_mm, lens, free);
         next.clone_from(&step.next);
         // A brush and a press are wide, so they can work in a far view.
@@ -500,6 +472,17 @@ pub fn move_camera(
     let part = if ui.is_still() { 1.0 } else { ease(EASE_RATE, seconds) };
     now.ease_to(goal, part);
     transform.set_if_neq(now.transform());
+}
+
+/// The free part of the window. In the result, -1 is left and below, and 1 is right and above.
+fn free_frame(free: Option<Rect>, camera: &Camera) -> Rect {
+    /// A smaller part of the window is of no use.
+    const LEAST_PART: f32 = 0.3;
+    let all = Rect::from_center_half_size(Vec2::ZERO, Vec2::ONE);
+    let (Some(free), Some(size)) = (free, camera.logical_viewport_size()) else { return all };
+    let part = |p: Vec2| (p / size * 2.0 - 1.0) * Vec2::new(1.0, -1.0);
+    let frame = Rect::from_corners(part(free.min), part(free.max)).intersect(all);
+    if frame.half_size().min_element() >= LEAST_PART { frame } else { all }
 }
 
 /// Half of the picture's width and height at a distance of 1.

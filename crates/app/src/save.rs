@@ -8,6 +8,7 @@
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
 //! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
+//! | `levels` | The stars and the best quality of each level. See `levels` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
 //! | `damaged/<part>/<n>` | A text that the game could not read |
 //!
@@ -26,7 +27,9 @@ use shop::{Grade, Mode, SaveGame, work_part};
 
 use crate::exercises::{Results, is_exercise};
 use crate::flow::FlowSet;
+use crate::levels::{Progress, old_items};
 use crate::trade::Trade;
+use crate::views::{ITEMS, LEATHERS};
 
 const OPEN: &str = "bench";
 const SHELF: &str = "shelf";
@@ -34,6 +37,7 @@ const GRADE: &str = "bench_grade";
 const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 const EXERCISES: &str = "exercises";
+const LEVELS: &str = "levels";
 
 pub struct SavePlugin;
 
@@ -130,6 +134,17 @@ pub fn store_exercises(save: &mut SaveGame, results: &Results) {
     save.set_part(EXERCISES, to_json(results));
 }
 
+pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
+    save.set_part(LEVELS, to_json(progress));
+}
+
+/// All unfinished work, in the version with and without the shop. It does not change the save.
+pub fn unfinished(save: &SaveGame) -> Vec<ItemWork> {
+    let names = ITEMS.iter().flat_map(|item| LEATHERS.iter().map(|l| work_name(item, l)));
+    let parts = names.chain([work_part(Mode::Shop).to_string()]);
+    parts.filter_map(|name| ItemWork::from_text(save.part(&name)?).ok()).collect()
+}
+
 /// `None` when there is no work that the player can continue.
 pub fn read_work(
     save: &mut SaveGame,
@@ -187,6 +202,7 @@ fn load(
     mut settings: ResMut<Settings>,
     mut look: ResMut<PlayerLook>,
     mut exercises: ResMut<Results>,
+    mut progress: ResMut<Progress>,
     mut trade: Trade,
 ) {
     let mut loaded = false;
@@ -217,6 +233,9 @@ fn load(
         trade.take_old_items(save, &mut made);
         save.set_part(SHELF, to_json(&*made));
     }
+    let mut reached: Progress = read_part(save, LEVELS, &mut notice, from_json).unwrap_or_default();
+    reached.add_old_items(old_items(&made, save));
+    *progress = reached;
 
     let open = save.part(OPEN).map(str::to_string);
     let work = open.and_then(|name| {

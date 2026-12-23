@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use craft::ecs::{Bench, CraftInput, HeldTool};
+use craft::ecs::{Bench, CraftInput, HeldTool, Picked, WrongTool};
 use craft::{Change, Gesture, ItemWork, Target};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ToolPose};
@@ -297,6 +297,8 @@ pub fn use_tool(
     mut pose: ResMut<ToolPose>,
     mut held: ResMut<HeldTool>,
     mut out: MessageWriter<CraftInput>,
+    picked: Res<Picked>,
+    mut wrong: MessageWriter<WrongTool>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     bench: Option<Res<Bench>>,
@@ -310,7 +312,10 @@ pub fn use_tool(
     let view_moves = transform.is_changed();
     let hand = &mut *hand;
     let seconds = time.delta_secs();
-    held.set_if_neq(HeldTool(goal.0.as_ref().and_then(|g| g.tool.clone())));
+    let correct = goal.0.as_ref().and_then(|g| g.tool.as_deref());
+    let in_hand = picked.in_hand(correct);
+    let is_correct = in_hand == correct;
+    held.set_if_neq(HeldTool(in_hand.map(Into::into)));
 
     let (Some(bench), Some(top_mm)) = (bench, goal.0.as_ref().map(|g| g.top_mm)) else {
         // Nothing to work on. Only the place of the mouse is important.
@@ -337,7 +342,7 @@ pub fn use_tool(
     };
 
     let active = ui.bench_is_active();
-    if !active {
+    if !active || !is_correct {
         hand.stop(&mut desk);
     }
     let step = goal.0.as_ref().map(|g| g.view.1.clone());
@@ -374,6 +379,11 @@ pub fn use_tool(
             WindowEvent::MouseButtonInput(input) => {
                 match (input.button, input.state.is_pressed()) {
                     // A drag that started on the leather continues over a sheet.
+                    (MouseButton::Left, true) if ui.takes_mouse() && !is_correct => {
+                        if !hand.camera_turns && on_leather(hand.cursor).is_some() {
+                            wrong.write(WrongTool);
+                        }
+                    }
                     (MouseButton::Left, true) if ui.takes_mouse() => {
                         // At a different place, `move_camera` moves the leather.
                         let raw = on_leather(hand.cursor);
