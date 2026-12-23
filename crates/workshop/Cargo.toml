@@ -16,3 +16,4 @@ tool_models.workspace = true
 
 [dev-dependencies]
 craft = { workspace = true, features = ["bevy"] }
+leather_data.workspace = true

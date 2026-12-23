@@ -239,11 +239,26 @@ pub(crate) fn put(
     }
 }
 
-/// A flat item leans on the wall, so its front is visible. A thick item stands as on the bench.
+/// True for an item that shows more when it leans on the wall. The size is the size on the bench.
+fn leans(size: Vec3) -> bool {
+    let (short, long) = (size.x.min(size.z), size.x.max(size.z));
+    let is_ring = long < 1.15 * short;
+    let is_rod = long > 2.0 * short;
+    if is_ring {
+        // A rolled belt stands on its edge, and a coaster leans.
+        size.y < 0.2 * long
+    } else if is_rod {
+        // A tassel or a strap. A bag is also long, but it is higher.
+        size.y < 0.5 * long
+    } else {
+        size.y < 0.5 * short
+    }
+}
+
+/// An item leans on the wall, or it stands as on the bench. See `leans`.
 /// `at` is the middle of the front of its place.
 fn stand((low, high): (Vec3, Vec3), at: Vec3) -> Transform {
-    let size = high - low;
-    let flat = size.y < 0.5 * size.x.min(size.z);
+    let flat = leans(high - low);
     let turn = if flat { Quat::from_rotation_x(PI / 2.0 - LEAN) } else { Quat::IDENTITY };
     let corners = (0..8).map(|i| {
         let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
@@ -358,6 +373,27 @@ mod tests {
         assert_eq!(t.scale, Vec3::splat(LARGER));
         assert!((t.rotation * Vec3::Y).z > 0.9);
         assert!((t.rotation * Vec3::NEG_Z).y > 0.9);
+    }
+
+    #[test]
+    fn each_item_shows_its_best_side() {
+        // The sizes on the bench, in cm.
+        for (item, size, leaning) in [
+            ("key fob", [11.0, 1.8, 3.2], true),
+            ("tassel", [3.2, 2.8, 14.0], true),
+            ("tool roll", [6.0, 6.0, 23.5], true),
+            ("knife sheath", [4.7, 2.4, 16.0], true),
+            ("coaster", [9.5, 0.6, 9.5], true),
+            ("valet tray", [21.4, 3.6, 16.4], true),
+            ("folding wallet", [11.0, 1.4, 9.2], true),
+            ("rolled belt", [12.0, 3.8, 12.5], false),
+            ("dog collar", [14.0, 3.3, 14.0], false),
+            ("pair of boots", [27.0, 11.0, 29.0], false),
+            ("satchel", [36.0, 26.5, 12.0], false),
+            ("drawstring pouch", [8.6, 5.4, 8.6], false),
+        ] {
+            assert_eq!(leans(Vec3::from_array(size)), leaning, "{item}");
+        }
     }
 
     #[test]

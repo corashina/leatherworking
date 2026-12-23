@@ -42,21 +42,30 @@ pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, form: &Form, thickness
     mesh.build()
 }
 
-/// How many parts a thread has: along it, and around it.
-type Detail = (usize, usize);
-const FINE: Detail = (STEPS, SIDES);
+/// How many parts a thread has.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Detail {
+    along: usize,
+    around: usize,
+    strands: usize,
+}
+
+const FINE: Detail = Detail { along: STEPS, around: SIDES, strands: STRANDS };
 /// For an item that the camera does not see from near.
-const COARSE: Detail = (20, 5);
+pub(crate) const COARSE: Detail = Detail { along: 20, around: 5, strands: STRANDS };
+/// For a large item on the shelf. The thread is one or two pixels wide there.
+pub(crate) const FAR: Detail = Detail { along: 8, around: 4, strands: 1 };
 
 /// All stitches of a finished piece in one mesh. Each stitch has its two ends and its tension.
-pub fn stitches_mesh(
+pub(crate) fn stitches_mesh(
     stitches: impl IntoIterator<Item = ([Point; 2], f32)>,
     form: Option<&Form>,
     thickness_mm: f32,
+    detail: Detail,
 ) -> Mesh {
     let mut mesh = Builder::default();
     for ([a, b], tension) in stitches {
-        add_stitch(&mut mesh, a, b, tension, COARSE);
+        add_stitch(&mut mesh, a, b, tension, detail);
     }
     if let Some(form) = form {
         mesh.shape(form, thickness_mm, false);
@@ -70,7 +79,10 @@ fn stitch(a: Point, b: Point, tension: f32) -> Builder {
     mesh
 }
 
-fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, (steps, sides): Detail) {
+fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, detail: Detail) {
+    let Detail { along: steps, around: sides, strands } = detail;
+    // One strand is as thick as the full thread.
+    let (radius, away) = if strands == 1 { (0.3, 0.0) } else { (STRAND_MM * 1.04, STRAND_MM) };
     let (a, b) = (Vec2::new(a.x, a.y), Vec2::new(b.x, b.y));
     // Piece space to a right-handed space: y is up, piece +y is -z.
     let world = |p: Vec3| Vec3::new(p.x, p.y, -p.z);
@@ -78,8 +90,8 @@ fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, (steps, side
         (0..=steps).map(|i| world(middle(a, b, tension, i as f32 / steps as f32))).collect();
     let flat = world(Vec3::new(b.x - a.x, 0.0, b.y - a.y)).normalize_or(Vec3::X);
     let side = Vec3::Y.cross(flat);
-    for strand in 0..STRANDS {
-        let phase = strand as f32 / STRANDS as f32 * TAU + a.x * 0.7;
+    for strand in 0..strands {
+        let phase = strand as f32 / strands as f32 * TAU + a.x * 0.7;
         let mut length = 0.0;
         // The strand's own path. Its direction gives the normals.
         let mut path = Vec::with_capacity(points.len());
@@ -91,7 +103,7 @@ fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, (steps, side
                 (points[(i + 1).min(steps)] - points[i.saturating_sub(1)]).normalize_or(flat);
             let up = side.cross(ahead) * -1.0;
             let turn = phase + length / PITCH_MM * TAU;
-            path.push((*p + (side * turn.cos() + up * turn.sin()) * STRAND_MM, length));
+            path.push((*p + (side * turn.cos() + up * turn.sin()) * away, length));
         }
         let first = mesh.len();
         for (i, (p, along)) in path.iter().enumerate() {
@@ -102,7 +114,7 @@ fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, (steps, side
             for s in 0..=sides {
                 let turn = s as f32 / sides as f32;
                 let normal = x * (turn * TAU).cos() + y * (turn * TAU).sin();
-                let at = *p + normal * STRAND_MM * 1.04;
+                let at = *p + normal * radius;
                 // The thread is dark where it goes into the hole.
                 let light = ((at.y + 0.35) / 0.45).clamp(0.0, 1.0);
                 mesh.add(at * leather_core::ecs::MM_TO_WORLD, normal, [turn, *along], [light, 0.0]);
@@ -167,5 +179,17 @@ mod tests {
             (b - a).cross(c - a).dot(Vec3::from_array(n[t[0]])) > 0.0
         });
         assert!(good.count() * 100 > i.len() / 3 * 98);
+    }
+
+    #[test]
+    fn a_far_stitch_has_the_same_size_and_few_points() {
+        let ends = [Point { x: 0.0, y: 0.0 }, Point { x: 4.0, y: 0.0 }];
+        let [near, far] = [COARSE, FAR].map(|detail| {
+            let mesh = stitches_mesh([(ends, 1.0)], None, 2.0, detail);
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+            (points.len(), points.iter().fold(f32::MIN, |high, p| high.max(p[1])))
+        });
+        assert!(far.0 * 8 <= near.0, "{near:?} {far:?}");
+        assert!((far.1 - near.1).abs() < 0.01, "{near:?} {far:?}");
     }
 }
