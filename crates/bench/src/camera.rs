@@ -56,8 +56,6 @@ const FULL_PART: f32 = 0.8;
 const BESIDE_MM: f32 = 10.0;
 /// In a low view, the leather in a high frame is far away. Its depth is not more than this.
 const DEEPEST: f32 = 3.0;
-/// From this part of the farthest distance, a nearer view can go to each edge.
-const FREE_PART: f32 = 0.6;
 
 /// The camera looks at `focus` on the top of the leather.
 #[derive(Clone, Copy)]
@@ -217,12 +215,11 @@ impl View {
         }
     }
 
-    /// A far view shows the full piece in the centre. A near view can go to all of its edges.
+    /// The view can go to all edges of the piece, so the piece does not leave the picture.
     fn limit(&mut self, limits: &Limits) {
         self.distance_cm = self.distance_cm.clamp(limits.nearest_cm, limits.farthest_cm);
         self.pitch = self.pitch.clamp(*PITCH.start(), *PITCH.end());
-        let near = (1.0 - self.distance_cm / limits.farthest_cm) / (1.0 - FREE_PART);
-        let reach = (limits.half_size + BESIDE_MM) * near.min(1.0);
+        let reach = limits.half_size + BESIDE_MM;
         // The centre of each frame can show the same places as the centre of the picture.
         let (mut low, mut high) = (-reach, reach);
         for frame in limits.free.frames() {
@@ -454,6 +451,9 @@ pub fn move_camera(
             *goal = View::show(step.full_area(), step.top_mm, lens, free);
         } else {
             let below = cursor.and_then(|c| screen_to_leather(camera, &transform, c, step.top_mm));
+            // The mouse can be on the table or on a different piece.
+            let below = below
+                .filter(|p| Vec2::new(p.x, p.y).abs().cmple(limits.half_size + BESIDE_MM).all());
             let next = step.next.as_ref().map(|next| next.at);
             goal.distance_cm = (CLOSE_WIDTH_CM / (2.0 * lens.x)).min(limits.full_cm / 2.0);
             if let Some(place) = below.or(next) {

@@ -135,7 +135,10 @@ impl Game {
             world.query::<(&Camera, &Transform)>().single(world).expect("one camera");
         let position =
             camera.world_to_viewport(&GlobalTransform::from(*transform), to_world(p, top));
-        self.cursor(position.unwrap());
+        // A long piece can go behind the camera. The mouse cannot go there.
+        if let Ok(position) = position {
+            self.cursor(position);
+        }
     }
 
     fn button(&mut self, button: MouseButton, state: ButtonState) {
@@ -269,7 +272,15 @@ impl Game {
             }
             Target::Paths(paths) => {
                 for path in paths.iter().filter(|p| p.piece == active) {
-                    self.drag(&path.path, 6.0);
+                    // A press on a line without open work moves the view.
+                    let is_active = self.work().active_piece() == Some(&active);
+                    let open = self.work().open_lines();
+                    if is_active && open.iter().any(|l| distance_to_path(l[0], &path.path) < 0.1) {
+                        // The view goes to the line first.
+                        self.frames(2);
+                        self.settle();
+                        self.drag(&path.path, 6.0);
+                    }
                 }
             }
             Target::Hits(_) => {
@@ -298,12 +309,13 @@ impl Game {
                 let low = outline.iter().fold(Vec2::MAX, |m, p| m.min(Vec2::new(p.x, p.y)));
                 let high = outline.iter().fold(Vec2::MIN, |m, p| m.max(Vec2::new(p.x, p.y)));
                 let mut path = Vec::new();
-                let mut y = low.y + 5.0;
-                while y < high.y + 5.0 {
+                let row = surface_reach_mm(&outline).min(10.0);
+                let mut y = low.y + row / 2.0;
+                while y < high.y + row / 2.0 {
                     let ends = [Point { x: low.x, y }, Point { x: high.x, y }];
                     let back = path.len() % 4 == 2;
                     path.extend(if back { [ends[1], ends[0]] } else { ends });
-                    y += 10.0;
+                    y += row;
                 }
                 // The corner of a bent piece is not on the leather.
                 let length = path_length(&path);
@@ -315,7 +327,8 @@ impl Game {
                 self.point(point_along(&path, start.into_iter().find(on_leather).unwrap()));
                 self.press();
                 self.frames(1);
-                let count = (length / 40.0).ceil() as usize;
+                let step_mm = (4.0 * row).min((high - low).min_element());
+                let count = (length / step_mm).ceil() as usize;
                 for i in 0..=count {
                     self.point(point_along(&path, length * i as f32 / count as f32));
                     self.frames(1);
@@ -1623,4 +1636,77 @@ fn a_hole_and_a_stitch_can_be_anywhere() {
     let places = g.work().open_places();
     let at = |i: usize| places.iter().find(|open| open.place == i).unwrap().target.at;
     assert_eq!((at(5), at(7)), (open[4].target.at, open[7].target.at));
+}
+
+/// A mouse makes each item from start to end, and the sheets of the screen never hide the work.
+/// It is slow. Run four parts at the same time, with `PART=0` to `PART=3`:
+/// `cargo test -p bench every_item -- --ignored --nocapture`.
+/// `ITEMS=flap_purse,vest` makes only these items. `SHIFT=5` uses different leathers.
+#[test]
+#[ignore]
+fn every_item_can_be_made_with_the_mouse() {
+    let number = |name| std::env::var(name).ok().and_then(|text| text.parse::<usize>().ok());
+    let only = std::env::var("ITEMS").unwrap_or_default();
+    let catalog = leather_data::catalog();
+    let mut faults = Vec::new();
+    for (n, item) in catalog.items.iter().enumerate() {
+        let is_in = if only.is_empty() {
+            number("PART").is_none_or(|part| n % 4 == part)
+        } else {
+            only.split(',').any(|id| id == item.id)
+        };
+        if !is_in {
+            continue;
+        }
+        let can_use = |leather: &str| ItemWork::start(&item.id, leather, "AB").is_ok();
+        let leathers: Vec<_> = catalog.leathers.iter().filter(|l| can_use(&l.id)).collect();
+        let leather = &leathers[(n + number("SHIFT").unwrap_or(0)) % leathers.len()].id;
+        let new = make_with_mouse(&item.id, leather);
+        println!("{} {leather}: {} faults {new:?}", item.id, new.len());
+        faults.extend(new);
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+fn make_with_mouse(item: &str, leather: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut b = Game::empty();
+    b.0.insert_resource(covers());
+    b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
+    b.settle();
+    while let Some(step) = b.work().step() {
+        let id = step.id.clone();
+        let mut passes = 0;
+        while b.work().progress() < 1.0 {
+            // The camera starts to move one frame after the work.
+            b.frames(2);
+            b.settle();
+            if let Some(next) = b.work().next_place()
+                && !is_free(&mut b, next.at)
+            {
+                faults.push(format!("{item} {leather} {id}: {next:?} is hidden, pass {passes}"));
+            }
+            b.work_on_piece();
+            passes += 1;
+            if passes > 4000 {
+                faults.push(format!("{item} {leather} {id}: stops at {}", b.work().progress()));
+                return faults;
+            }
+        }
+        b.key(KeyCode::Enter);
+        b.settle();
+        if b.work().step().is_some_and(|step| step.id == id) {
+            if b.work().progress() < 1.0 {
+                // The step has a different part.
+                continue;
+            }
+            faults.push(format!("{item} {leather} {id}: no next step"));
+            return faults;
+        }
+        let score = b.work().step_score(&id);
+        if score.is_none_or(|score| score < 85) {
+            faults.push(format!("{item} {leather} {id}: score {score:?}"));
+        }
+    }
+    faults
 }
