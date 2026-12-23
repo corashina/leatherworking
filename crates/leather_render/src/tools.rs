@@ -119,9 +119,25 @@ fn model_of(id: &str, work: Option<&ItemWork>) -> Option<Model> {
 fn next_letter(work: Option<&ItemWork>) -> Option<char> {
     let work = work?;
     let next = work.next_letter()?;
-    // There is no model for Ñ. It is an N with a line above it.
-    let letter = work.initials().chars().nth(next).map(|c| if c == 'Ñ' { 'N' } else { c });
-    letter.filter(char::is_ascii_uppercase)
+    work.initials().chars().nth(next).and_then(letter_model)
+}
+
+/// There is no model for Ñ. It is an N with a line above it.
+fn letter_model(letter: char) -> Option<char> {
+    Some(if letter == 'Ñ' { 'N' } else { letter }).filter(char::is_ascii_uppercase)
+}
+
+/// The models of all tools that the player takes for this item.
+pub(crate) fn models_for(work: &ItemWork) -> Vec<Model> {
+    let mut models = Vec::new();
+    for id in work.all_tools() {
+        if id == ToolKind::LetterStamps.id() {
+            models.extend(work.initials().chars().filter_map(letter_model).map(Model::Stamp));
+        } else {
+            models.extend(model_of(id, Some(work)));
+        }
+    }
+    models
 }
 
 /// The place of the model when its working point is at the origin and the tool angle is 0.
@@ -255,6 +271,24 @@ struct Clear {
     meshes: HashMap<AssetId<Mesh>, Handle<Mesh>>,
 }
 
+/// The same values at each point as the lines on the leather, so one shader program is for both.
+fn without_colors(shape: Mesh) -> Mesh {
+    let points = shape.count_vertices();
+    shape
+        .with_removed_attribute(Mesh::ATTRIBUTE_COLOR)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![[0.0_f32; 2]; points])
+}
+
+pub(crate) fn example_material() -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::srgba(1.0, 0.72, 0.3, 0.38),
+        emissive: LinearRgba::rgb(0.25, 0.13, 0.03),
+        alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 0.6,
+        ..default()
+    }
+}
+
 /// The parts of a new example get a clear material and no shadow.
 fn clear_example(
     mut commands: Commands,
@@ -269,21 +303,11 @@ fn clear_example(
         for part in children.iter_descendants(example) {
             let Ok(mesh) = parts.get(part) else { continue };
             let shape = clear.meshes.entry(mesh.id()).or_insert_with(|| {
-                let shape = meshes.get(mesh.id()).cloned();
-                meshes.add(
-                    shape.expect("the mesh exists").with_removed_attribute(Mesh::ATTRIBUTE_COLOR),
-                )
+                let shape = meshes.get(mesh.id()).cloned().expect("the mesh exists");
+                meshes.add(without_colors(shape))
             });
             let shape = Mesh3d(shape.clone());
-            let material = clear.material.get_or_insert_with(|| {
-                materials.add(StandardMaterial {
-                    base_color: Color::srgba(1.0, 0.72, 0.3, 0.38),
-                    emissive: LinearRgba::rgb(0.25, 0.13, 0.03),
-                    alpha_mode: AlphaMode::Blend,
-                    perceptual_roughness: 0.6,
-                    ..default()
-                })
-            });
+            let material = clear.material.get_or_insert_with(|| materials.add(example_material()));
             commands.entity(part).remove::<MeshMaterial3d<ToolMaterial>>().insert((
                 shape,
                 MeshMaterial3d(material.clone()),

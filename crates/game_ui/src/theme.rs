@@ -14,6 +14,9 @@ pub const GOLD: Color = Color::srgb(1.0, 0.851, 0.541);
 pub const WOOD: Color = Color::srgb(0.420, 0.290, 0.205);
 pub const BLACK: Color = Color::srgb(0.055, 0.027, 0.016);
 
+/// The font of the titles. The page needs it for the loading screen.
+pub const TITLE_FONT: &[u8] = include_bytes!("../assets/fonts/bree-serif.ttf");
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     /// The colour of paper.
@@ -117,7 +120,7 @@ impl Theme {
             },
             regular: add(include_bytes!("../assets/fonts/alegreya-sans-medium.ttf")),
             strong: add(include_bytes!("../assets/fonts/alegreya-sans-bold.ttf")),
-            bold: add(include_bytes!("../assets/fonts/bree-serif.ttf")),
+            bold: add(TITLE_FONT),
             radius: 8.0,
             gap: 16.0,
             stroke: 2.0,

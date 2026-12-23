@@ -50,6 +50,11 @@ pub fn thing_ids() -> impl Iterator<Item = &'static str> {
     THINGS.iter().map(|thing| thing.id)
 }
 
+/// The first shadow or reflection of a thing in the room.
+pub(crate) fn patch_sample() -> Option<Mesh> {
+    THINGS.iter().find_map(|thing| thing.patch).map(read_mesh)
+}
+
 /// The number of the thing in `THINGS`.
 #[derive(Component)]
 pub(crate) struct ThingNumber(usize);
