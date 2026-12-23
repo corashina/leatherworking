@@ -14,7 +14,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use craft::ecs::{Bench, CraftPlugin};
+use craft::ecs::{Bench, CraftPlugin, HeldTool};
 use craft::robot::{Player, Style, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::ecs::{BenchCamera, ContractPlugin, Example, SceneReady, ToolPose, to_world};
@@ -65,6 +65,10 @@ fn main() {
         if std::env::var("EXAMPLE").is_ok() {
             let tool = work.tool().map(Into::into);
             let next = work.next_place();
+            // The player holds the same tool.
+            app.world_mut().insert_resource(HeldTool(tool.clone()));
+            app.update();
+            app.update();
             let pose = next.map_or_else(ToolPose::default, |next| ToolPose {
                 visible: true,
                 at: next.at,

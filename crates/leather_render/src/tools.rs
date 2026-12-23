@@ -1,5 +1,6 @@
 //! The tool in the player's hand.
 
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -171,28 +172,47 @@ fn take_example(
     }
 }
 
+/// What the see-through tools use again.
+#[derive(Default)]
+struct Clear {
+    material: Option<Handle<StandardMaterial>>,
+    /// The meshes of the tools without their colours. The colours have no transparency: their last
+    /// number is a different value.
+    meshes: HashMap<AssetId<Mesh>, Handle<Mesh>>,
+}
+
 /// The parts of a new example get a clear material and no shadow.
 fn clear_example(
     mut commands: Commands,
     examples: Query<Entity, With<InExample>>,
     children: Query<&Children>,
-    parts: Query<(), With<MeshMaterial3d<ToolMaterial>>>,
+    parts: Query<&Mesh3d, With<MeshMaterial3d<ToolMaterial>>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut clear: Local<Option<Handle<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut clear: Local<Clear>,
 ) {
     for example in &examples {
-        for part in children.iter_descendants(example).filter(|part| parts.contains(*part)) {
-            let clear = clear.get_or_insert_with(|| {
+        for part in children.iter_descendants(example) {
+            let Ok(mesh) = parts.get(part) else { continue };
+            let shape = clear.meshes.entry(mesh.id()).or_insert_with(|| {
+                let shape = meshes.get(mesh.id()).cloned();
+                meshes.add(
+                    shape.expect("the mesh exists").with_removed_attribute(Mesh::ATTRIBUTE_COLOR),
+                )
+            });
+            let shape = Mesh3d(shape.clone());
+            let material = clear.material.get_or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color: Color::srgba(1.0, 0.72, 0.3, 0.38),
-                    emissive: LinearRgba::rgb(0.5, 0.26, 0.06),
+                    emissive: LinearRgba::rgb(0.25, 0.13, 0.03),
                     alpha_mode: AlphaMode::Blend,
                     perceptual_roughness: 0.6,
                     ..default()
                 })
             });
             commands.entity(part).remove::<MeshMaterial3d<ToolMaterial>>().insert((
-                MeshMaterial3d(clear.clone()),
+                shape,
+                MeshMaterial3d(material.clone()),
                 NotShadowCaster,
                 NotShadowReceiver,
             ));
