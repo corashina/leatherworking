@@ -64,7 +64,7 @@ pub fn solids<'a>(figure: &'a Figure, over: &'a [&'a Shell]) -> Vec<Solid<'a>> {
         normals: &p.normals,
         joints: &p.joints,
         triangles: &p.triangles,
-        outside: matches!(p.material, Material::Cloth(c) if !BASE.contains(&c)),
+        outside: matches!(p.material, Material::Cloth(c) if !BASE.iter().any(|b| b.mesh == c.mesh)),
     });
     // The clothes below a leather garment are not outside.
     let is_garment = |s: &&Shell| s.positions.iter().any(|p| p.x.abs() < 6.0);
