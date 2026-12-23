@@ -9,7 +9,7 @@ use leather_core::Point;
 use leather_core::ecs::MM_TO_WORLD;
 use leather_render::{PieceDrawing, flat_meshes};
 
-use super::path::{Cut, Path, section, solids};
+use super::path::{self, Cut, Path, section, solids};
 use super::shell::{Frame, Joints, Shell};
 use super::{Solid, Worn, Wrapped, smooth};
 use crate::data::BodyData;
@@ -370,6 +370,27 @@ pub fn belt(data: &BodyData, figure: &Figure, pieces: &[PieceDrawing]) -> Option
 /// The distance from the middle of the watch to a bar.
 const LUG: f32 = 22.5;
 
+/// The way of a strap around the left wrist. It starts at the back of the hand.
+pub struct WristPath {
+    pub path: Path,
+    /// Along the arm, to the hand.
+    pub up: Vec3,
+    pub back_of_hand: Vec3,
+}
+
+pub fn wrist(data: &BodyData, figure: &Figure, solids: &[path::Solid]) -> Option<WristPath> {
+    let head = |name: &str| figure.bones[data.bone(name)];
+    let wrist = head("wrist.L");
+    let up = (wrist - head("lowerarm02.L")).normalize_or(Vec3::NEG_Y);
+    let fingers = head("finger3-1.L") - wrist;
+    let back_of_hand = fingers.cross(head("finger5-1.L") - head("finger2-1.L"));
+    let cut = Cut { at: wrist - up * 2.6, up, half_width: 1.0 };
+    let bones = ["lowerarm01.L", "lowerarm02.L", "wrist.L"].map(|b| data.bone(b) as u16);
+    let near = section(solids, &cut, |_, joints| bones.contains(&joints.0[0]));
+    let path = Path::around(&near, &cut, back_of_hand, 0.05);
+    (!path.points.is_empty()).then_some(WristPath { path, up, back_of_hand })
+}
+
 pub fn watch(
     data: &BodyData,
     figure: &Figure,
@@ -378,18 +399,7 @@ pub fn watch(
 ) -> Option<Worn> {
     let find = |id: &str| pieces.iter().find(|p| p.id == id);
     let (tail, part) = (find("tail_top")?, find("buckle_top")?);
-    let head = |name: &str| figure.bones[data.bone(name)];
-    let wrist = head("wrist.L");
-    let up = (wrist - head("lowerarm02.L")).normalize_or(Vec3::NEG_Y);
-    let fingers = head("finger3-1.L") - wrist;
-    let back_of_hand = fingers.cross(head("finger5-1.L") - head("finger2-1.L"));
-    let cut = Cut { at: wrist - up * 2.6, up, half_width: 1.0 };
-    let bones = ["lowerarm01.L", "lowerarm02.L", "wrist.L"].map(|b| data.bone(b) as u16);
-    let near = section(&solids(figure, over), &cut, |_, joints| bones.contains(&joints.0[0]));
-    let path = Path::around(&near, &cut, back_of_hand, 0.05);
-    if path.points.is_empty() {
-        return None;
-    }
+    let WristPath { path, .. } = wrist(data, figure, &solids(figure, over))?;
     // The front leather and its lining are one layer here.
     let thick = tail.view.thickness_mm + find("tail_lining").map_or(0.0, |p| p.view.thickness_mm);
     let (tail_lug, part_lug, bar) = (-54.0, 38.5, -36.5);

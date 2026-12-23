@@ -1,0 +1,220 @@
+{
+  "id": "dog_lead",
+  "name": "Dog lead",
+  "tier": 3,
+  "stage": 2,
+  "about": "A short lead for walks in town, with a hook and a folded handle.",
+  "new_skill": "Cut a very long strap and keep its width equal.",
+  "minutes": 22,
+  "size_mm": [990, 24, 12],
+  "worn_at": "not_worn",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "harness", "edge": "burnish", "outer_mm": 3, "inner_mm": 3},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2.8, "inner_mm": 2.8},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 3, "inner_mm": 3}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["pull_up", "embossed_cowhide", "shell_cordovan"],
+      "why": "This leather is too thin for one strong layer."
+    },
+    {
+      "leathers": [
+        "carpincho",
+        "deerskin",
+        "lambskin_nappa",
+        "garment_cowhide",
+        "suede_split",
+        "goatskin",
+        "kangaroo",
+        "calfskin"
+      ],
+      "why": "This leather is too thin and soft. A strong dog can tear it."
+    },
+    {
+      "leathers": ["pebbled_cowhide", "nubuck", "ostrich"],
+      "why": "This leather stretches. The rivet holes become long."
+    },
+    {"leathers": ["patent"], "why": "The gloss breaks where the hand holds the lead."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair becomes dirty when the lead touches the ground."
+    },
+    {
+      "leathers": ["rawhide", "sole_leather"],
+      "why": "This leather is too stiff. It cannot fold around the hook."
+    }
+  ],
+  "base": "strap",
+  "pieces": [
+    {
+      "id": "strap",
+      "name": "Lead strap",
+      "material": {"main": "outer"},
+      "outline": {"rect": [1220, 24, 5]},
+      "holes": [
+        {"id": "hook_1_l", "at": [-578, 0], "mm": 3},
+        {"id": "hook_1_r", "at": [-522, 0], "mm": 3},
+        {"id": "hook_2_l", "at": [-594, 0], "mm": 3},
+        {"id": "hook_2_r", "at": [-506, 0], "mm": 3},
+        {"id": "handle_1_l", "at": [270, 0], "mm": 3},
+        {"id": "handle_1_r", "at": [590, 0], "mm": 3},
+        {"id": "handle_2_l", "at": [254, 0], "mm": 3},
+        {"id": "handle_2_r", "at": [606, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    }
+  ],
+  "folds": [
+    {
+      "id": "hook_fold",
+      "piece": "strap",
+      "line": [[-550, -12.0], [-550, 12.0]],
+      "angle_deg": -180,
+      "radius_mm": 4
+    },
+    {
+      "id": "handle_fold",
+      "piece": "strap",
+      "line": [[430, -12.0], [430, 12.0]],
+      "angle_deg": -180,
+      "radius_mm": 6
+    }
+  ],
+  "fittings": [
+    {"id": "hook", "hardware": "swivel_hook_25", "on": "strap", "at": [-550, 0]},
+    {"id": "rivet_hook_1", "hardware": "rivet_8", "holes": ["strap.hook_1_l", "strap.hook_1_r"]},
+    {"id": "rivet_hook_2", "hardware": "rivet_8", "holes": ["strap.hook_2_l", "strap.hook_2_r"]},
+    {
+      "id": "rivet_handle_1",
+      "hardware": "rivet_8",
+      "holes": ["strap.handle_1_l", "strap.handle_1_r"]
+    },
+    {
+      "id": "rivet_handle_2",
+      "hardware": "rivet_8",
+      "holes": ["strap.handle_2_l", "strap.handle_2_r"]
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["strap"]},
+      "tools": [],
+      "note": "Put the strap along the back of the hide. The leather is strongest there."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["strap"]},
+      "tools": ["scratch_awl", "steel_ruler", "steel_square"],
+      "note": "Mark one long straight line first. Then mark the two folds and the holes."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["strap"]},
+      "tools": [
+        "strap_cutter",
+        "craft_knife",
+        "steel_ruler",
+        "cutting_mat",
+        "strap_end_punch",
+        "mallet",
+        "punching_board",
+        "stone_slab"
+      ],
+      "note": "Pull the strap cutter in one long movement. Do not stop in the middle."
+    },
+    {
+      "id": "skive_ends",
+      "action": {
+        "do": "skive",
+        "edges": [
+          {"piece": "strap", "from": [-610, 12.0], "to": [-610, -12.0]},
+          {"piece": "strap", "from": [610, -12.0], "to": [610, 12.0]}
+        ],
+        "width_mm": 22,
+        "to_mm": 1.8
+      },
+      "tools": ["skiving_knife", "stone_slab"],
+      "optional": true,
+      "note": "Make the two ends thin. Then each fold has a smooth step."
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["strap"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand",
+      "action": {"do": "sand", "edges": [{"piece": "strap"}]},
+      "tools": ["sanding_stick"]
+    },
+    {
+      "id": "bevel",
+      "action": {"do": "bevel", "edges": [{"piece": "strap"}]},
+      "tools": ["edge_beveler"],
+      "note": "Bevel the grain side and the flesh side. A sharp edge cuts the hand."
+    },
+    {
+      "id": "burnish",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "strap"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Work on short parts, one after the other."
+    },
+    {
+      "id": "punch",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "strap.hook_1_l",
+          "strap.hook_1_r",
+          "strap.hook_2_l",
+          "strap.hook_2_r",
+          "strap.handle_1_l",
+          "strap.handle_1_r",
+          "strap.handle_2_l",
+          "strap.handle_2_r"
+        ]
+      },
+      "tools": ["revolving_punch", "punching_board"],
+      "note": "Punch the holes of one layer only. Mark the other layer through them after the fold."
+    },
+    {
+      "id": "hook",
+      "action": {"do": "set_hardware", "fittings": ["hook"]},
+      "tools": [],
+      "note": "Put the eye of the hook on the strap. Then bend the end around it."
+    },
+    {
+      "id": "fold_hook",
+      "action": {"do": "fold", "fold": "hook_fold"},
+      "tools": ["bone_folder"],
+      "note": "Bend the short end back until the holes meet."
+    },
+    {
+      "id": "fold_handle",
+      "action": {"do": "fold", "fold": "handle_fold"},
+      "tools": ["bone_folder"],
+      "note": "Do not press this fold flat. The hand must go through the handle."
+    },
+    {
+      "id": "rivets",
+      "action": {
+        "do": "set_hardware",
+        "fittings": ["rivet_hook_1", "rivet_hook_2", "rivet_handle_1", "rivet_handle_2"]
+      },
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Two rivets in one row hold each fold. Use both of them."
+    }
+  ]
+}

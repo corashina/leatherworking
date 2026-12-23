@@ -359,3 +359,11 @@ fn damp_leather_is_dry_after_the_shape_is_made() {
     let view = work.piece_view("sleeve");
     assert!(view.wet.is_empty() && !view.pressed.is_empty());
 }
+
+#[test]
+fn a_strap_with_slits_needs_two_sets_of_six_crossings() {
+    let mut work = start("braided_bracelet", "veg_tan");
+    until(&mut work, StepKind::Braid);
+    let Target::Pulls { places, .. } = work.target() else { panic!() };
+    assert_eq!(places.len(), 12);
+}

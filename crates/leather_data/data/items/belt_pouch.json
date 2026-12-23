@@ -1,0 +1,325 @@
+{
+  "id": "belt_pouch",
+  "name": "Belt pouch",
+  "tier": 4,
+  "stage": 3,
+  "about": "A small pouch for the belt. A leather lace goes around its edge.",
+  "new_skill": "Join two layers with a lace in place of thread.",
+  "minutes": 30,
+  "size_mm": [100, 120, 16],
+  "fits": "Belt up to 40 mm wide",
+  "worn_at": "on_belt",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.8},
+    {"leather": "shell_cordovan", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.6},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.6}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "latigo", "sole_leather", "rawhide"],
+      "why": "This leather is too stiff. The flap does not bend well."
+    },
+    {
+      "leathers": ["deerskin", "suede_split", "carpincho", "lambskin_nappa", "garment_cowhide"],
+      "why": "This leather is too soft. The belt pulls the pouch out of shape."
+    },
+    {
+      "leathers": ["goatskin", "kangaroo", "ostrich"],
+      "why": "This leather is too thin for the belt slots."
+    },
+    {"leathers": ["patent"], "why": "The gloss breaks at the holes for the lace."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair goes into the holes with the lace."
+    }
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Back and flap",
+      "material": {"main": "outer"},
+      "outline": [[-50.0, -85, 12], [50.0, -85, 12], [50.0, 85, 24], [-50.0, 85, 24]],
+      "cutouts": [
+        {"id": "slot_l", "outline": {"rect": [5, 42, 2.4]}, "at": [-26, -8]},
+        {"id": "slot_r", "outline": {"rect": [5, 42, 2.4]}, "at": [26, -8]}
+      ],
+      "holes": [{"id": "snap", "at": [0, 70], "mm": 4}],
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 90
+    },
+    {
+      "id": "front",
+      "name": "Front panel",
+      "material": {"main": "outer"},
+      "outline": [[-50.0, -55, 12], [50.0, -55, 12], [50.0, 55], [-50.0, 55]],
+      "holes": [{"id": "snap", "at": [0, 24], "mm": 4}],
+      "place": {"at": [0, -30], "layer": 2},
+      "firm_deg": 0
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [0, -22], "layer": 3},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "rim",
+      "name": "Laced edge",
+      "kind": "lace",
+      "lines": [{"piece": "front", "inset": 4, "from": [-50.0, 55], "to": [50.0, 55]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 2.5
+    }
+  ],
+  "folds": [
+    {
+      "id": "flap",
+      "piece": "body",
+      "line": [[-50.0, 32], [50.0, 32]],
+      "angle_deg": -180,
+      "radius_mm": 3
+    }
+  ],
+  "fittings": [
+    {"id": "snap", "hardware": "snap_12", "holes": ["body.snap", "front.snap"]}
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "front"]},
+      "tools": [],
+      "note": "The flap and the front show most. Cut them from the best leather."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "front"]},
+      "tools": ["scratch_awl", "steel_ruler"],
+      "note": "Mark the two belt slots at the same height."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "front"]},
+      "tools": [
+        "craft_knife",
+        "steel_ruler",
+        "cutting_mat",
+        "oblong_punch",
+        "mallet",
+        "punching_board",
+        "stone_slab"
+      ],
+      "note": "Punch the round ends of the slots. Then join them with straight cuts."
+    },
+    {
+      "id": "stamp",
+      "action": {
+        "do": "stamp",
+        "piece": "front",
+        "at": [0, -22],
+        "area_mm": [24, 9],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters low on the front. The flap covers the top.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {
+        "do": "stamp",
+        "piece": "patch",
+        "at": [0, 0],
+        "area_mm": [22, 8],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "front"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye the lace also, or use a lace with a different color.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_top",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "body", "from": [50.0, 25], "to": [-50.0, 25]},
+          {"piece": "front", "from": [50.0, 55], "to": [-50.0, 55]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_top",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "body", "from": [50.0, 25], "to": [-50.0, 25]},
+          {"piece": "front", "from": [50.0, 55], "to": [-50.0, 55]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body", "from": [50.0, 25], "to": [-50.0, 25]},
+          {"piece": "front", "from": [50.0, 55], "to": [-50.0, 55]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "The lace does not cover these edges. Make them smooth.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "body", "from": [50.0, 25], "to": [-50.0, 25]},
+          {"piece": "front", "from": [50.0, 55], "to": [-50.0, 55]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "The lace does not cover these edges. Make them smooth.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["front", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "punch_snap",
+      "action": {"do": "punch_round", "holes": ["body.snap", "front.snap"]},
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "snap",
+      "action": {"do": "set_hardware", "fittings": ["snap"]},
+      "tools": ["snap_setter", "mallet", "stone_slab"],
+      "note": "Set the cap on the flap and the socket on the front, before you join them."
+    },
+    {
+      "id": "glue_front",
+      "action": {
+        "do": "glue",
+        "join": ["body", "front"],
+        "edges": [{"piece": "front", "from": [-50.0, 55], "to": [50.0, 55]}],
+        "width_mm": 5,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Use a narrow line of glue. The lace needles must go through easily."
+    },
+    {
+      "id": "sand_rim",
+      "action": {
+        "do": "sand",
+        "edges": [{"piece": "front", "from": [-50.0, 55], "to": [50.0, 55]}]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {
+        "do": "bevel",
+        "edges": [{"piece": "front", "from": [-50.0, 55], "to": [50.0, 55]}]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front", "from": [-50.0, 55], "to": [50.0, 55]}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "The lace shows the edge between its turns. Finish it now.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "front", "from": [-50.0, 55], "to": [50.0, 55]}],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "The lace shows the edge between its turns. Finish it now.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "mark_rim",
+      "action": {"do": "mark_stitch_line", "seams": ["rim"]},
+      "tools": ["edge_creaser"],
+      "note": "Press a clear line all around. The holes must have the same distance from the edge."
+    },
+    {
+      "id": "punch_rim",
+      "action": {"do": "punch_seam", "seams": ["rim"]},
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"],
+      "note": "Turn the chisel a little at the corners. The holes there are nearer."
+    },
+    {
+      "id": "lace_rim",
+      "action": {"do": "stitch", "seams": ["rim"]},
+      "tools": ["lacing_needle"],
+      "note": "Go through the front, around the edge, and into the next hole. The grain stays outside."
+    },
+    {
+      "id": "secure_rim",
+      "action": {"do": "secure_thread", "seams": ["rim"], "back_stitches": 2},
+      "tools": ["thread_scissors", "lacing_needle", "glue_brush"],
+      "note": "Push the end below three turns. Cut it, and hold it with one drop of glue."
+    },
+    {
+      "id": "fold_flap",
+      "action": {"do": "fold", "fold": "flap"},
+      "tools": ["bone_folder"],
+      "note": "Wet the fold line if the leather is thick."
+    }
+  ]
+}

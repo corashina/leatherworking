@@ -7,7 +7,7 @@ use leather_core::ecs::MM_TO_WORLD;
 use leather_data::{WornAt, catalog};
 use leather_render::{Drawings, Finished, PieceDrawing, What};
 
-use super::band::{Joined, ends, keeper};
+use super::band::{Joined, WristPath, ends, keeper, wrist};
 use super::path::{Cut, Path, Solid, section, solids};
 use super::shell::{Joints, Shell};
 use super::{Firm, Worn};
@@ -28,14 +28,28 @@ pub fn on(
             body.shoulder_bag(closed, bounds)
         }
         WornAt::Back if closed.strap_ends.len() == 4 => body.backpack(closed, bounds),
-        WornAt::OnBelt => Some(body.on_belt(closed, bounds)),
+        WornAt::OnBelt => {
+            // The belt goes through the slots, so the top of the item is above the belt.
+            let mut cutouts = catalog().item(item)?.pieces.iter().flat_map(|p| &p.cutouts);
+            Some(body.on_belt(closed, bounds, cutouts.any(|c| c.id.starts_with("slot"))))
+        }
         WornAt::Shoulder => Some(body.hangs_in_hand(closed, bounds)),
         WornAt::InHand if bounds.1.y - bounds.0.y > 20.0 => {
             Some(body.hangs_in_hand(closed, bounds))
         }
         WornAt::InHand => Some(body.in_hand(closed, bounds)),
+        WornAt::Wrist => body.on_wrist(closed, bounds),
         _ => None,
     }
+}
+
+/// The inner radius of a bracelet of the usual size.
+const BRACELET_CM: f32 = 2.85;
+
+/// The centre of a path, and the largest distance from it.
+fn round(path: &Path) -> (Vec3, f32) {
+    let centre = path.points.iter().sum::<Vec3>() / path.points.len() as f32;
+    (centre, path.points.iter().map(|p| p.distance(centre)).fold(0.0, f32::max))
 }
 
 struct On<'a> {
@@ -107,6 +121,7 @@ impl On<'_> {
             place,
             bone: self.data.bone(bone),
             hangs_from: None,
+            scale: Vec3::ONE,
         };
         Worn { firm: vec![part], ..default() }
     }
@@ -299,11 +314,13 @@ impl On<'_> {
     }
 
     /// At the right hip. The belt goes through its loop.
-    fn on_belt(&self, closed: &Finished, (low, high): (Vec3, Vec3)) -> Worn {
-        let top = self.figure.waist - 0.3;
+    fn on_belt(&self, closed: &Finished, (low, high): (Vec3, Vec3), slots: bool) -> Worn {
+        let top = self.figure.waist + if slots { 1.7 } else { -0.3 };
         let floor = top - high.y;
         let way = Vec3::new(-0.94, 0.0, -0.34);
-        let far = self.far(way, (top - 4.0, top));
+        // An item on slots is tight on the body, so it must not go into the hip.
+        let long = if slots { high.y - low.y } else { 4.0 };
+        let far = self.far(way, (top - long, top));
         let turn = Quat::from_rotation_y(way.x.atan2(way.z));
         let middle = turn * Vec3::X * (low.x + high.x) / 2.0;
         let place = way * (far + 0.5 - low.z) + Vec3::Y * floor - middle;
@@ -347,5 +364,43 @@ impl On<'_> {
         let at = self.bone("finger2-2.R") + palm * 0.8 + along * 1.2 - across * 1.0;
         let from = Vec3::new((low.x + high.x) / 2.0, low.y, (low.z + high.z) / 2.0);
         self.firm(closed, Isometry3d::new(at - turn * from, turn), "wrist.R")
+    }
+    /// A ring around the left wrist. The snap is on the side of the palm.
+    fn on_wrist(&self, closed: &Finished, (low, high): (Vec3, Vec3)) -> Option<Worn> {
+        let WristPath { path, up, back_of_hand } = wrist(self.data, self.figure, &self.solids)?;
+        let (centre, far) = round(&path);
+        let front = (-back_of_hand).reject_from(up).normalize_or(Vec3::Z);
+        let turn = Quat::from_mat3(&Mat3::from_cols(up.cross(front), up, front));
+        // The maker cuts a longer strap for a thick wrist.
+        let wide = (far / BRACELET_CM).clamp(0.9, 1.6);
+        let scale = Vec3::new(wide, 1.0, wide);
+        let middle = (low + high) / 2.0 * scale;
+        let mut worn =
+            self.firm(closed, Isometry3d::new(centre - turn * middle, turn), "lowerarm02.L");
+        worn.firm[0].scale = scale;
+        Some(worn)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::figure::Maker;
+    use crate::look::{Look, SLIDERS, Values};
+
+    #[test]
+    fn a_bracelet_goes_around_each_wrist() {
+        let mut maker = Maker::new();
+        for end in [-1.0, 0.0, 1.0] {
+            let mut values = Values::default();
+            SLIDERS.iter().for_each(|s| values.set(s.id, end));
+            let look = Look { values, ..default() };
+            let figure = maker.figure(&look);
+            let path = wrist(&maker.data, &figure, &solids(&figure, &[])).unwrap().path;
+            let far = round(&path).1;
+            // The bracelet becomes up to 1.6 times wider.
+            assert!(far < BRACELET_CM * 1.6, "all at {end}: {far}");
+            assert!(end != 0.0 || far < BRACELET_CM, "the usual wrist: {far}");
+        }
     }
 }

@@ -6,12 +6,12 @@ use std::f32::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 use bevy::prelude::*;
 use craft::ItemWork;
-use leather_core::Point;
-use leather_data::{Closed, Fitting, Job};
+use leather_core::{Point, nearest_on_path};
+use leather_data::{Action, Closed, Fitting, Job, StitchKind};
 
-use crate::arrange::{PieceDrawing, surface};
+use crate::arrange::{PieceDrawing, is_done, surface};
 use crate::fold::{mm, world};
-use crate::form::Row;
+use crate::form::{Row, Stand, Wrap};
 use crate::hardware::{Fitted, LACE_MM, What};
 
 /// Half of the space between two layers that touch.
@@ -23,6 +23,7 @@ pub enum Shaped {
     Roll(Roll),
     Tray(Tray),
     Gather(Gather),
+    Plait(Plait),
 }
 
 /// The piece rolls along x around the line x = 0, height = 0.
@@ -31,6 +32,8 @@ pub struct Roll {
     /// The first x, at the centre of the roll, and the last x.
     pub from: f32,
     pub to: f32,
+    /// The last x of the pieces that roll around the outside.
+    pub end: f32,
     /// The radius at the first x, and how much one turn adds.
     pub radius: f32,
     pub pitch: f32,
@@ -96,6 +99,7 @@ impl Shaped {
             Shaped::Roll(roll) => roll.at(p),
             Shaped::Tray(tray) => tray.at(p),
             Shaped::Gather(gather) => gather.at(p),
+            Shaped::Plait(plait) => plait.at(p),
         }
     }
 
@@ -125,7 +129,7 @@ impl Shaped {
         };
         match self {
             Shaped::Roll(roll) => {
-                let mut rows: Vec<Row> = lines(Vec2::X, roll.from, roll.to, 1.1).collect();
+                let mut rows: Vec<Row> = lines(Vec2::X, roll.from, roll.end, 1.1).collect();
                 if let Some(fringe) = &roll.fringe {
                     rows.extend(lines(Vec2::Y, fringe.low, fringe.top, 7.0));
                 }
@@ -150,6 +154,7 @@ impl Shaped {
                 let across = |normal| lines(normal, -half, half, 2.5);
                 across(Vec2::X).chain(across(Vec2::Y)).collect()
             }
+            Shaped::Plait(plait) => lines(Vec2::X, plait.from, plait.to, 1.5).collect(),
         }
     }
 }
@@ -157,7 +162,7 @@ impl Shaped {
 impl Roll {
     pub fn new(from: f32, to: f32, thick: f32, inside_mm: f32, gap_mm: f32) -> Self {
         let radius = (inside_mm + thick) / 2.0;
-        Self { from, to, radius, pitch: thick + gap_mm, fringe: None }
+        Self { from, to, end: to, radius, pitch: thick + gap_mm, fringe: None }
     }
 
     /// The angle and the radius at an x of the piece.
@@ -299,6 +304,134 @@ impl Gather {
     }
 }
 
+/// A strap with slits. The strands between the slits go over each other, and the two ends stay
+/// whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plait {
+    /// The two ends of the slits.
+    pub from: f32,
+    pub to: f32,
+    pub half: f32,
+    pub thick: f32,
+    pub strands: u8,
+    /// The number of times that each strand comes back to its side.
+    pub waves: f32,
+    /// The part that is complete, 0 to 1.
+    pub done: f32,
+}
+
+impl Plait {
+    /// The part of the slits where the movement starts and stops slowly.
+    const SOFT: f32 = 0.09;
+
+    fn lane(&self, y: f32) -> f32 {
+        let last = f32::from(self.strands) - 1.0;
+        ((y + self.half) / self.lane_mm()).floor().clamp(0.0, last) - last / 2.0
+    }
+
+    fn lane_mm(&self) -> f32 {
+        2.0 * self.half / f32::from(self.strands)
+    }
+
+    /// The distance to a side, and the height of the middle of a strand. `s` is 0 to 1.
+    fn strand(&self, lane: f32, s: f32) -> Vec2 {
+        let soft = Self::SOFT;
+        let start = |s: f32| if s < soft { s * s / (2.0 * soft) } else { s - soft / 2.0 };
+        let turn = |s: f32| {
+            let part = if s < 0.5 { start(s) } else { 1.0 - soft - start(1.0 - s) };
+            TAU * self.waves * part / (1.0 - soft) + TAU * lane / f32::from(self.strands)
+        };
+        let from = lane * self.lane_mm();
+        let widest = self.lane_mm() / (TAU / f32::from(self.strands)).sin();
+        let end = (s.min(1.0 - s) / soft).clamp(0.0, 1.0);
+        let high = 0.62 * self.thick * end * end * (3.0 - 2.0 * end);
+        // The braid is narrower than the strap.
+        let wide = widest * (1.0 - 0.27 * end * end * (3.0 - 2.0 * end));
+        let on = |s: f32| Vec2::new(wide * turn(s).sin(), high * (2.0 * turn(s)).sin());
+        if s <= self.done {
+            return on(s);
+        }
+        // The rest of the strand goes back to its own side.
+        let rest = ((s - self.done) / (1.0 - self.done)).clamp(0.0, 1.0);
+        let rest = rest * rest * (3.0 - 2.0 * rest);
+        on(self.done).lerp(Vec2::new(from, 0.0), rest)
+    }
+
+    /// The strands go from side to side, so the strap becomes shorter.
+    fn shorter(&self) -> f32 {
+        let widest = self.lane_mm() / (TAU / f32::from(self.strands)).sin();
+        let slope = widest * TAU * self.waves / (self.to - self.from);
+        1.0 - self.done * (1.0 - (1.0 - slope * slope / 2.0).max(0.25).sqrt())
+    }
+
+    fn at(&self, p: Vec2) -> Vec3 {
+        let short = self.shorter();
+        let long = (self.to - self.from) * short;
+        // The middle of the strap stays.
+        let middle = (self.from + self.to) / 2.0;
+        let start = middle - long / 2.0;
+        let high = self.thick / 2.0;
+        if p.x <= self.from {
+            return Vec3::new(start + p.x - self.from, high, -p.y);
+        }
+        if p.x >= self.to {
+            return Vec3::new(start + long + p.x - self.to, high, -p.y);
+        }
+        let s = (p.x - self.from) / (self.to - self.from);
+        let lane = self.lane(p.y);
+        let place = self.strand(lane, s);
+        let step = 0.002;
+        let (a, b) = ((s - step).max(0.0), (s + step).min(1.0));
+        let ahead = Vec2::new(long * (b - a), self.strand(lane, b).x - self.strand(lane, a).x);
+        let across = ahead.normalize_or(Vec2::X).perp() * (p.y - lane * self.lane_mm());
+        Vec3::new(start + long * s + across.x, high + place.y, -place.x - across.y)
+    }
+}
+
+/// Plaits a strap with slits, during its step and after it.
+pub fn plait(work: &ItemWork, job: &Job, group: &mut [PieceDrawing]) {
+    for step in job.steps() {
+        let Action::Braid { pieces, strands, .. } = &step.action else { continue };
+        let [piece] = &pieces[..] else { continue };
+        let Some([from, to]) = job.piece(piece).and_then(craft::slits) else { continue };
+        let done = if is_done(work, step) {
+            1.0
+        } else if work.step().is_some_and(|s| s.id == step.id) {
+            work.progress()
+        } else {
+            0.0
+        };
+        let Some(drawing) = group.iter_mut().find(|d| d.id == *piece).filter(|_| done > 0.0) else {
+            continue;
+        };
+        let half = leather_data::shape::bounds(&drawing.view.outline).1.y;
+        let thick = drawing.view.thickness_mm;
+        let plait = Plait { from, to, half, thick, strands: *strands, waves: 2.0, done };
+        drawing.extra.form.shape(Isometry3d::IDENTITY, Shaped::Plait(plait));
+    }
+}
+
+/// A ring that stands on its edge. The second hole comes over the first.
+fn ring(from: f32, to: f32, ends: [f32; 2], thick: f32) -> Wrap {
+    let radius = (to - from) / TAU;
+    let at = |x: f32| {
+        // The end goes over the start.
+        let part = ((x - to + 35.0) / 26.0).clamp(0.0, 1.0);
+        let over = (thick + 2.0 * TOUCH_MM) * part * part * (3.0 - 2.0 * part);
+        let (sin, cos) = ((x - from) / radius).sin_cos();
+        Vec3::new(sin, 0.0, cos) * (radius + over)
+    };
+    let count = 120;
+    let stand = |i: usize| {
+        let x = ends[0] + (ends[1] - ends[0]) * i as f32 / count as f32;
+        let ahead = (at(x + 0.5) - at(x - 0.5)).normalize_or(Vec3::X);
+        let out = (at(x) * Vec3::new(1.0, 0.0, 1.0)).reject_from(ahead).normalize_or(Vec3::Z);
+        let turn = Quat::from_mat3(&Mat3::from_cols(ahead, out, ahead.cross(out)));
+        Stand { x, at: at(x), turn }
+    };
+    Wrap((0..=count).map(stand).collect())
+}
+
 /// Gives the finished item its form. `fitted` has the parts that hang in folds.
 pub fn close(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mut Vec<Fitted>) {
     let Some(closed) = job.item.closed.as_ref().filter(|_| work.step().is_none()) else { return };
@@ -328,9 +461,33 @@ pub fn close(work: &ItemWork, job: &Job, group: &mut [PieceDrawing], fitted: &mu
                 }
             }
             let own = group[main].place;
+            // A strap can go on after the end of the piece.
+            let outer = group.iter().filter(|d| Some(&d.id) != around.as_ref()).map(|d| {
+                let to = mm(own.inverse() * d.place);
+                let ends = d.view.outline.iter().map(|p| (to * Vec3::new(p.x, 0.0, -p.y)).x);
+                ends.fold(f32::MIN, f32::max)
+            });
+            roll.end = outer.fold(roll.to, f32::max);
             for drawing in group.iter_mut().filter(|d| Some(&d.id) != around.as_ref()) {
                 let to = (own.inverse()) * drawing.place;
                 drawing.extra.form.shape(mm(to), Shaped::Roll(roll.clone()));
+            }
+        }
+        Closed::Ring { piece, holes } => {
+            let Some(main) = find(piece) else { return };
+            let Some(flat) = job.piece(piece) else { return };
+            let form = &group[main].extra.form;
+            let along = |p: Vec2| form.place(Vec3::new(p.x, 0.0, -p.y)).0.translation.x;
+            let hole = |id: &String| flat.holes.iter().find(|h| h.id == *id).map(|h| h.at);
+            let [Some(from), Some(to)] = [&holes[0], &holes[1]].map(hole) else { return };
+            let [from, to] = [from, to].map(|at| along(Vec2::from(at)));
+            let (low, high) = leather_data::shape::bounds(&group[main].view.outline);
+            let ends = [low.x, high.x].map(|x| along(Vec2::new(x, 0.0)));
+            let wrap = ring(from, to, ends, group[main].view.thickness_mm);
+            let own = group[main].place;
+            for drawing in group.iter_mut() {
+                let to = own.inverse() * drawing.place;
+                drawing.extra.form.wrap(mm(to), wrap.clone());
             }
         }
         Closed::Tray { piece, base_mm } => {
@@ -430,6 +587,52 @@ pub fn flat_lace(
     Some(Fitted { what: What::LeatherLace(vec![line]), place: drawing.place })
 }
 
+/// The laces of a seam around an edge. They take the place of the thread.
+pub fn edge_laces(job: &Job, group: &mut [PieceDrawing]) -> Vec<Fitted> {
+    let mut result = Vec::new();
+    if !job.seams().any(|seam| seam.kind == StitchKind::Lace) {
+        return result;
+    }
+    let v = |p: Point| Vec2::new(p.x, p.y);
+    let high = LACE_MM * 0.8;
+    for drawing in group {
+        let view = &mut drawing.view;
+        let is_front = (drawing.place.rotation * Vec3::Y).y > 0.0;
+        let line: Vec<Point> = view.outline.iter().chain(view.outline.first()).copied().collect();
+        let on_edge = |p: Point| nearest_on_path(p, &line).is_some_and(|q| q.at.distance(p) < 0.1);
+        let form = &drawing.extra.form;
+        let thick = view.thickness_mm;
+        let mut lines = Vec::new();
+        view.stitches.retain(|(a, b, _)| {
+            // The lace goes from the front to the back around the edge. Each piece shows one half.
+            let (hole, edge) = match (on_edge(*a), on_edge(*b)) {
+                (false, true) if is_front => (v(*a), v(*b)),
+                (true, false) if !is_front => (v(*b), v(*a)),
+                (false, false) => return true,
+                _ => return false,
+            };
+            let out = (edge - hole).normalize_or(Vec2::X);
+            let points = [
+                (hole - out * 0.4, 0.0),
+                (hole, thick * 0.8),
+                (hole + out * 0.8, thick + high),
+                (edge - out * 0.6, thick + high),
+                (edge + out * high * 0.8, thick * 0.8),
+                (edge + out * high, -0.1),
+            ];
+            let on_piece = |(p, high): (Vec2, f32)| {
+                Vec3::from(form.place(Vec3::new(p.x, high, -p.y)).0.translation)
+            };
+            lines.push(points.map(on_piece).to_vec());
+            false
+        });
+        if !lines.is_empty() {
+            result.push(Fitted { what: What::LeatherLace(lines), place: drawing.place });
+        }
+    }
+    result
+}
+
 /// True for a lace that goes through the holes of its fitting.
 pub fn is_lace(fitting: &Fitting) -> bool {
     fitting.hardware.starts_with("leather_lace")
@@ -500,5 +703,49 @@ mod tests {
             let at = gather.at(p) * Vec3::new(1.0, 0.0, 1.0);
             assert!((at.length() - neck).abs() < 0.1);
         }
+    }
+    #[test]
+    fn the_strands_of_a_plait_start_and_end_in_their_own_place() {
+        let plait = Plait {
+            from: -82.5,
+            to: 82.5,
+            half: 10.0,
+            thick: 1.8,
+            strands: 3,
+            waves: 2.0,
+            done: 1.0,
+        };
+        for y in [-8.0, 0.0, 8.0] {
+            for x in [-82.4, 82.4] {
+                let at = plait.at(Vec2::new(x, y));
+                assert!((at.z + y).abs() < 0.3 && (at.y - 0.9).abs() < 0.1, "{x} {y}: {at}");
+            }
+        }
+        // Two strands at the same place lie on each other.
+        for i in 10..90 {
+            let s = i as f32 / 100.0;
+            let [a, b, c] = [-1.0, 0.0, 1.0].map(|lane| plait.strand(lane, s));
+            for (p, q) in [(a, b), (b, c), (a, c)] {
+                let is_same = (p.x - q.x).abs() < 0.8;
+                assert!(!is_same || (p.y - q.y).abs() > 1.6, "{s}: {p} {q}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_holes_of_a_ring_meet() {
+        let wrap = ring(-95.0, 95.0, [-105.0, 105.0], 1.8);
+        let [a, b] = [-95.0, 95.0].map(|x| Vec3::from(wrap.place(Vec3::X * x).0.translation));
+        assert!((1.8..2.6).contains(&a.distance(b)), "{a} {b}");
+    }
+
+    #[test]
+    fn a_lace_takes_the_place_of_the_thread() {
+        let mut work = ItemWork::start("belt_pouch", "veg_tan", "AB").unwrap();
+        craft::robot::finish(&mut work, &craft::robot::Player::PERFECT);
+        let item = crate::finished(&work).item;
+        assert!(item.pieces.iter().all(|piece| piece.view.stitches.is_empty()));
+        let is_lace = |f: &&Fitted| matches!(f.what, What::LeatherLace(_));
+        assert_eq!(item.fitted.iter().filter(is_lace).count(), 2, "the front and the back");
     }
 }
