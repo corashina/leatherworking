@@ -73,6 +73,7 @@ impl RoomParams {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+#[bind_group_data(Layer)]
 pub(crate) struct RoomMaterial {
     #[uniform(0)]
     params: RoomParams,
@@ -82,6 +83,21 @@ pub(crate) struct RoomMaterial {
     #[texture(3)]
     #[sampler(4)]
     detail: Handle<Image>,
+    layer: Layer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub(crate) enum Layer {
+    Solid,
+    /// The shadow and the light of a thing, on the surface below it. See `things.rs`.
+    Patch,
+}
+
+impl From<&RoomMaterial> for Layer {
+    fn from(room: &RoomMaterial) -> Self {
+        room.layer
+    }
 }
 
 const SHADER: &str = "embedded://workshop/room.wesl";
@@ -93,6 +109,13 @@ impl Material for RoomMaterial {
 
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        match self.layer {
+            Layer::Solid => AlphaMode::Opaque,
+            Layer::Patch => AlphaMode::Premultiplied,
+        }
     }
 
     // The room is behind all other things, so a pass for its depth only costs time.
@@ -108,8 +131,13 @@ impl Material for RoomMaterial {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data == Layer::Patch
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("PATCH".into());
+        }
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
             Mesh::ATTRIBUTE_NORMAL.at_shader_location(1),
@@ -129,6 +157,13 @@ pub(crate) fn add_room(app: &mut App) {
     app.add_plugins(MaterialPlugin::<RoomMaterial>::default());
 }
 
+/// The materials of the room. The things in the room use them too.
+#[derive(Resource)]
+pub(crate) struct RoomPaint {
+    pub solid: Handle<RoomMaterial>,
+    pub patch: Handle<RoomMaterial>,
+}
+
 #[derive(Component)]
 pub(crate) struct Garden;
 
@@ -144,12 +179,16 @@ pub(crate) fn spawn(
         params: RoomParams::new(light),
         pages: images.add(pages()),
         detail: images.add(detail()),
+        layer: Layer::Solid,
     };
-    let mesh = room_mesh();
+    let mesh = read_mesh(MESH);
     commands.insert_resource(Bulbs::find(&mesh));
+    let patch = rooms.add(RoomMaterial { layer: Layer::Patch, ..room.clone() });
+    let solid = rooms.add(room);
+    commands.insert_resource(RoomPaint { solid: solid.clone(), patch });
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(rooms.add(room)),
+        MeshMaterial3d(solid),
         NotShadowCaster,
         NotShadowReceiver,
     ));
@@ -191,7 +230,7 @@ pub(crate) fn set_light(
     }
 }
 
-/// Reads the numbers of `room.mesh`. `write` in `finish.py` gives the layout.
+/// Reads the numbers of a mesh file. `write` in `finish.py` gives the layout.
 struct File<'a>(&'a [u8]);
 
 impl<'a> File<'a> {
@@ -261,7 +300,7 @@ impl Bulbs {
     const SIZE: f32 = 4.5;
     const BRIGHT: f32 = 20.0;
 
-    fn find(mesh: &Mesh) -> Self {
+    pub fn find(mesh: &Mesh) -> Self {
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|p| p.as_float3());
         let colors = mesh.attribute(Mesh::ATTRIBUTE_COLOR);
         let (Some(points), Some(VertexAttributeValues::Float32x4(colors))) = (points, colors)
@@ -282,8 +321,9 @@ impl Bulbs {
     }
 }
 
-fn room_mesh() -> Mesh {
-    let data = decompress_to_vec_zlib(MESH).expect("the mesh is part of the program");
+/// `file` is `room.mesh` or a file of a thing.
+pub(crate) fn read_mesh(file: &[u8]) -> Mesh {
+    let data = decompress_to_vec_zlib(file).expect("the mesh is part of the program");
     let mut file = File(&data);
     let [points, corners, finishes] = file.numbers().map(|n| n as usize);
     let sides = file.numbers::<6>().map(f32::from_bits);
@@ -464,7 +504,7 @@ mod tests {
 
     #[test]
     fn the_file_holds_a_full_room() {
-        let mesh = room_mesh();
+        let mesh = read_mesh(MESH);
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
         let (low, high) = points.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), p| {
             (low.min(Vec3::from(*p)), high.max(Vec3::from(*p)))
@@ -478,7 +518,7 @@ mod tests {
 
     #[test]
     fn each_point_has_a_place_in_a_picture_or_its_own_light() {
-        let mesh = room_mesh();
+        let mesh = read_mesh(MESH);
         let Some(VertexAttributeValues::Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
         else {
             panic!("four numbers for each point")
@@ -491,7 +531,7 @@ mod tests {
 
     #[test]
     fn the_space_of_the_player_is_free() {
-        let mesh = room_mesh();
+        let mesh = read_mesh(MESH);
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
         // The bench of the game stands here, and the player looks at it from all sides.
         let is_in_way =

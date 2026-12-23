@@ -58,7 +58,7 @@ fn main() {
 
 /// The parts of the game for the player. Most tests play the steps without the tool choice.
 fn open_stages(mut stages: ResMut<Stages>) {
-    stages.levels = true;
+    (stages.levels, stages.things) = (true, true);
     // The browser tests make all items without coins. `?shop=1` opens the shop for them.
     let is_set = |name| probe::read_body_attribute(name).is_some();
     stages.shop = !is_set("data-test") || is_set("data-shop");

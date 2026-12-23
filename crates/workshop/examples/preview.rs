@@ -3,7 +3,7 @@
 //! `names` is a list with commas, or `all`. See `SHOTS`. Other names:
 //! `page_1` is a page of the shelf with all items of the game, in different leathers and colours.
 //! `result:tote:bridle:thread=red+edge=black` and `photo:tote:bridle:` show any item.
-//! `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
+//! `THINGS=mug,flowers` puts things in the room. `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
@@ -20,7 +20,7 @@ use craft::{Gesture, ItemWork};
 use game_ui::view::{ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem};
 use game_ui::{GameUiPlugin, Place, Screens};
 use leather_core::Point;
-use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
+use leather_core::ecs::{BenchCamera, ContractPlugin, RoomThings, SceneReady};
 use leather_data::{ColorUse, catalog};
 use leather_render::{LeatherRenderPlugin, finished};
 use workshop::{ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
@@ -59,6 +59,7 @@ const SHOTS: &[(&str, Show)] = &[
     ("room_left", Show::Bench([140.0, 55.0, 90.0], [-240.0, 25.0, -90.0])),
     ("room_right", Show::Bench([-130.0, 50.0, 100.0], [220.0, 5.0, -160.0])),
     ("room_front", Show::Bench([30.0, 60.0, -110.0], [20.0, 20.0, 300.0])),
+    ("counter", Show::Bench([-30.0, 38.0, -60.0], [-40.0, 4.0, -230.0])),
     ("room_sun", Show::Bench([95.0, 40.0, 40.0], [-120.0, 70.0, -230.0])),
     ("result_fob", Show::Result("key_fob")),
     ("result_holder", Show::Result("card_holder")),
@@ -121,6 +122,9 @@ fn main() {
             RenderTarget::Image(target.clone().into()),
         ))
         .id();
+    if let Ok(things) = std::env::var("THINGS") {
+        app.insert_resource(RoomThings(things.split(',').map(Into::into).collect()));
+    }
     app.finish();
     app.cleanup();
 

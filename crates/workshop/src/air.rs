@@ -222,9 +222,9 @@ pub(crate) fn spawn(
             ));
         }
     }
-    for (mesh, paint) in
-        [(dust_mesh(), paint(Kind::Dust)), (squares(&glows(&bulbs.0)), paint(Kind::Glow))]
-    {
+    let glow = paint(Kind::Glow);
+    commands.insert_resource(GlowPaint(glow.0.clone()));
+    for (mesh, paint) in [(dust_mesh(), paint(Kind::Dust)), (squares(&glows(&bulbs.0)), glow)] {
         commands.spawn((Mesh3d(meshes.add(mesh)), paint, NotShadowCaster, NotShadowReceiver));
     }
 }
@@ -300,9 +300,8 @@ fn dust_mesh() -> Mesh {
 
 /// The place, the colour and the size of each glow. The places are from `room.py`.
 fn glows(bulbs: &[Vec3]) -> Vec<(Vec3, [f32; 4])> {
-    let warm = |light: f32, size: f32| [light, light * 0.56, light * 0.22, size];
     let mut glows = vec![
-        // The two lamps, the lamp near the chair, the and the fire.
+        // The two lamps, the lamp near the chair, and the fire.
         (Vec3::new(-95.0, 113.0, -155.0), warm(0.42, 34.0)),
         (Vec3::new(75.0, 113.0, -155.0), warm(0.42, 34.0)),
         (Vec3::new(235.0, 56.0, -95.0), warm(0.3, 48.0)),
@@ -311,9 +310,26 @@ fn glows(bulbs: &[Vec3]) -> Vec<(Vec3, [f32; 4])> {
         (Vec3::new(-104.0, 88.0, -238.0), [0.34, 0.24, 0.15, 150.0]),
         (Vec3::new(-258.0, 88.0, -70.0), [0.34, 0.24, 0.15, 130.0]),
     ];
-    glows.extend(bulbs.iter().map(|at| (*at, warm(0.42, 7.5))));
+    glows.extend(small_glows(bulbs));
     glows
 }
+
+fn warm(light: f32, size: f32) -> [f32; 4] {
+    [light, light * 0.56, light * 0.22, size]
+}
+
+fn small_glows(bulbs: &[Vec3]) -> impl Iterator<Item = (Vec3, [f32; 4])> {
+    bulbs.iter().map(|at| (*at, warm(0.42, 7.5)))
+}
+
+/// The glow of some more bulbs.
+pub(crate) fn glow_mesh(bulbs: &Bulbs) -> Mesh {
+    squares(&small_glows(&bulbs.0).collect::<Vec<_>>())
+}
+
+/// The material of the glows. The things in the room use it too.
+#[derive(Resource)]
+pub(crate) struct GlowPaint(pub Handle<AirMaterial>);
 
 fn squares(all: &[(Vec3, [f32; 4])]) -> Mesh {
     const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
