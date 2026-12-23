@@ -346,7 +346,9 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 
 /// What the player does now. `mouse_help` has more details.
 fn task(work: &ItemWork) -> &'static str {
-    if work.can_go_next() {
+    // The player can still move a design that is selected.
+    let has_design = matches!(work.target(), Target::Design { .. });
+    if work.can_go_next() && !has_design {
         return "This step is complete. Press Next step.";
     }
     match work.target() {
@@ -357,6 +359,8 @@ fn task(work: &ItemWork) -> &'static str {
             "Hold the left button at the ring, pull away from the line, then release it."
         }
         Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
+        Target::Design { .. } => "Press Next step when the design is in its place.",
+        Target::Ground { .. } => "Hold the left button and rub all of the ground.",
         Target::PressArea { .. } => "Hold the left button and press on all of the area.",
         Target::Press { .. } => "Hold the left button on the line and move slowly along it.",
     }
