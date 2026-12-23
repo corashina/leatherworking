@@ -1,0 +1,214 @@
+{
+  "id": "drawstring_pouch",
+  "name": "Drawstring pouch",
+  "tier": 2,
+  "stage": 2,
+  "about": "A round bag for dice or coins. One lace pulls it closed.",
+  "new_skill": "Punch a ring of equal holes and pull a lace through them.",
+  "minutes": 15,
+  "size_mm": [86, 86, 54],
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "suede_split", "edge": "raw", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "deerskin", "edge": "raw", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "carpincho", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "goatskin", "edge": "paint", "outer_mm": 0.8, "inner_mm": 0.8},
+    {"leather": "calfskin", "edge": "paint", "outer_mm": 0.9, "inner_mm": 0.9},
+    {"leather": "kangaroo", "edge": "burnish", "outer_mm": 0.8, "inner_mm": 0.8},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.2, "inner_mm": 1.2},
+    {"leather": "ostrich", "edge": "paint", "outer_mm": 0.8, "inner_mm": 0.8}
+  ],
+  "unsuitable": [
+    {
+      "leathers": [
+        "veg_tan",
+        "pull_up",
+        "embossed_cowhide",
+        "water_buffalo",
+        "bridle",
+        "harness",
+        "latigo",
+        "sole_leather",
+        "shell_cordovan",
+        "rawhide"
+      ],
+      "why": "This leather is too firm. It does not make small folds at the lace."
+    },
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair is too thick at the lace. The pouch does not close."
+    },
+    {"leathers": ["patent"], "why": "The coating breaks in small folds."},
+    {
+      "leathers": ["lambskin_nappa", "garment_cowhide"],
+      "why": "One layer of this leather is weak. The lace can tear the holes."
+    }
+  ],
+  "base": "disc",
+  "pieces": [
+    {
+      "id": "disc",
+      "name": "Disc",
+      "material": {"main": "outer"},
+      "outline": {"circle": 200},
+      "holes": [
+        {"id": "lace_1", "at": [87.447, 9.853], "mm": 4},
+        {"id": "lace_2", "at": [83.062, 29.065], "mm": 4},
+        {"id": "lace_3", "at": [74.512, 46.819], "mm": 4},
+        {"id": "lace_4", "at": [62.225, 62.225], "mm": 4},
+        {"id": "lace_5", "at": [46.819, 74.512], "mm": 4},
+        {"id": "lace_6", "at": [29.065, 83.062], "mm": 4},
+        {"id": "lace_7", "at": [9.853, 87.447], "mm": 4},
+        {"id": "lace_8", "at": [-9.853, 87.447], "mm": 4},
+        {"id": "lace_9", "at": [-29.065, 83.062], "mm": 4},
+        {"id": "lace_10", "at": [-46.819, 74.512], "mm": 4},
+        {"id": "lace_11", "at": [-62.225, 62.225], "mm": 4},
+        {"id": "lace_12", "at": [-74.512, 46.819], "mm": 4},
+        {"id": "lace_13", "at": [-83.062, 29.065], "mm": 4},
+        {"id": "lace_14", "at": [-87.447, 9.853], "mm": 4},
+        {"id": "lace_15", "at": [-87.447, -9.853], "mm": 4},
+        {"id": "lace_16", "at": [-83.062, -29.065], "mm": 4},
+        {"id": "lace_17", "at": [-74.512, -46.819], "mm": 4},
+        {"id": "lace_18", "at": [-62.225, -62.225], "mm": 4},
+        {"id": "lace_19", "at": [-46.819, -74.512], "mm": 4},
+        {"id": "lace_20", "at": [-29.065, -83.062], "mm": 4},
+        {"id": "lace_21", "at": [-9.853, -87.447], "mm": 4},
+        {"id": "lace_22", "at": [9.853, -87.447], "mm": 4},
+        {"id": "lace_23", "at": [29.065, -83.062], "mm": 4},
+        {"id": "lace_24", "at": [46.819, -74.512], "mm": 4},
+        {"id": "lace_25", "at": [62.225, -62.225], "mm": 4},
+        {"id": "lace_26", "at": [74.512, -46.819], "mm": 4},
+        {"id": "lace_27", "at": [83.062, -29.065], "mm": 4},
+        {"id": "lace_28", "at": [87.447, -9.853], "mm": 4}
+      ],
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    }
+  ],
+  "fittings": [
+    {
+      "id": "lace",
+      "hardware": "leather_lace_60",
+      "holes": [
+        "disc.lace_1",
+        "disc.lace_2",
+        "disc.lace_3",
+        "disc.lace_4",
+        "disc.lace_5",
+        "disc.lace_6",
+        "disc.lace_7",
+        "disc.lace_8",
+        "disc.lace_9",
+        "disc.lace_10",
+        "disc.lace_11",
+        "disc.lace_12",
+        "disc.lace_13",
+        "disc.lace_14",
+        "disc.lace_15",
+        "disc.lace_16",
+        "disc.lace_17",
+        "disc.lace_18",
+        "disc.lace_19",
+        "disc.lace_20",
+        "disc.lace_21",
+        "disc.lace_22",
+        "disc.lace_23",
+        "disc.lace_24",
+        "disc.lace_25",
+        "disc.lace_26",
+        "disc.lace_27",
+        "disc.lace_28"
+      ]
+    }
+  ],
+  "closed": {"gathered": {"piece": "disc", "lace": "lace"}},
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["disc"]},
+      "tools": [],
+      "note": "Look for soft leather that bends easily in all directions."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["disc"]},
+      "tools": ["silver_pen", "pattern_weights", "scratch_awl"],
+      "note": "Trace a round pattern. Mark all holes at the same distance from the edge."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["disc"]},
+      "tools": ["leather_shears", "craft_knife", "cutting_mat"],
+      "note": "Turn the leather, not the shears. The curve must be smooth."
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "disc"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "disc"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "disc"}], "method": "paint", "coats": 2},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Use thin coats. Thick paint breaks in the folds.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "punch",
+      "action": {
+        "do": "punch_round",
+        "holes": [
+          "disc.lace_1",
+          "disc.lace_2",
+          "disc.lace_3",
+          "disc.lace_4",
+          "disc.lace_5",
+          "disc.lace_6",
+          "disc.lace_7",
+          "disc.lace_8",
+          "disc.lace_9",
+          "disc.lace_10",
+          "disc.lace_11",
+          "disc.lace_12",
+          "disc.lace_13",
+          "disc.lace_14",
+          "disc.lace_15",
+          "disc.lace_16",
+          "disc.lace_17",
+          "disc.lace_18",
+          "disc.lace_19",
+          "disc.lace_20",
+          "disc.lace_21",
+          "disc.lace_22",
+          "disc.lace_23",
+          "disc.lace_24",
+          "disc.lace_25",
+          "disc.lace_26",
+          "disc.lace_27",
+          "disc.lace_28"
+        ]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"],
+      "note": "Go around the ring. The number of holes must be even."
+    },
+    {
+      "id": "lace",
+      "action": {"do": "set_hardware", "fittings": ["lace"]},
+      "tools": [],
+      "note": "Go down through one hole and up through the next. The two ends come out together."
+    }
+  ]
+}

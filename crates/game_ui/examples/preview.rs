@@ -72,7 +72,7 @@ fn main() {
     }
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
-        .add_systems(Startup, (fill, fill_shop))
+        .add_systems(Startup, (fill, fill_shop, fill_orders))
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -80,6 +80,72 @@ fn main() {
             }
         })
         .run();
+}
+
+fn wish(text: &str, bonus: u32, met: Option<bool>) -> WishView {
+    WishView { text: text.into(), bonus, met }
+}
+
+fn example_offer() -> OrderOffer {
+    OrderOffer {
+        order: "2".into(),
+        made: "1".into(),
+        customer: "Hugo".into(),
+        price: 73,
+        quality: 82,
+        wishes: vec![
+            wish("Waxy pull-up cowhide", 15, Some(true)),
+            wish("Letters HM", 10, Some(false)),
+            wish("Stitches 75 or more", 10, Some(true)),
+        ],
+    }
+}
+
+fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
+    let has_pictures = std::env::var("PICTURES").is_ok();
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let order = |id: &str, item: &str, image: &str, customer: &str, reason: &str| OrderView {
+        id: id.into(),
+        item: item.into(),
+        picture: picture(image),
+        customer: customer.into(),
+        reason: reason.into(),
+        price: "Quality 80 and all wishes: 62 coins. The shop pays 48.".into(),
+        ..default()
+    };
+    *orders = OrdersView {
+        coins: 128,
+        done: 4,
+        thanks: None,
+        orders: vec![
+            OrderView {
+                wishes: vec![
+                    wish("Smooth veg-tan cowhide", 15, None),
+                    wish("Letters RV", 10, None),
+                ],
+                chosen: true,
+                ..order("1", "Key fob", "fob", "Rosa, baker", "I lose my keys in my bag each day.")
+            },
+            OrderView {
+                offer: Some(example_offer()),
+                ..order("2", "Card holder", "card", "Hugo, piano tuner", "I carry only four cards.")
+            },
+            OrderView {
+                wishes: vec![
+                    wish("Select leather or better", 10, None),
+                    wish("Edges 75 or more", 10, None),
+                ],
+                need: Some("Buy these tools first: edge paint tool, wing divider.".into()),
+                ..order(
+                    "3",
+                    "Folding wallet",
+                    "wallet",
+                    "Mei, architect",
+                    "My wallet is ten years old, and its seams are open.",
+                )
+            },
+        ],
+    };
 }
 
 fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: ResMut<Question>) {
@@ -248,7 +314,7 @@ fn make_target(
 
 type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mut ShopPage);
 
-const SCREENS: [(&str, Setup); 17] = [
+const SCREENS: &[(&str, Setup)] = &[
     ("choose", |_, _, _, _, _| {}),
     ("bench", |s, _, _, _, _| s.go(Place::Bench)),
     ("help", |s, _, _, _, _| s.open(Panel::Help)),
@@ -262,6 +328,10 @@ const SCREENS: [(&str, Setup); 17] = [
     ("leather_book", |_, page, _, _, _| page.leathers = true),
     ("result", |s, _, _, _, _| s.go(Place::Result)),
     ("result_price", |_, _, r, _, _| r.price = Some(34)),
+    ("result_order", |_, _, r, _, _| {
+        r.order = Some(OrderOffer { customer: "Rosa".into(), price: 41, ..example_offer() });
+    }),
+    ("orders", |s, _, _, _, _| s.go(Place::Orders)),
     ("shelf", |s, _, _, _, _| s.go(Place::Shelf)),
     ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
     ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
@@ -274,6 +344,22 @@ const SCREENS: [(&str, Setup); 17] = [
         step.groups = [("Cut", 22), ("Glue", 12), ("Punch", 18), ("Stitch", 26), ("Edges", 18)]
             .map(|(name, count)| StepGroup { name: name.into(), count })
             .into();
+    }),
+    ("exercises", |s, _, _, _, _| s.go(Place::Exercises)),
+    ("exercise_result", |s, _, r, _, _| {
+        s.go(Place::Result);
+        let change =
+            |text: &str, change: &str| ChangeView { text: text.into(), change: change.into() };
+        (r.item, r.quality, r.picture) = ("Even holes".into(), 74, None);
+        r.exercise = Some(ExerciseResult {
+            good: Some("The holes are fully open.".into()),
+            good_is_marked: true,
+            changes: vec![
+                change("The spaces are not equal.", "Put the first tooth in the last hole."),
+                change("The tool was turned at 3 holes.", "Keep the teeth in line with the row."),
+            ],
+            best_before: Some(68),
+        });
     }),
 ];
 
@@ -320,9 +406,19 @@ fn fill(
     mut result: ResMut<ResultView>,
     mut shelf: ResMut<Shelf>,
     mut stages: ResMut<Stages>,
+    mut exercises: ResMut<Exercises>,
 ) {
     let has_pictures = std::env::var("PICTURES").is_ok();
     let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let exercise = |(i, name): (usize, &str)| ExerciseView {
+        id: name.into(),
+        name: name.into(),
+        goal: "The line has the same distance from the edge everywhere.".into(),
+        picture: picture("move"),
+        best: (i % 3 == 0).then_some(74),
+    };
+    let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
+    exercises.0 = names.into_iter().enumerate().map(exercise).collect();
     *stages = Stages { shop: true, character: true, shelf_scene: false };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "fob"),
@@ -446,7 +542,9 @@ fn fill(
             part("Surface", 78, "", ""),
         ],
         price: None,
+        order: None,
         picture: picture("card"),
+        exercise: None,
     };
     shelf.items = items
         .iter()

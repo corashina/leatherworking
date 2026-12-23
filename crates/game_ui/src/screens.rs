@@ -2,7 +2,9 @@
 
 mod bench;
 mod choose;
+mod exercises;
 mod menu;
+mod orders;
 mod question;
 mod result;
 mod settings;
@@ -62,6 +64,8 @@ pub(crate) struct Views<'w> {
     pub shop_page: Res<'w, crate::nav::ShopPage>,
     pub question: Res<'w, crate::nav::Question>,
     pub notice: Res<'w, Notice>,
+    pub exercises: Res<'w, Exercises>,
+    pub orders: Res<'w, OrdersView>,
 }
 
 impl Views<'_> {
@@ -90,6 +94,12 @@ impl Views<'_> {
                     || self.shop_page.is_changed()
                     || self.shelf.is_changed()
                     || self.stages.is_changed()
+            }
+            ScreenRoot::Place(Place::Exercises) => {
+                self.exercises.is_changed() || self.stages.is_changed()
+            }
+            ScreenRoot::Place(Place::Orders) => {
+                self.orders.is_changed() || self.stages.is_changed()
             }
             ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
             ScreenRoot::Notice => self.notice.is_changed(),
@@ -142,6 +152,8 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Place(Place::Shelf) if v.stages.shelf_scene => {}
             ScreenRoot::Place(Place::Shelf) => shelf::build(p, &v),
             ScreenRoot::Place(Place::Shop) => shop::build(p, &v),
+            ScreenRoot::Place(Place::Exercises) => exercises::build(p, &v),
+            ScreenRoot::Place(Place::Orders) => orders::build(p, &v),
             // A different crate builds this. It finds the root with `ScreenRoot`.
             ScreenRoot::Place(Place::Character | Place::Photo) => {}
             ScreenRoot::Panel(Panel::Question) => question::build(p, &v),
@@ -193,9 +205,11 @@ fn panel_top(p: &mut ChildSpawnerCommands, v: &Views, title: &str, panel: Panel)
 pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
     let places = [
         ("Make", Place::Choose, true),
+        ("Exercises", Place::Exercises, true),
         ("Shelf", Place::Shelf, true),
         ("Shop", Place::Shop, stages.shop),
         ("Character", Place::Character, stages.character),
+        ("Orders", Place::Orders, stages.shop),
     ];
     p.spawn(wrapped_row(theme.gap * 0.5)).with_children(|p| {
         for (name, place, exists) in places {

@@ -47,8 +47,9 @@ const items = [
   ["tote", "pebbled_cowhide"], ["flap_purse", "calfskin"], ["travel_bag", "water_buffalo"], ["satchel", "veg_tan"],
   ["backpack", "nubuck"], ["gloves", "lambskin_nappa"], ["ankle_boots", "calfskin"], ["vest", "suede_split"],
   ["jacket", "garment_cowhide"], ["coaster", "sole_leather"], ["polishing_mitt", "shearling"],
+  ["tassel", "goatskin"], ["valet_tray", "veg_tan"], ["drawstring_pouch", "suede_split"], ["phone_sleeve", "calfskin"],
 ];
-// `ONLY=vest,jacket` makes only these items. All 30 items need about 15 minutes.
+// `ONLY=vest,jacket` makes only these items. All 34 items need about 15 minutes.
 const only = process.env.ONLY?.split(",");
 for (const [item, leather] of items.filter(([item]) => !only || only.includes(item))) {
   await act(`start ${item} ${leather}`);
@@ -64,6 +65,23 @@ for (const [item, leather] of items.filter(([item]) => !only || only.includes(it
   }
   check(`${item} in ${leather}`, step === "done" && place === "result" && quality >= 90, `${step} ${place} ${quality}`);
 }
+// The exercises, with small errors. `EXERCISES=holes,stitch` makes pictures of these. This is slow.
+const exercises = ["straight_cut", "round_cut", "stitch_line", "holes", "stitch", "round_holes", "skive", "edge", "dye", "letters"];
+const shown = process.env.EXERCISES?.split(",") ?? [];
+for (const name of exercises) {
+  await act(`exercise practice_${name}`);
+  await act("play_to end 0.4 0.8");
+  const { step, place, scores } = await state();
+  if (shown.includes(name)) {
+    await act("scene on");
+    await page.waitForTimeout(8000);
+    await picture(`one-file-exercise-${name}`);
+    await act("scene off");
+  }
+  check(`exercise ${name}`, step === "done" && place === "result", `${step} ${place} ${JSON.parse(scores || "{}").quality}`);
+}
+await act("go exercises");
+await picture("one-file-exercises");
 await act("go shelf");
 await picture("one-file-shelf");
 check("no errors", !errors.length, errors.join(" | ").slice(0, 600));

@@ -494,6 +494,30 @@ pub struct Fitting {
     pub when: When,
 }
 
+/// How a flat piece gets the form of the finished item. All lengths are in mm.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Closed {
+    /// The piece rolls along its x, with the grain outside. It starts at its lowest x.
+    Rolled {
+        piece: String,
+        /// This piece stays flat in the centre of the roll.
+        #[serde(default)]
+        around: Option<String>,
+        /// The free space in the centre.
+        inside_mm: f32,
+        /// The space between two layers.
+        gap_mm: f32,
+        /// The piece is a fringe below this y.
+        #[serde(default)]
+        fringe_from: Option<f32>,
+    },
+    /// The sides of the piece stand up around its base. The corners go out, pinched together.
+    Tray { piece: String, base_mm: [f32; 2] },
+    /// A lace pulls a round piece together. `lace` is a fitting that goes through all its holes.
+    Gathered { piece: String, lace: String },
+}
+
 /// A space that a real object must fit into.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -572,7 +596,23 @@ pub struct Item {
     pub fittings: Vec<Fitting>,
     #[serde(default)]
     pub pockets: Vec<Pocket>,
+    /// The form of the finished item, if folds and side panels do not make it.
+    #[serde(default)]
+    pub closed: Option<Closed>,
     pub steps: Vec<Step>,
+}
+
+/// A short piece of work on a scrap, to practise one technique.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exercise {
+    /// The ids of the last steps of `item`. The player does only these. The game does the steps
+    /// before them.
+    pub practise: Vec<String>,
+    /// What good work looks like.
+    pub goal: String,
+    /// It has the same format as a usual item, but it is not in `Catalog::items`.
+    pub item: Item,
 }
 
 // ------------------------------------------------------------------- steps
@@ -800,6 +840,11 @@ impl StepKind {
 }
 
 impl Action {
+    /// True when the player puts letters on the leather.
+    pub fn stamps_letters(&self) -> bool {
+        matches!(self, Self::Stamp { what: StampWhat::Initials, .. })
+    }
+
     pub fn kind(&self) -> StepKind {
         match self {
             Action::ChooseLeather { .. } => StepKind::ChooseLeather,
@@ -870,6 +915,8 @@ pub struct Catalog {
     pub hardware: Vec<Hardware>,
     pub help: BTreeMap<StepKind, StepHelp>,
     pub items: Vec<Item>,
+    /// In the order of the practice screen.
+    pub exercises: Vec<Exercise>,
     /// For each use, the usual colour is first.
     pub colors: BTreeMap<ColorUse, Vec<Color>>,
 }

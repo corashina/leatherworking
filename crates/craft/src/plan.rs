@@ -171,7 +171,14 @@ impl Plan {
             Action::SetHardware { fittings } => {
                 let parts: Vec<&Fitting> =
                     fittings.iter().filter_map(|id| job.fittings().find(|f| f.id == *id)).collect();
-                let holes = parts.iter().filter_map(|f| f.holes.first());
+                // The player pulls a lace through each of its holes.
+                let own = |f: &&Fitting| {
+                    let is_lace = f.hardware.starts_with("leather_lace");
+                    let count = if is_lace { f.holes.len() } else { 1 };
+                    f.holes[..count.min(f.holes.len())].to_vec()
+                };
+                let all: Vec<String> = parts.iter().flat_map(own).collect();
+                let holes = all.iter();
                 let mut hits =
                     holes.map(|h| round_hole(job, h)).collect::<Option<Vec<HitTarget>>>()?;
                 if hits.is_empty() {

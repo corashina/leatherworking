@@ -11,9 +11,11 @@
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `color <id>` | Selects a colour for the thread, dye, paint or metal of this step |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
-//! | `go <choose, shelf, shop, photo or character>` | Leaves the bench. `photo` needs a finished item |
+//! | `exercise <id>` | Starts an exercise |
+//! | `go <choose, shelf, shop, photo, character, exercises or orders>` | Leaves the bench. `photo` needs a finished item |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
+//! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
 
 use bevy::prelude::*;
 use craft::Gesture;
@@ -63,6 +65,9 @@ pub enum Command {
     },
     Go(Place),
     Scene(bool),
+    /// The id of an exercise.
+    Exercise(String),
+    Order(String),
 }
 
 /// `true`: do not draw the 3D scene.
@@ -125,13 +130,18 @@ fn parse(text: &str) -> Option<Command> {
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
         ["go", "shop"] => Command::Go(Place::Shop),
+        ["go", "orders"] => Command::Go(Place::Orders),
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
         }
+        ["make_order", id] => Command::Order(id.into()),
+        ["refuse_order", id] => Command::Do(UiAction::RefuseOrder(id.into())),
         ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
         ["sell"] => Command::Do(UiAction::Sell),
         ["go", "photo"] => Command::Go(Place::Photo),
         ["go", "character"] => Command::Go(Place::Character),
+        ["go", "exercises"] => Command::Go(Place::Exercises),
+        ["exercise", id] => Command::Exercise(id.into()),
         _ => return None,
     })
 }
@@ -157,6 +167,14 @@ fn act(
             Command::Do(action) => drop(actions.write(action)),
             Command::Go(place) => screens.go(place),
             Command::Scene(on) => no_scene.0 = !on,
+            Command::Exercise(id) => {
+                screens.go(Place::Bench);
+                actions.write(UiAction::StartExercise(id));
+            }
+            Command::Order(id) => {
+                screens.go(Place::Choose);
+                actions.write(UiAction::MakeOrder(id));
+            }
         }
     }
 }
@@ -212,6 +230,8 @@ mod tests {
         assert_eq!(parse("next"), Some(Command::Do(UiAction::NextStep)));
         assert_eq!(parse("scene off"), Some(Command::Scene(false)));
         assert_eq!(parse("go shelf"), Some(Command::Go(Place::Shelf)));
+        let exercise = Command::Exercise("practice_holes".into());
+        assert_eq!(parse("exercise practice_holes"), Some(exercise));
     }
 
     #[test]

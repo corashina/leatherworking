@@ -4,7 +4,9 @@
 //! - A step can have more parts, for example "glue" and "press". `ItemWork::part` tells the current one.
 //! - `Target` tells what the current step wants. `PieceView` tells how a piece looks now.
 //! - Scores and views are calculated from the records. Call them after a change, not in each frame.
-//! - `robot` is a test player. It works from the public targets only.
+//! - `robot` is a test player. It works from the public targets only. It also does the steps before an
+//!   exercise.
+//! - `Feedback` tells what was good and what to change, in words and with the places.
 //!
 //! All lengths are in mm. Gestures and targets are in the space of `ItemWork::active_piece`:
 //! its centre is 0,0, +y is up and the grain side is up. Only `Place` uses the space of the hide.
@@ -12,6 +14,7 @@
 mod carve;
 mod check;
 mod cover;
+mod feedback;
 mod follow;
 mod gesture;
 mod hide;
@@ -28,6 +31,7 @@ mod view;
 mod work;
 
 pub use carve::{Carving, GROUND_REACH_MM};
+pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use gesture::*;
 pub use hide::*;
 pub use parts::{Part, Work, parts as parts_of};

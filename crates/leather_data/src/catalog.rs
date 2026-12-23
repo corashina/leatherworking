@@ -22,12 +22,16 @@ item_files![
     "key_fob",
     "bookmark",
     "coaster",
+    "tassel",
     "luggage_tag",
     "cable_wrap",
     "card_holder",
     "coin_pouch",
     "glasses_case",
     "passport_cover",
+    "valet_tray",
+    "drawstring_pouch",
+    "phone_sleeve",
     "folding_wallet",
     "belt",
     "watch_strap",
@@ -49,6 +53,27 @@ item_files![
     "vest",
     "ankle_boots",
     "jacket"
+];
+
+macro_rules! exercise_files {
+    ($($id:literal),* $(,)?) => {
+        const EXERCISE_FILES: &[(&str, &str)] =
+            &[$(($id, include_str!(concat!("../data/exercises/", $id, ".json")))),*];
+    };
+}
+
+// The simple techniques are first.
+exercise_files![
+    "straight_cut",
+    "round_cut",
+    "stitch_line",
+    "holes",
+    "stitch",
+    "round_holes",
+    "skive",
+    "edge",
+    "dye",
+    "letters",
 ];
 
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
@@ -99,6 +124,10 @@ impl Catalog {
                 .iter()
                 .map(|(id, text)| read(&format!("items/{id}.json"), text))
                 .collect::<Result<_, _>>()?,
+            exercises: EXERCISE_FILES
+                .iter()
+                .map(|(id, text)| read(&format!("exercises/{id}.json"), text))
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -125,8 +154,15 @@ impl Catalog {
         id.and_then(|id| colors.iter().find(|c| c.id == id)).or(colors.first())
     }
 
+    /// An item, or the scrap of an exercise.
     pub fn item(&self, id: &str) -> Option<&Item> {
-        self.items.iter().find(|x| x.id == id)
+        let exercise = || self.exercise(id).map(|x| &x.item);
+        self.items.iter().find(|x| x.id == id).or_else(exercise)
+    }
+
+    /// `id` is the id of its item, for example `practice_holes`.
+    pub fn exercise(&self, id: &str) -> Option<&Exercise> {
+        self.exercises.iter().find(|x| x.item.id == id)
     }
 
     /// An item in one leather: only the pieces, seams and steps that this leather needs.
@@ -459,9 +495,9 @@ mod tests {
     }
 
     #[test]
-    fn all_30_items_are_there() {
+    fn all_34_items_are_there() {
         let count = |tier| catalog().items.iter().filter(|i| i.tier == tier).count();
-        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [5, 4, 6, 6, 5, 4]);
+        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [6, 7, 6, 6, 5, 4]);
         for item in &catalog().items {
             let stage = match item.tier {
                 _ if ["key_fob", "card_holder", "folding_wallet"].contains(&&*item.id) => 1,

@@ -150,6 +150,10 @@ fn start(p: &mut ChildSpawnerCommands, v: &Views) {
         p.spawn(Node { flex_shrink: 1.0, ..column(4.0) }).with_children(|p| {
             p.spawn(theme.text_in(TextStyle::Name, Weight::Bold, theme.palette.ink, title));
             p.spawn(theme.soft_text(TextStyle::Body, line));
+            let order = v.catalog.order.as_ref();
+            if let Some((_, line)) = order.filter(|(id, _)| Some(id) == v.choice.item.as_ref()) {
+                p.spawn(theme.text(TextStyle::Body, line.clone()));
+            }
         });
         p.spawn(Node { flex_shrink: 0.0, ..row(10.0) }).with_children(|p| {
             // Without a shop nothing is locked, so practice is not different.

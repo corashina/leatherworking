@@ -104,7 +104,7 @@ fn clear(mut drawings: ResMut<Drawings>) {
 }
 
 /// The active piece can also change when the tool goes up. That does not change the records.
-fn read_bench(
+pub(crate) fn read_bench(
     bench: Res<Bench>,
     mut inputs: MessageReader<CraftInput>,
     mut drawings: ResMut<Drawings>,

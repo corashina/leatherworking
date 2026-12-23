@@ -1,0 +1,47 @@
+{
+  "practise": ["line"],
+  "goal": "The line has the same distance from the edge everywhere.",
+  "item": {
+    "id": "practice_stitch_line",
+    "name": "Stitch line",
+    "tier": 6,
+    "stage": 3,
+    "about": "Draw a line for stitches beside an edge.",
+    "new_skill": "Keep a constant distance from the edge.",
+    "minutes": 1,
+    "size_mm": [90, 50, 2],
+    "worn_at": "not_worn",
+    "leathers": [{"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [90, 50]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "seams": [
+      {
+        "id": "row",
+        "name": "Row",
+        "kind": "saddle",
+        "lines": [{"piece": "scrap", "inset": 3.5, "from": [-41.5, -25], "to": [41.5, -25]}],
+        "spacing_mm": 4,
+        "thread_mm": 0.6
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {"id": "line", "action": {"do": "mark_stitch_line", "seams": ["row"]}, "tools": ["wing_divider"]}
+    ]
+  }
+}

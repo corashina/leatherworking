@@ -12,11 +12,12 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use craft::ItemWork;
 use craft::ecs::{Bench, CraftPlugin};
-use craft::robot::{Player, finish};
-use game_ui::view::{Notice, ResultView, Shelf, ShelfItem};
+use craft::robot::{Player, finish, gestures};
+use craft::{Gesture, ItemWork};
+use game_ui::view::{ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem};
 use game_ui::{GameUiPlugin, Place, Screens};
+use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
 use leather_render::{LeatherRenderPlugin, finished};
 use workshop::{ItemPhoto, NewSmallPhoto, PhotoLook, SHELF_LAYER, ShelfModels, WorkshopPlugin};
@@ -29,6 +30,8 @@ enum Show {
     Bench([f32; 3], [f32; 3]),
     /// The result screen with this item.
     Result(&'static str),
+    /// The result screen of this exercise after a player with small errors.
+    Exercise(&'static str),
     Photo(PhotoLook),
     /// The number of items.
     Shelf(usize),
@@ -50,6 +53,16 @@ const SHOTS: &[(&str, Show)] = &[
     ("result_satchel", Show::Result("satchel")),
     ("result_backpack", Show::Result("backpack")),
     ("result_wallet", Show::Result("folding_wallet")),
+    ("straight_cut", Show::Exercise("practice_straight_cut")),
+    ("round_cut", Show::Exercise("practice_round_cut")),
+    ("stitch_line", Show::Exercise("practice_stitch_line")),
+    ("holes", Show::Exercise("practice_holes")),
+    ("stitch", Show::Exercise("practice_stitch")),
+    ("round_holes", Show::Exercise("practice_round_holes")),
+    ("skive", Show::Exercise("practice_skive")),
+    ("edge", Show::Exercise("practice_edge")),
+    ("dye", Show::Exercise("practice_dye")),
+    ("letters", Show::Exercise("practice_letters")),
     ("photo", Show::Photo(USUAL)),
     ("photo_sharp", Show::Photo(PhotoLook { blur: 0.0, ..USUAL })),
     ("photo_near", Show::Photo(PhotoLook { focus: -0.8, blur: 0.8, ..USUAL })),
@@ -123,6 +136,30 @@ fn main() {
                 world.insert_resource(Bench(made(item, "veg_tan", &Player::PERFECT)));
                 world.resource_mut::<Screens>().go(Place::Result);
             }
+            Show::Exercise(item) => {
+                let work = uneven(item);
+                let feedback = work.feedback();
+                let change = |f: &craft::Finding| ChangeView {
+                    text: f.text.clone(),
+                    change: f.change.to_string(),
+                };
+                world.insert_resource(ResultView {
+                    item: work.job().item.name.clone(),
+                    quality: mean_score(&work),
+                    exercise: Some(ExerciseResult {
+                        good: feedback.best().map(|f| f.text.clone()),
+                        good_is_marked: feedback.best().is_some_and(|f| !f.marks.is_empty()),
+                        changes: feedback.first_changes().iter().map(change).collect(),
+                        best_before: Some(68),
+                    }),
+                    ..default()
+                });
+                world.insert_resource(Bench(work));
+                // The camera starts again from above.
+                world.resource_mut::<Screens>().go(Place::Choose);
+                app.update();
+                app.world_mut().resource_mut::<Screens>().go(Place::Result);
+            }
             Show::Photo(look) => {
                 world.insert_resource(Bench(work.clone()));
                 world.insert_resource(*look);
@@ -188,6 +225,45 @@ fn wait(app: &mut App) {
 fn made(item: &str, leather: &str, player: &Player) -> ItemWork {
     let mut work = ItemWork::start(item, leather, "AB").expect("the item is in the data");
     finish(&mut work, player);
+    work
+}
+
+fn mean_score(work: &ItemWork) -> u8 {
+    let s = work.part_scores();
+    let all = [s.stitches, s.cuts, s.edges, s.holes, s.assembly, s.surface];
+    let known: Vec<u32> = all.into_iter().flatten().map(u32::from).collect();
+    (known.iter().sum::<u32>() / known.len().max(1) as u32) as u8
+}
+
+/// A player whose errors change along the work, as with a real hand.
+fn uneven(exercise: &str) -> ItemWork {
+    let mut work = ItemWork::start(exercise, "veg_tan", "AB").expect("the exercise is in the data");
+    let wave = |i: usize, step: f32| (i as f32 * step).sin();
+    while work.step().is_some() {
+        for pass in 0..20 {
+            for (i, gesture) in gestures(&work, &Player::PERFECT).into_iter().enumerate() {
+                let push = 0.9 * wave(i, 0.055).max(0.0).powi(2);
+                let gesture = match gesture {
+                    Gesture::Follow { at } => {
+                        Gesture::Follow { at: Point { x: at.x + push, y: at.y - push } }
+                    }
+                    Gesture::Hit { at, angle_rad, force } => Gesture::Hit {
+                        at: Point { x: at.x + 0.5 * wave(i, 1.3), y: at.y + 0.4 * wave(i, 2.1) },
+                        angle_rad: angle_rad + 0.25 * wave(i, 0.7).max(0.0),
+                        force: force - 0.5 * wave(i, 0.9).max(0.0),
+                    },
+                    Gesture::Pull { .. } => Gesture::Pull { tension: 1.0 + 0.35 * wave(i, 1.1) },
+                    Gesture::Cover { .. } if pass < 3 && wave(i, 0.05) > 0.96 => continue,
+                    other => other,
+                };
+                let _ = work.apply(gesture);
+            }
+            if work.can_go_next() {
+                break;
+            }
+        }
+        work.apply(Gesture::NextStep).expect("the step is complete");
+    }
     work
 }
 

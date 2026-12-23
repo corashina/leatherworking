@@ -1,7 +1,9 @@
 //! Joins the crates and starts the game.
 
 mod designs;
+mod exercises;
 mod flow;
+mod orders;
 mod own_sheet;
 mod photos;
 mod pictures;
@@ -64,6 +66,7 @@ impl Plugin for GamePlugin {
                 shop_plugin(),
             ))
             .add_plugins((
+                exercises::ExercisesPlugin,
                 flow::FlowPlugin,
                 save::SavePlugin,
                 views::ViewsPlugin,
@@ -109,7 +112,9 @@ fn hide_scene(
         _ if test.0 => RenderLayers::none(),
         Place::Bench | Place::Result | Place::Photo => RenderLayers::default(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
-        Place::Choose | Place::Shop | Place::Character => RenderLayers::none(),
+        Place::Choose | Place::Shop | Place::Character | Place::Exercises | Place::Orders => {
+            RenderLayers::none()
+        }
     };
     camera.set_if_neq(layers);
 }

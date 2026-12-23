@@ -18,12 +18,14 @@ mod letters;
 mod look;
 mod marks;
 mod material;
+mod notes;
 mod piece_mesh;
 mod pieces;
 mod ready;
 mod reflections;
 mod ring;
 mod scene;
+mod shaped;
 mod still;
 mod targets;
 mod thread;
@@ -41,6 +43,7 @@ pub use hardware::{Fitted, What};
 pub use look::{Hair, LeatherLook, Surface};
 pub use marks::Extra;
 pub use material::{LeatherExt, LeatherMaterial, LeatherParams, ThreadMaterial};
+pub use notes::{Note, number_places};
 pub use piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 pub use pieces::{flat_meshes, leather_material, thread_material};
 pub use scene::{LampLight, LampPlace, WindowLight};
@@ -58,6 +61,7 @@ impl Plugin for LeatherRenderPlugin {
             material::MaterialsPlugin,
             scene::ScenePlugin,
             pieces::PiecesPlugin,
+            notes::NotesPlugin,
             hair::HairPlugin,
             hardware::HardwarePlugin,
             still::StillPlugin,

@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
 use craft::{Change, Gesture, ItemWork, Refused};
-use game_ui::view::Notice;
+use game_ui::view::{Choice, Notice};
 use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
@@ -14,6 +14,7 @@ use shop::Mode;
 use shop::ecs::{Save, SaveInput, ShopCatalog};
 
 use crate::designs;
+use crate::exercises::{self, Results, is_exercise};
 use crate::save::{self, Made};
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
@@ -58,6 +59,7 @@ struct Game<'w, 's> {
     notice: ResMut<'w, Notice>,
     trade: Trade<'w>,
     settings: Res<'w, Settings>,
+    choice: ResMut<'w, Choice>,
 }
 
 impl Game<'_, '_> {
@@ -83,9 +85,26 @@ impl Game<'_, '_> {
         }
     }
 
+    /// An exercise always starts from the beginning.
+    fn start_exercise(&mut self, id: &str) {
+        match ItemWork::start(id, exercises::LEATHER, self.initials()) {
+            Ok(work) => {
+                // The result has no price.
+                self.trade.on_bench.made = None;
+                save::open_work(&mut self.save.0, &save::old_work_name(&work), &work);
+                self.commands.insert_resource(Bench(work));
+            }
+            Err(reason) => {
+                self.notice.0 = Some(reason);
+                self.screens.go(Place::Exercises);
+            }
+        }
+    }
+
     /// The same with the rules of the shop.
     fn start_job(&mut self, item: &str, leather: &str, mode: Mode) {
-        let initials = self.initials().to_owned();
+        let letters = self.trade.order_letters(&self.save.0, item, mode);
+        let initials = letters.clone().unwrap_or_else(|| self.initials().to_owned());
         let save = &mut self.save.0;
         match self.trade.start(save, item, leather, mode) {
             Ok(()) => {}
@@ -100,7 +119,11 @@ impl Game<'_, '_> {
             }
         }
         let (leather, _) = trade::read_leather_id(leather);
-        let saved = save::read_job(save, mode, &mut self.notice);
+        let mut saved = save::read_job(save, mode, &mut self.notice);
+        if let (Some(work), Some(letters)) = (&mut saved, &letters) {
+            // Letters that are already on the leather stay.
+            let _ = work.set_initials(letters);
+        }
         let mut on_sheet =
             |mut work: ItemWork| self.trade.lay_sheet(save, &mut work).then_some(work);
         let work = match saved.and_then(&mut on_sheet) {
@@ -126,6 +149,9 @@ impl Game<'_, '_> {
 
     /// The same item, leather and grade again.
     fn start_again(&mut self, work: &ItemWork) {
+        if is_exercise(work) {
+            return self.start_exercise(work.item());
+        }
         let (mode, grade) = (self.trade.mode(), self.trade.on_bench.grade);
         let leather = match grade {
             Some(grade) => trade::leather_id(work.leather(), grade),
@@ -219,6 +245,20 @@ fn act(
                 game.show_error(result);
             }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
+            UiAction::StartExercise(id) => game.start_exercise(id),
+            UiAction::MakeOrder(id) => {
+                let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
+                game.show_error(result);
+            }
+            UiAction::PutBackOrder => game.trade.put_back_order(&mut game.save.0),
+            UiAction::RefuseOrder(id) => {
+                let result = game.trade.refuse_order(&mut game.save.0, id);
+                game.show_error(result);
+            }
+            UiAction::GiveOrder { order, made } => {
+                let result = game.trade.give_order(&mut game.save.0, order, made);
+                game.show_error(result);
+            }
         }
     }
 }
@@ -228,7 +268,7 @@ impl Game<'_, '_> {
     fn apply(&mut self, work: &mut ItemWork, gesture: &Gesture) -> Result<Change, Refused> {
         let help = self.trade.help_points(&self.save.0, work);
         let layout = |step: &Step| step.action.kind() == StepKind::ChooseLeather;
-        if self.trade.is_open()
+        if self.trade.has(work)
             && *gesture == Gesture::NextStep
             && work.can_go_next()
             && work.step().is_some_and(layout)
@@ -248,6 +288,7 @@ fn record(
     bench: Option<ResMut<Bench>>,
     catalog: Res<ShopCatalog>,
     mut made: ResMut<Made>,
+    mut results: ResMut<Results>,
     mut game: Game,
 ) {
     if inputs.is_empty() {
@@ -276,14 +317,17 @@ fn record(
         return;
     }
     bench.set_changed();
-    if finished && game.trade.is_open() {
+    let quality = || catalog.0.prices().part_weights.quality(&bench.0.part_scores());
+    if finished && is_exercise(&bench.0) {
+        results.add(&mut game.save.0, &bench.0, quality());
+        game.screens.go(Place::Result);
+    } else if finished && game.trade.is_open() {
         if let Some(line) = game.trade.finish(&mut game.save.0, &bench.0) {
             game.notice.0 = Some(line);
         }
         game.screens.go(Place::Result);
     } else if finished {
-        let quality = catalog.0.prices().part_weights.quality(&bench.0.part_scores());
-        made.add(&mut game.save.0, &bench.0, quality);
+        made.add(&mut game.save.0, &bench.0, quality());
         game.screens.go(Place::Result);
     } else if complete {
         save::store_work(&mut game.save.0, &game.trade.work_name(&bench.0), &bench.0);
@@ -301,7 +345,9 @@ fn leave(
     if matches!(screens.place(), Place::Bench | Place::Result | Place::Photo) {
         return;
     }
-    if bench.0.step().is_some() {
+    if is_exercise(&bench.0) {
+        exercises::remove_work(&mut save.0, &bench.0);
+    } else if bench.0.step().is_some() {
         save::store_work(&mut save.0, &trade.work_name(&bench.0), &bench.0);
         save::close_work(&mut save.0);
     }

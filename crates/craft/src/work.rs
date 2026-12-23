@@ -15,6 +15,7 @@ use crate::log::*;
 use crate::parts::{Part, Work, parts};
 use crate::plan::{HitTool, Plan, PullOn, Shape};
 use crate::progress::{first_open_piece, is_ready, last_piece, progress, remove_last_piece};
+use crate::robot;
 use crate::score::{PartScores, hit_score, mean, open, pull_score, step_score};
 use crate::target::{HitTarget, Target};
 
@@ -64,7 +65,7 @@ impl ItemWork {
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
         let (item, leather) = (item.into(), leather.into());
-        Ok(Self {
+        let mut work = Self {
             version: VERSION,
             item,
             leather,
@@ -73,7 +74,24 @@ impl ItemWork {
             log,
             colors: BTreeMap::new(),
             held: None,
-        })
+        };
+        while work.step().is_some_and(|step| work.is_prepared(&step.id)) {
+            robot::play_step(&mut work, &robot::Player::PERFECT);
+            work.apply(Gesture::NextStep).map_err(|_| "The game cannot prepare this exercise.")?;
+        }
+        Ok(work)
+    }
+
+    /// True for the steps of an exercise that the game does. A usual item has no such steps.
+    fn is_prepared(&self, step_id: &str) -> bool {
+        catalog().exercise(&self.item).is_some_and(|e| !e.practise.iter().any(|id| id == step_id))
+    }
+
+    /// The steps that the player does. An exercise prepares the other steps.
+    pub fn own_steps(&self) -> Vec<&'static Step> {
+        let mut steps: Vec<_> = self.job().steps().collect();
+        steps.retain(|step| !self.is_prepared(&step.id));
+        steps
     }
 
     pub fn item(&self) -> &str {
@@ -86,6 +104,30 @@ impl ItemWork {
 
     pub fn initials(&self) -> &str {
         &self.initials
+    }
+
+    /// Changes the letters. It works only until the player stamps the first letter.
+    pub fn set_initials(&mut self, initials: &str) -> Result<(), Refused> {
+        let new = Self::start(&self.item, &self.leather, initials);
+        let new = new.map_err(|_| Refused::WrongGesture)?.initials;
+        if new != self.initials && self.stamp_logs().any(|log| !log.is_empty()) {
+            return Err(Refused::WrongGesture);
+        }
+        self.initials = new;
+        Ok(())
+    }
+
+    /// The letters on the item. `None` when the player did not stamp all of them.
+    pub fn stamped_letters(&self) -> Option<&str> {
+        let job = self.job();
+        let mut stamps = job.steps().filter(|step| step.action.stamps_letters());
+        stamps.any(|step| self.is_complete(&step.id)).then_some(&*self.initials)
+    }
+
+    /// The records of the steps that put the letters on the leather.
+    fn stamp_logs(&self) -> impl Iterator<Item = &StepLog> {
+        let units = units(&self.job()).zip(&self.log);
+        units.filter(|((step, _), _)| step.action.stamps_letters()).map(|(_, log)| log)
     }
 
     /// The player starts on this sheet. It works only while the first step is empty.
@@ -186,6 +228,11 @@ impl ItemWork {
 
     pub(crate) fn plan(&self) -> Option<Rc<Plan>> {
         self.step().map(|step| self.plan_of(step, self.current().part))
+    }
+
+    /// The complete steps of the player, with their targets and records.
+    pub(crate) fn done(&self) -> impl Iterator<Item = (&'static Step, Rc<Plan>, &StepLog)> {
+        self.worked().filter(|(s, _, log)| log.state == State::Done && !self.is_prepared(&s.id))
     }
 
     /// Each step or part of a step that has a record, with its targets.
@@ -486,7 +533,9 @@ impl ItemWork {
             let index = before.iter().rposition(|l| l.state != State::NotNeeded);
             let index = index.ok_or(Refused::CannotGoBack)?;
             let (step, part) = units(&self.job()).nth(index).ok_or(Refused::CannotGoBack)?;
-            if is_final(&step.action, part) && self.log[index].state == State::Done {
+            if self.is_prepared(&step.id)
+                || is_final(&step.action, part) && self.log[index].state == State::Done
+            {
                 return Err(Refused::CannotGoBack);
             }
             let plan = self.plan_of(step, part);
@@ -570,7 +619,7 @@ impl ItemWork {
         let job = self.job();
         let mut scores: Vec<(&'static Step, Vec<f32>)> = Vec::new();
         for ((step, part), log) in units(&job).zip(&self.log) {
-            if log.state != State::Done || !wanted(step) {
+            if log.state != State::Done || !wanted(step) || self.is_prepared(&step.id) {
                 continue;
             }
             // The choice of a design has no score.

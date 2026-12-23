@@ -6,6 +6,10 @@
   "unlock_quality": 60,
   "quality_factor": [[0, 0.3], [70, 1.0], [100, 1.5]],
   "part_weights": { "stitches": 30, "cuts": 20, "edges": 20, "holes": 15, "assembly": 10, "surface": 5 },
+  "orders": {
+    "open": 3, "grade": "select", "part_score": 75,
+    "leather_bonus": 0.2, "letters_bonus": 0.2, "grade_bonus": 0.15, "part_bonus": 0.15
+  },
   "tool_levels": {
     "basic": { "cost_factor": 1, "help_points": 0 },
     "good": { "cost_factor": 2.5, "help_points": 7 },
@@ -55,8 +59,8 @@
     "sole_leather": { "coins_per_dm2": 2.8, "sale_factor": 1.1, "sheets": ["panel", "medium_panel", "large_panel"] }
   },
   "items": {
-    "key_fob": 18, "bookmark": 22, "coaster": 20, "luggage_tag": 28, "cable_wrap": 17,
-    "card_holder": 40, "coin_pouch": 42, "glasses_case": 55, "passport_cover": 60,
+    "key_fob": 18, "bookmark": 22, "coaster": 20, "tassel": 24, "luggage_tag": 28, "cable_wrap": 17,
+    "card_holder": 40, "coin_pouch": 42, "glasses_case": 55, "phone_sleeve": 58, "drawstring_pouch": 45, "valet_tray": 65, "passport_cover": 60,
     "folding_wallet": 120, "belt": 130, "watch_strap": 75, "notebook_cover": 120, "mate_cup_cover": 85, "polishing_mitt": 95,
     "zip_wallet": 220, "clutch": 240, "shoulder_bag": 340, "knife_sheath": 180, "rawhide_key_ring": 130, "dog_collar": 160,
     "tote": 650, "flap_purse": 560, "satchel": 800, "backpack": 1000, "travel_bag": 1200,

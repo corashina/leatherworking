@@ -7,6 +7,7 @@
 //! | `shelf` | The list of finished items |
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
+//! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
 //! | `damaged/<part>/<n>` | A text that the game could not read |
 //!
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use shop::ecs::{Save, SaveOutput, SaveState};
 use shop::{Grade, Mode, SaveGame, work_part};
 
+use crate::exercises::{Results, is_exercise};
 use crate::flow::FlowSet;
 use crate::trade::Trade;
 
@@ -31,6 +33,7 @@ const SHELF: &str = "shelf";
 const GRADE: &str = "bench_grade";
 const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
+const EXERCISES: &str = "exercises";
 
 pub struct SavePlugin;
 
@@ -123,6 +126,10 @@ pub fn store_settings(save: &mut SaveGame, settings: &Settings) {
     save.set_part(SETTINGS, to_json(settings));
 }
 
+pub fn store_exercises(save: &mut SaveGame, results: &Results) {
+    save.set_part(EXERCISES, to_json(results));
+}
+
 /// `None` when there is no work that the player can continue.
 pub fn read_work(
     save: &mut SaveGame,
@@ -179,6 +186,7 @@ fn load(
     mut made: ResMut<Made>,
     mut settings: ResMut<Settings>,
     mut look: ResMut<PlayerLook>,
+    mut exercises: ResMut<Results>,
     mut trade: Trade,
 ) {
     let mut loaded = false;
@@ -201,6 +209,7 @@ fn load(
     let saved = read_part(save, CHARACTER, &mut notice, from_json::<Look>);
     look.set_if_neq(PlayerLook(saved.unwrap_or_default()));
     *made = read_part(save, SHELF, &mut notice, from_json).unwrap_or_default();
+    *exercises = read_part(save, EXERCISES, &mut notice, from_json).unwrap_or_default();
 
     if trade.is_open() && !made.0.is_empty() {
         trade.take_old_items(save, &mut made);
@@ -210,7 +219,7 @@ fn load(
     let open = save.part(OPEN).map(str::to_string);
     let work = open.and_then(|name| {
         let work = read_part(save, &name, &mut notice, ItemWork::from_text)?;
-        (!trade.is_open() || trade.load(save, &name, &work)).then_some(work)
+        (!trade.is_open() || is_exercise(&work) || trade.load(save, &name, &work)).then_some(work)
     });
     match work {
         Some(work) => {
