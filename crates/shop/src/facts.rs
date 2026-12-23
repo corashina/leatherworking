@@ -29,6 +29,7 @@ fn item_facts(data: &leather_data::Catalog, item: &Item) -> ItemFacts {
             letters: job.steps().any(|step| step.action.stamps_letters()),
             parts: work_parts(&job),
             colors: color_uses(&job),
+            designs: designs(&job),
         };
         facts.leathers.insert(suits.leather.clone(), needs);
         facts.optional_tools.extend(tools(&job, true));
@@ -62,6 +63,13 @@ fn work_parts(job: &Job) -> Vec<WorkPart> {
 fn color_uses(job: &Job) -> Vec<ColorUse> {
     let has = |what: &ColorUse| job.steps().any(|s| job.color_use(&s.action) == Some(*what));
     ColorUse::ALL.into_iter().filter(has).collect()
+}
+
+/// The designs that are not too large for the item. Many leathers cannot have a design.
+fn designs(job: &Job) -> Vec<String> {
+    let spaces: Vec<_> = job.steps().filter_map(|step| job.space(&step.action)).collect();
+    let fits = DESIGNS.iter().filter(|design| spaces.iter().any(|space| design.fits(space)));
+    fits.map(|design| design.id.to_owned()).collect()
 }
 
 /// The tools of all optional steps, or of all other steps. Each tool is in the list one time.
