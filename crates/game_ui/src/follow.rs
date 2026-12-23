@@ -50,6 +50,7 @@ const ARROW: Vec2 = Vec2::new(54.0, 40.0);
 /// The score of a step goes away after this many seconds.
 const SCORE_SECONDS: f32 = 6.0;
 const GOALS_SECONDS: f32 = 9.0;
+const PATCH_TOP: f32 = 206.0;
 const EDGE: f32 = 16.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
@@ -202,7 +203,7 @@ fn patch(seconds: f32) -> impl Bundle {
     let place = Node {
         position_type: PositionType::Absolute,
         left: px(20),
-        top: px(206),
+        top: px(PATCH_TOP),
         width: px(262),
         padding: UiRect::axes(px(24), px(20)),
         border_radius: BorderRadius::all(px(16)),
@@ -210,6 +211,25 @@ fn patch(seconds: f32) -> impl Bundle {
     };
     let patch = ScorePatch { left: seconds };
     (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), Pickable::IGNORE)
+}
+
+/// The patch stays below the colours and the designs.
+pub(crate) fn place_patch(
+    parts: Query<Part, Without<ScorePatch>>,
+    mut patches: Query<&mut Node, With<ScorePatch>>,
+) {
+    let left = parts.iter().filter(|(side, ..)| **side == Covers::Left);
+    let low = left
+        .map(|(_, node, place)| {
+            (place.translation.y + node.size().y * 0.5) * node.inverse_scale_factor
+        })
+        .fold(0.0, f32::max);
+    let top = px((low + EDGE).max(PATCH_TOP));
+    for mut patch in &mut patches {
+        if patch.top != top {
+            patch.top = top;
+        }
+    }
 }
 
 /// Shows the goals of the level for some seconds when the work starts.

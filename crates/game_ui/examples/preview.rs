@@ -614,9 +614,19 @@ fn fill(
         })
         .into();
     let leathers = [
-        ("veg", "Smooth veg-tan", "Stamp: yes. Edge: burnish.", "veg_tan"),
-        ("pull", "Waxy pull-up", "Stamp: weak. Edge: burnish or paint.", "pull_up"),
-        ("carp", "Carpincho", "Stamp: no. Edge: fold or paint.", "carpincho"),
+        (
+            "veg",
+            "Smooth veg-tan",
+            "Letters and pictures show clearly. Its edge can be polished or painted.",
+            "veg_tan",
+        ),
+        ("pull", "Waxy pull-up", "Letters are faint. Its edge can be polished.", "pull_up"),
+        (
+            "carp",
+            "Carpincho",
+            "It does not keep letters. Its edge can be folded or painted.",
+            "carpincho",
+        ),
     ];
     catalog.leathers = leathers
         .map(|(id, name, facts, image)| LeatherView {

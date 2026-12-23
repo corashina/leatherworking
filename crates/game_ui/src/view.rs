@@ -41,7 +41,7 @@ pub struct ItemView {
 pub struct LeatherView {
     pub id: Id,
     pub name: String,
-    /// Short, for example `Stamp: yes. Edge: burnish.`
+    /// Short, for example `Letters show clearly. Its edge can be polished or painted.`
     pub facts: String,
     pub picture: Option<Handle<Image>>,
     /// Why the player cannot use this leather yet. `None` when it is available.

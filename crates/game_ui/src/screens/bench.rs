@@ -159,13 +159,13 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
                 amount(p, v);
             }
         });
+        let job = if guide.job.is_empty() { &step.task } else { &guide.job };
         match &guide.wrong {
             Some(wrong) => {
                 let mark = theme.palette.mark;
                 p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, mark, wrong.clone()));
             }
             None => {
-                let job = if guide.job.is_empty() { &step.task } else { &guide.job };
                 if !job.is_empty() {
                     p.spawn(theme.text(TextStyle::Body, job.clone()));
                 }
@@ -175,7 +175,7 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
         if guide.tools.is_empty() && !step.tool.is_empty() {
             p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
         }
-        if let Some(note) = &step.note {
+        if let Some(note) = step.note.as_ref().filter(|note| *note != job) {
             p.spawn(theme.text_in(
                 TextStyle::Body,
                 Weight::Strong,
@@ -201,12 +201,19 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
+/// `1 stitch`, not `1 stitches`.
+fn one(unit: &str) -> &str {
+    unit.strip_suffix("ches")
+        .map_or(unit.strip_suffix('s').unwrap_or(unit), |_| &unit[..unit.len() - 2])
+}
+
 /// For example `15 of 36 stitches`. The number is large.
 fn amount(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let guide = &v.guide;
     let rest = match guide.unit.as_str() {
         "%" => "% done".to_string(),
+        unit if guide.all == 1 => format!("of 1 {}", one(unit)),
         unit => format!("of {} {unit}", guide.all),
     };
     let node = Node {
@@ -530,7 +537,7 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
 /// The help that opens by itself in the first play. `follow` puts it in its place.
 fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    let Some(bubble) = &v.guide.bubble else { return };
+    let Some(bubble) = v.guide.bubble.as_ref().filter(|b| !b.text.is_empty()) else { return };
     // The bubble stands above the tool to take.
     let tools = &v.guide.tools;
     let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
@@ -655,6 +662,12 @@ mod tests {
         let groups =
             groups.iter().map(|count| StepGroup { name: String::new(), count: *count }).collect();
         shown_steps(&StepView { number, count, groups, ..default() })
+    }
+
+    #[test]
+    fn one_thing_has_no_plural() {
+        let names = ["stitches", "holes", "patterns", "places", "cm"].map(one);
+        assert_eq!(names, ["stitch", "hole", "pattern", "place", "cm"]);
     }
 
     #[test]

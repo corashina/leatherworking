@@ -178,11 +178,35 @@ pub fn catalog_view(leather: &str) -> Catalog {
             .map(|l| LeatherView {
                 id: l.id.clone(),
                 name: l.name.clone(),
-                facts: format!("Stamp: {}. Edge: {}.", stamp_name(l.stamp), edge_names(&l.edges)),
+                facts: leather_facts(l.stamp, &l.edges),
                 ..default()
             })
             .collect(),
         ..default()
+    }
+}
+
+/// Two short sentences for the choice of a leather. The tool book has all facts.
+fn leather_facts(stamp: Stamp, edges: &[Edge]) -> String {
+    let letters = match stamp {
+        Stamp::Yes => "Letters and pictures show clearly.",
+        Stamp::Weak => "Letters and pictures are faint.",
+        Stamp::No => "It does not keep letters or pictures.",
+    };
+    let name = |edge: &Edge| match edge {
+        Edge::Burnish => "polished",
+        Edge::Paint => "painted",
+        Edge::Fold => "folded",
+        Edge::Raw => "natural",
+        Edge::Bind => "bound",
+    };
+    let names: Vec<_> = edges.iter().map(name).collect();
+    match names.split_last() {
+        Some((last, [])) => format!("{letters} Its edge is {last}."),
+        Some((last, others)) => {
+            format!("{letters} Its edge can be {} or {last}.", others.join(", "))
+        }
+        None => letters.into(),
     }
 }
 
