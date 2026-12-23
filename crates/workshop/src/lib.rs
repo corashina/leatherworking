@@ -36,6 +36,7 @@ pub use photo::PhotoLook;
 pub use room::RoomLight;
 pub use shelf::{SHELF_LAYER, ShelfModels, WantedItems};
 pub use small_photo::{ItemPhoto, NewSmallPhoto, SMALL_PHOTO};
+pub use things::thing_ids;
 
 /// The mesh of a shape for a usual material. The tool material reads its marks from the colours of
 /// the points, but here they would change the colour.

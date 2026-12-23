@@ -45,6 +45,11 @@ const THINGS: [Thing; 10] = [
     thing!("golden_star", no patch),
 ];
 
+/// The ids that `RoomThings` can hold.
+pub fn thing_ids() -> impl Iterator<Item = &'static str> {
+    THINGS.iter().map(|thing| thing.id)
+}
+
 /// The number of the thing in `THINGS`.
 #[derive(Component)]
 pub(crate) struct ThingNumber(usize);

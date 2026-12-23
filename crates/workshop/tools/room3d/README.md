@@ -9,6 +9,7 @@ All shapes and paints are ours.
 4. Calculate the light: `python bake.py room.blend <folder> 48 color fire light leaves around garden`. 4 samples make a quick test. 48 samples take about 30 minutes on 4 cores.
 5. Write the files: `python finish.py room.blend <folder> ../../assets`.
 6. Make the reflections on the leather again: `cargo run -p leather_render --example reflections`.
+7. The things that the player gets with stars: `python things.py ../../assets/things 160`. Add names with commas to make only some of them.
 
 | File | What it does |
 | --- | --- |
@@ -18,5 +19,6 @@ All shapes and paints are ours.
 | `unwrap.py` | Removes parts, and gives each surface its place in the pictures |
 | `bake.py` | Calculates colour and light |
 | `finish.py` | Writes the files for the game |
+| `things.py` | The things for the stars, with their light and shadows |
 
 Keep these numbers equal: the windows and lamps in `room.py`, `light.py` and `src/air.rs`; the garden in `bake.py` and `src/room.rs`; `BRIGHTEST` in `finish.py` and `src/room.rs`.
