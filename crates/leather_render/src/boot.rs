@@ -181,7 +181,7 @@ impl Last {
             let cross = (0..n).filter_map(|i| {
                 let (a, b) = (outline[i], outline[(i + 1) % n]);
                 let part = (y - a.y) / (b.y - a.y);
-                ((a.y > y) != (b.y > y)).then(|| (a.x + (b.x - a.x) * part) * side)
+                ((a.y > y) != (b.y > y)).then_some((a.x + (b.x - a.x) * part) * side)
             });
             cross.fold((f32::MAX, f32::MIN), |(low, high), x| (low.min(x), high.max(x)))
         };
