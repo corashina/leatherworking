@@ -461,6 +461,7 @@ fn fill(
         count: 14,
         name: "Punch the holes".into(),
         tool: "Stitching chisel, 4 mm".into(),
+        task: "Hold the left button at the ring for half a second, then release it.".into(),
         can_skip: false,
         can_go_back: true,
         can_go_next: false,

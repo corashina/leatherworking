@@ -33,7 +33,12 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     ))
     .with_children(|p| {
         p.spawn(theme.text(TextStyle::Title, step.name.clone()));
-        p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
+        if !step.tool.is_empty() {
+            p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
+        }
+        if !step.task.is_empty() {
+            p.spawn(theme.text(TextStyle::Body, step.task.clone()));
+        }
         if let Some(note) = &step.note {
             p.spawn(theme.text(TextStyle::Body, note.clone()));
         }
