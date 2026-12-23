@@ -1,5 +1,6 @@
 //! Measures the time of one frame, with 0 and with 150 holes and stitches.
-//! `cargo run -p leather_render --example frame_time`
+//! `cargo run -p leather_render --example frame_time -- [leathers]`
+//! `leathers` is a list with commas. Each one gets a line for a piece without holes.
 
 use std::time::Instant;
 
@@ -13,6 +14,7 @@ use craft::PieceView;
 use craft::ecs::CraftPlugin;
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady};
 use leather_core::{BenchEvent, PieceRecord, PieceSpec};
+use leather_data::catalog;
 use leather_render::{Drawings, Extra, LeatherLook, LeatherRenderPlugin, PieceDrawing};
 
 #[derive(Resource, Default)]
@@ -55,7 +57,11 @@ fn main() {
     ));
     app.finish();
     app.cleanup();
-    for count in [0, 150, 0, 150] {
+    let leathers = std::env::args().nth(1).unwrap_or_default();
+    let leathers = leathers.split(',').filter_map(|id| catalog().leather(id));
+    let later = leathers.map(|l| (l.id.as_str(), LeatherLook::for_leather(l), 0));
+    let first = [0, 150, 0, 150].map(|count| ("veg_tan", LeatherLook::VEG_TAN, count));
+    for (name, look, count) in first.into_iter().chain(later) {
         let mut r = PieceRecord::new(PieceSpec::sample());
         r.spec.spacing_mm = leather_core::path_length(&r.spec.stitch_line) / 149.5;
         for p in r.spec.cut_line.clone() {
@@ -82,7 +88,7 @@ fn main() {
             id: "sample".into(),
             view,
             extra: Extra::default(),
-            look: LeatherLook::VEG_TAN,
+            look,
             place: Isometry3d::IDENTITY,
         }];
         while !app.world().resource::<SceneReady>().0 {
@@ -98,7 +104,7 @@ fn main() {
         wait(&mut app, &target);
         let n = FRAMES as f64 + 2.0;
         println!(
-            "{count} holes: about {:.1} ms, processor {:.1} ms",
+            "{name}, {count} holes: about {:.1} ms, processor {:.1} ms",
             wall.elapsed().as_secs_f64() * 1000.0 / n,
             (cpu() - used) * 1000.0 / n
         );

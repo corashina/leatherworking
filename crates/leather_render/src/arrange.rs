@@ -542,8 +542,7 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
             grain_mm: 0.4,
             pores: 0.0,
             roughness: 0.95,
-            wax: 0.0,
-            nap: 0.0,
+            ..LeatherLook::VEG_TAN
         },
     }
 }

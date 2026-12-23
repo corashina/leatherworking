@@ -3,6 +3,54 @@
 use bevy::prelude::*;
 use leather_data::Leather;
 
+use crate::leathers::later_look;
+
+/// The kind of surface. `surfaces.wesl` has the same numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Surface {
+    /// The grain of the first three leathers. It is in `leather.wesl`.
+    #[default]
+    Natural = 0,
+    /// Raised cells with creases between them.
+    Pebble = 1,
+    /// A fine net of skin lines, and small pores.
+    Fine = 2,
+    /// Loose fibres.
+    Nap = 3,
+    /// Pressed scales.
+    Crocodile = 4,
+    /// Skin with bumps from feathers.
+    Quill = 5,
+    /// No grain. Bends make rolls.
+    Shell = 6,
+    /// A thick coating.
+    Patent = 7,
+    /// Hard and a little clear.
+    Rawhide = 8,
+    /// Hair or wool. `hair.rs` makes the strands.
+    Hair = 9,
+}
+
+/// Strands on the top of the leather. All lengths are in mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hair {
+    pub length_mm: f32,
+    pub width_mm: f32,
+    pub per_mm2: f32,
+    /// Each strand is a flat bundle of this many fibres.
+    pub fibres: f32,
+    /// 0 stands up, 1 lies flat along piece +x.
+    pub lie: f32,
+    /// The radius of the curls. 0 is straight hair.
+    pub curl_mm: f32,
+    /// Strands in groups of this size have the same direction and curl.
+    pub lock_mm: f32,
+    pub color: Color,
+    /// The colour of spots, and how much of the hide has them, 0 to 1.
+    pub spots: Color,
+    pub spotted: f32,
+}
+
 /// The colour and the surface of one leather, before all work on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeatherLook {
@@ -16,6 +64,26 @@ pub struct LeatherLook {
     pub wax: f32,
     /// A sanded surface with pores in groups of 5 or 6. 0 to 1.
     pub nap: f32,
+    pub surface: Surface,
+    /// The height of the main detail. Only for the later leathers.
+    pub relief_mm: f32,
+    /// The size of the wrinkles at a bend. 0 is none.
+    pub crease_mm: f32,
+    /// How uneven the colour is. 1 is undyed leather.
+    pub uneven: f32,
+    /// How much water makes it darker. Below 0.35, water stays on top as drops.
+    pub wet: f32,
+    /// How much dye it takes.
+    pub dye: f32,
+    /// The lowest roughness.
+    pub smoothest: f32,
+    /// Loose fibres on the cut edge. 0 is dense.
+    pub loose: f32,
+    /// The colour in creases and pores. Only for the later leathers.
+    pub deep: Color,
+    /// The colour of the cut edge and of the back. Only for the later leathers.
+    pub core: Color,
+    pub hair: Option<Hair>,
 }
 
 impl LeatherLook {
@@ -27,9 +95,20 @@ impl LeatherLook {
         roughness: 0.56,
         wax: 0.0,
         nap: 0.0,
+        surface: Surface::Natural,
+        relief_mm: 0.0,
+        crease_mm: 0.0,
+        uneven: 1.0,
+        wet: 1.0,
+        dye: 1.0,
+        smoothest: 0.42,
+        loose: 1.0,
+        deep: Color::BLACK,
+        core: Color::BLACK,
+        hair: None,
     };
 
-    /// Other leathers look like vegetable-tanned leather until they get their own look.
+    /// The later leathers are in `leathers.rs`. An unknown leather looks like vegetable-tanned leather.
     pub fn for_leather(leather: &Leather) -> Self {
         match leather.id.as_str() {
             // Dark brown with wax.
@@ -39,7 +118,7 @@ impl LeatherLook {
                 pores: 0.35,
                 roughness: 0.46,
                 wax: 1.0,
-                nap: 0.0,
+                ..Self::VEG_TAN
             },
             // Light brown and sanded.
             "carpincho" => Self {
@@ -49,8 +128,9 @@ impl LeatherLook {
                 roughness: 0.92,
                 wax: 0.0,
                 nap: 1.0,
+                ..Self::VEG_TAN
             },
-            _ => Self::VEG_TAN,
+            id => later_look(id).unwrap_or(Self::VEG_TAN),
         }
     }
 }
