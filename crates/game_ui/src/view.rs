@@ -32,6 +32,8 @@ pub struct Catalog {
     pub order: Option<(Id, String)>,
     /// What the selected item still needs from the shop.
     pub to_buy: Option<ToBuy>,
+    /// How much of the selected leather the selected item needs, in one short line.
+    pub amount: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -51,17 +53,42 @@ pub struct ItemView {
     /// With the shop: the leathers that can start now, the best one first. The locks of the
     /// catalog are only for the selected item, but a click can start another one.
     pub ready: Vec<Id>,
+    /// The thickness of the outer pieces in the selected leather.
+    pub outer_mm: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct LeatherView {
     pub id: Id,
     pub name: String,
-    /// Short, for example `Letters show clearly. Its edge can be polished or painted.`
-    pub facts: String,
     pub picture: Option<Handle<Image>>,
     /// Why the player cannot use this leather yet. `None` when it is available.
     pub locked: Option<String>,
+    pub about: LeatherAbout,
+}
+
+/// All that the screen with the leathers tells about one of them. A fact without a source is `None`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LeatherAbout {
+    /// The name without the grade, and the grade.
+    pub kind: String,
+    pub grade: Option<String>,
+    /// For example `Vegetable tanned.`
+    pub tan: Option<String>,
+    pub look: Option<String>,
+    pub used_for: String,
+    pub tip: String,
+    /// 0.0 is very soft, 1.0 is stiff.
+    pub firmness: f32,
+    /// The lowest and the highest thickness.
+    pub thickness_mm: Option<[f32; 2]>,
+    /// How it reacts to water, oil and bends. One sentence for each.
+    pub habits: Vec<String>,
+    /// If letters and pictures show.
+    pub letters: Option<String>,
+    pub edges: Option<String>,
+    /// How the grade changes the price of the item.
+    pub price: Option<String>,
 }
 
 /// What the player selected on the first screen. `game_ui` changes it.

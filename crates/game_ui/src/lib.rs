@@ -91,6 +91,8 @@ impl Plugin for GameUiPlugin {
             .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
             .init_resource::<nav::ShopPage>()
+            .init_resource::<nav::LeatherList>()
+            .init_resource::<nav::ModelView>()
             .init_resource::<nav::Question>()
             .init_resource::<view::ShopView>()
             .init_resource::<view::Notice>()
@@ -115,7 +117,7 @@ impl Plugin for GameUiPlugin {
                     nav::close_old_notice,
                     (nav::choose_next_level, nav::look_at_level).chain(),
                     set_sizes,
-                    screens::build_screens,
+                    (screens::build_screens, screens::show_model_wait).chain(),
                     screens::remember_step,
                     focus::keep_focus,
                     follow::find_free_space,

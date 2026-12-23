@@ -146,7 +146,8 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
         tier.contains("key fob") && tier.contains("twice") && tier.contains("0 of 2"),
         "{tier}"
     );
-    assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Tier 3"));
+    let tier = reason(&mut app, "folding_wallet", "veg_tan/scrap");
+    assert!(tier.contains("Tier 3"), "{tier}");
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
     for _ in 0..2 {
         make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
@@ -162,7 +163,7 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     assert!(tools.contains("stitching chisel"), "{tools}");
     app.world_mut().resource_mut::<Screens>().go(Place::Bench);
     act(&mut app, UiAction::Start { item: "card_holder".into(), leather: "veg_tan/scrap".into() });
-    assert_eq!((place(&app), notice(&app)), (Place::Choose, tools.as_str()));
+    assert_eq!((place(&app), notice(&app)), (Place::Leather, tools.as_str()));
 }
 
 #[test]
@@ -283,7 +284,7 @@ fn work_continues_and_a_different_item_needs_a_yes() {
     assert_eq!(choice.leather.as_deref(), Some("pull_up/standard"));
 
     act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
-    assert_eq!(place(&app), Place::Choose);
+    assert_eq!(place(&app), Place::Leather);
     assert!(app.world().resource::<Screens>().is_open(Panel::Question));
     let question = app.world().resource::<Question>().clone();
     assert_eq!(question.title, "Stop the key fob?");

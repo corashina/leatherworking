@@ -4,6 +4,7 @@ mod arrange;
 mod assembly;
 mod bend;
 mod boot;
+mod change;
 mod closed;
 mod dress;
 mod fold;
@@ -38,6 +39,7 @@ use bevy::prelude::*;
 
 pub use arrange::{Drawings, Finished, PieceDrawing, arrange, finished};
 pub use bend::Bend;
+pub use change::SlowChange;
 pub use form::Form;
 pub use hardware::{Fitted, What};
 pub use look::{Hair, LeatherLook, Surface};

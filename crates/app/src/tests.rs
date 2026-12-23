@@ -2,6 +2,7 @@
 
 mod exercises;
 mod guide;
+mod leather;
 mod orders;
 mod trade;
 mod wear;

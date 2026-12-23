@@ -33,7 +33,7 @@ const LARGER: f32 = 1.35;
 const DEEP: f32 = 13.0;
 const BOARD: f32 = 2.2;
 /// An item leans on the wall by this angle.
-const LEAN: f32 = 0.24;
+pub(crate) const LEAN: f32 = 0.24;
 /// What the camera must show, from the lowest to the highest place and from left to right.
 const SHOWN: Vec2 = Vec2::new(WIDE * COLUMNS as f32 + 5.0, 51.0);
 /// The middle of the picture.
@@ -240,7 +240,7 @@ pub(crate) fn put(
 }
 
 /// True for an item that shows more when it leans on the wall. The size is the size on the bench.
-fn leans(size: Vec3) -> bool {
+pub(crate) fn leans(size: Vec3) -> bool {
     let (short, long) = (size.x.min(size.z), size.x.max(size.z));
     let is_ring = long < 1.35 * short;
     let is_rod = long > 2.0 * short;

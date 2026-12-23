@@ -227,8 +227,12 @@ fn leather_choices(
         LeatherView {
             id: leather_id(&leather.id, grade),
             name: format!("{}, {}", leather.name, grade_name(grade)),
-            facts: format!("{}{}", leather.facts, price_change(catalog, grade)),
             locked: locked.then(|| lock.into()),
+            about: LeatherAbout {
+                grade: Some(grade_name(grade).into()),
+                price: price_change(catalog, grade),
+                ..leather.about.clone()
+            },
             ..leather.clone()
         }
     };
@@ -252,12 +256,12 @@ fn grade_name(grade: Grade) -> &'static str {
     }
 }
 
-fn price_change(catalog: &shop::Catalog, grade: Grade) -> String {
+fn price_change(catalog: &shop::Catalog, grade: Grade) -> Option<String> {
     let factor = catalog.prices().grades.get(&grade).map_or(1.0, |g| g.sale_factor);
     match ((factor - 1.0) * 100.0).round() as i32 {
-        0 => String::new(),
-        more @ 1.. => format!(" The price of the item is {more}% higher."),
-        less => format!(" The price of the item is {}% lower.", -less),
+        0 => None,
+        more @ 1.. => Some(format!("The price of the item is {more}% higher.")),
+        less => Some(format!("The price of the item is {}% lower.", -less)),
     }
 }
 

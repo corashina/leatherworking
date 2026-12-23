@@ -7,7 +7,9 @@ use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::guide::Cutouts;
 use game_ui::view::*;
-use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
+use leather_data::{
+    Color, ColorUse, Edge, Fact, Leather, Reaction, Stamp, Tan, ToolGroup, catalog,
+};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
@@ -168,6 +170,7 @@ pub fn catalog_view(leather: &str) -> Catalog {
             steps: job.map_or(0, |job| job.steps().count()),
             tools: job.map_or(0, |job| job.tools().len()),
             not_suitable: LEATHERS.iter().filter_map(refusal).collect(),
+            outer_mm: job.map(|job| job.suits.outer_mm),
             ..default()
         })
     };
@@ -178,7 +181,7 @@ pub fn catalog_view(leather: &str) -> Catalog {
             .map(|l| LeatherView {
                 id: l.id.clone(),
                 name: l.name.clone(),
-                facts: leather_facts(l.stamp, &l.edges),
+                about: about(l),
                 ..default()
             })
             .collect(),
@@ -186,13 +189,52 @@ pub fn catalog_view(leather: &str) -> Catalog {
     }
 }
 
-/// Two short sentences for the choice of a leather. The tool book has all facts.
-fn leather_facts(stamp: Stamp, edges: &[Edge]) -> String {
-    let letters = match stamp {
-        Stamp::Yes => "Letters and pictures show clearly.",
-        Stamp::Weak => "Letters and pictures are faint.",
-        Stamp::No => "It does not keep letters or pictures.",
+/// All facts for the choice of a leather, without the ones that have no source.
+fn about(l: &Leather) -> LeatherAbout {
+    let known = |fact| !l.open_facts.contains(&fact);
+    let letters = match l.stamp {
+        Stamp::Yes => "They show clearly.",
+        Stamp::Weak => "They are faint.",
+        Stamp::No => "This leather does not keep them.",
     };
+    LeatherAbout {
+        kind: l.name.clone(),
+        grade: None,
+        tan: known(Fact::Tan).then(|| tan_name(l.tan).into()),
+        look: known(Fact::Look).then(|| l.look.clone()),
+        used_for: l.used_for.clone(),
+        tip: l.tip.clone(),
+        firmness: l.firmness,
+        thickness_mm: known(Fact::Thickness).then_some(l.thickness_mm),
+        habits: l.reactions.iter().map(|reaction| habit(*reaction).into()).collect(),
+        letters: known(Fact::Stamp).then(|| letters.into()),
+        edges: known(Fact::Edge).then(|| edges_line(&l.edges)),
+        price: None,
+    }
+}
+
+fn habit(reaction: Reaction) -> &'static str {
+    match reaction {
+        Reaction::DarkensWet => "Water makes it darker.",
+        Reaction::PullUp => "It becomes lighter where it bends. A warm rub brings the colour back.",
+        Reaction::Nap => "It is soft like velvet. A finger leaves a mark.",
+        Reaction::Hair => "It has real hair or wool.",
+        Reaction::Rolls => "A bend stays smooth and makes no crease.",
+        Reaction::WetForm => "Wet leather keeps the shape that you give it.",
+        Reaction::Gloss => "Its surface shines like glass.",
+    }
+}
+
+fn tan_name(tan: Tan) -> &'static str {
+    match tan {
+        Tan::Vegetable => "Vegetable tanned.",
+        Tan::Chrome => "Chrome tanned.",
+        Tan::Combination => "Tanned with plants and chrome.",
+        Tan::None => "Not tanned.",
+    }
+}
+
+fn edges_line(edges: &[Edge]) -> String {
     let name = |edge: &Edge| match edge {
         Edge::Burnish => "polished",
         Edge::Paint => "painted",
@@ -202,11 +244,9 @@ fn leather_facts(stamp: Stamp, edges: &[Edge]) -> String {
     };
     let names: Vec<_> = edges.iter().map(name).collect();
     match names.split_last() {
-        Some((last, [])) => format!("{letters} Its edge is {last}."),
-        Some((last, others)) => {
-            format!("{letters} Its edge can be {} or {last}.", others.join(", "))
-        }
-        None => letters.into(),
+        Some((last, [])) => format!("They are {last}."),
+        Some((last, others)) => format!("They can be {} or {last}.", others.join(", ")),
+        None => String::new(),
     }
 }
 
@@ -259,13 +299,7 @@ fn leather_page(l: &Leather) -> BookEntry {
     }
     add("What it is used for", l.used_for.clone());
     if known(Fact::Tan) {
-        let tan = match l.tan {
-            Tan::Vegetable => "Vegetable tanned.",
-            Tan::Chrome => "Chrome tanned.",
-            Tan::Combination => "Tanned with plants and chrome.",
-            Tan::None => "Not tanned.",
-        };
-        add("How it is made", tan.into());
+        add("How it is made", tan_name(l.tan).into());
     }
     if known(Fact::Thickness) {
         let [low, high] = l.thickness_mm;

@@ -556,16 +556,16 @@ impl ItemWork {
         if !is_ready(plan, self.current()) {
             return Err(Refused::TooEarly(self.too_early()));
         }
-        let id = self.current().id.clone();
-        let part = step_score(&self.job(), self.hide(), plan, self.current());
+        let (id, unit) = (self.current().id.clone(), self.current_unit());
         self.current_mut().state = State::Done;
-        let more = self.open_next();
-        Ok(if !more {
+        // The scores of a large item take time, so only the necessary one is calculated.
+        let part = |work: &Self| step_score(&work.job(), work.hide(), plan, &work.log[unit]);
+        Ok(if !self.open_next() {
             Change::ItemDone
         } else if self.current().id == id {
-            Change::PartDone(part)
+            Change::PartDone(part(self))
         } else {
-            Change::StepDone(self.step_score(&id).unwrap_or(part))
+            Change::StepDone(self.step_score(&id).unwrap_or_else(|| part(self)))
         })
     }
 
