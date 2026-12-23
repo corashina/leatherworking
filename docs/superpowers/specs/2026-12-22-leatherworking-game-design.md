@@ -82,7 +82,7 @@ How we judge the look: [Proposal]
 - The game records what the player does: the cut path, each hole, each stitch, each hit, dye and glue.
 - These records are the truth. The picture and the score both come from them.
 - The save file stores the records, not pictures. This keeps it small.
-- The cut follows the player's path. The game limits the error to 3 mm, so the item can always be assembled. [Proposal]
+- The cut follows the path of the hand, but it does not copy a tremble. Each edge is a clean line, also at the corners. The largest error is 1.5 mm. An error still costs quality.
 - Each piece has live surface maps for depth, colour, wetness and shine. Tools change these maps.
 - Folding uses set movements with a real bend at the fold. There is no free cloth simulation on the bench. [Proposal]
 - The leather reacts by type. Veg-tan darkens when wet. Pull-up becomes lighter where it bends. Carpincho has a soft nap and pores in groups.

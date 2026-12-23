@@ -346,6 +346,9 @@ fn step(
     }
     let forward = if mm == old.mm { old.forward } else { mm > old.mm };
     let mut new = Stroke { mm: line.wrap(mm), forward, raw, ..old };
+    if forward != old.forward {
+        new.slope = -old.slope;
+    }
     new.steer((mm - old.mm).abs(), line.side_of(raw, new.mm));
     let side_mm = line.permitted(new.mm, new.side_mm, &ends(logs, old.path, &line));
     if side_mm != new.side_mm {
