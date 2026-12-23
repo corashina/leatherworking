@@ -207,7 +207,7 @@ fn nap(at: Place) -> Surface {
     // Small tufts, and wide areas where the nap lies in one direction.
     let tuft = fbm(at.p * vec2<f32>(1.3, 1.7) / at.size, s + 110u) - 0.5;
     let brushed = fbm(at.p * vec2<f32>(0.055, 0.10) + wave2(at.p * 0.05, s + 112u) * 1.6, s + 114u) - 0.5;
-    let stroke = value(vec2<f32>(at.p.x * 0.05 + at.p.y * 0.02, at.p.y * 0.55 - at.p.x * 0.16), s + 118u) - 0.5;
+    let stroke = soft(vec2<f32>(at.p.x * 0.05 + at.p.y * 0.02, at.p.y * 0.55 - at.p.x * 0.16), s + 118u) - 0.5;
     var out: Surface;
     out.height = at.relief * (best.x * seen + tuft * 1.5);
     let hole = holes(TURN * at.p + wave2(at.p * 0.5, s + 116u) * 0.6, 0.42, 0.045, at.pores, 0.3, s + 120u) * visible(0.09, at.pixel);
