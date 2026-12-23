@@ -34,7 +34,7 @@ fn shop_game() -> App {
     with_shop(game())
 }
 
-fn restart_shop(old: App) -> App {
+pub fn restart_shop(old: App) -> App {
     with_shop(restart(old))
 }
 
@@ -132,7 +132,8 @@ fn a_player_goes_from_a_key_fob_to_a_wallet_with_earned_coins_only() {
         }
     }
     assert!(count <= 15, "{count} items");
-    assert_eq!(app.world().resource::<ShopView>().next, None, "there are no harder items yet");
+    let next = app.world().resource::<ShopView>().next.clone();
+    assert!(next.is_some_and(|next| next.text.contains("clutch")), "tier 4 is open");
     assert!(app.world().resource::<Shelf>().items.is_empty(), "all items are sold");
 }
 
@@ -141,7 +142,10 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     let mut app = shop_game();
     assert_eq!(reason(&mut app, "key_fob", "veg_tan/scrap"), "");
     let tier = reason(&mut app, "card_holder", "veg_tan/scrap");
-    assert!(tier.contains("key fob or bookmark twice") && tier.contains("0 of 2"), "{tier}");
+    assert!(
+        tier.contains("key fob") && tier.contains("twice") && tier.contains("0 of 2"),
+        "{tier}"
+    );
     assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Tier 3"));
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
     for _ in 0..2 {
@@ -385,14 +389,14 @@ fn each_action_gives_one_output() {
 fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
-    // The edge paint tool waits for a leather with a painted edge.
-    assert_eq!((view.tools.len(), view.leathers.len()), (30, 3));
-    assert!(view.tools.iter().all(|tool| tool.id != "edge_paint_tool"));
+    assert_eq!((view.tools.len(), view.leathers.len()), (53, 22));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
     };
     let all = view.tools.iter().chain(&view.leathers);
-    assert!(all.clone().all(|goods| offers(goods).len() >= 3), "each one has three prices");
+    for goods in all.clone() {
+        assert!(offers(goods).len() >= 3, "{} has three prices", goods.name);
+    }
     assert!(view.leathers.iter().all(|leather| leather.rows.len() > 1));
     assert!(view.scrap.as_ref().unwrap().contains("150 x 100 mm"));
 }

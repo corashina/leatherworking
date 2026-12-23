@@ -7,7 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 
-const FILES: [(&str, &[u8]); 12] = [
+const FILES: [(&str, &[u8]); 46] = [
     ("key_fob", include_bytes!("../pictures/key_fob.png")),
     ("card_holder", include_bytes!("../pictures/card_holder.png")),
     ("folding_wallet", include_bytes!("../pictures/folding_wallet.png")),
@@ -17,9 +17,43 @@ const FILES: [(&str, &[u8]); 12] = [
     ("passport_cover", include_bytes!("../pictures/passport_cover.png")),
     ("clutch", include_bytes!("../pictures/clutch.png")),
     ("zip_wallet", include_bytes!("../pictures/zip_wallet.png")),
+    ("luggage_tag", include_bytes!("../pictures/luggage_tag.png")),
+    ("cable_wrap", include_bytes!("../pictures/cable_wrap.png")),
+    ("notebook_cover", include_bytes!("../pictures/notebook_cover.png")),
+    ("mate_cup_cover", include_bytes!("../pictures/mate_cup_cover.png")),
+    ("belt", include_bytes!("../pictures/belt.png")),
+    ("watch_strap", include_bytes!("../pictures/watch_strap.png")),
+    ("dog_collar", include_bytes!("../pictures/dog_collar.png")),
+    ("knife_sheath", include_bytes!("../pictures/knife_sheath.png")),
+    ("satchel", include_bytes!("../pictures/satchel.png")),
+    ("backpack", include_bytes!("../pictures/backpack.png")),
+    ("tote", include_bytes!("../pictures/tote.png")),
+    ("shoulder_bag", include_bytes!("../pictures/shoulder_bag.png")),
+    ("flap_purse", include_bytes!("../pictures/flap_purse.png")),
+    ("travel_bag", include_bytes!("../pictures/travel_bag.png")),
+    ("rawhide_key_ring", include_bytes!("../pictures/rawhide_key_ring.png")),
     ("veg_tan", include_bytes!("../pictures/veg_tan.png")),
     ("pull_up", include_bytes!("../pictures/pull_up.png")),
     ("carpincho", include_bytes!("../pictures/carpincho.png")),
+    ("bridle", include_bytes!("../pictures/bridle.png")),
+    ("latigo", include_bytes!("../pictures/latigo.png")),
+    ("harness", include_bytes!("../pictures/harness.png")),
+    ("calfskin", include_bytes!("../pictures/calfskin.png")),
+    ("goatskin", include_bytes!("../pictures/goatskin.png")),
+    ("kangaroo", include_bytes!("../pictures/kangaroo.png")),
+    ("deerskin", include_bytes!("../pictures/deerskin.png")),
+    ("pebbled_cowhide", include_bytes!("../pictures/pebbled_cowhide.png")),
+    ("embossed_cowhide", include_bytes!("../pictures/embossed_cowhide.png")),
+    ("garment_cowhide", include_bytes!("../pictures/garment_cowhide.png")),
+    ("lambskin_nappa", include_bytes!("../pictures/lambskin_nappa.png")),
+    ("nubuck", include_bytes!("../pictures/nubuck.png")),
+    ("suede_split", include_bytes!("../pictures/suede_split.png")),
+    ("water_buffalo", include_bytes!("../pictures/water_buffalo.png")),
+    ("ostrich", include_bytes!("../pictures/ostrich.png")),
+    ("shell_cordovan", include_bytes!("../pictures/shell_cordovan.png")),
+    ("patent", include_bytes!("../pictures/patent.png")),
+    ("hair_on_cowhide", include_bytes!("../pictures/hair_on_cowhide.png")),
+    ("rawhide", include_bytes!("../pictures/rawhide.png")),
 ];
 
 /// The pictures by the id of the item or leather.

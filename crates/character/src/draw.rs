@@ -14,6 +14,8 @@ use crate::look::{Colors, FacialHair, Hair, Look, Rgb};
 use crate::pictures::{self, HeadPaint};
 use crate::places::{Anchor, Place, anchor};
 use crate::pose::{Stance, rotations};
+use crate::worn::Worn;
+use crate::worn::draw::{Hangs, WornItems, WornStores, hang, spawn};
 
 /// The character. Change the `Look` at any time.
 #[derive(Component, Clone, Default)]
@@ -37,11 +39,14 @@ pub struct BodySize {
     pub eye_height: f32,
 }
 
+/// The items follow a new body shape after this time, in seconds. So a slider moves smoothly.
+const WEAR_WAIT: f32 = 0.15;
+
 pub struct CharacterPlugin;
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Workshop>().add_systems(Update, (rebuild, animate).chain());
+        app.init_resource::<Workshop>().add_systems(Update, (rebuild, wear_later, animate).chain());
     }
 }
 
@@ -92,6 +97,11 @@ struct Body {
     hip_half_width: f32,
     turns: Vec<Quat>,
     bind: Handle<SkinnedMeshInverseBindposes>,
+    items: WornItems,
+    /// The new shape for the items, and the time until they get it.
+    waits: Option<(Figure, f32)>,
+    /// The entities of the leather items.
+    worn: Vec<Entity>,
     parts: Vec<Entity>,
     /// The parts that are drawn now, with their meshes.
     last: Vec<(Part, Handle<Mesh>)>,
@@ -108,31 +118,94 @@ struct Stores<'w> {
     binds: ResMut<'w, Assets<SkinnedMeshInverseBindposes>>,
 }
 
-type Drawn<'a> = (Entity, &'a Character, Option<&'a RenderLayers>, Option<&'a mut Body>);
+type Drawn<'a> =
+    (Entity, &'a Character, Option<&'a WornItems>, Option<&'a RenderLayers>, Option<&'a mut Body>);
+
+type NewLook = Or<(Changed<Character>, Changed<WornItems>)>;
 
 fn rebuild(
     mut commands: Commands,
     mut shop: ResMut<Workshop>,
     mut stores: Stores,
-    mut characters: Query<Drawn, Changed<Character>>,
+    mut worn_stores: WornStores,
+    mut characters: Query<Drawn, NewLook>,
 ) {
-    for (entity, Character(look), layers, body) in &mut characters {
+    for (entity, Character(look), items, layers, body) in &mut characters {
+        let items = items.cloned().unwrap_or_default();
         let Some(mut body) = body else {
-            let body = first_build(&mut commands, entity, look, layers, &mut shop, &mut stores);
+            let (figure, worn) = shop.maker.dressed(look, &items.list());
+            let mut body =
+                first_build(&mut commands, entity, look, layers, &figure, &mut shop, &mut stores);
+            wear(&mut commands, entity, &worn, &mut stores, &mut worn_stores, &mut body);
+            body.items = items;
             commands.entity(entity).insert(body);
             continue;
         };
-        if body.drawn == *look {
+        if body.drawn == *look && body.items == items {
             continue;
         }
+        let figure = shop.maker.below(look, &items.list());
         if head_colors(&body.drawn) != head_colors(look) {
             body.head_picture = stores.images.add(shop.head_paint.image(look));
             body.eye_picture = stores.images.add(pictures::eye(look.colors.eyes));
         }
-        let figure = shop.maker.figure(look);
         dress(&mut commands, entity, look, &figure, &mut shop, &mut stores, &mut body);
+        if body.items != items {
+            body.waits = Some((figure, 0.0));
+        } else if body.drawn.values != look.values || body.drawn.outfit != look.outfit {
+            body.waits = Some((figure, WEAR_WAIT));
+        }
         body.drawn = look.clone();
+        body.items = items;
     }
+}
+
+/// Puts the items on a new body shape.
+fn wear_later(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut shop: ResMut<Workshop>,
+    mut stores: Stores,
+    mut worn_stores: WornStores,
+    mut bodies: Query<(Entity, &mut Body)>,
+) {
+    for (entity, mut body) in &mut bodies {
+        let Some((_, wait)) = &mut body.bypass_change_detection().waits else { continue };
+        if *wait > 0.0 {
+            *wait -= time.delta_secs();
+            continue;
+        }
+        let Some((figure, _)) = body.waits.take() else { continue };
+        let worn = shop.maker.worn(&figure, &body.items.list());
+        wear(&mut commands, entity, &worn, &mut stores, &mut worn_stores, &mut body);
+    }
+}
+
+/// Shows the leather items.
+fn wear(
+    commands: &mut Commands,
+    entity: Entity,
+    worn: &[Worn],
+    stores: &mut Stores,
+    worn_stores: &mut WornStores,
+    body: &mut Body,
+) {
+    for old in body.worn.drain(..) {
+        commands.entity(old).despawn();
+    }
+    let skin = SkinnedMesh { inverse_bindposes: body.bind.clone(), joints: body.bones.clone() };
+    let Stores { meshes, materials, .. } = stores;
+    body.worn = spawn(
+        commands,
+        entity,
+        worn,
+        &skin,
+        &body.heads,
+        &body.layers,
+        meshes,
+        materials,
+        worn_stores,
+    );
 }
 
 fn first_build(
@@ -140,10 +213,10 @@ fn first_build(
     entity: Entity,
     look: &Look,
     layers: Option<&RenderLayers>,
+    figure: &Figure,
     shop: &mut Workshop,
     stores: &mut Stores,
 ) -> Body {
-    let figure = shop.maker.figure(look);
     let mut bones: Vec<Entity> = Vec::new();
     for bone in &shop.maker.data.bones {
         let parent = usize::try_from(bone.parent).map_or(entity, |p| bones[p]);
@@ -155,7 +228,7 @@ fn first_build(
         );
     }
     let places = Place::ALL.map(|place| {
-        let bone = bones[anchor(&shop.maker.data, &figure, place).bone];
+        let bone = bones[anchor(&shop.maker.data, figure, place).bone];
         commands
             .spawn((
                 WornPlace { place, half_width: 0.0, half_depth: 0.0 },
@@ -173,13 +246,16 @@ fn first_build(
         heads: Vec::new(),
         hip_half_width: 0.0,
         bind: stores.binds.add(Vec::<Mat4>::new()),
+        items: WornItems::default(),
+        waits: None,
+        worn: Vec::new(),
         parts: Vec::new(),
         last: Vec::new(),
         places: places.to_vec(),
         head_picture: stores.images.add(shop.head_paint.image(look)),
         eye_picture: stores.images.add(pictures::eye(look.colors.eyes)),
     };
-    dress(commands, entity, look, &figure, shop, stores, &mut body);
+    dress(commands, entity, look, figure, shop, stores, &mut body);
     body
 }
 
@@ -193,8 +269,16 @@ fn dress(
     stores: &mut Stores,
     body: &mut Body,
 ) {
-    let bind: Vec<Mat4> = figure.bones.iter().map(|&head| Mat4::from_translation(-head)).collect();
-    let _ = stores.binds.insert(&body.bind, bind.into());
+    // A change of these matrices moves the bones of each mesh to a different place on the graphics
+    // card. Bevy sees this only for changed meshes, so the items must change too.
+    if body.heads != figure.bones {
+        let bind: Vec<Mat4> =
+            figure.bones.iter().map(|&head| Mat4::from_translation(-head)).collect();
+        let _ = stores.binds.insert(&body.bind, bind.into());
+        for &item in &body.worn {
+            commands.entity(item).entry::<Mesh3d>().and_modify(|mut mesh| mesh.set_changed());
+        }
+    }
     body.heads.clone_from(&figure.bones);
     body.hip_half_width = figure.hip_half_width;
     commands.entity(entity).insert(size(figure));
@@ -425,6 +509,7 @@ fn animate(
     shop: Res<Workshop>,
     mut characters: Query<(&Character, &mut Body)>,
     mut transforms: Query<&mut Transform>,
+    hanging: Query<(&Hangs, &ChildOf)>,
 ) {
     for (Character(look), mut body) in &mut characters {
         let stance = Stance {
@@ -445,6 +530,21 @@ fn animate(
                     rotation: body.turns[b],
                     ..default()
                 };
+            }
+        }
+        for &item in &body.worn {
+            let Ok((hangs, parent)) = hanging.get(item) else { continue };
+            let Some(bone) = body.bones.iter().position(|b| *b == parent.parent()) else {
+                continue;
+            };
+            let mut turn = Quat::IDENTITY;
+            let mut next = Some(bone);
+            while let Some(b) = next {
+                turn = body.turns[b] * turn;
+                next = usize::try_from(shop.maker.data.bones[b].parent).ok();
+            }
+            if let Ok(mut place) = transforms.get_mut(item) {
+                hang(hangs, turn, &mut place);
             }
         }
     }

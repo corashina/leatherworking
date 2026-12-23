@@ -484,6 +484,19 @@ impl ItemWork {
         complete.map(|(step, done)| (step, mean_of(done))).collect()
     }
 
+    /// True after the player completed all parts of the step. A skipped step is not complete.
+    pub fn is_complete(&self, step_id: &str) -> bool {
+        let units = units(&self.job()).zip(&self.log).filter(|((step, _), _)| step.id == step_id);
+        let mut done = 0;
+        for ((step, _), log) in units {
+            done += usize::from(log.state == State::Done);
+            if done == parts(step).len() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// `None` until the step is complete, and when the player skipped it.
     pub fn step_score(&self, step_id: &str) -> Option<u8> {
         self.scores_of(|step| step.id == step_id).first().map(|(_, score)| *score)

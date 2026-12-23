@@ -363,7 +363,7 @@ fn add_waste(work: &ItemWork, job: &Job, drawn: &mut Vec<PieceDrawing>) {
 
 /// True after the player completed the step.
 pub(crate) fn is_done(work: &ItemWork, step: &Step) -> bool {
-    work.step_score(&step.id).is_some()
+    work.is_complete(&step.id)
 }
 
 /// The piece that this piece lies behind, for a lining, a core or a back without a place in the
@@ -554,8 +554,7 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
             grain_mm: 0.4,
             pores: 0.0,
             roughness: 0.95,
-            wax: 0.0,
-            nap: 0.0,
+            ..LeatherLook::VEG_TAN
         },
     }
 }
@@ -632,7 +631,13 @@ fn add_opening(outline: &[Point], openings: &mut Vec<Vec<Point>>, mut opening: V
     if opening.len() > 1 && opening[0].distance(opening[opening.len() - 1]) < 0.01 {
         opening.pop();
     }
+    let (low, high) = bounds(&opening);
     let near = |line: &[Point]| {
+        let (from, to) = bounds(line);
+        let far = |a: f32, b: f32| a > b + NEAR_MM;
+        if far(low.x, to.x) || far(from.x, high.x) || far(low.y, to.y) || far(from.y, high.y) {
+            return false;
+        }
         let closed: Vec<Point> = line.iter().chain(line.first()).copied().collect();
         opening.iter().any(|p| distance_to_path(*p, &closed) < NEAR_MM)
     };

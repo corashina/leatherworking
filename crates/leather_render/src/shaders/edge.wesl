@@ -13,8 +13,9 @@ fn fibres(q: vec2<f32>, turn: f32, per_mm: vec2<f32>, seed: u32) -> f32 {
     return value(vec2<f32>(q.x + q.y * turn, q.y - q.x * turn) * per_mm, seed);
 }
 
+// `core` is the colour of the fibres. `open` is 1 for undyed leather, and 0 for a dense edge.
 // `along` is the place on the edge in mm. `height` is mm above the bench.
-fn cut_side(along: f32, height: f32, thickness: f32, base: vec3<f32>, pixel: f32) -> EdgeLook {
+fn cut_side(along: f32, height: f32, thickness: f32, base: vec3<f32>, core: vec3<f32>, open: f32, pixel: f32) -> EdgeLook {
     let depth = (thickness - height) / thickness;
     let bend = vec2<f32>(value(vec2<f32>(along * 1.3, height * 1.3), 30u), value(vec2<f32>(along * 1.3, height * 2.1), 31u)) - 0.5;
     let q = vec2<f32>(along, height) + bend * vec2<f32>(0.45, 0.20);
@@ -36,10 +37,10 @@ fn cut_side(along: f32, height: f32, thickness: f32, base: vec3<f32>, pixel: f32
     let top = 1.0 - smoothstep(limit - soft, limit + soft, depth);
 
     var look: EdgeLook;
-    let light = mix(1.0, smoothstep(0.15, 0.9, weave) * mix(0.34, 0.50, flesh) + mix(0.79, 0.68, flesh), show);
-    look.color = base * vec3<f32>(1.66, 1.51, 1.33) * light * (0.80 + 0.4 * clumps) * (1.0 - 0.14 * flesh);
+    let light = mix(1.0, smoothstep(0.15, 0.9, weave) * mix(0.34, 0.50, flesh) + mix(0.79, 0.68, flesh), show * open);
+    look.color = core * light * (0.80 + 0.4 * clumps) * (1.0 - 0.14 * flesh);
     look.color = mix(look.color, base * vec3<f32>(0.80, 0.69, 0.56), top * 0.85);
-    look.bump = vec2<f32>(fbm(q * vec2<f32>(5.0, 9.0), 39u) - 0.5, weave - 0.5) * show
+    look.bump = vec2<f32>(fbm(q * vec2<f32>(5.0, 9.0), 39u) - 0.5, weave - 0.5) * show * open
         * mix(0.40, 0.75, flesh) * (1.0 - top * 0.8);
     look.roughness = mix(0.92, 0.60, top);
     look.occlusion = mix(1.0, 0.70, smoothstep(0.35, 0.0, height)) * mix(1.0, 0.8 + 0.2 * weave, show);

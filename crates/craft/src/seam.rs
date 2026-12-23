@@ -1,8 +1,13 @@
 //! Seams that join two or more edges: which lines the player works on, and where the holes are on
 //! the other pieces.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ptr::from_ref;
+use std::rc::Rc;
+
 use leather_core::{Hole, Point, SLIT_SLANT_RAD, nearest_on_path};
-use leather_data::{Action, HoleTarget, Job, Line, Seam, Step};
+use leather_data::{Action, HoleTarget, Job, Line, Seam, Step, Suits};
 
 pub fn line_piece(line: &Line) -> &str {
     match line {
@@ -46,12 +51,36 @@ fn is_joined(job: &Job<'static>, step: &Step, seam: &Seam, line: usize) -> bool 
     })
 }
 
+/// An exact hole, and the side of the line where its nearest edge is.
+type SidedHole = (HoleTarget, Option<f32>);
+
+/// The exact holes of a line with their sides. The data never changes, so each line is calculated
+/// only one time.
+fn sided_holes(job: &Job<'static>, seam: &'static Seam, line: usize) -> Rc<Vec<SidedHole>> {
+    type Lines = HashMap<(*const Suits, *const Seam, usize), Rc<Vec<SidedHole>>>;
+    thread_local! {
+        static LINES: RefCell<Lines> = RefCell::default();
+    }
+    let holes = || {
+        let side = |hole: &HoleTarget| edge_side(job, line_piece(seam.lines.get(line)?), hole);
+        Rc::new(job.holes(seam, line).into_iter().map(|h| (h, side(&h))).collect())
+    };
+    let key = (from_ref(job.suits), from_ref(seam), line);
+    LINES.with_borrow_mut(|lines| lines.entry(key).or_insert_with(holes).clone())
+}
+
 /// Moves a hole from one line of a seam to another line, when one hit goes through the two.
 /// The error of the player goes with it: near to the edge on one piece is near on the other.
-pub fn through(job: &Job<'static>, seam: &Seam, to: usize, i: usize, hole: &Hole) -> Option<Hole> {
-    let (a, b) = (*job.holes(seam, 0).get(i)?, *job.holes(seam, to).get(i)?);
-    let side = |line: usize, h: &HoleTarget| edge_side(job, line_piece(&seam.lines[line]), h);
-    let turn = side(0, &a)? * side(to, &b)?;
+pub fn through(
+    job: &Job<'static>,
+    seam: &'static Seam,
+    to: usize,
+    i: usize,
+    hole: &Hole,
+) -> Option<Hole> {
+    let (a, a_side) = *sided_holes(job, seam, 0).get(i)?;
+    let (b, b_side) = *sided_holes(job, seam, to).get(i)?;
+    let turn = a_side? * b_side?;
     let (x, y) = (hole.at.x - a.at.x, hole.at.y - a.at.y);
     let (sin, cos) = a.angle_rad.sin_cos();
     let (along, across) = (x * cos + y * sin, turn * (y * cos - x * sin));

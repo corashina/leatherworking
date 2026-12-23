@@ -6,7 +6,10 @@ use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::ui_widgets::{Activate, SliderValue, ValueChange};
 use bevy::winit::WinitPlugin;
 use character::look::*;
-use character::{BodySize, Character, CharacterScreenPlugin, PlayerLook};
+use character::worn::WornItems;
+use character::{BodySize, Character, CharacterScreenPlugin, OnShelf, PlayerLook, Wardrobe};
+use craft::ItemWork;
+use craft::robot::{Player, finish};
 use game_ui::widgets::{FocusKey, Selected};
 use game_ui::{GameUiPlugin, Place, Screens};
 
@@ -140,6 +143,30 @@ fn each_hair_style_can_be_selected() {
     }
     click(&mut app, "facial hair Goatee");
     assert_eq!(look(&app).facial_hair, FacialHair::Goatee);
+}
+
+#[test]
+fn the_character_wears_an_item_from_the_shelf() {
+    let mut app = game();
+    let item = |id, item: &str| OnShelf { id, item: item.into(), label: "Belt".into() };
+    let items = vec![item(3, "belt"), item(5, "belt"), item(7, "card_holder")];
+    app.world_mut().resource_mut::<Wardrobe>().set(items);
+    click(&mut app, "tab Leather");
+    click(&mut app, "wear 3 Belt");
+    click(&mut app, "wear 5 Belt");
+    assert_eq!(look(&app).worn, [5]);
+    let wanted = |app: &App| app.world().resource::<Wardrobe>().wanted(look(app));
+    assert_eq!(wanted(&app), Some(5));
+    let mut work = ItemWork::start("belt", "veg_tan", "AB").unwrap();
+    finish(&mut work, &Player::PERFECT);
+    app.world_mut().resource_mut::<Wardrobe>().give(5, Some(&work));
+    settle(&mut app);
+    assert_eq!(wanted(&app), None);
+    let mut worn = app.world_mut().query::<&WornItems>();
+    assert_eq!(worn.single(app.world()).unwrap().0.len(), 1);
+    click(&mut app, "Waist None");
+    assert!(look(&app).worn.is_empty());
+    assert!(worn.single(app.world()).unwrap().0.is_empty());
 }
 
 #[test]

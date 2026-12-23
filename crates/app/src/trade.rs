@@ -380,8 +380,9 @@ fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
     let facts = &catalog.facts().items;
     let mut ids = ITEMS.iter().filter(|id| facts.get(**id).is_some_and(|i| i.tier == tier));
     let no_tools = |id: &&str| {
-        let start = |leather: &&str| shop.check_start(catalog, id, leather);
-        LEATHERS.iter().all(|leather| matches!(start(leather), Err(ShopError::MissingTools(_))))
+        // The other leathers do not suit the item, or their tier is not open.
+        let mut starts = LEATHERS.iter().map(|leather| shop.check_start(catalog, id, leather));
+        starts.all(|start| start.is_err())
     };
     let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
     (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}"))

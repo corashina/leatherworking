@@ -91,7 +91,11 @@ fn leathers(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let item = v.choice.item.as_deref().and_then(|id| v.catalog.item(id));
     scroll_column(p, theme, "leathers", theme.gap * 0.75, |p| {
-        for leather in &v.catalog.leathers {
+        // The leathers for the selected item come first.
+        let suits = |id| item.is_none_or(|item| item.not_suitable.iter().all(|(no, _)| no != id));
+        let (first, last): (Vec<_>, Vec<_>) =
+            v.catalog.leathers.iter().partition(|leather| suits(&leather.id));
+        for leather in first.into_iter().chain(last) {
             let selected = v.choice.leather.as_ref() == Some(&leather.id);
             let node =
                 Node { padding: UiRect::axes(px(14), px(10)), flex_shrink: 0.0, ..column(4.0) };

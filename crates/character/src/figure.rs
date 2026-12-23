@@ -6,12 +6,14 @@ use bevy::math::{Vec2, Vec3};
 use bevy::utils::default;
 
 use crate::beard::{Growth, Layers};
-use crate::clothes::{BASE, Cloth, Piece, pieces};
+use crate::clothes::{BASE, Cloth, Over, Piece, pieces};
 use crate::data::BodyData;
 use crate::hair::{Obstacle, Strands};
 use crate::look::{Hair, Look, Shoes};
 use crate::shape::shape;
 use crate::surface::{Surface, normals};
+use crate::worn::garment::{self, Garment};
+use crate::worn::{MadeItem, Shell, Worn};
 
 /// What a part is made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,8 +66,12 @@ pub struct Figure {
     pub height_cm: f32,
     /// The distance from the middle to the outside of the clothes, at the hips.
     pub hip_half_width: f32,
+    /// The height of the top edge of the trousers or the skirt.
+    pub waist: f32,
     /// All points of the body, for places where items are worn.
     pub points: Vec<Vec3>,
+    /// The soles of leather boots. `parts` does not have them.
+    pub soles: Vec<Part>,
 }
 
 /// Data that is the same for each `Look`. Make it once.
@@ -80,6 +86,8 @@ pub struct Maker {
     /// Points of `BodyData` on the hips and legs. A skirt must stay outside them.
     below_skirt: Vec<u16>,
     cloths: HashMap<&'static str, (Cloth, Pattern)>,
+    /// The leather clothes. `None` for all other items.
+    garments: HashMap<String, Option<Garment>>,
     /// The last hair style.
     hair: (Hair, Option<Strands>),
     /// The beard and the afro.
@@ -144,6 +152,7 @@ impl Maker {
             lashes,
             below_skirt,
             cloths: HashMap::new(),
+            garments: HashMap::new(),
             skin: default(),
             hair: (Hair::Bald, None),
             layers: default(),
@@ -162,20 +171,80 @@ impl Maker {
     }
 
     pub fn figure(&mut self, look: &Look) -> Figure {
+        self.figure_below(look, Over::default())
+    }
+
+    /// The character with worn items. The clothes below them make room.
+    pub fn dressed(&mut self, look: &Look, items: &[&MadeItem]) -> (Figure, Vec<Worn>) {
+        let figure = self.below(look, items);
+        let worn = self.worn(&figure, items);
+        (figure, worn)
+    }
+
+    /// The character without the items. The clothes make room for the items.
+    pub fn below(&mut self, look: &Look, items: &[&MadeItem]) -> Figure {
+        let has = |id: &str| items.iter().any(|item| item.item == id);
+        let over = Over {
+            belt: has("belt"),
+            garment: has("vest") || has("jacket"),
+            boots: has("ankle_boots"),
+            gloves: has("gloves"),
+        };
+        let mut figure = self.figure_below(look, over);
+        if over.boots {
+            let (shoes, others) = std::mem::take(&mut figure.parts).into_iter().partition(|p| {
+                p.material == Material::Sole
+                    || matches!(p.material, Material::Cloth(c) if c.mesh == "boot")
+            });
+            figure.parts = others;
+            figure.soles = shoes;
+            figure.soles.retain(|p| p.material == Material::Sole);
+        }
+        figure
+    }
+
+    /// The items on this figure. This is slow for a bag with straps.
+    pub fn worn(&mut self, figure: &Figure, items: &[&MadeItem]) -> Vec<Worn> {
+        let garments = &mut self.garments;
+        let mut worn = Vec::new();
+        for item in items {
+            let garment = garments
+                .entry(item.item.clone())
+                .or_insert_with(|| Garment::new(&self.data, &item.item));
+            if let Some(garment) = garment {
+                worn.extend(garment.on(&figure.points, item.pieces()));
+            }
+        }
+        // A bag lies on a jacket.
+        let over: Vec<&Shell> =
+            worn.iter().flat_map(|w: &Worn| &w.leather).map(|l| &l.shell).collect();
+        let others = items.iter().filter(|i| garments[&i.item].is_none());
+        let others: Vec<Worn> =
+            others.filter_map(|item| item.on(&self.data, figure, &over)).collect();
+        worn.extend(others);
+        if let Some(boots) = worn.last_mut() {
+            figure.soles.iter().for_each(|s| garment::sole(boots, s));
+        }
+        worn
+    }
+
+    fn figure_below(&mut self, look: &Look, over: Over) -> Figure {
         let mut points = shape(&self.data, &look.values);
         let height_cm = self.data.meshes["body"]
             .corner
             .iter()
             .map(|&i| points[i as usize].y)
             .fold(0.0, f32::max);
-        let pieces = pieces(&look.outfit);
-        if look.outfit.shoes != Shoes::None {
+        let pieces = pieces(&look.outfit, over);
+        let shoes = over.boots || look.outfit.shoes != Shoes::None;
+        if shoes {
             points.iter_mut().for_each(|p| p.y += SOLE_CM);
         }
 
         let mut hidden = vec![false; self.data.head_faces.len()];
-        for piece in &pieces {
-            for &face in &self.data.meshes[piece.mesh].hides {
+        let gloves = over.gloves.then_some("glove");
+        for mesh in pieces.iter().map(|p| p.mesh).chain(gloves) {
+            for &face in &self.data.meshes[mesh].hides {
                 hidden[face as usize] = true;
             }
         }
@@ -210,14 +279,15 @@ impl Maker {
             let out = quad_normals(&cloth.surface, &at);
             parts.push(pattern.part(Material::Cloth(*piece), &at, &out));
         }
-        if look.outfit.shoes != Shoes::None {
+        if shoes {
             let shoe = parts.last().expect("the shoes are the last piece");
             let soles = [("foot.L", 1.0), ("foot.R", -1.0)]
                 .map(|(bone, side)| sole(&shoe.positions, side, self.data.bone(bone) as u16));
             parts.extend(soles);
         }
         // The hair is after the soles, which come after the shoes.
-        parts.extend(self.hair(look.hair, &points, &top));
+        let gap = if over.garment { 2.2 } else { 0.9 };
+        parts.extend(self.hair(look.hair, &points, &top, gap));
         let afro = if look.hair == Hair::Afro { Growth::Afro } else { Growth::None };
         let layers = [Growth::Beard(look.facial_hair), afro];
         parts.extend(self.layers(layers, &points));
@@ -228,7 +298,13 @@ impl Maker {
             .flat_map(|p| &p.positions);
         let hip_y = self.data.bone_head(&points, self.data.bone("upperleg01.L")).y;
         let hip = hip.filter(|p| (p.y - hip_y).abs() < 12.0).map(|p| p.x).fold(0.0, f32::max);
-        Figure { parts, bones, height_cm, hip_half_width: hip, points }
+        let below = |p: &&Part| matches!(p.material, Material::Cloth(c) if c.is_below_waist());
+        let waist = parts.iter().rfind(below).map_or(0.0, |p| {
+            // The edge can be higher at the back than at the front.
+            let front = p.positions.iter().filter(|p| p.z > 0.0 && p.x.abs() < 6.0);
+            front.map(|p| p.y).fold(f32::MIN, f32::max)
+        });
+        Figure { parts, bones, height_cm, hip_half_width: hip, waist, points, soles: Vec::new() }
     }
 
     fn layers(&mut self, growths: [Growth; 2], points: &[Vec3]) -> Vec<Part> {
@@ -262,7 +338,13 @@ impl Maker {
         self.layers.iter().filter(|l| !l.from.is_empty()).map(part).collect()
     }
 
-    fn hair(&mut self, hair: Hair, points: &[Vec3], top: &(Vec<Vec3>, Vec<Vec3>)) -> Option<Part> {
+    fn hair(
+        &mut self,
+        hair: Hair,
+        points: &[Vec3],
+        top: &(Vec<Vec3>, Vec<Vec3>),
+        top_gap: f32,
+    ) -> Option<Part> {
         if self.hair.0 != hair {
             self.hair = (hair, Strands::load(&self.data, hair));
         }
@@ -271,7 +353,7 @@ impl Maker {
         let skin_normals = normals(&skin, self.body.cage.iter().map(|f| &f[..]));
         let obstacles = [
             Obstacle { points: &skin, normals: &skin_normals, gap: 0.5 },
-            Obstacle { points: &top.0, normals: &top.1, gap: 0.9 },
+            Obstacle { points: &top.0, normals: &top.1, gap: top_gap },
         ];
         let (at, out) = strands.hang(&self.data, points, &obstacles);
         Some(Part {
@@ -450,7 +532,7 @@ impl Pattern {
     }
 }
 
-fn quad_normals(surface: &Surface, points: &[Vec3]) -> Vec<Vec3> {
+pub(crate) fn quad_normals(surface: &Surface, points: &[Vec3]) -> Vec<Vec3> {
     normals(points, surface.quads.iter().map(|q| &q[..]))
 }
 

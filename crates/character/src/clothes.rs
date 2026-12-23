@@ -41,6 +41,7 @@ enum Kind {
     Legs,
     Skirt,
     Shoe,
+    Glove,
 }
 
 const fn piece(
@@ -57,6 +58,10 @@ impl Piece {
     pub(crate) fn is_top(&self) -> bool {
         self.fit.kind == Kind::Top
     }
+
+    pub fn is_below_waist(&self) -> bool {
+        matches!(self.fit.kind, Kind::Legs | Kind::Skirt)
+    }
 }
 
 const BASE_COLOR: Rgb = [236, 232, 224];
@@ -67,14 +72,27 @@ pub const BASE: [Piece; 2] = [
     piece("base_shorts", Fabric::Jersey, BASE_COLOR, (0.0, 2, 0.0), Kind::Legs),
 ];
 
+/// The worn leather items that change the clothes below them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Over {
+    pub belt: bool,
+    /// A vest or a jacket.
+    pub garment: bool,
+    /// Leather boots take the place of the shoes.
+    pub boots: bool,
+    /// They hide the hands.
+    pub gloves: bool,
+}
+
 /// The pieces on top of the base layer.
-pub fn pieces(outfit: &Outfit) -> Vec<Piece> {
+pub fn pieces(outfit: &Outfit, over: Over) -> Vec<Piece> {
     let (a, b) = (outfit.top_color, outfit.bottom_color);
     let mut list = match outfit.wear {
         Wear::Parts { top, bottom } => {
             // A skirt goes over the top. Trousers go below it.
-            let inside =
-                matches!(bottom, Bottom::ShortSkirt | Bottom::KneeSkirt | Bottom::LongSkirt);
+            // With a belt, the top also goes into the trousers.
+            let skirts = [Bottom::ShortSkirt, Bottom::KneeSkirt, Bottom::LongSkirt];
+            let inside = over.belt || over.garment || skirts.contains(&bottom);
             vec![top_piece(top, inside, a), bottom_piece(bottom, b)]
         }
         Wear::Dress(dress) => {
@@ -90,8 +108,15 @@ pub fn pieces(outfit: &Outfit) -> Vec<Piece> {
             ]
         }
     };
+    if over.garment {
+        // The clothes below a garment are thin.
+        for piece in list.iter_mut().filter(|p| p.is_top()) {
+            piece.fit =
+                Fit { gap: piece.fit.gap.min(0.3), span: piece.fit.span.min(6), ..piece.fit };
+        }
+    }
     let c = outfit.shoe_color;
-    match outfit.shoes {
+    match if over.boots { Shoes::Boots } else { outfit.shoes } {
         Shoes::Sneakers => list.push(piece("shoe", Fabric::Canvas, c, (0.45, 4, 0.0), Kind::Shoe)),
         Shoes::Flats => {
             list.push(piece("flat_shoe", Fabric::Canvas, c, (0.25, 3, 0.0), Kind::Shoe))
@@ -148,6 +173,16 @@ fn bottom_piece(bottom: Bottom, color: Rgb) -> Piece {
     }
 }
 
+/// A leather garment: gap, span and loose, as in `Fit`.
+pub fn over_piece(mesh: &'static str, fit: (f32, usize, f32)) -> Piece {
+    let kind = match mesh {
+        "boot" => Kind::Shoe,
+        "glove" => Kind::Glove,
+        _ => Kind::Top,
+    };
+    piece(mesh, Fabric::Wool, BASE_COLOR, fit, kind)
+}
+
 /// Moves the points of a skirt outward until they are outside all points of the body near them.
 fn go_around(skirt: &mut [Vec3], body: &[Vec3], gap: f32) {
     let count = body.len().max(1) as f32;
@@ -182,7 +217,8 @@ pub struct Cloth {
 
 impl Cloth {
     pub fn new(data: &BodyData, mesh: &str) -> Self {
-        let surface = Surface::new(data, &data.meshes[mesh], 2);
+        // The hands have small faces.
+        let surface = Surface::new(data, &data.meshes[mesh], if mesh == "glove" { 1 } else { 2 });
         let count = surface.points.len();
         let mut near = vec![Vec::new(); count];
         for face in &surface.cage {
@@ -268,6 +304,11 @@ impl Cloth {
             if depth > 0.0 {
                 cloth[i] += out[i] * depth;
             }
+            if fit.kind == Kind::Top && piece.mesh.ends_with("_in") {
+                // This part is inside the trousers or the skirt.
+                let share = ((23.0 - self.start[i].y) / 4.0).clamp(0.0, 1.0);
+                cloth[i] = cloth[i].lerp(cage[i] + out[i] * fit.gap.min(0.12), share);
+            }
         }
         if fit.kind == Kind::Skirt {
             let below: Vec<Vec3> = below_skirt.iter().map(|&i| body[usize::from(i)]).collect();
@@ -321,13 +362,23 @@ impl Cloth {
                 out * fit.gap
                     + Vec3::new(at.x, 0.0, at.z).normalize_or_zero() * fit.loose * down(10.0, -60.0)
             }
+            // A glove is a little wider at its open end.
+            Kind::Glove => {
+                let end = if self.border[i] { fit.loose } else { 0.0 };
+                out * (fit.gap + end)
+            }
             Kind::Shoe => Vec3::new(out.x, out.y.max(0.0), out.z) * fit.gap,
         }
     }
 
+    /// The smooth points in the start shape.
+    pub fn start_points(&self) -> Vec<Vec3> {
+        self.surface.mix.apply(&self.start)
+    }
+
     /// UV values in cm, so the threads have the same size on each piece.
     pub fn uvs_in_cm(&self) -> Vec<[Vec2; 4]> {
-        let points = self.surface.mix.apply(&self.start);
+        let points = self.start_points();
         let (mut area, mut uv_area) = (0.0, 0.0);
         for (q, t) in self.surface.quads.iter().zip(&self.surface.quad_uvs) {
             let [a, b, _, d] = q.map(|p| points[p as usize]);

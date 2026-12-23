@@ -19,6 +19,7 @@ use game_ui::{GameUiSet, Place, ScreenRoot, TextStyle, Theme};
 use crate::draw::CharacterPlugin;
 use crate::look::*;
 use crate::stage::{self, Focus, StageView};
+use crate::worn::{PLACES, Wardrobe, place_of};
 
 /// The width of the panel on the right.
 pub(crate) const PANEL_PX: f32 = 464.0;
@@ -43,6 +44,7 @@ impl Plugin for CharacterScreenPlugin {
         app.init_resource::<PlayerLook>()
             .init_resource::<Page>()
             .init_resource::<StageView>()
+            .init_resource::<Wardrobe>()
             .add_systems(
                 Update,
                 (
@@ -73,10 +75,11 @@ enum Tab {
     Hair,
     Colors,
     Clothes,
+    Leather,
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 9] = [
+    const ALL: [(Self, &'static str); 10] = [
         (Self::Body, "Body"),
         (Self::Head, "Head"),
         (Self::Eyes, "Eyes"),
@@ -86,6 +89,7 @@ impl Tab {
         (Self::Hair, "Hair"),
         (Self::Colors, "Colours"),
         (Self::Clothes, "Clothes"),
+        (Self::Leather, "Leather"),
     ];
 
     fn sliders(self) -> Option<Group> {
@@ -96,12 +100,15 @@ impl Tab {
             Self::Nose => Some(Group::Nose),
             Self::Mouth => Some(Group::Mouth),
             Self::Ears => Some(Group::Ears),
-            Self::Hair | Self::Colors | Self::Clothes => None,
+            Self::Hair | Self::Colors | Self::Clothes | Self::Leather => None,
         }
     }
 
     fn focus(self) -> Focus {
-        if matches!(self, Self::Body | Self::Clothes) { Focus::Body } else { Focus::Head }
+        match self {
+            Self::Body | Self::Clothes | Self::Leather => Focus::Body,
+            _ => Focus::Head,
+        }
     }
 }
 
@@ -113,10 +120,12 @@ struct Page(Tab);
 #[derive(Component)]
 struct TurnSlider;
 
+#[expect(clippy::too_many_arguments, reason = "the screen shows values from many resources")]
 fn build(
     mut commands: Commands,
     page: Res<Page>,
     look: Res<PlayerLook>,
+    wardrobe: Res<Wardrobe>,
     theme: Res<Theme>,
     stages: Res<Stages>,
     view: Res<StageView>,
@@ -124,7 +133,8 @@ fn build(
 ) {
     let here = |r: &ScreenRoot| *r == ScreenRoot::Place(Place::Character);
     let Some((root, state)) = roots.iter().find(|(_, r)| here(r)) else { return };
-    if !(state.is_added() || page.is_changed()) {
+    let new_items = page.0 == Tab::Leather && wardrobe.is_changed();
+    if !(state.is_added() || page.is_changed() || new_items) {
         return;
     }
     let sheet = BackgroundColor(theme.palette.sheet);
@@ -180,6 +190,7 @@ fn build(
                     Tab::Hair => hair(p, &theme, &look.0),
                     Tab::Colors => colors(p, &theme, &look.0.colors),
                     Tab::Clothes => clothes(p, &theme, &look.0.outfit),
+                    Tab::Leather => leather(p, &theme, &look.0, &wardrobe),
                     tab => shapes(p, &theme, &look.0.values, tab),
                 },
             );
@@ -522,6 +533,47 @@ fn clothes(p: &mut ChildSpawnerCommands, theme: &Theme, now: &Outfit) {
     }
     if now.shoes != Shoes::None {
         palette(p, theme, "Shoe colour", SHOES, now.shoe_color, |l, c| l.outfit.shoe_color = c);
+    }
+}
+
+/// The items that the player made, for each place on the body.
+fn leather(p: &mut ChildSpawnerCommands, theme: &Theme, look: &Look, wardrobe: &Wardrobe) {
+    if wardrobe.items().is_empty() {
+        let line = "Here you wear the leather items that you made. \
+                    There is no item on your shelf that you can wear.";
+        p.spawn(theme.text(TextStyle::Body, line));
+        return;
+    }
+    for (place, name) in PLACES {
+        let here = || wardrobe.items().iter().filter(move |i| place_of(&i.item) == Some(place));
+        if here().next().is_none() {
+            continue;
+        }
+        list(p, theme, name, |p| {
+            let empty = !here().any(|i| look.worn.contains(&i.id));
+            list_choice(p, theme, name, "None", empty).observe(
+                move |_: On<Activate>,
+                      mut look: ResMut<PlayerLook>,
+                      mut page: ResMut<Page>,
+                      wardrobe: Res<Wardrobe>| {
+                    wardrobe.take_off(&mut look.0, Some(place));
+                    page.set_changed();
+                },
+            );
+            for item in here() {
+                let id = item.id;
+                let worn = look.worn.contains(&id);
+                list_choice(p, theme, &format!("wear {id}"), &item.label, worn).observe(
+                    move |_: On<Activate>,
+                          mut look: ResMut<PlayerLook>,
+                          mut page: ResMut<Page>,
+                          wardrobe: Res<Wardrobe>| {
+                        wardrobe.put_on(&mut look.0, id);
+                        page.set_changed();
+                    },
+                );
+            }
+        });
     }
 }
 

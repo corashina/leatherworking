@@ -158,7 +158,7 @@ impl BodyData {
             };
             (name, target)
         });
-        Self {
+        let mut data = Self {
             points: blob
                 .f32s(h.position, h.points * 3)
                 .as_chunks()
@@ -180,7 +180,41 @@ impl BodyData {
             meshes: meshes.collect(),
             targets: targets.collect(),
             head_picture: h.head_picture,
+        };
+        data.add_glove();
+        data
+    }
+
+    /// A glove is the skin of the hands. Its mesh is not in the file.
+    fn add_glove(&mut self) {
+        let head = |name: &str| self.bone_head(&self.points, self.bone(name));
+        let wrist = head("wrist.L");
+        let arm = (wrist - head("lowerarm02.L")).normalize();
+        let body = &self.meshes["body"];
+        let mut glove =
+            Polygons { sides: vec![], corner: vec![], corner_uv: vec![], hides: vec![] };
+        let mut at = 0;
+        for (face, &sides) in body.sides.iter().enumerate() {
+            let corners = at..at + usize::from(sides);
+            at = corners.end;
+            // The distance from the wrist to the fingers. In the start shape, the arms are far
+            // from the body.
+            let far = body.corner[corners.clone()].iter().map(|&p| {
+                let p = self.points[usize::from(p)];
+                (Vec3::new(p.x.abs(), p.y, p.z) - wrist).dot(arm)
+                    - if p.x.abs() < 36.0 { 1000.0 } else { 0.0 }
+            });
+            let far = far.fold(f32::MAX, f32::min);
+            if far > -4.6 {
+                glove.sides.push(sides);
+                glove.corner.extend(&body.corner[corners.clone()]);
+                glove.corner_uv.extend(&body.corner_uv[corners]);
+            }
+            if far > -3.6 {
+                glove.hides.push(face as u16);
+            }
         }
+        self.meshes.insert("glove".into(), glove);
     }
 
     /// The head of a bone in `points`.
@@ -190,6 +224,13 @@ impl BodyData {
 
     pub fn bone_tail(&self, points: &[Vec3], bone: usize) -> Vec3 {
         points[self.mesh_points + self.bones.len() + bone]
+    }
+
+    /// The bones of the arms and the hands.
+    pub fn arm_bones(&self) -> Vec<u16> {
+        let names = ["upperarm", "lowerarm", "wrist", "finger"];
+        let on_arm = |name: &str| names.iter().any(|n| name.starts_with(n));
+        (0..self.bones.len()).filter(|&b| on_arm(&self.bones[b].name)).map(|b| b as u16).collect()
     }
 
     pub fn bone(&self, name: &str) -> usize {

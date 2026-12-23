@@ -1,15 +1,23 @@
 //! Shows the character for tests. This is not the screen of the game.
 //!
 //! `cargo run -p character --example view -- <pictures.json>` writes pictures and stops.
-//! The file has a list of {file, look, from, to, size}. `from` and `to` are camera places in cm.
+//! The file has a list of {file, look, worn, from, to, size}. `from` and `to` are camera places in cm.
+//! `worn` is a list of [item, leather].
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use bevy::camera::RenderTarget;
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+use character::worn::{MadeItem, WornItems};
 use character::{Character, CharacterPlugin, Look};
+use craft::ItemWork;
+use craft::robot::{Player, finish};
 use serde::Deserialize;
 
 #[derive(Deserialize, Clone)]
@@ -17,6 +25,8 @@ struct Picture {
     file: String,
     #[serde(default)]
     look: Look,
+    #[serde(default)]
+    worn: Vec<(String, String)>,
     from: [f32; 3],
     to: [f32; 3],
     size: [u32; 2],
@@ -31,6 +41,16 @@ struct Jobs {
     wait: u32,
     busy: bool,
     target: Handle<Image>,
+    made: HashMap<(String, String), Arc<MadeItem>>,
+}
+
+/// Not the layer of the bench, so the table is not in the pictures.
+const LAYER: RenderLayers = RenderLayers::layer(5);
+
+fn make((item, leather): &(String, String)) -> Arc<MadeItem> {
+    let mut work = ItemWork::start(item, leather, "AB").expect("the item and the leather exist");
+    finish(&mut work, &Player::PERFECT);
+    Arc::new(MadeItem::new(&work))
 }
 
 fn main() {
@@ -49,14 +69,15 @@ fn main() {
                 .disable::<WinitPlugin>(),
         )
         .add_plugins(bevy::app::ScheduleRunnerPlugin::default())
-        .add_plugins(CharacterPlugin)
+        .add_plugins((leather_core::ecs::ContractPlugin, craft::ecs::CraftPlugin))
+        .add_plugins((leather_render::LeatherRenderPlugin, CharacterPlugin))
         .insert_resource(ClearColor(Color::srgb(0.32, 0.29, 0.26)))
         .insert_resource(GlobalAmbientLight {
             brightness: 420.0,
             color: Color::srgb(0.86, 0.90, 1.0),
             ..default()
         })
-        .insert_resource(Jobs { list, wait: 0, busy: false, target: default() })
+        .insert_resource(Jobs { list, wait: 0, busy: false, target: default(), made: default() })
         .add_systems(Startup, scene)
         .add_systems(Update, work)
         .run();
@@ -67,7 +88,7 @@ fn scene(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.spawn(Character::default());
+    commands.spawn((Character::default(), LAYER));
     commands.spawn((
         Mesh3d(meshes.add(Cylinder::new(48.0, 3.0))),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -76,6 +97,7 @@ fn scene(
             ..default()
         })),
         Transform::from_xyz(0.0, -1.5, 0.0),
+        LAYER,
     ));
     let light = |illuminance, color, from: Vec3, shadow| {
         (
@@ -87,6 +109,7 @@ fn scene(
                 ..default()
             }
             .build(),
+            LAYER,
         )
     };
     commands.spawn(light(7_500.0, Color::srgb(1.0, 0.95, 0.88), Vec3::new(-3.0, 4.0, 5.0), true));
@@ -99,7 +122,7 @@ fn work(
     time: Res<Time>,
     mut jobs: ResMut<Jobs>,
     mut images: ResMut<Assets<Image>>,
-    mut character: Single<(&mut Character, &mut Transform)>,
+    mut character: Single<(Entity, &mut Character, &mut Transform)>,
     camera: Query<Entity, With<Camera3d>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -111,8 +134,14 @@ fn work(
         return;
     };
     if jobs.wait == 0 {
-        character.0.0 = job.look.clone();
-        *character.1 = Transform::from_rotation(Quat::from_rotation_y(job.turn.to_radians()));
+        character.1.0 = job.look.clone();
+        let made = job
+            .worn
+            .iter()
+            .map(|w| jobs.made.entry(w.clone()).or_insert_with(|| make(w)).clone())
+            .collect();
+        commands.entity(character.0).insert(WornItems(made));
+        *character.2 = Transform::from_rotation(Quat::from_rotation_y(job.turn.to_radians()));
         camera.iter().for_each(|c| commands.entity(c).despawn());
         let target = Image::new_target_texture(
             job.size[0],
@@ -123,6 +152,7 @@ fn work(
         jobs.target = images.add(target);
         commands.spawn((
             Camera3d::default(),
+            LAYER,
             RenderTarget::Image(jobs.target.clone().into()),
             Projection::Perspective(PerspectiveProjection {
                 fov: 0.42,
@@ -134,7 +164,8 @@ fn work(
         ));
     }
     if jobs.wait < 11 || time.elapsed_secs() > 6.0 {
-        jobs.wait += 1;
+        jobs.wait +=
+            if time.elapsed_secs() > 6.0 && jobs.wait > 5 { 12 - jobs.wait.min(11) } else { 1 };
     }
     // The shaders and the pose need some frames.
     if jobs.wait == 12 {

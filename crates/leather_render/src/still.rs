@@ -6,6 +6,7 @@ use bevy::render::storage::ShaderBuffer;
 use leather_core::ecs::BenchSet;
 
 use crate::arrange::Drawings;
+use crate::hair::Strand;
 use crate::hardware::Stock;
 use crate::material::LeatherMaterial;
 use crate::pieces::{Shared, all_stitches, leather_material, shape};
@@ -31,6 +32,7 @@ pub struct StillItem(pub Drawings);
 fn draw(
     mut commands: Commands,
     shared: Option<Res<Shared>>,
+    strand: Res<Strand>,
     mut stock: ResMut<Stock>,
     items: Query<(Entity, &StillItem, &Transform, Option<&RenderLayers>), Changed<StillItem>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -63,6 +65,9 @@ fn draw(
                     stitch_place(view.thickness_mm),
                     layers.clone(),
                 ));
+            }
+            for hair in strand.still(drawings, &mut meshes) {
+                item.spawn((hair, layers.clone()));
             }
             for part in &drawings.fitted {
                 for model in stock.models(part, &mut meshes) {
