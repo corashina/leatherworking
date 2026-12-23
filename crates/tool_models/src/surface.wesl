@@ -10,7 +10,7 @@ import bevy_pbr::{
     },
 };
 import tool_models::pattern::{
-    SurfaceParams, Look, Wood, surface, facing, METAL, FIBRE_TINT, FIBRE_ROUGH, SCRATCH_DEEP,
+    SurfaceParams, Look, Wood, surface, facing, METAL, WOOD, FIBRE_TINT, FIBRE_ROUGH, SCRATCH_DEEP,
     grain_direction, height, look, scratch_slope, seen, wood_finish,
 };
 import tool_models::wood_maps::{TOP_SIZE, FINE_SIZE, FINE_STEEP};
@@ -114,6 +114,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     pbr.N = normalize(turn * bent);
     pbr.material.base_color = vec4(clamp(o.color, vec3(0.0), vec3(1.0)), 1.0);
+    // Old wood is dry. It shines less, so the bench keeps its brown in the light of the window.
+    if surface.kind == WOOD {
+        pbr.material.reflectance = vec3(max(0.5 - 0.6 * surface.age, 0.1));
+    }
     var alpha_out = 1.0;
     if surface.point.w > 0.0 { alpha_out = solid(in.world_position.xyz, to_world); }
     // A bent surface inside one pixel shines like a rougher one. This stops flicker on thin edges.

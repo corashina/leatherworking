@@ -6,10 +6,13 @@
 //!    open. It can start at the result, and it goes back to the result.
 //! 3. For the shelf, fill `ShelfModels` with the items of `WantedItems`, and give the bench camera
 //!    the layer `SHELF_LAYER` while `Place::Shelf` is open.
+//! 4. `RoomTour` shows the full room behind the screens that have no 3D things, for example the
+//!    choice of the item. The camera moves slowly. `RoomTour(false)` stops it.
 //!
-//! At the bench, this crate changes no light and no camera. The room is a picture that is already
-//! out of focus, so it costs almost no time. `tools/room` makes this picture.
+//! At the bench, this crate changes no light and no camera. The light of the room is in files, so
+//! the room costs little time. `tools/room3d` makes these files.
 
+mod air;
 mod lamp;
 mod notes;
 mod orbit;
@@ -19,7 +22,6 @@ mod room;
 mod shelf;
 mod shelf_screen;
 mod small_photo;
-mod walls;
 
 use bevy::prelude::*;
 use game_ui::GameUiSet;
@@ -27,6 +29,7 @@ use game_ui::view::Stages;
 use leather_core::ecs::BenchSet;
 use tool_models::shape::Shape;
 
+pub use orbit::RoomTour;
 pub use photo::PhotoLook;
 pub use room::RoomLight;
 pub use shelf::{SHELF_LAYER, ShelfModels, WantedItems};
@@ -44,9 +47,12 @@ pub struct WorkshopPlugin;
 
 impl Plugin for WorkshopPlugin {
     fn build(&self, app: &mut App) {
+        room::add_room(app);
+        air::add_air(app);
         app.init_resource::<RoomLight>()
             .init_resource::<PhotoLook>()
             .init_resource::<orbit::Orbit>()
+            .init_resource::<RoomTour>()
             .init_resource::<lamp::Away>()
             .init_resource::<ShelfModels>()
             .init_resource::<WantedItems>()
@@ -55,17 +61,20 @@ impl Plugin for WorkshopPlugin {
             .init_resource::<ItemPhoto>()
             .add_message::<photo::SaveNow>()
             .add_message::<NewSmallPhoto>()
-            .add_systems(Startup, (room::spawn, lamp::spawn))
+            .add_systems(Startup, ((room::spawn, air::spawn).chain(), lamp::spawn))
             .add_systems(
                 Update,
                 (
                     (
                         orbit::turn,
+                        orbit::tour,
                         photo::focus,
                         photo::set_light,
                         lamp::move_away,
                         lamp::hide,
                         room::set_light,
+                        air::set_light,
+                        air::enter,
                         small_photo::take,
                     )
                         .chain()
@@ -88,6 +97,7 @@ impl Plugin for WorkshopPlugin {
                         .after(BenchSet::Input),
                 ),
             );
-        app.world_mut().get_resource_or_init::<Stages>().shelf_scene = true;
+        let mut stages = app.world_mut().get_resource_or_init::<Stages>();
+        (stages.shelf_scene, stages.room_scene) = (true, true);
     }
 }

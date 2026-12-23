@@ -54,6 +54,12 @@ const SHOTS: &[(&str, Show)] = &[
     ("left", Show::Bench([24.0, 9.0, 6.0], [0.0, 3.0, 0.0])),
     ("right", Show::Bench([-24.0, 9.0, 8.0], [0.0, 4.0, 0.0])),
     ("front", Show::Bench([-4.0, 9.0, -24.0], [0.0, 3.0, 0.0])),
+    // The full room.
+    ("room", Show::Bench([25.0, 58.0, 150.0], [-10.0, 32.0, -230.0])),
+    ("room_left", Show::Bench([140.0, 55.0, 90.0], [-240.0, 25.0, -90.0])),
+    ("room_right", Show::Bench([-130.0, 50.0, 100.0], [220.0, 5.0, -160.0])),
+    ("room_front", Show::Bench([30.0, 60.0, -110.0], [20.0, 20.0, 300.0])),
+    ("room_sun", Show::Bench([95.0, 40.0, 40.0], [-120.0, 70.0, -230.0])),
     ("result_fob", Show::Result("key_fob")),
     ("result_holder", Show::Result("card_holder")),
     ("result_belt", Show::Result("belt")),
