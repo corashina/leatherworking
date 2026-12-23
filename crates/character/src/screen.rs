@@ -8,11 +8,12 @@
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, SliderValue, ValueChange};
-use game_ui::screens::place_buttons;
+use game_ui::screens::{EDGE, place_buttons};
 use game_ui::scroll::scroll_column;
 use game_ui::view::Stages;
 use game_ui::widgets::{
-    ButtonLook, FocusKey, button, color_choice, column, list_choice, slider, wrapped_row,
+    ButtonLook, FocusKey, button, color_choice, column, dark_panel, list_choice, paper_sheet,
+    slider, wrapped_row,
 };
 use game_ui::{GameUiSet, Place, ScreenRoot, TextStyle, Theme};
 
@@ -137,38 +138,37 @@ fn build(
     if !(state.is_added() || page.is_changed() || new_items) {
         return;
     }
-    let sheet = BackgroundColor(theme.palette.sheet);
     commands.entity(root).despawn_children().with_children(|p| {
         let top = Node {
             position_type: PositionType::Absolute,
-            left: px(theme.gap * 2.0),
-            top: px(theme.gap * 2.0),
-            right: px(PANEL_PX + theme.gap),
+            left: px(0),
+            top: px(0),
+            right: px(PANEL_PX),
             ..default()
         };
         p.spawn((top, Cover::Top, Pickable::IGNORE))
             .with_children(|p| place_buttons(p, &theme, &stages, Place::Character));
         let bottom = Node {
             position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(PANEL_PX),
-            bottom: px(0),
-            padding: UiRect::axes(px(theme.gap * 2.0), px(theme.gap)),
+            left: px(EDGE),
+            right: px(PANEL_PX + EDGE),
+            bottom: px(EDGE),
+            padding: UiRect::axes(px(26), px(18)),
             ..column(theme.gap * 0.5)
         };
-        p.spawn((bottom, Cover::Bottom, sheet))
+        p.spawn((paper_sheet(bottom), Cover::Bottom))
             .with_children(|p| poses(p, &theme, look.0.pose, view.turn));
         let side = Node {
             position_type: PositionType::Absolute,
-            right: px(0),
-            width: px(PANEL_PX),
-            height: percent(100),
-            padding: UiRect::all(px(theme.gap * 2.0)),
-            border: UiRect::left(px(1)),
+            right: px(EDGE),
+            top: px(EDGE),
+            bottom: px(EDGE),
+            width: px(PANEL_PX - EDGE),
+            padding: UiRect::axes(px(28), px(26)),
             ..column(theme.gap)
         };
-        p.spawn((side, sheet, BorderColor::all(theme.palette.line))).with_children(|p| {
-            p.spawn(theme.text(TextStyle::Title, "Character"));
+        p.spawn(dark_panel(side)).with_children(|p| {
+            p.spawn(theme.light_text(TextStyle::Title, "Character"));
             p.spawn(Node { flex_shrink: 0.0, ..wrapped_row(theme.gap * 0.5) }).with_children(|p| {
                 for (tab, name) in Tab::ALL {
                     list_choice(p, &theme, "tab", name, tab == page.0).observe(
@@ -181,19 +181,24 @@ fn build(
                     );
                 }
             });
-            scroll_column(
-                p,
-                &theme,
-                &format!("character {:?}", page.0),
-                theme.gap,
-                |p| match page.0 {
-                    Tab::Hair => hair(p, &theme, &look.0),
-                    Tab::Colors => colors(p, &theme, &look.0.colors),
-                    Tab::Clothes => clothes(p, &theme, &look.0.outfit),
-                    Tab::Leather => leather(p, &theme, &look.0, &wardrobe),
-                    tab => shapes(p, &theme, &look.0.values, tab),
-                },
-            );
+            let sheet = Node {
+                min_height: px(0),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                padding: UiRect::axes(px(20), px(18)),
+                ..column(0.0)
+            };
+            p.spawn(paper_sheet(sheet)).with_children(|p| {
+                scroll_column(p, &theme, &format!("character {:?}", page.0), theme.gap, |p| {
+                    match page.0 {
+                        Tab::Hair => hair(p, &theme, &look.0),
+                        Tab::Colors => colors(p, &theme, &look.0.colors),
+                        Tab::Clothes => clothes(p, &theme, &look.0.outfit),
+                        Tab::Leather => leather(p, &theme, &look.0, &wardrobe),
+                        tab => shapes(p, &theme, &look.0.values, tab),
+                    }
+                });
+            });
         });
     });
 }

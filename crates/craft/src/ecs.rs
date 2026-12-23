@@ -32,11 +32,34 @@ pub struct Bench(pub ItemWork);
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HeldTool(pub Option<String>);
 
-/// Adds the messages and `HeldTool`.
+/// The tool that the player selected. `app` writes it.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Picked {
+    /// `false`: the game gives the correct tool in each step.
+    pub on: bool,
+    pub tool: Option<String>,
+}
+
+impl Picked {
+    /// The tool in the hand, when a step needs `correct`. A step without a tool needs a free hand.
+    pub fn in_hand<'a>(&'a self, correct: Option<&'a str>) -> Option<&'a str> {
+        if self.on { correct.and(self.tool.as_deref()) } else { correct }
+    }
+}
+
+/// The player pressed on the leather without the correct tool. `bench` sends it.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WrongTool;
+
+/// Adds the messages, `HeldTool` and `Picked`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<HeldTool>().add_message::<CraftInput>().add_message::<CraftOutput>();
+        app.init_resource::<HeldTool>()
+            .init_resource::<Picked>()
+            .add_message::<CraftInput>()
+            .add_message::<CraftOutput>()
+            .add_message::<WrongTool>();
     }
 }

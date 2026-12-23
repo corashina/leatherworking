@@ -3,9 +3,8 @@
 use super::*;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
-    p.spawn(sheet(&v.theme, 420.0, auto())).with_children(|p| {
-        panel_top(p, v, "Menu", Panel::Menu);
-        p.spawn(v.theme.soft_text(TextStyle::Body, "Your work is saved after each action."));
+    panel(p, v, "Menu", Panel::Menu, (430.0, auto()), |p| {
+        p.spawn(v.theme.text(TextStyle::Body, "Your work is saved after each action."));
         let mut entry = |name: &str, control: Do| {
             button(p, &v.theme, ButtonLook::Normal, name).insert(control);
         };

@@ -8,24 +8,36 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui::{InteractionDisabled, Pressed};
+use bevy::ui::{InteractionDisabled, Pressed, UiTransform, Val2};
 use bevy::ui_widgets::{
     Button, Slider, SliderPrecision, SliderRange, SliderStep, SliderThumb, SliderValue, TrackClick,
 };
 
-use crate::theme::{TextStyle, Theme, Weight};
+use crate::skin::{Ground, Hide, Light, Skin};
+use crate::theme::{BLACK, TextStyle, Theme, Weight};
 
 /// How a button looks.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonLook {
-    /// The one main action on a screen.
+    /// The one main action on a screen: red leather with stitches.
     Main,
+    /// Tan leather.
     Normal,
-    /// A large area with a picture and text. See `Selected`.
+    /// The current value in a list: dark leather with stitches.
+    Chosen,
+    /// A paper card with a picture and text. See `Selected`.
     Card,
+    /// A piece of tan leather with your own content, for example a level.
+    Patch,
+    /// The place of a patch that is not there yet, for example a locked level.
+    Hole,
+    /// A place on tan leather. Only the mouse makes it visible.
+    Pocket,
+    /// The pocket of the tool in the hand.
+    InHand,
 }
 
-/// The selected card in a group. It has a thicker line.
+/// The selected card in a group. It has a coloured line.
 #[derive(Component)]
 pub struct Selected;
 
@@ -37,6 +49,76 @@ pub struct FocusKey(pub String);
 /// The text of a button changes colour with the button.
 #[derive(Component)]
 pub(crate) struct ButtonText;
+
+/// A soft shadow. `height` is the distance from the thing below, in px.
+pub fn shadow(height: f32) -> BoxShadow {
+    let style = |alpha: f32, y: f32, blur: f32| ShadowStyle {
+        color: BLACK.with_alpha(alpha),
+        x_offset: px(0),
+        y_offset: px(y),
+        spread_radius: px(0),
+        blur_radius: px(blur),
+    };
+    BoxShadow(vec![style(0.50, height, height * 2.2), style(0.55, 1.5, 3.0)])
+}
+
+/// A large piece of dark leather with a seam. Use `Theme::light_text` on it.
+pub fn dark_panel(node: Node) -> impl Bundle {
+    let border_radius = if node.border_radius == BorderRadius::DEFAULT {
+        BorderRadius::all(px(24))
+    } else {
+        node.border_radius
+    };
+    (Node { border_radius, ..node }, Skin::sewn(Hide::Dark, 11), shadow(10.0))
+}
+
+/// A sheet of paper. Use `Theme::text` on it.
+pub fn paper_sheet(node: Node) -> impl Bundle {
+    let border_radius = if node.border_radius == BorderRadius::DEFAULT {
+        BorderRadius::all(px(6))
+    } else {
+        node.border_radius
+    };
+    (Node { border_radius, ..node }, Skin::PAPER, shadow(6.0))
+}
+
+/// A brass rivet in a corner of its parent. `left` and `top` are the free distances.
+pub fn rivet(left: Val, right: Val, top: Val, bottom: Val) -> impl Bundle {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        left,
+        right,
+        top,
+        bottom,
+        width: px(12),
+        height: px(12),
+        border_radius: BorderRadius::MAX,
+        ..default()
+    };
+    (node, Skin::Rivet, shadow(1.0), Pickable::IGNORE)
+}
+
+/// One star. Put the goal in words beside it.
+pub fn star(size: f32, earned: bool, on: Ground) -> impl Bundle {
+    let node = Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() };
+    (node, Skin::Star { earned, on }, Pickable::IGNORE)
+}
+
+/// A coin and the number of coins, on dark leather.
+pub fn coins(parent: &mut ChildSpawnerCommands, theme: &Theme, number: u32) {
+    let node = Node { flex_shrink: 0.0, margin: UiRect::left(px(14)), ..row(9.0) };
+    parent.spawn(node).with_children(|p| {
+        let coin = Node {
+            width: px(26),
+            height: px(26),
+            border_radius: BorderRadius::MAX,
+            flex_shrink: 0.0,
+            ..default()
+        };
+        p.spawn((coin, Skin::Coin, shadow(2.0)));
+        p.spawn(theme.light_text(TextStyle::Heading, format!("{number} coins")));
+    });
+}
 
 pub fn column(gap: f32) -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(gap), ..default() }
@@ -59,12 +141,11 @@ pub fn button<'a>(
     label: &str,
 ) -> EntityCommands<'a> {
     let mut entity = parent.spawn((
-        button_base(theme, look, label),
+        button_base(look, label),
         Node {
             min_height: px(theme.button_height),
-            padding: UiRect::axes(px(18), px(8)),
-            border: UiRect::all(px(theme.stroke)),
-            border_radius: BorderRadius::all(px(theme.radius)),
+            padding: UiRect::axes(px(20), px(8)),
+            border_radius: BorderRadius::all(px(11)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             flex_shrink: 0.0,
@@ -72,7 +153,7 @@ pub fn button<'a>(
         },
     ));
     entity.with_child((
-        theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.ink, label),
+        theme.text_in(TextStyle::Name, Weight::Bold, text_color(theme, look, false), label),
         // In a column, a long name continues on the next line.
         TextLayout { justify: Justify::Center, ..default() },
         ButtonText,
@@ -81,7 +162,7 @@ pub fn button<'a>(
     entity
 }
 
-/// One button for each value of a list. The current one is filled, so colour is not the only sign.
+/// One button for each value of a list. The current one has stitches, so colour is not the only sign.
 /// `key` makes the focus key different from equal labels in other lists.
 pub fn list_choice<'a>(
     parent: &'a mut ChildSpawnerCommands,
@@ -90,7 +171,7 @@ pub fn list_choice<'a>(
     label: &str,
     current: bool,
 ) -> EntityCommands<'a> {
-    let look = if current { ButtonLook::Main } else { ButtonLook::Normal };
+    let look = if current { ButtonLook::Chosen } else { ButtonLook::Normal };
     let mut entity = button(parent, theme, look, label);
     entity.insert(FocusKey(format!("{key} {label}")));
     if current {
@@ -99,7 +180,7 @@ pub fn list_choice<'a>(
     entity
 }
 
-/// A square of one colour. The current one has a thicker line. `label` is the name of the colour,
+/// A square of one colour. The current one has a red line. `label` is the name of the colour,
 /// for a screen reader. Show the name of the current colour near the squares.
 pub fn color_choice<'a>(
     parent: &'a mut ChildSpawnerCommands,
@@ -113,12 +194,17 @@ pub fn color_choice<'a>(
         width: px(theme.button_height),
         height: px(theme.button_height),
         flex_shrink: 0.0,
-        padding: UiRect::all(px(5)),
+        padding: UiRect::all(px(6)),
         ..default()
     };
     let mut entity = card(parent, theme, label, current, node, |p| {
         p.spawn((
-            Node { width: percent(100), height: percent(100), ..default() },
+            Node {
+                width: percent(100),
+                height: percent(100),
+                border_radius: BorderRadius::all(px(4)),
+                ..default()
+            },
             BackgroundColor(color),
             Pickable::IGNORE,
         ));
@@ -127,7 +213,7 @@ pub fn color_choice<'a>(
     entity
 }
 
-/// A button with your own content. `node` gives its layout. `label` is for a screen reader.
+/// A paper card with your own content. `node` gives its layout. `label` is for a screen reader.
 pub fn card<'a>(
     parent: &'a mut ChildSpawnerCommands,
     theme: &Theme,
@@ -136,14 +222,23 @@ pub fn card<'a>(
     node: Node,
     content: impl FnOnce(&mut ChildSpawnerCommands),
 ) -> EntityCommands<'a> {
-    let mut entity = parent.spawn((
-        button_base(theme, ButtonLook::Card, label),
-        Node {
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(theme.radius)),
-            ..node
-        },
-    ));
+    let node = Node { border_radius: BorderRadius::all(px(theme.radius)), ..node };
+    own_button(parent, ButtonLook::Card, label, selected, node, content)
+}
+
+/// A button with your own content and shape.
+pub fn own_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    look: ButtonLook,
+    label: &str,
+    selected: bool,
+    node: Node,
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) -> EntityCommands<'a> {
+    let mut entity = parent.spawn((button_base(look, label), node));
+    if matches!(look, ButtonLook::Pocket | ButtonLook::Hole) {
+        entity.remove::<BoxShadow>();
+    }
     if selected {
         entity.insert(Selected);
     }
@@ -151,21 +246,45 @@ pub fn card<'a>(
     entity
 }
 
-fn button_base(theme: &Theme, look: ButtonLook, label: &str) -> impl Bundle + use<> {
+fn button_base(look: ButtonLook, label: &str) -> impl Bundle + use<> {
     (
         Button,
         look,
+        skin_of(look, Light::Rest, false),
+        shadow(4.0),
         Hovered::default(),
         TabIndex(0),
         FocusKey(label.into()),
         AccessibleLabel::new(label),
-        BackgroundColor(theme.palette.sheet),
-        BorderColor::all(theme.palette.ink),
-        Outline { width: px(3), offset: px(2), color: Color::NONE },
+        Outline { width: px(3), offset: px(3), color: Color::NONE },
     )
 }
 
-/// A picture, or an empty frame when there is no picture.
+fn skin_of(look: ButtonLook, light: Light, selected: bool) -> Skin {
+    match look {
+        ButtonLook::Main => Skin::sewn(Hide::Red, 6),
+        ButtonLook::Chosen => Skin::sewn(Hide::Dark, 5),
+        ButtonLook::Pocket if light == Light::Rest => Skin::Bare,
+        ButtonLook::Normal | ButtonLook::Pocket => Skin::leather(Hide::Tan),
+        ButtonLook::Patch => Skin::sewn(Hide::Tan, 5),
+        ButtonLook::InHand => Skin::leather(Hide::Red),
+        ButtonLook::Card => Skin::PAPER,
+        ButtonLook::Hole => Skin::Socket { on: Ground::Dark },
+    }
+    .in_light(light)
+    .select(selected && matches!(look, ButtonLook::Card | ButtonLook::Patch))
+}
+
+fn text_color(theme: &Theme, look: ButtonLook, disabled: bool) -> Color {
+    let p = &theme.palette;
+    match look {
+        ButtonLook::Main | ButtonLook::Chosen | ButtonLook::InHand => p.cream,
+        _ if disabled => p.ink.with_alpha(0.75),
+        _ => p.ink,
+    }
+}
+
+/// A picture, or an empty place when there is no picture.
 pub fn picture(
     theme: &Theme,
     image: Option<&Handle<Image>>,
@@ -173,7 +292,13 @@ pub fn picture(
     height: Val,
 ) -> impl Bundle {
     (
-        Node { width, height, flex_shrink: 0.0, ..default() },
+        Node {
+            width,
+            height,
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(px(theme.radius - 2.0)),
+            ..default()
+        },
         ImageNode {
             image: image.cloned().unwrap_or_default(),
             color: if image.is_some() { Color::WHITE } else { theme.palette.hover },
@@ -183,22 +308,20 @@ pub fn picture(
     )
 }
 
-/// A bar that shows a value from 0 to 100. Put the number beside it.
-pub fn bar(parent: &mut ChildSpawnerCommands, theme: &Theme, value: u8, marked: bool) {
-    let color = if marked { theme.palette.mark } else { theme.palette.ink };
-    parent
-        .spawn((
-            Node { width: percent(100), height: px(9), border: UiRect::all(px(1.5)), ..default() },
-            BorderColor::all(theme.palette.ink),
-        ))
-        .with_child((
-            Node { width: percent(value.min(100)), height: percent(100), ..default() },
-            BackgroundColor(color),
-        ));
+/// A row of 20 stitches that shows a value from 0 to 100. Put the number beside it.
+/// `weak` marks the part to practise.
+pub fn bar(parent: &mut ChildSpawnerCommands, on: Ground, value: u8, weak: bool) {
+    let row = match Skin::row(value.into(), 100, 20, on) {
+        Skin::Row { all, done, on, .. } => Skin::Row { all, done, on, weak },
+        other => other,
+    };
+    let node =
+        Node { flex_grow: 1.0, min_width: px(120), height: px(18), flex_shrink: 0.0, ..default() };
+    parent.spawn((node, row, Pickable::IGNORE));
 }
 
 /// A red disc with a number. The same number is on the leather and in the text.
-/// 0 is the good part: a white disc with a dark dot.
+/// 0 is the good part: a light disc with a dark dot.
 pub fn number<'a>(
     parent: &'a mut ChildSpawnerCommands,
     theme: &Theme,
@@ -245,7 +368,7 @@ pub const NUMBER_PX: f32 = 26.0;
 #[derive(Component)]
 pub(crate) struct SliderFill;
 
-pub(crate) const THUMB_PX: f32 = 22.0;
+pub(crate) const THUMB_PX: f32 = 24.0;
 
 /// A slider. Observe `ValueChange<f32>` on the result, and insert a new `SliderValue` there.
 /// `label` is for a screen reader and for the focus.
@@ -279,14 +402,20 @@ pub fn slider<'a>(
     ));
     entity.with_children(|p| {
         p.spawn((
-            Node { width: percent(100), height: px(6), border: UiRect::all(px(1.5)), ..default() },
-            BorderColor::all(theme.palette.ink),
+            Node {
+                width: percent(100),
+                height: px(10),
+                padding: UiRect::all(px(2)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            Skin::Socket { on: Ground::Paper },
             Pickable::IGNORE,
         ))
         .with_child((
             SliderFill,
-            Node { height: percent(100), ..default() },
-            BackgroundColor(theme.palette.ink),
+            Node { height: percent(100), border_radius: BorderRadius::MAX, ..default() },
+            BackgroundColor(theme.palette.mark),
         ));
         // The thumb moves inside a lane that is shorter than the track by one thumb.
         p.spawn((
@@ -305,12 +434,11 @@ pub fn slider<'a>(
                 position_type: PositionType::Absolute,
                 width: px(THUMB_PX),
                 height: px(THUMB_PX),
-                border: UiRect::all(px(theme.stroke)),
                 border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(theme.palette.sheet),
-            BorderColor::all(theme.palette.ink),
+            Skin::Rivet,
+            shadow(2.0),
         ));
     });
     entity
@@ -339,9 +467,8 @@ type ButtonState<'a> = (
     Has<Pressed>,
     Has<Selected>,
     Has<InteractionDisabled>,
-    &'a mut BackgroundColor,
-    &'a mut BorderColor,
-    &'a mut Node,
+    &'a mut Skin,
+    &'a mut UiTransform,
     &'a Children,
 );
 
@@ -350,40 +477,24 @@ pub(crate) fn paint_buttons(
     mut buttons: Query<ButtonState, With<Button>>,
     mut texts: Query<&mut TextColor, With<ButtonText>>,
 ) {
-    let p = &theme.palette;
-    for (look, hovered, pressed, selected, disabled, mut back, mut line, mut node, children) in
-        &mut buttons
+    for (look, hovered, pressed, selected, disabled, mut skin, mut place, children) in &mut buttons
     {
-        let active = !disabled && (hovered.get() || pressed);
-        let (back_color, text) = match look {
-            _ if disabled => (p.sheet, p.soft_ink),
-            ButtonLook::Main if active => (p.soft_ink, p.sheet),
-            ButtonLook::Main => (p.ink, p.sheet),
-            _ if active => (p.hover, p.ink),
-            _ => (p.sheet, p.ink),
+        let light = match () {
+            () if disabled => Light::Off,
+            () if pressed => Light::Pressed,
+            () if hovered.get() => Light::Lit,
+            () => Light::Rest,
         };
-        back.set_if_neq(BackgroundColor(back_color));
-        line.set_if_neq(BorderColor::all(if disabled { p.line } else { p.ink }));
-        if *look == ButtonLook::Card {
-            // The padding becomes smaller by the same amount, so the content does not move.
-            let border = if selected { 3.0 } else { 1.0 };
-            if let Val::Px(old) = node.border.left
-                && old != border
-            {
-                node.border = UiRect::all(px(border));
-                let padding = &mut node.padding;
-                for side in
-                    [&mut padding.left, &mut padding.right, &mut padding.top, &mut padding.bottom]
-                {
-                    if let Val::Px(side) = side {
-                        *side += old - border;
-                    }
-                }
-            }
+        skin.set_if_neq(skin_of(*look, light, selected));
+        // The leather goes down below the finger.
+        let down = if light == Light::Pressed { 1.5 } else { 0.0 };
+        let wanted = Val2::px(0.0, down);
+        if place.translation != wanted {
+            place.translation = wanted;
         }
         for child in children {
             if let Ok(mut color) = texts.get_mut(*child) {
-                color.set_if_neq(TextColor(text));
+                color.set_if_neq(TextColor(text_color(&theme, *look, disabled)));
             }
         }
     }
@@ -398,7 +509,7 @@ pub(crate) fn paint_focus(
 ) {
     for (entity, mut outline) in &mut outlines {
         let on = visible.0 && focus.get() == Some(entity);
-        let color = if on { theme.palette.mark } else { Color::NONE };
+        let color = if on { theme.palette.gold } else { Color::NONE };
         if outline.color != color {
             outline.color = color;
         }

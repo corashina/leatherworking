@@ -41,7 +41,7 @@ pub struct ItemView {
 pub struct LeatherView {
     pub id: Id,
     pub name: String,
-    /// Short, for example `Stamp: yes. Edge: burnish.`
+    /// Short, for example `Letters show clearly. Its edge can be polished or painted.`
     pub facts: String,
     pub picture: Option<Handle<Image>>,
     /// Why the player cannot use this leather yet. `None` when it is available.
@@ -413,6 +413,10 @@ pub struct Stages {
     pub character: bool,
     /// A different crate builds the shelf as a 3D scene. It finds the root with `ScreenRoot`.
     pub shelf_scene: bool,
+    /// A different crate shows the 3D room behind the full screens. If not, they lie on wood.
+    pub room_scene: bool,
+    /// The player selects the tools, and the items are levels with stars. See `guide`.
+    pub levels: bool,
 }
 
 impl Catalog {
