@@ -48,7 +48,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             };
             let (text, shadow) = theme.light_text(TextStyle::Title, title);
             let (text, mut font, color) = text;
-            font.font_size = FontSize::Rem(2.6);
+            // Large text needs the space for the item.
+            font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
             p.spawn((text, font, color, shadow, Pickable::IGNORE));
         });
         if result.picture.is_some() {

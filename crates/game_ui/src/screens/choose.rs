@@ -335,17 +335,20 @@ fn about(p: &mut ChildSpawnerCommands, v: &Views, item: &ItemView, level: Option
     let theme = &v.theme;
     let part = |gap| Node { flex_shrink: 0.0, ..column(gap) };
     p.spawn(part(0.0)).with_children(|p| {
-        p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(
-            |p| {
-                p.spawn(Node { flex_shrink: 1.0, ..default() })
-                    .with_child(theme.text(TextStyle::Title, item.name.clone()));
-                if let Some(level) = level.filter(|_| v.stages.levels) {
-                    p.spawn(Node { flex_shrink: 0.0, ..default() }).with_child(
-                        theme.soft_text(TextStyle::Name, format!("Level {}", level.number)),
-                    );
-                }
-            },
-        );
+        let line = Node {
+            justify_content: JustifyContent::SpaceBetween,
+            flex_wrap: if v.grow() > 1.3 { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+            ..row(10.0)
+        };
+        p.spawn(line).with_children(|p| {
+            p.spawn(Node { flex_shrink: 1.0, ..default() })
+                .with_child(theme.text(TextStyle::Title, item.name.clone()));
+            if let Some(level) = level.filter(|_| v.stages.levels) {
+                p.spawn(Node { flex_shrink: 0.0, ..default() }).with_child(
+                    theme.soft_text(TextStyle::Name, format!("Level {}", level.number)),
+                );
+            }
+        });
         let line = format!("{} minutes, {} steps, {} tools", item.minutes, item.steps, item.tools);
         p.spawn(theme.text(TextStyle::Body, line));
     });

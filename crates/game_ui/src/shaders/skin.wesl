@@ -250,7 +250,8 @@ fn slanted(p: vec2<f32>, half_length: f32, radius: f32, slope: f32) -> f32 {
 // `kind.y` stitches, `kind.z` of them complete. `kind.w` is 1 when the others are open holes.
 fn stitch_row(place: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     let all = f32(max(skin.kind.y, 1u));
-    let pitch = size.x / all;
+    // A short row starts at the left.
+    let pitch = min(size.x / all, size.y * 3.2);
     let index = clamp(floor(place.x / pitch), 0.0, all - 1.0);
     let p = place - vec2<f32>((index + 0.5) * pitch, size.y * 0.5);
     let radius = min(size.y * 0.17, pitch * 0.23);

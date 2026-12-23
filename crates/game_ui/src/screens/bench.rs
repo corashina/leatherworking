@@ -10,6 +10,10 @@ use crate::view::ColorChoice;
 use crate::widgets::{color_choice, list_choice, picture, rivet};
 
 const BOARD: f32 = 540.0;
+/// The width of the colours and the letters.
+const CHOICES: f32 = 272.0;
+/// The names in the tool roll do not grow more than this, or they do not fit in their pockets.
+const POCKET_TEXT: f32 = 1.3;
 /// The strap shows this many steps at most.
 const STRAP_STEPS: usize = 16;
 const BUTTONS: f32 = 164.0;
@@ -119,8 +123,11 @@ fn strap(p: &mut ChildSpawnerCommands, v: &Views) {
 fn job(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let (step, guide) = (&v.step, &v.guide);
+    // Large text gets a wider paper, up to the parts at the two sides.
+    let side = if v.screens.is_open(Panel::Help) { HELP } else { CHOICES };
+    let free = v.canvas.0.x - 2.0 * (EDGE + side + 12.0);
     let paper = Node {
-        width: px(BOARD),
+        width: px((BOARD * v.grow()).min(free).max(BOARD)),
         margin: UiRect::top(px(-8)),
         padding: UiRect { left: px(28), right: px(28), top: px(18), bottom: px(14) },
         border_radius: BorderRadius::bottom(px(20)),
@@ -225,7 +232,7 @@ fn choices(p: &mut ChildSpawnerCommands, v: &Views) {
         position_type: PositionType::Absolute,
         left: px(EDGE),
         top: px(16),
-        width: px(272),
+        width: px(CHOICES),
         padding: UiRect::axes(px(20), px(16)),
         ..column(10.0)
     };
@@ -301,7 +308,6 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
 
 /// The tool roll: each tool stands in a pocket, with its name and its key.
 fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
     let tools = &v.guide.tools;
     if tools.is_empty() {
         return;
@@ -309,8 +315,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
     let space = (v.canvas.0.x - 2.0 * EDGE - 24.0) / tools.len() as f32;
     let wide = space.min(POCKET);
     // Large names need more height.
-    let grow = (f32::from(v.settings.text_size) / 100.0).max(1.0);
-    let pockets = POCKETS * grow;
+    let pockets = POCKETS * v.grow().min(POCKET_TEXT);
     let roll = ROLL - POCKETS + pockets;
     let bottom = |height: f32| Node {
         position_type: PositionType::Absolute,
@@ -347,7 +352,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         };
         p.spawn((strip, Skin::leather(Hide::Tan), shadow(5.0))).with_children(|p| {
             for (i, tool) in tools.iter().enumerate() {
-                pocket(p, theme, tool, wide, i > 0);
+                pocket(p, v, tool, wide, i > 0);
             }
             p.spawn((
                 Node {
@@ -413,7 +418,9 @@ fn stand(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, po
     });
 }
 
-fn pocket(p: &mut ChildSpawnerCommands, theme: &Theme, tool: &ToolSlot, wide: f32, seam: bool) {
+fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, seam: bool) {
+    let theme = &v.theme;
+    let size = v.grow().min(POCKET_TEXT) / v.grow();
     let chosen = matches!(tool.state, ToolState::InHand | ToolState::Shown);
     let space = Node {
         width: px(wide),
@@ -448,9 +455,12 @@ fn pocket(p: &mut ChildSpawnerCommands, theme: &Theme, tool: &ToolSlot, wide: f3
             let (text, mut font, color) =
                 theme.text_in(TextStyle::Small, Weight::Bold, color, tool.name.clone());
             // A long name must not make the pocket wider.
-            if tool.name.len() > 13 {
-                font.font_size = FontSize::Rem(0.9);
-            }
+            let name = match tool.name.len() {
+                0..14 => 1.0,
+                14..20 => 0.9,
+                _ => 0.82,
+            };
+            font.font_size = FontSize::Rem(name * size);
             let layout = TextLayout { justify: Justify::Center, ..default() };
             p.spawn((text, font, color, layout, Pickable::IGNORE));
             let line = match tool.state {
@@ -461,7 +471,7 @@ fn pocket(p: &mut ChildSpawnerCommands, theme: &Theme, tool: &ToolSlot, wide: f3
             };
             let (text, mut font, color) =
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
-            font.font_size = FontSize::Rem(0.87);
+            font.font_size = FontSize::Rem(0.87 * size);
             p.spawn((text, font, color, Pickable::IGNORE));
         })
         .insert((

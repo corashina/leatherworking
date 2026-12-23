@@ -94,7 +94,7 @@ impl Plugin for ViewsPlugin {
         app.init_resource::<Scores>()
             .init_resource::<Pictures>()
             .insert_resource(tool_book())
-            .add_systems(Startup, add_book_pictures)
+            .add_systems(Startup, (add_book_pictures, crate::cutouts::add_cutouts))
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
             .add_systems(
                 Update,

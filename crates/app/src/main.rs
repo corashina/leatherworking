@@ -1,6 +1,7 @@
 //! Joins the crates and starts the game.
 
 mod aim;
+mod cutouts;
 mod exercises;
 mod flow;
 mod guide;
@@ -25,6 +26,7 @@ use bevy::asset::AssetMetaCheck;
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::winit::WinitSettings;
+use game_ui::view::Stages;
 use game_ui::{Place, Screens};
 use leather_core::ecs::{BenchCamera, BenchSet, ContractPlugin, SceneReady};
 use shop::ecs::ShopPlugin;
@@ -48,6 +50,8 @@ fn main() {
         // Draw at full speed also without focus. Then `data-fps` stays correct.
         .insert_resource(WinitSettings::continuous())
         .add_plugins(GamePlugin)
+        // Most tests play the steps without the tool choice.
+        .add_systems(Startup, |mut stages: ResMut<Stages>| stages.levels = true)
         .run();
 }
 

@@ -7,19 +7,24 @@
     <meta name="claude:search" content="A 3D leatherworking game. The player selects an item and a leather, and then cuts, stamps, punches, stitches and finishes it with real tools. It has short exercises, a shelf for the finished items and a character that wears them." />
     <link rel="icon" href="data:," />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1714; color: #e8dfd3; }
-      body { font: 18px/1.5 system-ui, sans-serif; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2c1810; color: #f6e8cb; }
+      body { font: 20px/1.5 Rockwell, "Roboto Slab", Georgia, serif; }
       #view { position: fixed; inset: 0; }
       #game { display: block; outline: none; touch-action: none; }
       .message { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; }
+      .patch { max-width: 24em; padding: 12px; border-radius: 22px; background: linear-gradient(#5d3522, #47271a); box-shadow: 0 10px 24px #0008, inset 0 1px #fff2; }
+      .patch > span { display: block; padding: 20px 40px; border: 2.5px dashed #f6e8cb; border-radius: 14px; text-shadow: 0 1px 2px #0009; }
+      #loading .row { display: block; height: 5px; margin: 14px auto 4px; width: 168px; background: repeating-linear-gradient(90deg, #f6e8cb 0 14px, #0000 14px 22px); animation: sew 2.4s steps(8) infinite; }
+      @keyframes sew { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -5% 0 0); } }
+      @media (prefers-reduced-motion: reduce) { #loading .row { animation: none; } }
       [hidden], body[data-ready="true"] #loading { display: none; }
     </style>
   </head>
   <body data-ready="false">
     <div id="view"><canvas id="game" tabindex="0"></canvas></div>
-    <p id="loading" class="message">Loading</p>
-    <p id="no-webgpu" class="message" hidden>This game needs WebGPU. Use a current version of Chrome or Edge.</p>
-    <p id="load-error" class="message" hidden>The game did not load. Reload the page.</p>
+    <p id="loading" class="message"><span class="patch"><span><span id="loading-text">Loading the workshop</span><span class="row"></span></span></span></p>
+    <p id="no-webgpu" class="message" hidden><span class="patch"><span>This game needs WebGPU. Use a current version of Chrome or Edge.</span></span></p>
+    <p id="load-error" class="message" hidden><span class="patch"><span>The game did not load. Reload the page.</span></span></p>
     <script type="module">
       // A one-file build sets `leatherFiles` before this script. `wasm` can be an address or bytes.
       const files = globalThis.leatherFiles ?? { script: "./leather.js", wasm: "./leather_bg.wasm" };
@@ -48,7 +53,6 @@
       if (isSpeedTest || new URLSearchParams(location.search).get("test") === "1") document.body.dataset.test = "1";
       // The shop is not complete yet. See crates/app/src/trade.rs.
       if (new URLSearchParams(location.search).get("shop") === "1") document.body.dataset.shop = "1";
-      if (new URLSearchParams(location.search).get("levels") === "1") document.body.dataset.levels = "1";
 
       // Address with `?speed=1` or `#speed`: a robot makes three items, and the page shows the speed of each screen.
       async function testSpeed() {

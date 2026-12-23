@@ -127,7 +127,12 @@ pub(crate) fn show_next_place(
     let place = next.0.map(|place| (place.at / scale.0, place.in_view));
     for (bubble, size, mut node) in &mut bubbles {
         let size = size.size() * size.inverse_scale_factor;
-        let (left, top) = bubble_at(bubble.0, place.map(|p| p.0), size, space);
+        // The help panel tells the same. With large text, there can be too little space.
+        let fits = size.y + EDGE < space.height() && !screens.is_open(Panel::Help);
+        let (left, top) = match fits {
+            true => bubble_at(bubble.0, place.map(|p| p.0), size, space),
+            false => (-2.0 * size.x - 1000.0, 0.0),
+        };
         if node.left != px(left) || node.top != px(top) {
             (node.left, node.top) = (px(left), px(top));
         }

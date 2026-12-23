@@ -96,6 +96,11 @@ pub(crate) fn remember_step(
 }
 
 impl Views<'_> {
+    /// How much larger than usual the text is. Smaller text does not make a part smaller.
+    fn grow(&self) -> f32 {
+        (f32::from(self.settings.text_size) / 100.0).max(1.0)
+    }
+
     fn step_is_new(&self) -> bool {
         self.shown_step.1 != self.step.number || self.shown_step.0 != self.step.item
     }
@@ -118,12 +123,14 @@ impl Views<'_> {
             ScreenRoot::Place(Place::Bench) => {
                 self.step.is_changed()
                     || self.guide.is_changed()
+                    || self.settings.is_changed()
                     || self.screens.is_changed()
                     || self.canvas.is_changed()
             }
             ScreenRoot::Place(Place::Result) => {
                 self.result.is_changed()
                     || self.level_result.is_changed()
+                    || self.settings.is_changed()
                     || self.stages.is_changed()
             }
             ScreenRoot::Place(Place::Shelf) => {

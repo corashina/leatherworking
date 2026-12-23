@@ -18,7 +18,6 @@ use shop::ecs::{Save, ShopCatalog};
 
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
-use crate::probe::read_body_attribute;
 use crate::save::{self, Made};
 use crate::views::{ITEMS, LEATHERS};
 
@@ -31,7 +30,7 @@ pub struct LevelsPlugin;
 
 impl Plugin for LevelsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Progress>().add_systems(Startup, open_levels).add_systems(
+        app.init_resource::<Progress>().add_systems(
             Update,
             (finish, show_levels, lock_items)
                 .chain()
@@ -39,11 +38,6 @@ impl Plugin for LevelsPlugin {
                 .run_if(|stages: Res<Stages>| stages.levels),
         );
     }
-}
-
-/// `?levels=1` in the address of the page.
-fn open_levels(mut stages: ResMut<Stages>) {
-    stages.levels |= read_body_attribute("data-levels").is_some();
 }
 
 /// What the player reached. It is the part `levels` of the save.
