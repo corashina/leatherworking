@@ -12,6 +12,7 @@ use bevy::ui::{InteractionDisabled, Pressed, UiTransform, Val2};
 use bevy::ui_widgets::{
     Button, Slider, SliderPrecision, SliderRange, SliderStep, SliderThumb, SliderValue, TrackClick,
 };
+use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 
 use crate::skin::{Ground, Hide, Light, Skin};
 use crate::theme::{BLACK, TextStyle, Theme, Weight};
@@ -497,6 +498,21 @@ pub(crate) fn paint_buttons(
                 color.set_if_neq(TextColor(text_color(&theme, *look, disabled)));
             }
         }
+    }
+}
+
+/// The mouse is a hand on each button that the player can click.
+pub(crate) fn show_hand(
+    buttons: Query<&Hovered, (With<Button>, Without<InteractionDisabled>)>,
+    mut windows: Query<(Entity, Option<&mut CursorIcon>), With<PrimaryWindow>>,
+    mut commands: Commands,
+) {
+    let Ok((window, icon)) = windows.single_mut() else { return };
+    let is_on = buttons.iter().any(Hovered::get);
+    let wanted = if is_on { SystemCursorIcon::Pointer } else { SystemCursorIcon::Default };
+    match icon {
+        Some(mut icon) => _ = icon.set_if_neq(wanted.into()),
+        None => _ = commands.entity(window).insert(CursorIcon::from(wanted)),
     }
 }
 
