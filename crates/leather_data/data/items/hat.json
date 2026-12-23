@@ -1,0 +1,527 @@
+{
+  "id": "hat",
+  "name": "Hat with a flat top",
+  "tier": 6,
+  "stage": 3,
+  "about": "A stiff leather hat. Its wall stands between a flat top and a wide brim.",
+  "new_skill": "Join a flat strip to two oval pieces, and keep all holes together.",
+  "minutes": 110,
+  "size_mm": [312, 344, 102],
+  "fits": "Head 56 cm",
+  "worn_at": "head",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "harness", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 2, "inner_mm": 2}
+  ],
+  "unsuitable": [
+    {"leathers": ["sole_leather", "rawhide"], "why": "This leather does not bend around the head."},
+    {
+      "leathers": [
+        "carpincho",
+        "goatskin",
+        "kangaroo",
+        "calfskin",
+        "ostrich",
+        "deerskin",
+        "lambskin_nappa",
+        "garment_cowhide",
+        "suede_split",
+        "patent",
+        "pebbled_cowhide"
+      ],
+      "why": "This leather is too soft or too thin. The brim hangs down."
+    },
+    {"leathers": ["shell_cordovan"], "why": "The pieces of shell are too small for the brim."},
+    {
+      "leathers": ["hair_on_cowhide", "shearling"],
+      "why": "The hair does not let you sew a clean seam at the brim."
+    }
+  ],
+  "base": "top",
+  "pieces": [
+    {
+      "id": "top",
+      "name": "Top",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [[0, -108], [50.812, -108, 92, -59.648, 92, 0], [92, 59.648, 50.812, 108, 0, 108]]
+      },
+      "place": {"at": [0, 0], "layer": 0},
+      "firm_deg": 0
+    },
+    {
+      "id": "wall",
+      "name": "Wall",
+      "material": {"main": "outer"},
+      "outline": {"rect": [566, 112]},
+      "firm_deg": 0
+    },
+    {
+      "id": "band",
+      "name": "Hat band",
+      "material": {"main": "outer"},
+      "outline": {"rect": [566, 26]},
+      "place": {"at": [0, -32.0], "layer": 1},
+      "on": "wall",
+      "firm_deg": 0
+    },
+    {
+      "id": "brim",
+      "name": "Brim, lower layer",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [
+          [0, -172],
+          [86.159, -172, 156, -94.996, 156, 0],
+          [156, 94.996, 86.159, 172, 0, 172]
+        ]
+      },
+      "cutouts": [
+        {
+          "id": "opening",
+          "outline": {
+            "half": [[0, -98], [45.289, -98, 82, -54.125, 82, 0], [82, 54.125, 45.289, 98, 0, 98]]
+          },
+          "at": [0, 0]
+        }
+      ],
+      "firm_deg": 0
+    },
+    {
+      "id": "brim_top",
+      "name": "Brim, upper layer",
+      "material": {"main": "outer"},
+      "outline": {
+        "half": [
+          [0, -172],
+          [86.159, -172, 156, -94.996, 156, 0],
+          [156, 94.996, 86.159, 172, 0, 172]
+        ]
+      },
+      "cutouts": [
+        {
+          "id": "opening",
+          "outline": {
+            "half": [[0, -98], [45.289, -98, 82, -54.125, 82, 0], [82, 54.125, 45.289, 98, 0, 98]]
+          },
+          "at": [0, 0]
+        }
+      ],
+      "firm_deg": 0
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [0, -32.0], "layer": 2},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "band_top",
+      "name": "Hat band, top edge",
+      "kind": "saddle",
+      "lines": [{"piece": "band", "path": [[-269.0, 9.5], [269.0, 9.5]]}],
+      "layers": ["wall"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "band_low",
+      "name": "Hat band, lower edge",
+      "kind": "saddle",
+      "lines": [{"piece": "band", "path": [[-269.0, -9.5], [269.0, -9.5]]}],
+      "layers": ["wall"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "back",
+      "name": "Back of the wall",
+      "kind": "cross",
+      "lines": [
+        {"piece": "wall", "path": [[-279.0, -44.0], [-279.0, 44.0]]},
+        {"piece": "wall", "path": [[279.0, -44.0], [279.0, 44.0]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "top",
+      "name": "Top to wall",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "top",
+          "path": [
+            [-2.5, 104],
+            [-48.602, 104, -88, 57.439, -88, 0],
+            [-88, -57.439, -48.602, -104, 0, -104],
+            [48.602, -104, 88, -57.439, 88, 0],
+            [88, 57.439, 48.602, 104, 2.5, 104]
+          ]
+        },
+        {"piece": "wall", "path": [[-280.5, 52.0], [280.5, 52.0]]}
+      ],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "brim",
+      "name": "Brim to wall",
+      "kind": "saddle",
+      "lines": [
+        {
+          "piece": "brim",
+          "path": [
+            [2.5, 104],
+            [48.602, 104, 88, 57.439, 88, 0],
+            [88, -57.439, 48.602, -104, 0, -104],
+            [-48.602, -104, -88, -57.439, -88, 0],
+            [-88, 57.439, -48.602, 104, -2.5, 104]
+          ]
+        },
+        {"piece": "wall", "path": [[-280.5, -52.0], [280.5, -52.0]]}
+      ],
+      "layers": ["brim_top"],
+      "spacing_mm": 5,
+      "thread_mm": 1
+    },
+    {
+      "id": "rim",
+      "name": "Edge of the brim",
+      "kind": "saddle",
+      "lines": [{"piece": "brim", "inset": 5}],
+      "layers": ["brim_top"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    }
+  ],
+  "folds": [
+    {
+      "id": "flange_top",
+      "piece": "wall",
+      "line": [[-283.0, 48.0], [283.0, 48.0]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    },
+    {
+      "id": "flange_brim",
+      "piece": "wall",
+      "line": [[-283.0, -48.0], [283.0, -48.0]],
+      "angle_deg": 90,
+      "radius_mm": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["top", "wall", "band", "brim", "brim_top"]},
+      "tools": [],
+      "note": "Cut the top and the brim from the firm back. The wall can come from a softer part."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["top", "wall", "band", "brim", "brim_top"]},
+      "tools": ["scratch_awl", "steel_ruler", "pattern_weights"],
+      "note": "Mark the front and the back on each oval. You need these marks when you join the parts."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["top", "wall", "band", "brim", "brim_top"]},
+      "tools": ["craft_knife", "leather_shears", "steel_ruler", "cutting_mat"],
+      "note": "Turn the leather, not the knife, on the ovals. Cut the openings last."
+    },
+    {
+      "id": "stamp",
+      "action": {
+        "do": "stamp",
+        "piece": "band",
+        "at": [0, 0],
+        "area_mm": [24, 9],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters at the front of the band.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {
+        "do": "stamp",
+        "piece": "patch",
+        "at": [0, 0],
+        "area_mm": [22, 8],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["top", "wall", "band", "brim", "brim_top"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "note": "Dye all parts from one bottle. The hat then has one color.",
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_band",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "band", "from": [-283.0, -13], "to": [283.0, -13]},
+          {"piece": "band", "from": [283.0, 13], "to": [-283.0, 13]}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_band",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "band", "from": [-283.0, -13], "to": [283.0, -13]},
+          {"piece": "band", "from": [283.0, 13], "to": [-283.0, 13]}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_band",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "band", "from": [-283.0, -13], "to": [283.0, -13]},
+          {"piece": "band", "from": [283.0, 13], "to": [-283.0, 13]}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "You cannot get to these edges after the band is on the wall.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_band",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "band", "from": [-283.0, -13], "to": [283.0, -13]},
+          {"piece": "band", "from": [283.0, 13], "to": [-283.0, 13]}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "You cannot get to these edges after the band is on the wall.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_band",
+      "action": {
+        "do": "glue",
+        "join": ["wall", "band"],
+        "edges": [
+          {"piece": "band", "from": [-273.0, -13], "to": [273.0, -13]},
+          {"piece": "band", "from": [273.0, 13], "to": [-273.0, 13]}
+        ],
+        "width_mm": 8,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush", "steel_ruler"],
+      "note": "Put the band near the lower edge. Keep the last centimetre at each end free of glue."
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["band", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "glue_brim",
+      "action": {
+        "do": "glue",
+        "join": ["brim", "brim_top"],
+        "edges": [{"piece": "brim"}],
+        "width_mm": 14,
+        "wait_min": 15
+      },
+      "tools": ["glue_brush"],
+      "note": "Two layers with their flesh sides together make a brim that stays flat."
+    },
+    {
+      "id": "mark_flat",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["band_top", "band_low", "rim", "back", "top", "brim"]
+      },
+      "tools": ["wing_divider", "steel_ruler"],
+      "note": "Mark all rows while the parts are flat."
+    },
+    {
+      "id": "punch_flat",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["band_top", "band_low", "rim", "back", "top", "brim"]
+      },
+      "tools": [
+        "stitching_chisel_5mm",
+        "two_tooth_chisel",
+        "mallet",
+        "punching_board",
+        "stone_slab"
+      ],
+      "note": "The wall and the ovals have the same number of holes. Count them."
+    },
+    {
+      "id": "stitch_flat",
+      "action": {"do": "stitch", "seams": ["band_top", "band_low", "rim"]},
+      "tools": ["harness_needles", "thread_wax", "stitching_horse"],
+      "note": "The row at the edge of the brim holds its two layers together."
+    },
+    {
+      "id": "secure_flat",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["band_top", "band_low", "rim"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "stitching_horse"]
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "brim"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "brim"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "brim"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "The two layers become one edge.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "brim"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "The two layers become one edge.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "fold_flange_top",
+      "action": {"do": "fold", "fold": "flange_top"},
+      "tools": ["bone_folder", "water_sponge"],
+      "note": "Bend the long edge outward. The leather must become longer at its edge, so make it damp."
+    },
+    {
+      "id": "fold_flange_brim",
+      "action": {"do": "fold", "fold": "flange_brim"},
+      "tools": ["bone_folder", "water_sponge"]
+    },
+    {
+      "id": "stitch_back",
+      "action": {"do": "stitch", "seams": ["back"]},
+      "tools": ["harness_needles", "thread_wax"],
+      "note": "The two ends of the wall touch. The thread crosses between them."
+    },
+    {
+      "id": "secure_back",
+      "action": {"do": "secure_thread", "seams": ["back"], "back_stitches": 2},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "join_top",
+      "action": {"do": "join_panel", "panel": "wall", "to": "top"},
+      "tools": ["glue_brush"],
+      "note": "Start at the front mark. Then put the back seam at the back mark."
+    },
+    {
+      "id": "stitch_top",
+      "action": {"do": "stitch", "seams": ["top"]},
+      "tools": ["harness_needles", "thread_wax"],
+      "note": "Pull each stitch with the same force, or the oval changes its form."
+    },
+    {
+      "id": "secure_top",
+      "action": {"do": "secure_thread", "seams": ["top"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles"]
+    },
+    {
+      "id": "sand_top",
+      "action": {"do": "sand", "edges": [{"piece": "top"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_top",
+      "action": {"do": "bevel", "edges": [{"piece": "top"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_top",
+      "action": {"do": "finish_edge", "edges": [{"piece": "top"}], "method": "burnish", "coats": 1},
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the edge of the top and the flange together.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_top",
+      "action": {"do": "finish_edge", "edges": [{"piece": "top"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the edge of the top and the flange together.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "join_brim",
+      "action": {"do": "join_panel", "panel": "wall", "to": "brim"},
+      "tools": ["glue_brush"],
+      "note": "Put the hat upside down. Match the front marks first."
+    },
+    {
+      "id": "stitch_brim",
+      "action": {"do": "stitch", "seams": ["brim"]},
+      "tools": ["harness_needles", "thread_wax"],
+      "note": "Three layers are thick. Open each hole with the awl if the needle stops."
+    },
+    {
+      "id": "secure_brim",
+      "action": {"do": "secure_thread", "seams": ["brim"], "back_stitches": 3},
+      "tools": ["thread_scissors", "harness_needles"]
+    }
+  ]
+}

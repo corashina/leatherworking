@@ -222,6 +222,8 @@ pub enum Stands {
     OnBase,
     /// A flat item with a flap lies on its back.
     OnBack,
+    /// The active piece is the top of a hat. It stays above the brim.
+    OnBrim,
 }
 
 /// A complete bag stands on the bench, with its front to the player.
@@ -242,7 +244,9 @@ pub fn stand_up(
         (Vec3::X, Vec3::Z)
     };
     let up = Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)));
-    let turn = if form == Stands::OnBack {
+    let turn = if form == Stands::OnBrim {
+        Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad))
+    } else if form == Stands::OnBack {
         Isometry3d::from_rotation(Quat::from_rotation_z(PI))
     } else {
         Isometry3d::from_rotation(Quat::from_rotation_y(turn_rad) * up)
@@ -313,6 +317,21 @@ fn flanges(job: &Job, panel: &Piece, line_y: f32) -> Vec<f32> {
     places
 }
 
+/// Removes the points of a curve that has more points than its picture needs.
+fn fewer(path: &[Vec3]) -> Vec<Vec3> {
+    const TURN_RAD: f32 = 0.03;
+    let [first, .., last] = path else { return path.to_vec() };
+    let mut kept = vec![*first];
+    for i in 1..path.len() - 1 {
+        let before = path[i] - kept[kept.len() - 1];
+        if before.angle_between(path[i + 1] - path[i]) > TURN_RAD {
+            kept.push(path[i]);
+        }
+    }
+    kept.push(*last);
+    kept
+}
+
 /// Bends the flanges, then puts the panel along the line of the body.
 fn stand_panel(
     job: &Job,
@@ -372,7 +391,7 @@ fn stand_panel(
     // +y, thus below the body.
     let (low, high) = span_at(body, near, on_body[on_body.len() / 2]);
     let is_above = e * seam.z > 0.0;
-    let path = path_at(if is_above { high } else { low });
+    let path = fewer(&path_at(if is_above { high } else { low }));
     let mut wrap = Wrap::along(&path, [from.x, to.x], |ahead| grain(ahead, e));
     for stand in &mut wrap.0 {
         stand.at -= stand.turn * Vec3::new(0.0, seam.y, seam.z);

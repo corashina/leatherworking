@@ -43,3 +43,14 @@ This file has the items that came after the first 30. Nobody made these patterns
 
 - Source: [Leatherwork, on lacing](https://chestofbooks.com/crafts/camping/Creative/Leatherwork-Continued.html). Holes 6 mm apart, 3 to 6 mm from the edge. The ends of the lace go between the layers.
 - Estimate: all sizes. The holes are 5 mm apart, because the chisel in the game has this distance.
+
+## Work apron
+
+- Sources: [Mother Earth News, leather apron](https://www.motherearthnews.com/diy/how-to-make-a-leather-apron-zm0z19djzpop/) and [Weaver Leather, shop apron](https://www.weaverleathersupply.com/pages/how-to-easily-make-a-leather-shop-apron-for-beginners). A top of 230 to 300 mm, straps of 38 mm, rivets of 6 mm, pockets that are glued and stitched, thread of 0.8 mm.
+- Estimate: the body of 560 x 760 mm, all places, the waist band and the snaps at its ends. The sources use D-rings.
+
+## Hat with a flat top
+
+- Source: [Leather Learn, top hat](https://sites.google.com/site/leatherlearn/Home/tophat). Sew the back of the wall, join the top, bend the lower edge outward, and sew it to the brim.
+- Estimate: all sizes, for a head of 56 cm. The brim is 68 mm wide past the seam. It has two layers, the band has two rows, and the leather is 2 mm thick.
+- The holes on the ovals are about 7 % farther apart than on the wall. The bent edge must become longer.
