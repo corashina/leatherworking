@@ -6,7 +6,7 @@ use craft::{EdgeState, ItemWork, PieceView, Target, surface_reach_mm};
 use leather_core::ecs::{MM_TO_WORLD, to_world};
 use leather_core::{Point, distance_to_path, polygon_contains};
 use leather_data::{
-    Action, Edge, Job, Material, Piece, Place, Step, StepKind, catalog, shape::bounds,
+    Action, Edge, Job, Material, Piece, Place, Step, StepKind, WornAt, catalog, shape::bounds,
 };
 
 use crate::assembly::{
@@ -25,7 +25,7 @@ use crate::marks::Extra;
 use crate::notes::{Note, notes};
 use crate::piece_mesh::Turned;
 use crate::ring::ring_radius_mm;
-use crate::shaped::close;
+use crate::shaped::{close, edge_laces, plait};
 use crate::targets::{TargetMark, target_marks};
 use crate::tint::Tint;
 use crate::waste::waste;
@@ -191,6 +191,7 @@ impl<'a> Build<'a> {
         let stack = drawn.clone();
         let keep = place_to_keep(work, job, &drawn);
         box_sides(work, job, &mut drawn);
+        plait(work, job, &mut drawn);
         let mut fitted = fold_group(work, job, &mut drawn, keep);
         if work.step().is_none() {
             round_cover(job, &mut drawn);
@@ -201,6 +202,7 @@ impl<'a> Build<'a> {
         }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
+        fitted.extend(edge_laces(job, &mut drawn));
         if work.step().is_none() {
             button_up(job, &mut fitted);
             lace_boots(job, &mut fitted);
@@ -245,7 +247,10 @@ pub fn finished(work: &ItemWork) -> Finished {
         return Finished::default();
     };
     let form = stand_form(work, &job, true);
-    stand_up(form, &mut drawn, &mut fitted, 0.0);
+    // The back of a pouch without a belt loop is the base piece. It must not look to the front.
+    let on_belt = job.item.worn_at == WornAt::OnBelt && job.piece("belt_loop").is_none();
+    let turn_rad = if on_belt { std::f32::consts::PI } else { 0.0 };
+    stand_up(form, &mut drawn, &mut fitted, turn_rad);
     let mut handles = handles(&job, &drawn);
     let mut strap_ends = strap_ends(work, &job, &drawn);
     if strap_ends.is_empty() && !others.is_empty() {
@@ -502,9 +507,12 @@ fn groups<'a>(work: &ItemWork, job: &Job<'a>) -> Vec<Vec<&'a Piece>> {
 /// How the complete item stands. `on_shelf`: small items also stand.
 fn stand_form(work: &ItemWork, job: &Job, on_shelf: bool) -> Option<Stands> {
     let has = |kind: StepKind| job.steps().any(|s| s.action.kind() == kind);
-    if is_box(work, job) {
+    let on_belt = job.item.worn_at == WornAt::OnBelt;
+    if job.item.closed.is_some() {
+        None
+    } else if is_box(work, job) {
         Some(Stands::OnBase)
-    } else if has(StepKind::JoinPanel) || (on_shelf && job.piece("belt_loop").is_some()) {
+    } else if has(StepKind::JoinPanel) || (on_shelf && on_belt) {
         Some(Stands::Up)
     } else if job.folds().any(is_flap) {
         Some(Stands::OnBack)

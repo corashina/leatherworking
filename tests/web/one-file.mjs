@@ -48,8 +48,9 @@ const items = [
   ["backpack", "nubuck"], ["gloves", "lambskin_nappa"], ["ankle_boots", "calfskin"], ["vest", "suede_split"],
   ["jacket", "garment_cowhide"], ["coaster", "sole_leather"], ["polishing_mitt", "shearling"],
   ["tassel", "goatskin"], ["valet_tray", "veg_tan"], ["drawstring_pouch", "suede_split"], ["phone_sleeve", "calfskin"],
+  ["braided_bracelet", "veg_tan"], ["dog_lead", "bridle"], ["tool_roll", "pull_up"], ["belt_pouch", "veg_tan"],
 ];
-// `ONLY=vest,jacket` makes only these items. All 34 items need about 15 minutes.
+// `ONLY=vest,jacket` makes only these items. All 38 items need about 19 minutes.
 const only = process.env.ONLY?.split(",");
 for (const [item, leather] of items.filter(([item]) => !only || only.includes(item))) {
   await act(`start ${item} ${leather}`);

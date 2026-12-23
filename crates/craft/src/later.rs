@@ -8,7 +8,7 @@ use leather_core::{
     polygon_contains,
 };
 use leather_data::shape::{bounds, span};
-use leather_data::{Action, HoleTarget, Job, Step};
+use leather_data::{Action, HoleTarget, Job, Piece, Step};
 
 use crate::seam::{edge_side, line_piece};
 use crate::target::{HitTarget, PathTarget};
@@ -222,14 +222,34 @@ pub fn braid_area(job: &Job, pieces: &[String]) -> Option<(String, Vec<Point>)> 
     Some((first.clone(), corners.map(|(x, y)| Point { x, y }).into()))
 }
 
+/// The two ends of the slits that divide a strap into strands.
+pub fn slits(piece: &Piece) -> Option<[f32; 2]> {
+    let slits = piece.cutouts.iter().map(|cutout| {
+        let (low, high) = bounds(&cutout.outline.0);
+        [cutout.at[0] + low.x, cutout.at[0] + high.x]
+    });
+    slits.reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
+}
+
 /// One place for each crossing of a braid. The strands come from the two sides in turn, so the
 /// player takes the outer strand of one side, then the outer strand of the other side.
 pub fn crossings(job: &Job<'static>, pieces: &[String], strands: u8) -> Option<Vec<HitTarget>> {
     /// A ring knot crosses itself this many times in one turn around the braid.
     const KNOT_CROSSINGS: usize = 4;
+    /// A strap with slits needs sets of six crossings. Then it lies flat again.
+    const PLAIT_CROSSINGS: usize = 12;
     let piece = pieces.first()?;
     let (low, high) = bounds(&job.piece(piece)?.outline.0);
     let (long, wide) = (high.x - low.x, high.y - low.y);
+    if let Some([from, to]) = slits(job.piece(piece)?) {
+        let place = |i: usize| {
+            let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let x = from + (to - from) * (i as f32 + 0.5) / PLAIT_CROSSINGS as f32;
+            let at = Point { x, y: side * wide * 0.5 };
+            HitTarget { piece: piece.clone(), at, angle_rad: if side > 0.0 { PI } else { 0.0 } }
+        };
+        return Some((0..PLAIT_CROSSINGS).map(place).collect());
+    }
     let knot = pieces.len() == 1;
     // Each strand of a braid hangs from its centre, so it counts two times.
     let doubled = usize::from(strands) > pieces.len() && !knot;

@@ -1,6 +1,7 @@
 //! Plays the orders of the customers.
 
 use game_ui::view::{OrderOffer, OrderView, OrdersView, ShopView};
+use leather_data::StepKind;
 use shop::{Grade, Wish};
 
 use super::trade::{CAREFUL, coins, make, play, restart_shop, shop_game};
@@ -29,8 +30,11 @@ fn find(app: &mut App, wanted: impl Fn(&shop::Order) -> bool) -> String {
 
 /// A key fob with letters, in the leather that the player has.
 fn key_fob_with_letters(order: &shop::Order) -> bool {
+    key_fob_with_free_leather(order) && order.letters().is_some()
+}
+
+fn key_fob_with_free_leather(order: &shop::Order) -> bool {
     order.item == "key_fob"
-        && order.letters().is_some()
         && order.leather().is_none_or(|leather| leather == "veg_tan")
         && !order.wishes.iter().any(|wish| matches!(wish, Wish::Grade(_)))
 }
@@ -104,6 +108,29 @@ fn an_order_stays_after_a_restart_and_the_name_is_on_the_bench() {
     act(&mut app, UiAction::PutBackOrder);
     assert!(slips(&app).iter().all(|slip| !slip.chosen));
     assert_eq!(slips(&app).len(), 3);
+}
+
+#[test]
+fn the_bench_tells_the_colour_and_the_customer_pays_for_it() {
+    let mut app = shop_game();
+    let wants = |order: &shop::Order| {
+        key_fob_with_free_leather(order) && order.color(ColorUse::Metal).is_some()
+    };
+    let id = find(&mut app, wants);
+    make_order(&mut app, &id);
+    act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
+    let order = save(&app).shop().chosen_order().unwrap().clone();
+    let color = order.color(ColorUse::Metal).unwrap().to_string();
+    let note = |app: &App| app.world().resource::<StepView>().note.clone().unwrap_or_default();
+    assert!(!note(&app).contains("wants"), "{}", note(&app));
+    let metal = work(&app).job().steps().find(|s| s.action.kind() == StepKind::SetHardware);
+    play(&mut app, &metal.unwrap().id, CAREFUL);
+    let line = format!("{} wants ", order.customer().unwrap().name);
+    assert!(note(&app).contains(&line) && note(&app).contains("metal"), "{}", note(&app));
+    act(&mut app, UiAction::SelectColor(color));
+    play(&mut app, "end", CAREFUL);
+    let offer = offer(&app).unwrap();
+    assert!(offer.wishes.iter().any(|w| w.text.contains("metal") && w.met == Some(true)));
 }
 
 #[test]

@@ -513,6 +513,8 @@ pub enum Closed {
     Tray { piece: String, base_mm: [f32; 2] },
     /// A lace pulls a round piece together. `lace` is a fitting that goes through all its holes.
     Gathered { piece: String, lace: String },
+    /// A strap closes to a ring. The second hole comes over the first.
+    Ring { piece: String, holes: [String; 2] },
 }
 
 /// A space that a real object must fit into.

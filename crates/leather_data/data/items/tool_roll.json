@@ -1,0 +1,375 @@
+{
+  "id": "tool_roll",
+  "name": "Tool roll",
+  "tier": 4,
+  "stage": 3,
+  "about": "A wide sheet with six pockets for tools. It rolls up, and a tie holds it.",
+  "new_skill": "Divide one long pocket with straight rows of stitches.",
+  "minutes": 40,
+  "size_mm": [52, 235, 52],
+  "fits": "Six tools up to 220 mm long",
+  "worn_at": "in_hand",
+  "leathers": [
+    {"leather": "veg_tan", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "pull_up", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "embossed_cowhide", "edge": "burnish", "outer_mm": 1.6, "inner_mm": 1.4},
+    {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+    {"leather": "bridle", "edge": "burnish", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "nubuck", "edge": "paint", "outer_mm": 1.8, "inner_mm": 1.4},
+    {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.4}
+  ],
+  "unsuitable": [
+    {
+      "leathers": ["harness", "latigo", "sole_leather", "rawhide"],
+      "why": "This leather is too stiff. It does not make a small roll."
+    },
+    {
+      "leathers": ["carpincho", "deerskin", "suede_split", "garment_cowhide", "lambskin_nappa"],
+      "why": "This leather is too soft. Sharp tools go through the pockets."
+    },
+    {
+      "leathers": ["goatskin", "kangaroo", "calfskin", "patent"],
+      "why": "This leather is too thin. Sharp tools go through the pockets."
+    },
+    {
+      "leathers": ["shell_cordovan", "ostrich"],
+      "why": "One piece of this leather is too small for the roll."
+    },
+    {"leathers": ["hair_on_cowhide", "shearling"], "why": "The hair makes the roll too thick."}
+  ],
+  "base": "body",
+  "pieces": [
+    {
+      "id": "body",
+      "name": "Body and flap",
+      "material": {"main": "outer"},
+      "outline": {"rect": [360, 300, 14]},
+      "holes": [
+        {"id": "tie_1", "at": [-172.0, 0], "mm": 3},
+        {"id": "tie_2", "at": [-162.0, 0], "mm": 3}
+      ],
+      "place": {"at": [0, 0], "layer": 0, "flipped": true},
+      "firm_deg": 60
+    },
+    {
+      "id": "pocket",
+      "name": "Pocket panel",
+      "material": {"main": "outer"},
+      "outline": [[-180.0, -62.5, 14], [180.0, -62.5, 14], [180.0, 62.5], [-180.0, 62.5]],
+      "place": {"at": [0, -87.5], "layer": 1},
+      "firm_deg": 60
+    },
+    {
+      "id": "tie",
+      "name": "Tie",
+      "material": {"main": "inner"},
+      "outline": {"rect": [480, 12, 5]},
+      "holes": [
+        {"id": "tie_1", "at": [224.0, 0], "mm": 3},
+        {"id": "tie_2", "at": [234.0, 0], "mm": 3}
+      ],
+      "place": {"at": [-396.0, 0], "layer": -1, "flipped": true},
+      "firm_deg": 0
+    },
+    {
+      "id": "patch",
+      "name": "Letter patch",
+      "material": {"leather": {"id": "veg_tan", "mm": 1}},
+      "outline": {"rect": [26, 12, 2]},
+      "ready_cut": true,
+      "place": {"at": [-25, -60], "layer": -1, "flipped": true},
+      "when": {"stamp": false}
+    }
+  ],
+  "seams": [
+    {
+      "id": "rim",
+      "name": "Sides and base",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "inset": 4, "from": [-180.0, 62.5], "to": [180.0, 62.5]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "space_1",
+      "name": "Space 1",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[-112, -53.5], [-112, 58.5]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "space_2",
+      "name": "Space 2",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[-52, -53.5], [-52, 58.5]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "space_3",
+      "name": "Space 3",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[2, -53.5], [2, 58.5]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "space_4",
+      "name": "Space 4",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[48, -53.5], [48, 58.5]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    },
+    {
+      "id": "space_5",
+      "name": "Space 5",
+      "kind": "saddle",
+      "lines": [{"piece": "pocket", "path": [[112, -53.5], [112, 58.5]]}],
+      "layers": ["body"],
+      "spacing_mm": 5,
+      "thread_mm": 0.8
+    }
+  ],
+  "folds": [
+    {
+      "id": "flap",
+      "piece": "body",
+      "line": [[-180.0, 85], [180.0, 85]],
+      "angle_deg": -180,
+      "radius_mm": 2.5
+    }
+  ],
+  "fittings": [
+    {"id": "rivet_1", "hardware": "rivet_8", "holes": ["body.tie_1", "tie.tie_1"]},
+    {"id": "rivet_2", "hardware": "rivet_8", "holes": ["body.tie_2", "tie.tie_2"]}
+  ],
+  "closed": {"rolled": {"piece": "body", "inside_mm": 20, "gap_mm": 2}},
+  "steps": [
+    {
+      "id": "choose",
+      "action": {"do": "choose_leather", "pieces": ["body", "pocket", "tie"]},
+      "tools": [],
+      "note": "The body needs a large flat place. Cut the tie from the strong back."
+    },
+    {
+      "id": "mark",
+      "action": {"do": "mark", "pieces": ["body", "pocket", "tie"]},
+      "tools": ["scratch_awl", "steel_ruler", "steel_square"],
+      "note": "Use the square at each corner. A roll with bad corners becomes a cone."
+    },
+    {
+      "id": "cut",
+      "action": {"do": "cut", "pieces": ["body", "pocket", "tie"]},
+      "tools": ["craft_knife", "steel_ruler", "cutting_mat", "strap_cutter"]
+    },
+    {
+      "id": "stamp",
+      "action": {
+        "do": "stamp",
+        "piece": "body",
+        "at": [25, -60],
+        "area_mm": [24, 9],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the letters on the outside of the body.",
+      "when": {"stamp": true}
+    },
+    {
+      "id": "stamp_patch",
+      "action": {
+        "do": "stamp",
+        "piece": "patch",
+        "at": [0, 0],
+        "area_mm": [22, 8],
+        "what": "initials"
+      },
+      "tools": ["letter_stamps", "water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "This leather does not hold a stamp. Put the letters on a small veg-tan patch.",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "dye",
+      "action": {"do": "dye", "pieces": ["body", "pocket", "tie"], "coats": 2},
+      "tools": ["wool_dauber"],
+      "optional": true,
+      "when": {"leather": ["veg_tan"]}
+    },
+    {
+      "id": "sand_top",
+      "action": {
+        "do": "sand",
+        "edges": [
+          {"piece": "pocket", "from": [180.0, 62.5], "to": [-180.0, 62.5]},
+          {"piece": "tie"}
+        ]
+      },
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_top",
+      "action": {
+        "do": "bevel",
+        "edges": [
+          {"piece": "pocket", "from": [180.0, 62.5], "to": [-180.0, 62.5]},
+          {"piece": "tie"}
+        ]
+      },
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [180.0, 62.5], "to": [-180.0, 62.5]},
+          {"piece": "tie"}
+        ],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the top of the pocket now. You cannot reach it later.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_top",
+      "action": {
+        "do": "finish_edge",
+        "edges": [
+          {"piece": "pocket", "from": [180.0, 62.5], "to": [-180.0, 62.5]},
+          {"piece": "tie"}
+        ],
+        "method": "paint",
+        "coats": 3
+      },
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the top of the pocket now. You cannot reach it later.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "glue_patch",
+      "action": {
+        "do": "glue",
+        "join": ["body", "patch"],
+        "edges": [{"piece": "patch"}],
+        "width_mm": 6,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "needs": "stamp_patch",
+      "when": {"stamp": false}
+    },
+    {
+      "id": "glue_pocket",
+      "action": {
+        "do": "glue",
+        "join": ["body", "pocket"],
+        "edges": [{"piece": "pocket", "from": [-180.0, 62.5], "to": [180.0, 62.5]}],
+        "width_mm": 8,
+        "wait_min": 10
+      },
+      "tools": ["glue_brush"],
+      "note": "Put glue only near the sides and the base."
+    },
+    {
+      "id": "mark_rows",
+      "action": {
+        "do": "mark_stitch_line",
+        "seams": ["rim", "space_1", "space_2", "space_3", "space_4", "space_5"]
+      },
+      "tools": ["edge_creaser", "steel_ruler", "steel_square"],
+      "note": "Press each line with the creaser. A space can be wide or narrow, for the tool in it."
+    },
+    {
+      "id": "punch_rows",
+      "action": {
+        "do": "punch_seam",
+        "seams": ["rim", "space_1", "space_2", "space_3", "space_4", "space_5"]
+      },
+      "tools": ["stitching_chisel_5mm", "mallet", "punching_board", "stone_slab"],
+      "note": "Go through the two layers. Keep the chisel straight, or the back row is not straight."
+    },
+    {
+      "id": "stitch_rows",
+      "action": {
+        "do": "stitch",
+        "seams": ["rim", "space_1", "space_2", "space_3", "space_4", "space_5"]
+      },
+      "tools": ["harness_needles", "stitching_pony"],
+      "note": "Stitch the spaces first, then the sides and the base."
+    },
+    {
+      "id": "secure_rows",
+      "action": {
+        "do": "secure_thread",
+        "seams": ["rim", "space_1", "space_2", "space_3", "space_4", "space_5"],
+        "back_stitches": 2
+      },
+      "tools": ["thread_scissors", "harness_needles", "stitching_pony"],
+      "note": "Make two stitches around the top edge of each pocket. The tools pull there."
+    },
+    {
+      "id": "sand_rim",
+      "action": {"do": "sand", "edges": [{"piece": "body"}]},
+      "tools": ["sanding_stick"],
+      "when": {"edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "bevel_rim",
+      "action": {"do": "bevel", "edges": [{"piece": "body"}]},
+      "tools": ["edge_beveler"],
+      "when": {"tan": ["vegetable", "combination"], "edge": ["burnish", "paint"]}
+    },
+    {
+      "id": "burnish_rim",
+      "action": {
+        "do": "finish_edge",
+        "edges": [{"piece": "body"}],
+        "method": "burnish",
+        "coats": 1
+      },
+      "tools": ["wood_burnisher", "water_sponge"],
+      "note": "Finish the two layers as one edge.",
+      "when": {"edge": ["burnish"]}
+    },
+    {
+      "id": "paint_rim",
+      "action": {"do": "finish_edge", "edges": [{"piece": "body"}], "method": "paint", "coats": 3},
+      "tools": ["edge_paint_tool", "sanding_stick"],
+      "note": "Finish the two layers as one edge.",
+      "when": {"edge": ["paint"]}
+    },
+    {
+      "id": "punch_tie",
+      "action": {
+        "do": "punch_round",
+        "holes": ["body.tie_1", "tie.tie_1", "body.tie_2", "tie.tie_2"]
+      },
+      "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"]
+    },
+    {
+      "id": "rivets",
+      "action": {"do": "set_hardware", "fittings": ["rivet_1", "rivet_2"]},
+      "tools": ["rivet_setter", "mallet", "stone_slab"],
+      "note": "Put the tie on the outside, at the middle of one end."
+    },
+    {
+      "id": "fold_flap",
+      "action": {"do": "fold", "fold": "flap"},
+      "tools": ["bone_folder"],
+      "note": "Fold the flap over the tools. Then they do not fall out of the roll."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
 use crate::help::MAX_HELP_POINTS;
@@ -82,6 +83,7 @@ pub struct OrderPrices {
     pub letters_bonus: f32,
     pub grade_bonus: f32,
     pub part_bonus: f32,
+    pub color_bonus: f32,
 }
 
 impl OrderPrices {
@@ -91,6 +93,7 @@ impl OrderPrices {
             Wish::Letters(_) => self.letters_bonus,
             Wish::Grade(_) => self.grade_bonus,
             Wish::Part(_) => self.part_bonus,
+            Wish::Color(..) => self.color_bonus,
         }
     }
 }
@@ -140,6 +143,9 @@ pub struct LeatherNeeds {
     /// The parts of the work that a customer can ask for.
     #[serde(default)]
     pub parts: Vec<WorkPart>,
+    /// What can have a colour of the player.
+    #[serde(default)]
+    pub colors: Vec<ColorUse>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -321,7 +327,8 @@ impl Catalog {
         need(p.part_weights.total() > 0, "part_weights: all are 0".into());
         need(p.unlock_quality <= 100, "unlock_quality: more than 100".into());
         let o = &p.orders;
-        let bonuses = [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus];
+        let bonuses =
+            [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus, o.color_bonus];
         need(
             o.part_score <= 100
                 && o.grade > Grade::Scrap
