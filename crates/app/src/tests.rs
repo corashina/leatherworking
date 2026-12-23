@@ -395,6 +395,17 @@ fn a_save_that_the_browser_cannot_read_does_not_stop_the_game() {
 }
 
 #[test]
+fn a_new_game_removes_the_line_about_a_wrong_file() {
+    let mut app = game();
+    app.world_mut().write_message(SaveOutput::ImportFailed("not a save".into()));
+    settle(&mut app);
+    assert_eq!(notice(&app), "not a save");
+    app.world_mut().write_message(SaveOutput::Loaded);
+    settle(&mut app);
+    assert_eq!(notice(&app), "");
+}
+
+#[test]
 fn settings_and_character_are_saved() {
     let mut app = game();
     let new = Settings { sound: 0.2, music: 0.1, text_size: 150, ..default() };

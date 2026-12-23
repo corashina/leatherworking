@@ -216,6 +216,8 @@ fn load(
     if !loaded {
         return;
     }
+    // A line about the old game, for example about a file that was not a save, is not correct now.
+    notice.set_if_neq(Notice::default());
     let save = &mut save.0;
     match read_part(save, SETTINGS, &mut notice, from_json::<Settings>) {
         Some(saved) => drop(settings.set_if_neq(saved.repaired())),
