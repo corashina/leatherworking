@@ -9,6 +9,9 @@ use crate::catalog::Catalog;
 use crate::save::{SaveError, SaveGame};
 use crate::state::{ShopAction, ShopError, ShopEvent};
 
+/// The error of `save.js` when a different tab wrote a newer save. A new try does not help.
+pub const OTHER_TAB: &str = "The game is open in a different tab.";
+
 pub const EXPORT_NAME: &str = "leatherworking-save.json";
 
 /// Prices and facts. They do not change while the game runs.

@@ -71,6 +71,14 @@ impl Order {
         })
     }
 
+    /// The lowest grade that the customer wants.
+    pub fn grade(&self) -> Option<Grade> {
+        self.wishes.iter().find_map(|wish| match wish {
+            Wish::Grade(grade) => Some(*grade),
+            _ => None,
+        })
+    }
+
     pub fn letters(&self) -> Option<&str> {
         self.wishes.iter().find_map(|wish| match wish {
             Wish::Letters(letters) => Some(letters.as_str()),

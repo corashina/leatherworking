@@ -107,15 +107,12 @@ fn read_id(id: &str, error: ShopError) -> Result<u32, String> {
 /// The leather for the first screen. It is one that the player has, if possible.
 fn best_leather(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let facts = catalog.facts().items.get(&order.item)?;
-    let wanted_grade = order.wishes.iter().find_map(|wish| match wish {
-        Wish::Grade(grade) => Some(*grade),
-        _ => None,
-    });
+    let wanted_grade = order.grade();
     let suits = |leather: &&str| order.leather().is_none_or(|wish| wish == *leather);
     let mut leathers = crate::views::LEATHERS
         .into_iter()
         .filter(|l| facts.leathers.contains_key(*l))
-        .filter(suits);
+        .filter(&suits);
     let in_stock = leathers.clone().find_map(|leather| {
         let fits = |g: &Grade| trade::has_leather(shop, catalog, &order.item, leather, *g);
         let grades: Vec<_> = trade::grades(shop, leather).filter(fits).collect();
@@ -124,9 +121,10 @@ fn best_leather(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String>
         let grade = good.or(grades.last())?;
         shop.check_start(catalog, &order.item, leather).is_ok().then(|| leather_id(leather, *grade))
     });
-    // The first screen tells why the player cannot use this one yet.
+    // If not, it is one that the shop sells. The first screen tells what is missing.
     in_stock.or_else(|| {
-        let leather = leathers.next()?;
+        let mut sold = trade::leathers_to_buy(shop, catalog, &order.item).into_iter();
+        let leather = sold.find(suits).or_else(|| leathers.next())?;
         let grade = trade::grades(shop, leather).last();
         Some(grade.map_or_else(|| leather.into(), |grade| leather_id(leather, grade)))
     })
@@ -205,8 +203,7 @@ fn price_line(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let is_open = |leather: &&str| facts.leathers.get(*leather) <= Some(&shop.open_tier());
     let leathers = facts.items.get(&order.item)?.leathers.keys().map(String::as_str);
     let leathers = leathers.filter(is_open).filter(|l| order.leather().is_none_or(|o| o == *l));
-    let grade = |wish: &Wish| if let Wish::Grade(grade) = wish { Some(*grade) } else { None };
-    let grade = order.wishes.iter().find_map(grade).unwrap_or(Grade::Standard);
+    let grade = order.grade().unwrap_or(Grade::Standard);
     let price = |leather| catalog.sale_price(&order.item, leather, grade, SHOWN_QUALITY);
     let price = leathers.filter_map(price).min()?;
     let more = if order.leather().is_some() { "" } else { " or more" };

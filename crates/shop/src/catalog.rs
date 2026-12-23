@@ -110,6 +110,8 @@ pub struct Prices {
     /// This number of items at `unlock_quality` or more opens the next tier.
     pub unlock_items: usize,
     pub unlock_quality: u8,
+    /// This number of items at any quality also opens the next tier. So a weak player goes on.
+    pub unlock_tries: usize,
     /// Pairs of quality and factor. The lowest quality is first.
     pub quality_factor: Vec<[f32; 2]>,
     pub part_weights: PartWeights,
@@ -331,6 +333,7 @@ impl Catalog {
         need(rising && positive, "quality_factor: the numbers must rise and be more than 0".into());
         need(p.part_weights.total() > 0, "part_weights: all are 0".into());
         need(p.unlock_quality <= 100, "unlock_quality: more than 100".into());
+        need(p.unlock_tries >= p.unlock_items, "unlock_tries: less than unlock_items".into());
         let o = &p.orders;
         let bonuses = [
             o.leather_bonus,

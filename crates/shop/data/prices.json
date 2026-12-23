@@ -4,6 +4,7 @@
   "scrap_mm": [150, 100],
   "unlock_items": 2,
   "unlock_quality": 60,
+  "unlock_tries": 5,
   "quality_factor": [[0, 0.3], [70, 1.0], [100, 1.5]],
   "part_weights": { "stitches": 30, "cuts": 20, "edges": 20, "holes": 15, "assembly": 10, "surface": 5 },
   "orders": {
