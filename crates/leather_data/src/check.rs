@@ -33,6 +33,15 @@ pub fn problems(c: &Catalog) -> Vec<String> {
             }
         }
     }
+    for what in ColorUse::ALL {
+        let colors = c.colors_for(what);
+        ids("color", colors.iter().map(|x| &x.id), &mut out);
+        // Only a metal can keep its own colour.
+        if colors.is_empty() || (what != ColorUse::Metal && colors.iter().any(|x| x.rgb.is_none()))
+        {
+            out.push(format!("{what:?} has no colour"));
+        }
+    }
     for l in &c.leathers {
         let at = format!("leather {}", l.id);
         for text in [&l.look, &l.used_for, &l.tip] {

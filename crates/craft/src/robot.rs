@@ -4,7 +4,7 @@
 use leather_core::{
     Point, angle_along, distance_to_path, path_length, point_along, polygon_contains,
 };
-use leather_data::shape::bounds;
+use leather_data::{ColorUse, shape::bounds};
 
 use crate::{Change, Gesture, ItemWork, Target, surface_reach_mm};
 
@@ -19,6 +19,41 @@ pub struct Player {
 
 impl Player {
     pub const PERFECT: Self = Self { error_mm: 0.0, tension: 1.0 };
+}
+
+/// The colours that the player selects.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Style {
+    pub colors: Vec<(ColorUse, String)>,
+}
+
+impl Style {
+    /// Reads `dye=black+thread=red`. The uses are `dye`, `thread`, `edge` and `metal`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let read = |word: &str| {
+            let (what, id) = word.split_once('=')?;
+            let what = match what {
+                "dye" => ColorUse::Dye,
+                "thread" => ColorUse::Thread,
+                "edge" => ColorUse::Edge,
+                "metal" => ColorUse::Metal,
+                _ => return None,
+            };
+            Some((what, id.to_string()))
+        };
+        let words = text.split('+').filter(|word| !word.is_empty());
+        Some(Self { colors: words.map(read).collect::<Option<_>>()? })
+    }
+
+    /// Selects what is possible in the current step. Call it at the start of each step.
+    pub fn select(&self, work: &mut ItemWork) {
+        for (what, id) in &self.colors {
+            if work.open_color() == Some(*what) {
+                let color = Gesture::Color { what: *what, id: id.clone() };
+                work.apply(color).expect("the data has this colour");
+            }
+        }
+    }
 }
 
 /// One pass over the work that is open now. A step with more pieces or coats needs more passes.

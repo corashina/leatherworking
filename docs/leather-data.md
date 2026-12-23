@@ -16,6 +16,8 @@ job.cut_strokes(piece);          // the outline as single pulls of the knife
 job.holes(seam, line);           // exact place and direction of each hole
 job.tools();                     // tools for this item in this leather
 job.sheet();                     // smallest sheet, and the place of each pattern on it
+job.color_use(&step.action);     // the dye, thread, edge paint or metal that the player selects
+catalog().colors_for(ColorUse::Thread); // the colours to select, the usual one is first
 catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 ```
 
@@ -31,6 +33,7 @@ catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 | `leathers.json` | 24 leathers with sources |
 | `tools.json` | 65 tools |
 | `hardware.json` | Rings, rivets, buckles, zips |
+| `colors.json` | Colours of dye, thread, edge paint and metal |
 | `help.json` | Help for each kind of step |
 | `items/<id>.json` | Pieces, seams, folds, fittings, pockets and steps of one item |
 

@@ -212,7 +212,9 @@ impl Maker {
                 .entry(item.item.clone())
                 .or_insert_with(|| Garment::new(&self.data, &item.item));
             if let Some(garment) = garment {
-                worn.extend(garment.on(&figure.points, item.pieces()));
+                let mut new = garment.on(&figure.points, item.pieces());
+                new.iter_mut().for_each(|worn| item.paint(worn));
+                worn.extend(new);
             }
         }
         // A bag lies on a jacket.

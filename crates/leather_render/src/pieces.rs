@@ -7,6 +7,7 @@ use bevy::render::storage::ShaderBuffer;
 use craft::Gesture;
 use craft::ecs::{Bench, CraftInput, HeldTool};
 use leather_core::ecs::BenchSet;
+use leather_data::{ColorUse, catalog};
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
 use crate::form::Form;
@@ -17,6 +18,7 @@ use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 use crate::scene::Table;
 use crate::targets::target_mesh;
 use crate::thread::{bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
+use crate::tint::{Tint, srgb};
 
 pub struct PiecesPlugin;
 
@@ -44,7 +46,14 @@ impl Plugin for PiecesPlugin {
 /// The materials and meshes that do not change.
 #[derive(Resource)]
 pub(crate) struct Shared {
-    pub thread: Handle<ThreadMaterial>,
+    threads: HashMap<[u8; 3], Handle<ThreadMaterial>>,
+}
+
+impl Shared {
+    /// The material of the selected thread.
+    pub fn thread(&self, tint: &Tint) -> Handle<ThreadMaterial> {
+        self.threads.get(&tint.thread).cloned().unwrap_or_default()
+    }
 }
 
 /// What is on the screen now, for each piece.
@@ -85,7 +94,9 @@ fn prepare(
             })),
         ));
     }
-    commands.insert_resource(Shared { thread: threads.add(thread_material()) });
+    let colors = catalog().colors_for(ColorUse::Thread).iter().filter_map(|c| c.rgb);
+    let threads = colors.map(|rgb| (rgb, threads.add(thread_material(rgb)))).collect();
+    commands.insert_resource(Shared { threads });
 }
 
 fn clear(mut drawings: ResMut<Drawings>) {
@@ -104,14 +115,10 @@ fn read_bench(
     }
 }
 
-/// The material of all threads.
-pub fn thread_material() -> ThreadMaterial {
+/// The material of a thread. `Tint` has its colour.
+pub fn thread_material(rgb: [u8; 3]) -> ThreadMaterial {
     ThreadMaterial {
-        base: StandardMaterial {
-            base_color: Color::srgb(0.86, 0.80, 0.68),
-            reflectance: 0.45,
-            ..default()
-        },
+        base: StandardMaterial { base_color: srgb(rgb), reflectance: 0.45, ..default() },
         extension: ThreadExt {},
     }
 }
@@ -125,7 +132,7 @@ pub fn leather_material(
 ) -> LeatherMaterial {
     let holes = buffers.add(ShaderBuffer::from(marks(&piece.view, &piece.extra)));
     let turn = turn * piece.place.rotation;
-    let params = LeatherParams::new(&piece.look, piece.view.thickness_mm, turn);
+    let params = LeatherParams::new(&piece.look, &piece.extra.tint, piece.view.thickness_mm, turn);
     LeatherMaterial { base: StandardMaterial::default(), extension: LeatherExt { params, holes } }
 }
 
@@ -241,7 +248,11 @@ fn draw_pieces(
         let same = piece.drawing.view.stitches.iter().zip(list).take_while(|(a, b)| a == b);
         let same_kind =
             piece.is_simple == is_simple && !(is_simple && *list != piece.drawing.view.stitches);
-        let same = if piece.drawing.view.holes == new.view.holes && same_shape && same_kind {
+        let same = if piece.drawing.view.holes == new.view.holes
+            && same_shape
+            && same_kind
+            && piece.drawing.extra.tint == new.extra.tint
+        {
             same.count().min(piece.stitches.len())
         } else {
             0
@@ -254,7 +265,7 @@ fn draw_pieces(
             if piece.stitches.is_empty() && !list.is_empty() {
                 let stitches = (
                     Mesh3d(meshes.add(all_stitches(new))),
-                    MeshMaterial3d(shared.thread.clone()),
+                    MeshMaterial3d(shared.thread(&new.extra.tint)),
                     stitch_place(top),
                     ChildOf(piece.entity),
                 );
@@ -273,7 +284,7 @@ fn draw_pieces(
             };
             let stitch = (
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(shared.thread.clone()),
+                MeshMaterial3d(shared.thread(&new.extra.tint)),
                 stitch_place(top),
                 ChildOf(piece.entity),
             );

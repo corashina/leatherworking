@@ -370,6 +370,13 @@ fn fill(
         can_go_next: false,
         can_finish_row: false,
         note: Some("Glue comes before the holes.".into()),
+        colors: ColorChoice {
+            title: "Thread colour".into(),
+            colors: [("Natural", [219, 204, 173]), ("Red", [164, 38, 34]), ("Blue", [44, 82, 140])]
+                .map(|(name, rgb)| Swatch { id: name.into(), name: name.into(), color: Some(rgb) })
+                .into(),
+            selected: "Red".into(),
+        },
     };
     *help = HelpView {
         what: "Put the first tooth in the last hole. Hold the left button to lift the mallet. \

@@ -25,6 +25,7 @@ use crate::marks::Extra;
 use crate::piece_mesh::Turned;
 use crate::ring::ring_radius_mm;
 use crate::targets::{TargetMark, target_marks};
+use crate::tint::Tint;
 use crate::waste::waste;
 use crate::zip::zips;
 
@@ -60,6 +61,8 @@ pub struct Drawings {
     pub fitted: Vec<Fitted>,
     /// The top of the bench is here: 0 or less.
     pub table_mm: f32,
+    /// The metal of `fitted`. Each piece has its own tint.
+    pub tint: Tint,
 }
 
 impl Drawings {
@@ -242,13 +245,15 @@ pub fn finished(work: &ItemWork) -> Finished {
     dress(&job, &mut joined, &mut others, &[]);
     let (drawn, mut fitted) = joined;
     fitted.extend(zips(&job, &drawn));
-    let mut item = Drawings { pieces: drawn, fitted, ..default() };
+    let tint = Tint::of(work);
+    let mut item = Drawings { pieces: drawn, fitted, tint, ..default() };
     if let Some((low, _)) = item.bounds() {
         let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
         item.move_by(up);
         strap_ends.iter_mut().chain(&mut handles).for_each(|end| *end = up * *end);
     }
-    let loose = others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, ..default() });
+    let loose =
+        others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, tint, ..default() });
     Finished { item, loose: loose.collect(), strap_ends, handles }
 }
 
@@ -292,7 +297,7 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     let count = drawn.len();
     add_waste(work, &job, &mut drawn);
     let Space { low, high, .. } = space.with(Space::of(&drawn[count..]));
-    let mut result = Drawings { pieces: drawn, targets, fitted, table_mm };
+    let mut result = Drawings { pieces: drawn, targets, fitted, table_mm, tint: Tint::of(work) };
     let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)
@@ -620,7 +625,7 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
 /// Calculates the picture of one piece. `kept::views` keeps the result.
 pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
     let mut view = work.piece_view(&piece.id);
-    let mut extra = Extra::default();
+    let mut extra = Extra { tint: Tint::of(work), ..default() };
     if !view.cut_free {
         // The pattern is on a larger part of the leather until the player cuts it free.
         let (low, high) = bounds(&view.outline);

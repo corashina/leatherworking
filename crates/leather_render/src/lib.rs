@@ -27,6 +27,7 @@ mod scene;
 mod still;
 mod targets;
 mod thread;
+mod tint;
 mod tools;
 mod waste;
 mod zip;
@@ -45,6 +46,7 @@ pub use pieces::{flat_meshes, leather_material, thread_material};
 pub use scene::{LampLight, LampPlace, WindowLight};
 pub use still::StillItem;
 pub use thread::stitch_mesh;
+pub use tint::{MetalTint, Tint};
 
 /// Draws `craft::ecs::Bench`. Without it, only the table is there.
 /// Needs `leather_core::ecs::ContractPlugin`, `craft::ecs::CraftPlugin` and `DefaultPlugins`.

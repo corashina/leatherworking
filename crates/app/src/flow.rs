@@ -183,6 +183,11 @@ fn act(
             UiAction::FinishRow => send(Gesture::FinishRow),
             UiAction::SkipStep => send(Gesture::Skip),
             UiAction::StepBack => send(Gesture::Back),
+            UiAction::SelectColor(id) => {
+                if let Some(what) = bench.as_ref().and_then(|b| b.0.open_color()) {
+                    send(Gesture::Color { what, id: id.clone() });
+                }
+            }
             UiAction::ShowItem(id) => game.show(id),
             UiAction::SavePhoto => game.screens.go(Place::Photo),
             UiAction::ChangeSettings(new) => save::store_settings(&mut game.save.0, new),

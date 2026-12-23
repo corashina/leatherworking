@@ -53,4 +53,6 @@ pub enum UiAction {
     ImportSave,
     /// The player said yes: the current game is lost.
     NewGame,
+    /// Use this colour in the current step. This is the `id` of a `Swatch`.
+    SelectColor(Id),
 }
