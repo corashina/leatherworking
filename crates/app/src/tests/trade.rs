@@ -34,7 +34,7 @@ fn shop_game() -> App {
     with_shop(game())
 }
 
-fn restart_shop(old: App) -> App {
+pub fn restart_shop(old: App) -> App {
     with_shop(restart(old))
 }
 
