@@ -25,7 +25,9 @@ use crate::marks::Extra;
 use crate::notes::{Note, notes};
 use crate::piece_mesh::Turned;
 use crate::ring::ring_radius_mm;
+use crate::shaped::close;
 use crate::targets::{TargetMark, target_marks};
+use crate::tint::Tint;
 use crate::waste::waste;
 use crate::zip::zips;
 
@@ -63,6 +65,8 @@ pub struct Drawings {
     pub fitted: Vec<Fitted>,
     /// The top of the bench is here: 0 or less.
     pub table_mm: f32,
+    /// The metal of `fitted`. Each piece has its own tint.
+    pub tint: Tint,
 }
 
 impl Drawings {
@@ -71,7 +75,7 @@ impl Drawings {
         let points = self.pieces.iter().flat_map(surface).map(|p| p * MM_TO_WORLD);
         let parts = self.fitted.iter().flat_map(|part| match &part.what {
             What::Zip(zip) => zip.tapes.iter().flatten().map(|at| at.teeth * MM_TO_WORLD).collect(),
-            What::Clip | What::Lace(_) => Vec::new(),
+            What::Clip | What::Lace(_) | What::LeatherLace(_) => Vec::new(),
             // The nails are in the heel.
             What::Hardware(id) if id == "heel_nails" => Vec::new(),
             What::Hardware(id) => {
@@ -127,8 +131,9 @@ pub(crate) fn extent(piece: &PieceDrawing) -> (f32, f32) {
     (a.min(b), a.max(b))
 }
 
-/// Places on the top and the bottom of a piece, near its edge. In mm on the bench.
-fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
+/// Places on the top and the bottom of a piece, near its edge. In mm on the bench. A piece with a
+/// `Shaped` form also gives places away from its edge.
+pub(crate) fn surface(piece: &PieceDrawing) -> Vec<Vec3> {
     let on_bench = |at: &Vec3| piece.place * (*at * MM_TO_WORLD) / MM_TO_WORLD;
     formed_edge(piece).iter().map(on_bench).collect()
 }
@@ -138,13 +143,18 @@ pub(crate) fn find_formed_edge(piece: &PieceDrawing) -> Vec<Vec3> {
     let outline = &piece.view.outline;
     let form = &piece.extra.form;
     let mut result = Vec::new();
-    for i in 0..outline.len() {
-        let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
-        let count = if !form.is_flat() { a.distance(b).ceil().max(1.0) } else { 1.0 };
-        for k in 0..count as usize {
-            let p = a.lerp(b, k as f32 / count);
-            for mm in [0.0, piece.view.thickness_mm] {
-                result.push(Vec3::from(form.place(Vec3::new(p.x, mm, -p.y)).0.translation));
+    // The centre of a piece is 0,0. A smaller outline has places on the inner part.
+    let sizes = if form.is_shaped() { 1..=8 } else { 8..=8 };
+    for size in sizes.map(|size| size as f32 / 8.0) {
+        for i in 0..outline.len() {
+            let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+            let count = if !form.is_flat() { a.distance(b).ceil().max(1.0) } else { 1.0 };
+            for k in 0..count as usize {
+                let p = a.lerp(b, k as f32 / count);
+                for mm in [0.0, piece.view.thickness_mm] {
+                    let at = Vec3::new(p.x * size, mm, -p.y * size);
+                    result.push(Vec3::from(form.place(at).0.translation));
+                }
             }
         }
     }
@@ -187,6 +197,7 @@ impl<'a> Build<'a> {
             close_garment(job, &mut drawn);
             close_gloves(work, job, &mut others, &mut drawn);
             close_boots(job, &mut others, &mut drawn);
+            close(work, job, &mut drawn, &mut fitted);
         }
         fitted.extend(join_groups(work, job, &mut others, &mut drawn, with_straps));
         fitted.extend(on_leather(work, job, &drawn));
@@ -245,13 +256,15 @@ pub fn finished(work: &ItemWork) -> Finished {
     dress(&job, &mut joined, &mut others, &[]);
     let (drawn, mut fitted) = joined;
     fitted.extend(zips(&job, &drawn));
-    let mut item = Drawings { pieces: drawn, fitted, ..default() };
+    let tint = Tint::of(work);
+    let mut item = Drawings { pieces: drawn, fitted, tint, ..default() };
     if let Some((low, _)) = item.bounds() {
         let up = Isometry3d::from_translation(Vec3::NEG_Y * low.y);
         item.move_by(up);
         strap_ends.iter_mut().chain(&mut handles).for_each(|end| *end = up * *end);
     }
-    let loose = others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, ..default() });
+    let loose =
+        others.into_iter().map(|(pieces, fitted)| Drawings { pieces, fitted, tint, ..default() });
     Finished { item, loose: loose.collect(), strap_ends, handles }
 }
 
@@ -296,7 +309,8 @@ pub fn arrange(work: &ItemWork) -> Drawings {
     add_waste(work, &job, &mut drawn);
     let Space { low, high, .. } = space.with(Space::of(&drawn[count..]));
     let notes = notes(work, &drawn);
-    let mut result = Drawings { pieces: drawn, targets, notes, fitted, table_mm };
+    let tint = Tint::of(work);
+    let mut result = Drawings { pieces: drawn, targets, notes, fitted, table_mm, tint };
     let sides = others.into_iter().map(|(mut drawn, fitted)| {
         add_waste(work, &job, &mut drawn);
         (drawn, fitted)
@@ -624,7 +638,7 @@ fn look_of(job: &Job, piece: &Piece) -> LeatherLook {
 /// Calculates the picture of one piece. `kept::views` keeps the result.
 pub(crate) fn view_of(work: &ItemWork, job: &Job, piece: &Piece) -> (PieceView, Extra) {
     let mut view = work.piece_view(&piece.id);
-    let mut extra = Extra::default();
+    let mut extra = Extra { tint: Tint::of(work), ..default() };
     if !view.cut_free {
         // The pattern is on a larger part of the leather until the player cuts it free.
         let (low, high) = bounds(&view.outline);

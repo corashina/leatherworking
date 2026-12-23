@@ -8,6 +8,7 @@ use bevy::render::storage::ShaderBuffer;
 use bevy::shader::{ShaderRef, load_shader_library};
 
 use crate::look::{LeatherLook, Surface};
+use crate::tint::{Tint, srgb};
 
 pub type LeatherMaterial = ExtendedMaterial<StandardMaterial, LeatherExt>;
 pub type ThreadMaterial = ExtendedMaterial<StandardMaterial, ThreadExt>;
@@ -54,6 +55,22 @@ pub struct LeatherParams {
     pub loose: f32,
     pub deep: LinearRgba,
     pub core: LinearRgba,
+    /// The dye takes this part of the light from undyed leather.
+    pub dye_tint: LinearRgba,
+    pub edge_paint: LinearRgba,
+}
+
+/// The colours of the data are the colours of dye on this leather.
+const UNDYED: [u8; 3] = [205, 171, 135];
+
+fn dye_tint(rgb: [u8; 3]) -> LinearRgba {
+    let (dyed, plain) = (srgb(rgb).to_linear(), srgb(UNDYED).to_linear());
+    let part = |dyed: f32, plain: f32| (dyed / plain).min(1.0);
+    LinearRgba::rgb(
+        part(dyed.red, plain.red),
+        part(dyed.green, plain.green),
+        part(dyed.blue, plain.blue),
+    )
 }
 
 /// Each of the later leathers has its marks at other places.
@@ -65,7 +82,7 @@ fn seed(look: &LeatherLook) -> u32 {
 }
 
 impl LeatherParams {
-    pub fn new(look: &LeatherLook, thickness_mm: f32, turn: Quat) -> Self {
+    pub fn new(look: &LeatherLook, tint: &Tint, thickness_mm: f32, turn: Quat) -> Self {
         Self {
             color: look.color.to_linear(),
             grain_mm: look.grain_mm,
@@ -87,6 +104,8 @@ impl LeatherParams {
             loose: look.loose,
             deep: look.deep.to_linear(),
             core: look.core.to_linear(),
+            dye_tint: dye_tint(tint.dye),
+            edge_paint: srgb(tint.edge).to_linear(),
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Plays the full game with its real plugins, but without a window or a graphics card.
 
 mod exercises;
+mod orders;
 mod trade;
 mod wear;
 
@@ -14,6 +15,7 @@ use craft::robot::Player;
 use craft::{Gesture, ItemWork};
 use game_ui::view::{Catalog, Choice, HelpView, Notice, ResultView, Shelf, Stages, StepView};
 use game_ui::{Place, Screens, Settings, UiAction};
+use leather_data::ColorUse;
 use shop::SaveGame;
 use shop::ecs::{Save, SaveInput, SaveOutput, SaveState, ShopCatalog};
 
@@ -266,6 +268,24 @@ fn the_buttons_of_the_bench_change_the_step() {
 }
 
 #[test]
+fn the_player_selects_the_colours() {
+    let mut app = game();
+    start(&mut app, "dog_collar", "veg_tan");
+    assert!(app.world().resource::<StepView>().colors.colors.is_empty());
+    for (at, id) in [("dye", "blue"), ("stitch_keeper", "red"), ("buckle", "copper")] {
+        play_to(&mut app, at);
+        assert_eq!(step(&app), at);
+        act(&mut app, UiAction::SelectColor("gold".into()));
+        act(&mut app, UiAction::SelectColor(id.into()));
+        assert_eq!(app.world().resource::<StepView>().colors.selected, id);
+        command(&mut app, Command::Play { until: None, player: Player::PERFECT });
+        assert!(app.world().resource::<StepView>().colors.colors.is_empty(), "the work started");
+    }
+    let colors = |work: &ItemWork| ColorUse::ALL.map(|what| work.color(what));
+    assert_eq!(colors(work(&app)), [Some("blue"), Some("red"), None, Some("copper")]);
+}
+
+#[test]
 fn the_robot_does_not_play_to_a_step_that_does_not_come() {
     let mut app = game();
     start(&mut app, "key_fob", "veg_tan");
@@ -375,7 +395,7 @@ fn the_screens_get_the_data_of_stage_1() {
     let stages = app.world().resource::<Stages>();
     assert!(stages.character && !stages.shop);
     let catalog = app.world().resource::<Catalog>();
-    assert_eq!((catalog.items.len(), catalog.leathers.len()), (30, 24));
+    assert_eq!((catalog.items.len(), catalog.leathers.len()), (34, 24));
     let veg_tan = catalog.item("key_fob").unwrap().steps;
     let choice = Choice { item: Some("key_fob".into()), leather: Some("carpincho".into()) };
     assert!(choice.check(catalog).is_ok());

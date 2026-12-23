@@ -41,6 +41,7 @@ impl Page {
         self.act(ShopAction::Finish {
             mode,
             parts: PartScores { cuts: Some(80), ..Default::default() },
+            details: Details::default(),
         })?;
         let made = self.save.shop().made().last().ok_or("no item")?.id;
         self.act(ShopAction::Sell { made })

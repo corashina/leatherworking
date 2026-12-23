@@ -72,7 +72,7 @@ fn main() {
     }
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
-        .add_systems(Startup, (fill, fill_shop))
+        .add_systems(Startup, (fill, fill_shop, fill_orders))
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -80,6 +80,72 @@ fn main() {
             }
         })
         .run();
+}
+
+fn wish(text: &str, bonus: u32, met: Option<bool>) -> WishView {
+    WishView { text: text.into(), bonus, met }
+}
+
+fn example_offer() -> OrderOffer {
+    OrderOffer {
+        order: "2".into(),
+        made: "1".into(),
+        customer: "Hugo".into(),
+        price: 73,
+        quality: 82,
+        wishes: vec![
+            wish("Waxy pull-up cowhide", 15, Some(true)),
+            wish("Letters HM", 10, Some(false)),
+            wish("Stitches 75 or more", 10, Some(true)),
+        ],
+    }
+}
+
+fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
+    let has_pictures = std::env::var("PICTURES").is_ok();
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let order = |id: &str, item: &str, image: &str, customer: &str, reason: &str| OrderView {
+        id: id.into(),
+        item: item.into(),
+        picture: picture(image),
+        customer: customer.into(),
+        reason: reason.into(),
+        price: "Quality 80 and all wishes: 62 coins. The shop pays 48.".into(),
+        ..default()
+    };
+    *orders = OrdersView {
+        coins: 128,
+        done: 4,
+        thanks: None,
+        orders: vec![
+            OrderView {
+                wishes: vec![
+                    wish("Smooth veg-tan cowhide", 15, None),
+                    wish("Letters RV", 10, None),
+                ],
+                chosen: true,
+                ..order("1", "Key fob", "fob", "Rosa, baker", "I lose my keys in my bag each day.")
+            },
+            OrderView {
+                offer: Some(example_offer()),
+                ..order("2", "Card holder", "card", "Hugo, piano tuner", "I carry only four cards.")
+            },
+            OrderView {
+                wishes: vec![
+                    wish("Select leather or better", 10, None),
+                    wish("Edges 75 or more", 10, None),
+                ],
+                need: Some("Buy these tools first: edge paint tool, wing divider.".into()),
+                ..order(
+                    "3",
+                    "Folding wallet",
+                    "wallet",
+                    "Mei, architect",
+                    "My wallet is ten years old, and its seams are open.",
+                )
+            },
+        ],
+    };
 }
 
 fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: ResMut<Question>) {
@@ -248,7 +314,7 @@ fn make_target(
 
 type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mut ShopPage);
 
-const SCREENS: [(&str, Setup); 19] = [
+const SCREENS: &[(&str, Setup)] = &[
     ("choose", |_, _, _, _, _| {}),
     ("bench", |s, _, _, _, _| s.go(Place::Bench)),
     ("help", |s, _, _, _, _| s.open(Panel::Help)),
@@ -262,6 +328,10 @@ const SCREENS: [(&str, Setup); 19] = [
     ("leather_book", |_, page, _, _, _| page.leathers = true),
     ("result", |s, _, _, _, _| s.go(Place::Result)),
     ("result_price", |_, _, r, _, _| r.price = Some(34)),
+    ("result_order", |_, _, r, _, _| {
+        r.order = Some(OrderOffer { customer: "Rosa".into(), price: 41, ..example_offer() });
+    }),
+    ("orders", |s, _, _, _, _| s.go(Place::Orders)),
     ("shelf", |s, _, _, _, _| s.go(Place::Shelf)),
     ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
     ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
@@ -396,6 +466,13 @@ fn fill(
         can_go_next: false,
         can_finish_row: false,
         note: Some("Glue comes before the holes.".into()),
+        colors: ColorChoice {
+            title: "Thread colour".into(),
+            colors: [("Natural", [219, 204, 173]), ("Red", [164, 38, 34]), ("Blue", [44, 82, 140])]
+                .map(|(name, rgb)| Swatch { id: name.into(), name: name.into(), color: Some(rgb) })
+                .into(),
+            selected: "Red".into(),
+        },
     };
     *help = HelpView {
         what: "Put the first tooth in the last hole. Hold the left button to lift the mallet. \
@@ -464,6 +541,7 @@ fn fill(
             part("Surface", 78, "", ""),
         ],
         price: None,
+        order: None,
         picture: picture("card"),
         exercise: None,
     };

@@ -21,12 +21,16 @@ item_files![
     "key_fob",
     "bookmark",
     "coaster",
+    "tassel",
     "luggage_tag",
     "cable_wrap",
     "card_holder",
     "coin_pouch",
     "glasses_case",
     "passport_cover",
+    "valet_tray",
+    "drawstring_pouch",
+    "phone_sleeve",
     "folding_wallet",
     "belt",
     "watch_strap",
@@ -114,6 +118,7 @@ impl Catalog {
             tools: read("tools.json", include_str!("../data/tools.json"))?,
             hardware: read("hardware.json", include_str!("../data/hardware.json"))?,
             help: read("help.json", include_str!("../data/help.json"))?,
+            colors: read("colors.json", include_str!("../data/colors.json"))?,
             items: ITEM_FILES
                 .iter()
                 .map(|(id, text)| read(&format!("items/{id}.json"), text))
@@ -135,6 +140,17 @@ impl Catalog {
 
     pub fn hardware(&self, id: &str) -> Option<&Hardware> {
         self.hardware.iter().find(|x| x.id == id)
+    }
+
+    /// The colours for one use. The usual colour is first.
+    pub fn colors_for(&self, what: ColorUse) -> &[Color] {
+        self.colors.get(&what).map_or(&[], Vec::as_slice)
+    }
+
+    /// The colour with this id. Without an id, or with an id that we do not know, the usual colour.
+    pub fn color(&self, what: ColorUse, id: Option<&str>) -> Option<&Color> {
+        let colors = self.colors_for(what);
+        id.and_then(|id| colors.iter().find(|c| c.id == id)).or(colors.first())
     }
 
     /// An item, or the scrap of an exercise.
@@ -216,6 +232,24 @@ impl<'a> Job<'a> {
     pub fn steps(&self) -> impl Iterator<Item = &'a Step> {
         let job = *self;
         self.item.steps.iter().filter(move |s| job.fits(&s.when))
+    }
+
+    /// The colour that this work puts on the item.
+    pub fn color_use(&self, action: &Action) -> Option<ColorUse> {
+        let is_metal = |id: &String| {
+            let fitting = self.fittings().find(|f| f.id == *id);
+            fitting.and_then(|f| catalog().hardware(&f.hardware)).is_some_and(|h| h.metal)
+        };
+        match action {
+            Action::Dye { .. } => Some(ColorUse::Dye),
+            Action::Stitch { .. } => Some(ColorUse::Thread),
+            Action::FinishEdge { method: Edge::Paint, .. } => Some(ColorUse::Edge),
+            Action::SetHardware { fittings } => {
+                fittings.iter().any(is_metal).then_some(ColorUse::Metal)
+            }
+            Action::SetZip { .. } => Some(ColorUse::Metal),
+            _ => None,
+        }
     }
 
     /// All tools that this item needs in this leather.
@@ -453,9 +487,9 @@ mod tests {
     }
 
     #[test]
-    fn all_30_items_are_there() {
+    fn all_34_items_are_there() {
         let count = |tier| catalog().items.iter().filter(|i| i.tier == tier).count();
-        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [5, 4, 6, 6, 5, 4]);
+        assert_eq!([1, 2, 3, 4, 5, 6].map(count), [6, 7, 6, 6, 5, 4]);
         for item in &catalog().items {
             let stage = match item.tier {
                 _ if ["key_fob", "card_holder", "folding_wallet"].contains(&&*item.id) => 1,
@@ -464,6 +498,20 @@ mod tests {
             };
             assert_eq!(item.stage, stage, "{}", item.id);
         }
+    }
+
+    #[test]
+    fn a_step_tells_its_colour() {
+        let uses = |item, leather| -> BTreeSet<ColorUse> {
+            let job = catalog().job(item, leather).unwrap();
+            job.steps().filter_map(|s| job.color_use(&s.action)).collect()
+        };
+        use ColorUse::*;
+        assert_eq!(uses("key_fob", "veg_tan"), [Dye, Metal].into());
+        assert_eq!(uses("folding_wallet", "goatskin"), [Thread, Edge].into());
+        assert_eq!(catalog().color(Thread, None).unwrap().id, "natural");
+        assert_eq!(catalog().color(Thread, Some("gold")).unwrap().id, "natural");
+        assert_eq!(catalog().color(Thread, Some("red")).unwrap().id, "red");
     }
 
     #[test]

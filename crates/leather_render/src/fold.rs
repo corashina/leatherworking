@@ -13,6 +13,7 @@ use crate::assembly::line_piece;
 use crate::bend::{Bend, NECK_MM};
 use crate::hardware::{Fitted, hangs_in_fold};
 use crate::ring::{WIRE_MM, ring_radius_mm};
+use crate::shaped::{flat_lace, is_lace};
 
 /// The radius where a flap starts to hang down.
 const HANG_MM: f32 = 25.0;
@@ -345,7 +346,17 @@ pub fn on_leather(work: &ItemWork, job: &Job, group: &[PieceDrawing]) -> Vec<Fit
         } else {
             0
         };
-        for fitting in named.iter().filter(|f| !f.holes.is_empty()).take(count) {
+        // The lace of a finished item has the form of the item.
+        for fitting in named.iter().filter(|f| is_lace(f) && work.step().is_some()) {
+            let part = if is_done(work, step) { 1.0 } else { work.progress() };
+            let count = if is_current || part == 1.0 {
+                (part * fitting.holes.len() as f32).round() as usize
+            } else {
+                0
+            };
+            result.extend(flat_lace(job, fitting, group, count));
+        }
+        for fitting in named.iter().filter(|f| !f.holes.is_empty() && !is_lace(f)).take(count) {
             caps(job, group, fitting, &mut result);
         }
         let first = if holes > 0 && count < usize::MAX { 0 } else { count };

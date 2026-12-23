@@ -1,0 +1,40 @@
+{
+  "dye": [
+    {"id": "medium_brown", "name": "Medium brown", "rgb": [126, 81, 50]},
+    {"id": "tan", "name": "Tan", "rgb": [168, 98, 48]},
+    {"id": "dark_brown", "name": "Dark brown", "rgb": [70, 42, 28]},
+    {"id": "black", "name": "Black", "rgb": [24, 21, 20]},
+    {"id": "oxblood", "name": "Oxblood", "rgb": [98, 28, 26]},
+    {"id": "red", "name": "Red", "rgb": [158, 36, 28]},
+    {"id": "mustard", "name": "Mustard", "rgb": [196, 140, 44]},
+    {"id": "green", "name": "Green", "rgb": [38, 72, 46]},
+    {"id": "blue", "name": "Blue", "rgb": [32, 58, 104]}
+  ],
+  "thread": [
+    {"id": "natural", "name": "Natural", "rgb": [219, 204, 173]},
+    {"id": "white", "name": "White", "rgb": [238, 236, 228]},
+    {"id": "black", "name": "Black", "rgb": [28, 27, 28]},
+    {"id": "dark_brown", "name": "Dark brown", "rgb": [74, 46, 32]},
+    {"id": "tan", "name": "Tan", "rgb": [176, 120, 68]},
+    {"id": "mustard", "name": "Mustard", "rgb": [206, 152, 52]},
+    {"id": "red", "name": "Red", "rgb": [164, 38, 34]},
+    {"id": "green", "name": "Green", "rgb": [48, 88, 58]},
+    {"id": "blue", "name": "Blue", "rgb": [44, 82, 140]}
+  ],
+  "edge": [
+    {"id": "dark_brown", "name": "Dark brown", "rgb": [56, 40, 32]},
+    {"id": "black", "name": "Black", "rgb": [22, 21, 21]},
+    {"id": "tan", "name": "Tan", "rgb": [176, 122, 74]},
+    {"id": "red", "name": "Red", "rgb": [150, 34, 28]},
+    {"id": "green", "name": "Green", "rgb": [40, 78, 50]},
+    {"id": "blue", "name": "Blue", "rgb": [36, 64, 116]}
+  ],
+  "metal": [
+    {"id": "usual", "name": "As it comes"},
+    {"id": "brass", "name": "Brass", "rgb": [204, 158, 82], "roughness": 0.28},
+    {"id": "nickel", "name": "Nickel", "rgb": [184, 184, 186], "roughness": 0.25},
+    {"id": "copper", "name": "Copper", "rgb": [184, 112, 80], "roughness": 0.3},
+    {"id": "old_brass", "name": "Old brass", "rgb": [112, 86, 50], "roughness": 0.45},
+    {"id": "black", "name": "Black", "rgb": [36, 36, 38], "roughness": 0.4}
+  ]
+}

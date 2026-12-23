@@ -16,6 +16,8 @@ job.cut_strokes(piece);          // the outline as single pulls of the knife
 job.holes(seam, line);           // exact place and direction of each hole
 job.tools();                     // tools for this item in this leather
 job.sheet();                     // smallest sheet, and the place of each pattern on it
+job.color_use(&step.action);     // the dye, thread, edge paint or metal that the player selects
+catalog().colors_for(ColorUse::Thread); // the colours to select, the usual one is first
 catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 ```
 
@@ -31,6 +33,7 @@ catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 | `leathers.json` | 24 leathers with sources |
 | `tools.json` | 65 tools |
 | `hardware.json` | Rings, rivets, buckles, zips |
+| `colors.json` | Colours of dye, thread, edge paint and metal |
 | `help.json` | Help for each kind of step |
 | `items/<id>.json` | Pieces, seams, folds, fittings, pockets and steps of one item |
 | `exercises/<name>.json` | One exercise for one technique: `practise`, `goal` and an item |
@@ -65,6 +68,18 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 - `place` gives the position of a flat piece on the base piece. `flipped` means that the grain side is down.
 - `ease_mm` of a fold: the outer piece is longer. In the closed item, the inner layers move `ease_mm / 2` away from the fold line, on each side.
 
+## Closed form
+
+Folds and seams close most items. The field `closed` closes the others:
+
+| Form | Meaning |
+|---|---|
+| `rolled` | `piece` rolls from its left side, around the piece `around`. Below `fringe_from`, its strips hang free |
+| `tray` | The sides of `piece` go up around a base of `base_mm`. Its corners are pinched |
+| `gathered` | The lace `lace` pulls the holes of the disc `piece` together |
+
+A fitting with hardware `leather_lace_...` goes through its holes in sequence, down and up. One hit pulls it through one hole.
+
 ## Leather changes the work
 
 `when` limits a piece, seam, fold, fitting or step to some leathers: `edge`, `tan`, `core`, `stamp`, `leather`.
@@ -84,3 +99,5 @@ Soft leather has `core: true`: it gets a thin veg-tan layer inside.
 2. Run `cargo run -p leather_data --example check -- <file>`. It follows each step in each leather and lists all problems.
 3. Run `cargo run -p leather_data --example draw -- <file> <leather> > item.svg`. Look at the picture.
 4. Run `cargo test -p leather_data`.
+5. Write the source of the pattern in `docs/pattern-sources.md`.
+6. For a new item, also change the lists in `crates/shop/data/prices.json`, `crates/app/src/views.rs`, `crates/app/src/pictures.rs` and `tests/web/one-file.mjs`.

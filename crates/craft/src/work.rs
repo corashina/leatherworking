@@ -1,9 +1,9 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use leather_core::{MAX_TENSION, Point, path_length, point_along};
-use leather_data::{Action, Job, Sheet, Step, StepKind, Suits, catalog};
+use leather_data::{Action, Color, ColorUse, Job, Sheet, Step, StepKind, Suits, catalog};
 use serde::{Deserialize, Serialize};
 
 use crate::follow::START_REACH_MM;
@@ -38,6 +38,9 @@ pub struct ItemWork {
     pub(crate) hide: Option<Hide>,
     /// One record for each step until the current step. A step with parts has one for each part.
     pub(crate) log: Vec<StepLog>,
+    /// The ids of the colours that the player selected.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) colors: BTreeMap<ColorUse, String>,
     /// The piece below the tool, until the player lifts it. It is not in the text: after a load,
     /// the tool is up.
     #[serde(skip)]
@@ -59,8 +62,16 @@ impl ItemWork {
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
         let (item, leather) = (item.into(), leather.into());
-        let mut work =
-            Self { version: VERSION, item, leather, initials, hide: None, log, held: None };
+        let mut work = Self {
+            version: VERSION,
+            item,
+            leather,
+            initials,
+            hide: None,
+            log,
+            colors: BTreeMap::new(),
+            held: None,
+        };
         while work.step().is_some_and(|step| work.is_prepared(&step.id)) {
             robot::play_step(&mut work, &robot::Player::PERFECT);
             work.apply(Gesture::NextStep).map_err(|_| "The game cannot prepare this exercise.")?;
@@ -92,6 +103,30 @@ impl ItemWork {
         &self.initials
     }
 
+    /// Changes the letters. It works only until the player stamps the first letter.
+    pub fn set_initials(&mut self, initials: &str) -> Result<(), Refused> {
+        let new = Self::start(&self.item, &self.leather, initials);
+        let new = new.map_err(|_| Refused::WrongGesture)?.initials;
+        if new != self.initials && self.stamp_logs().any(|log| !log.is_empty()) {
+            return Err(Refused::WrongGesture);
+        }
+        self.initials = new;
+        Ok(())
+    }
+
+    /// The letters on the item. `None` when the player did not stamp all of them.
+    pub fn stamped_letters(&self) -> Option<&str> {
+        let job = self.job();
+        let mut stamps = job.steps().filter(|step| step.action.stamps_letters());
+        stamps.any(|step| self.is_complete(&step.id)).then_some(&*self.initials)
+    }
+
+    /// The records of the steps that put the letters on the leather.
+    fn stamp_logs(&self) -> impl Iterator<Item = &StepLog> {
+        let units = units(&self.job()).zip(&self.log);
+        units.filter(|((step, _), _)| step.action.stamps_letters()).map(|(_, log)| log)
+    }
+
     /// The player starts on this sheet. It works only while the first step is empty.
     pub fn set_hide(&mut self, hide: Hide) -> Result<(), Refused> {
         if self.log.len() > 1 || !self.current().is_empty() || !hide.is_correct() {
@@ -112,6 +147,33 @@ impl ItemWork {
 
     pub fn job(&self) -> Job<'static> {
         catalog().job(&self.item, &self.leather).expect("`start` and `from_text` check the item")
+    }
+
+    /// The colour that the player can select now: the current step uses it, and no work with it is
+    /// done yet. All thread of an item has one colour. The same is true for dye, paint and metal.
+    pub fn open_color(&self) -> Option<ColorUse> {
+        let what = self.job().color_use(&self.step()?.action)?;
+        (!self.has_color(what)).then_some(what)
+    }
+
+    /// True after the first work with this colour.
+    fn has_color(&self, what: ColorUse) -> bool {
+        let job = self.job();
+        let mut worked = units(&job).zip(&self.log).filter(|(_, log)| !log.is_empty());
+        worked.any(|((step, _), _)| job.color_use(&step.action) == Some(what))
+    }
+
+    /// The colour of this work, also before it starts. It is the usual colour until the player
+    /// selects a different one.
+    pub fn color_for(&self, what: ColorUse) -> &'static Color {
+        let id = self.colors.get(&what).map(String::as_str);
+        catalog().color(what, id).expect("`check` finds a use without colours")
+    }
+
+    /// The id of the colour on the item. `None`: the item has no such work yet, or the player
+    /// skipped it.
+    pub fn color(&self, what: ColorUse) -> Option<&'static str> {
+        self.has_color(what).then(|| self.color_for(what).id.as_str())
     }
 
     /// The current step. `None` when the item is complete.
@@ -264,6 +326,14 @@ impl ItemWork {
             (Gesture::Skip, _) => self.skip(step),
             (Gesture::Back, _) => self.back(&plan),
             (Gesture::FinishRow, _) => self.finish_row(&plan),
+            (Gesture::Color { what, id }, _) => {
+                let exists = catalog().colors_for(what).iter().any(|c| c.id == id);
+                if self.open_color() != Some(what) || !exists {
+                    return Err(Refused::WrongGesture);
+                }
+                self.colors.insert(what, id);
+                Ok(Change::None)
+            }
             (Gesture::Place { piece, at, turn_deg }, Plan::Place(pieces)) => {
                 if !pieces.contains(&piece) {
                     return Err(Refused::WrongGesture);

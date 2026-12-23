@@ -67,7 +67,7 @@ pub fn shop_sounds(mut outputs: MessageReader<ShopOutput>, mut play: Play) {
             Ok(ShopEvent::SheetDiscarded { .. } | ShopEvent::GaveUp { .. }) => {
                 play.once(Sound::SheetAway);
             }
-            Ok(ShopEvent::Sold { .. }) => play.once(Sound::CoinsIn),
+            Ok(ShopEvent::Sold { .. } | ShopEvent::Delivered { .. }) => play.once(Sound::CoinsIn),
             Ok(ShopEvent::Finished { opened_tier: Some(_), .. }) => {
                 play.after(Sound::TierOpen, TIER_OPEN_S);
             }

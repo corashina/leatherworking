@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::catalog::{Catalog, Grade};
 use crate::quality::PartScores;
-use crate::state::{Mode, Shop, ShopAction, ShopError, ShopEvent};
+use crate::state::{Details, Mode, Shop, ShopAction, ShopError, ShopEvent};
 
 /// Change this number when an older save cannot be read. Then add a step that converts it.
 pub const SAVE_VERSION: u32 = 1;
@@ -110,7 +110,9 @@ impl SaveGame {
                 }
                 self.remove_part(work_part(Mode::Shop));
             }
-            ShopEvent::Sold { made, .. } => self.remove_part(&item_part(*made)),
+            ShopEvent::Sold { made, .. } | ShopEvent::Delivered { made, .. } => {
+                self.remove_part(&item_part(*made));
+            }
             _ => {}
         }
         Ok(event)
@@ -123,10 +125,12 @@ impl SaveGame {
         item: &str,
         leather: &str,
         parts: PartScores,
+        details: Details,
         records: String,
     ) -> u32 {
         let (item, leather) = (item.to_owned(), leather.to_owned());
-        let (id, _) = self.shop.add_made(catalog, item, leather, Grade::Standard, parts);
+        let grade = Grade::Standard;
+        let (id, _) = self.shop.add_made(catalog, item, leather, grade, parts, details);
         self.changed.insert(SHOP_KEY.into());
         self.set_part(&item_part(id), records);
         id

@@ -114,8 +114,8 @@ impl ItemWork {
             None => now == other_now,
         };
         same_step
-            && (&self.item, &self.leather, &self.initials)
-                == (&other.item, &other.leather, &other.initials)
+            && (&self.item, &self.leather, &self.initials, &self.colors)
+                == (&other.item, &other.leather, &other.initials, &other.colors)
             && past == other_past
     }
 

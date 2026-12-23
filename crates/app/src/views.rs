@@ -6,7 +6,7 @@ use craft::{Change, Feedback, Gesture, ItemWork, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
-use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
+use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
@@ -18,16 +18,20 @@ use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 30] = [
+pub const ITEMS: [&str; 34] = [
     "key_fob",
     "bookmark",
     "coaster",
     "cable_wrap",
     "luggage_tag",
+    "tassel",
     "card_holder",
     "coin_pouch",
     "glasses_case",
     "passport_cover",
+    "valet_tray",
+    "drawstring_pouch",
+    "phone_sleeve",
     "mate_cup_cover",
     "polishing_mitt",
     "folding_wallet",
@@ -312,6 +316,22 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
         note: note.or_else(part),
+        colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
+    }
+}
+
+fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
+    let title = match what {
+        ColorUse::Dye => "Dye colour",
+        ColorUse::Thread => "Thread colour",
+        ColorUse::Edge => "Paint colour",
+        ColorUse::Metal => "Metal colour",
+    };
+    let swatch = |c: &Color| Swatch { id: c.id.clone(), name: c.name.clone(), color: c.rgb };
+    ColorChoice {
+        title: title.into(),
+        colors: catalog().colors_for(what).iter().map(swatch).collect(),
+        selected: work.color_for(what).id.clone(),
     }
 }
 
