@@ -369,7 +369,7 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
 
 /// The tool roll: each tool stands in a pocket, with its name and its key.
 fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
-    let tools = &v.guide.tools;
+    let tools: Vec<&ToolSlot> = v.guide.tools.iter().chain(&v.guide.ruler).collect();
     if tools.is_empty() {
         return;
     }
@@ -401,7 +401,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((bottom(pockets + TOOL_ABOVE), Covers::Bottom, Pickable::IGNORE));
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets + TOOL_ABOVE) };
     p.spawn((row, ToolPictures, Pickable::IGNORE)).with_children(|p| {
-        for tool in tools {
+        for tool in &tools {
             stand(p, v, tool, wide, pockets);
         }
     });
@@ -434,7 +434,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 fn pocket_width(v: &Views) -> f32 {
-    let count = v.guide.tools.len().max(1);
+    let count = (v.guide.tools.len() + v.guide.ruler.iter().len()).max(1);
     ((v.canvas.0.x - 2.0 * EDGE - 24.0) / count as f32).min(POCKET)
 }
 
@@ -500,6 +500,7 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
     let theme = &v.theme;
     let size = v.grow().min(POCKET_TEXT) / v.grow();
     let chosen = matches!(tool.state, ToolState::InHand | ToolState::Shown);
+    let is_ruler = v.guide.ruler.as_ref() == Some(tool);
     let space = Node {
         width: px(wide),
         height: percent(100),
@@ -546,11 +547,13 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
             if is_alone {
                 name.insert((OnMouse, Node { display: Display::None, ..default() }));
             }
+            let key = if is_ruler { "L".into() } else { tool.key.to_string() };
             let line = match tool.state {
-                ToolState::InHand => format!("{}, in hand", tool.key),
-                ToolState::Wrong => format!("{}, not now", tool.key),
-                ToolState::Shown => format!("{}, take this", tool.key),
-                ToolState::Free => tool.key.to_string(),
+                ToolState::InHand if is_ruler => format!("{key}, in use"),
+                ToolState::InHand => format!("{key}, in hand"),
+                ToolState::Wrong => format!("{key}, not now"),
+                ToolState::Shown => format!("{key}, take this"),
+                ToolState::Free => key,
             };
             let (text, mut font, color) =
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
@@ -572,7 +575,11 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
             }
         })
         .insert((
-            Do::Send(UiAction::TakeTool(tool.id.clone())),
+            Do::Send(if is_ruler {
+                UiAction::UseRuler
+            } else {
+                UiAction::TakeTool(tool.id.clone())
+            }),
             FocusKey(format!("tool {}", tool.id)),
         ));
     });
@@ -586,7 +593,8 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let tools = &v.guide.tools;
     let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
     let Some(index) = index else { return };
-    let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
+    let count = tools.len() + v.guide.ruler.iter().len();
+    let from_middle = index as f32 - (count - 1) as f32 * 0.5;
     let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
     let left = (tool - BUBBLE * 0.5).clamp(EDGE, (v.canvas.0.x - BUBBLE - EDGE).max(EDGE));
     let node = Node {
@@ -670,7 +678,7 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 /// The keys that work on the bench.
-const KEYS: [(&str, &str); 14] = [
+const KEYS: [(&str, &str); 15] = [
     ("Left button", "Use the tool"),
     ("Middle button", "Move the view"),
     ("Right button", "Turn the view"),
@@ -680,6 +688,7 @@ const KEYS: [(&str, &str); 14] = [
     ("Space", "Go to the next place"),
     ("C", "Show the full piece, or go near"),
     ("1 to 9", "Take a tool"),
+    ("L", "Lay the ruler on a straight line, or put it away"),
     ("Q and E", "Turn the tool"),
     ("R", "Turn a pattern"),
     ("F", "Finish the row"),

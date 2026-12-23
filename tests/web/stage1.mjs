@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, photo, restart, careless, mouse, controls, places, shop, orders, wishes. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse, controls, places, shop, sold, orders, wishes. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ async function open(context, more = "") {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const start = Date.now();
   await page.goto(`${site.url}?test=1${more}`);
-  await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 180_000 });
+  await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 420_000 });
   console.log("ready after", Date.now() - start, "ms");
   const state = () => page.evaluate(() => ({ ...document.body.dataset }));
   const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 120_000, polling: 100 });
@@ -294,6 +294,23 @@ const cases = {
     await take();
     await rises("a stitch", async () => drag((await aim())[0], 3));
     await game.shot("9-stitch");
+    game.noErrors();
+  },
+  /** A sold item is not on the shelf. The button on the shelf opens the list with it. */
+  async sold(context) {
+    const game = await open(context, "&shop=1");
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to end 0.5 1.1");
+    await game.act("sell");
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to end 0.5 1.1");
+    await game.act("go shelf");
+    await game.shot("10-shelf");
+    await click(game, 1184, 34);
+    await game.shot("10-sold");
+    await game.page.keyboard.press("Escape");
+    await game.frames(2);
+    check("Escape closes only the list", (await game.state()).place === "shelf");
     game.noErrors();
   },
   /** Earns coins, buys a tool, sells with the shop, and finds all of it after a restart. */

@@ -8,6 +8,7 @@ use shop::{Grade, Mode, ShopError, ShopEvent, ToolLevel};
 use workshop::{ItemPhoto, NewSmallPhoto, ShelfModels};
 
 use super::*;
+use crate::pictures::Pictures;
 use crate::trade::{sheet_offer, tool_offer};
 
 /// Each result of the shop.
@@ -407,7 +408,7 @@ fn the_shop_sells_what_this_version_can_use() {
 }
 
 #[test]
-fn a_sold_item_stays_on_the_shelf_with_its_photo() {
+fn a_sold_item_goes_to_the_list_with_its_photo() {
     let mut app = shop_game();
     app.world_mut().resource_mut::<SceneReady>().0 = true;
     make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
@@ -416,17 +417,25 @@ fn a_sold_item_stays_on_the_shelf_with_its_photo() {
     let item = wanted.item.expect("the item has a number");
     assert!(wanted.is_missing);
     // The player sells the item before the photo is ready.
+    let before = coins(&app);
     sell(&mut app);
-    assert!(app.world().resource::<Shelf>().items.is_empty());
+    let sold = |app: &App| {
+        let shelf = app.world().resource::<Shelf>();
+        assert!(shelf.items.is_empty(), "the item is not on the shelf");
+        let [item] = &shelf.sold[..] else { panic!("one item is sold: {:?}", shelf.sold) };
+        item.clone()
+    };
+    let item_sold = sold(&app);
+    assert_eq!((item_sold.name.as_str(), item_sold.buyer.as_str()), ("Key fob", "the shop"));
+    assert_eq!(before + item_sold.price, coins(&app));
+    let general = item_sold.picture.expect("the picture of a key fob");
     let png = include_bytes!("../../pictures/key_fob.png").to_vec();
     app.world_mut().write_message(NewSmallPhoto { item, png });
     settle(&mut app);
-    let is_kept = |app: &App| {
-        let items = &app.world().resource::<Shelf>().items;
-        matches!(&items[..], [item] if item.sold && item.picture.is_some() && item.offer.is_none())
-    };
-    assert!(is_kept(&app));
-    assert!(is_kept(&restart_shop(app)), "the photo is in the save");
+    assert!(sold(&app).picture.is_some_and(|photo| photo != general), "the photo of this item");
+    let app = restart_shop(app);
+    let general = app.world().resource::<Pictures>().get("key_fob");
+    assert_ne!(sold(&app).picture, general, "the photo is in the save");
 }
 
 #[test]

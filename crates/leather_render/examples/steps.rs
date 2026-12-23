@@ -5,6 +5,7 @@
 //! `leather+dye=black+thread=red` also selects colours. See `craft::robot::Style`.
 //! `view`: `all` (default), `near`, `low`, `corner`, `toe`, `side`, `back`, `bench` or `work`. `shelf` shows only the finished item.
 //! With `EXAMPLE=1`, the see-through tool of "show me" is at the next place.
+//! With `RULER=1`, the ruler lies along the straight line that is nearest to the next place.
 
 use std::path::Path;
 
@@ -17,11 +18,26 @@ use bevy::winit::WinitPlugin;
 use craft::ecs::{Bench, CraftPlugin, HeldTool};
 use craft::robot::{Player, Style, gestures, play_step};
 use craft::{Gesture, ItemWork};
-use leather_core::ecs::{BenchCamera, ContractPlugin, Example, SceneReady, ToolPose, to_world};
+use leather_core::Point;
+use leather_core::ecs::{
+    BenchCamera, ContractPlugin, Example, Ruler, RulerPlace, SceneReady, ToolPose, to_world,
+};
 use leather_render::{Drawings, LeatherRenderPlugin, PieceDrawing, finished};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
+
+/// The ruler is behind the line for a camera at the front of the bench.
+fn lay_ruler(work: &ItemWork) -> Option<RulerPlace> {
+    let next = work.next_place()?.at;
+    let lines = work.target().straights(work.step()?.action.kind(), work.active_piece()?);
+    let away = |line: &craft::Straight| line.nearest(next).distance(next);
+    let line = lines.into_iter().min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    let front = Point { x: 0.0, y: -300.0 };
+    let turn = if line.place_of(front).1 < 0.0 { 0.0 } else { std::f32::consts::PI };
+    let at = line.at(line.length_mm() / 2.0);
+    Some(RulerPlace { at, angle_rad: line.angle_rad() + turn })
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -62,6 +78,10 @@ fn main() {
             None => finished(&work).item.pieces.into_iter().map(|p| p.id).collect(),
             Some(_) => Vec::new(),
         };
+        if std::env::var("RULER").is_ok() {
+            let lies = lay_ruler(&work);
+            app.world_mut().insert_resource(Ruler { on: true, lies, guides: false });
+        }
         if std::env::var("EXAMPLE").is_ok() {
             let tool = work.tool().map(Into::into);
             let next = work.next_place();

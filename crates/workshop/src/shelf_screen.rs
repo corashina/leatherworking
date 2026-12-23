@@ -6,18 +6,14 @@ use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
-use game_ui::screens::{EDGE, place_buttons};
+use game_ui::screens::{EDGE, place_buttons, sold_button};
 use game_ui::view::{Shelf, ShelfItem, Stages};
-use game_ui::widgets::{
-    ButtonLook, FocusKey, button, card, column, dark_panel, paper_sheet, picture, row,
-};
+use game_ui::widgets::{ButtonLook, FocusKey, button, card, column, dark_panel, row};
 use game_ui::{Do, Place, ScreenRoot, TextStyle, Theme, UiAction};
 use leather_core::ecs::BenchCamera;
 
 use crate::shelf::{ON_PAGE, Page, ShelfModels, Under, pages, place_of};
 
-/// The paper of a photo. The picture on it has the shape of `SMALL_PHOTO`.
-const PRINT: Vec2 = Vec2::new(188.0, 132.0);
 const LABEL: f32 = 216.0;
 /// The space above a board that belongs to the item, in cm.
 const TALL: f32 = 13.5;
@@ -69,9 +65,7 @@ pub(crate) fn build(
         };
         p.spawn((top, Pickable::IGNORE)).with_children(|p| {
             place_buttons(p, theme, &stages, Place::Shelf);
-            if last > 0 {
-                page_buttons(p, theme, page.0, shelf.items.len());
-            }
+            corner(p, theme, page.0, &shelf);
         });
         if shelf.items.is_empty() {
             empty(p, theme);
@@ -108,70 +102,50 @@ fn label(p: &mut ChildSpawnerCommands, theme: &Theme, place: usize, item: &Shelf
     // These are not visible until `place` knows where they are.
     let hidden = Node { position_type: PositionType::Absolute, left: percent(200), ..default() };
     let open = UiAction::ShowItem(item.id.clone());
-    if item.sold && item.picture.is_some() {
-        // The photo is a paper print. It stands on the board.
-        let space = Node {
-            align_items: AlignItems::End,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::bottom(px(18)),
-            ..hidden.clone()
-        };
-        let paper = Node {
-            width: px(PRINT.x),
-            height: px(PRINT.y),
-            flex_shrink: 0.0,
-            padding: UiRect { bottom: px(16), ..UiRect::all(px(6)) },
-            ..default()
-        };
-        p.spawn((Area(place), space, Pickable::IGNORE, Hovered::default())).with_children(|p| {
-            p.spawn((paper_sheet(paper), Pickable::IGNORE)).with_child(picture(
-                theme,
-                item.picture.as_ref(),
-                percent(100),
-                percent(100),
-            ));
-        });
-    } else {
-        let open = open.clone();
-        p.spawn((Area(place), hidden.clone(), Pickable::default(), Hovered::default())).observe(
-            move |click: On<PointerClick>, mut actions: MessageWriter<UiAction>| {
-                if click.button == PointerButton::Primary {
-                    actions.write(open.clone());
-                }
-            },
-        );
-    }
+    let click = open.clone();
+    p.spawn((Area(place), hidden.clone(), Pickable::default(), Hovered::default())).observe(
+        move |on: On<PointerClick>, mut actions: MessageWriter<UiAction>| {
+            if on.button == PointerButton::Primary {
+                actions.write(click.clone());
+            }
+        },
+    );
     let node = Node {
         width: px(LABEL),
         padding: UiRect::axes(px(12), px(5)),
         flex_direction: FlexDirection::Column,
         ..hidden
     };
-    let mut card = card(p, theme, &item.name, false, node, |p| {
+    card(p, theme, &item.name, false, node, |p| {
         p.spawn((theme.text(TextStyle::Name, item.name.clone()), Pickable::IGNORE));
         p.spawn((theme.soft_text(TextStyle::Small, item.leather.clone()), Pickable::IGNORE));
-        let more = match (item.sold, bad) {
-            (true, _) => " Sold.",
-            (_, true) => " The game cannot show it.",
-            _ => "",
-        };
+        let more = if bad { " The game cannot show it." } else { "" };
         let line = format!("Quality {}.{more}", item.quality);
         p.spawn((theme.text(TextStyle::Small, line), Pickable::IGNORE));
-    });
+    })
     // Two items can have the same name.
-    card.insert((Label(place), FocusKey(format!("shelf {}", item.id))));
-    if !item.sold {
-        card.insert(Do::Send(open));
-    }
+    .insert((Label(place), FocusKey(format!("shelf {}", item.id)), Do::Send(open)));
+}
+
+/// The buttons at the top right: the pages, and below them the list of the sold items.
+/// In one row, they do not fit beside all tabs.
+fn corner(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, shelf: &Shelf) {
+    let node = Node {
+        flex_shrink: 0.0,
+        align_items: AlignItems::End,
+        margin: UiRect { right: px(EDGE), top: px(12), ..default() },
+        ..column(8.0)
+    };
+    p.spawn((node, Pickable::IGNORE)).with_children(|p| {
+        if pages(shelf.items.len()) > 1 {
+            page_buttons(p, theme, page, shelf.items.len());
+        }
+        sold_button(p, theme, shelf);
+    });
 }
 
 fn page_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, page: usize, items: usize) {
-    let node = Node {
-        flex_shrink: 0.0,
-        margin: UiRect { right: px(EDGE), top: px(12), ..default() },
-        padding: UiRect::axes(px(22), px(14)),
-        ..row(theme.gap)
-    };
+    let node = Node { padding: UiRect::axes(px(22), px(14)), ..row(theme.gap) };
     p.spawn(dark_panel(node)).with_children(|p| {
         let (first, last) = (page * ON_PAGE + 1, ((page + 1) * ON_PAGE).min(items));
         p.spawn(theme.light_text(TextStyle::Body, format!("{first} to {last} of {items}")));

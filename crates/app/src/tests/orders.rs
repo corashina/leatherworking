@@ -91,7 +91,9 @@ fn the_player_makes_an_order_with_the_letters_of_the_customer() {
     assert_eq!((view.coins, view.done, view.orders.len()), (before + offer.price, 1, 3));
     assert!(view.thanks.as_ref().unwrap().starts_with(&name), "{:?}", view.thanks);
     assert!(!app.world().contains_resource::<Bench>());
-    assert!(app.world().resource::<Shelf>().items.is_empty());
+    let shelf = app.world().resource::<Shelf>();
+    assert!(shelf.items.is_empty());
+    assert_eq!((&shelf.sold[0].buyer, shelf.sold[0].price), (&name, offer.price));
     assert_eq!(app.world().resource::<Catalog>().order, None);
     go(&mut app, Place::Choose);
     assert_eq!(app.world().resource::<OrdersView>().thanks, None);
