@@ -791,4 +791,35 @@ mod tests {
         let is_lace = |f: &&Fitted| matches!(f.what, What::LeatherLace(_));
         assert_eq!(item.fitted.iter().filter(is_lace).count(), 2, "the front and the back");
     }
+
+    #[test]
+    fn the_straps_of_an_apron_lie_on_it() {
+        let mut work = ItemWork::start("apron", "pull_up", "AB").unwrap();
+        craft::robot::finish(&mut work, &craft::robot::Player::PERFECT);
+        let item = crate::finished(&work).item;
+        let (low, high) = item.bounds().unwrap();
+        // Without the turn, the apron is about 140 cm long.
+        assert!(high.z - low.z < 80.0 && high.y - low.y < 3.0, "{low} to {high}");
+        let body = item.pieces.iter().find(|p| p.id == "body").unwrap();
+        assert!(body.view.stamp.is_none());
+        let chest = item.pieces.iter().find(|p| p.id == "chest").unwrap();
+        assert!(chest.view.is_foil);
+    }
+
+    #[test]
+    fn a_hat_stands_on_its_brim() {
+        let mut work = ItemWork::start("hat", "veg_tan", "AB").unwrap();
+        craft::robot::finish(&mut work, &craft::robot::Player::PERFECT);
+        let closed = crate::finished(&work);
+        assert!(closed.loose.is_empty(), "all pieces are joined");
+        let height = |id: &str| {
+            let piece = closed.item.pieces.iter().find(|p| p.id == id).unwrap();
+            let points = surface(piece);
+            points.iter().map(|p| p.y).sum::<f32>() / points.len() as f32
+        };
+        let [brim, upper, band, wall, top] =
+            ["brim", "brim_top", "band", "wall", "top"].map(height);
+        assert!(brim < upper && upper < band && band < wall && wall < top);
+        assert!((95.0..108.0).contains(&(top - brim)), "{}", top - brim);
+    }
 }

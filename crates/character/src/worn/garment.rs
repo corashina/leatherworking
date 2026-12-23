@@ -275,7 +275,8 @@ impl Garment {
         });
         let caps = caps.collect();
 
-        let legs = data.meshes["trousers"].corner.iter().copied();
+        let legs = ["trousers", "tee_in"].map(|mesh| data.meshes[mesh].corner.iter().copied());
+        let legs = legs.into_iter().flatten();
         let mut legs: Vec<u16> = legs.filter(|&p| data.points[usize::from(p)].y < 24.0).collect();
         legs.sort_unstable();
         legs.dedup();
@@ -293,7 +294,7 @@ impl Garment {
 
     fn apron_skirt(data: &BodyData, waist: f32, legs: Vec<u16>) -> Self {
         const LOW: f32 = -36.0;
-        let piece = over_piece("skirt_knee", (0.5, 4, 2.0));
+        let piece = over_piece("skirt_knee", (0.5, 4, 4.6));
         let (cloth, mut body) = start(data, &piece);
         body.keep(&|p| {
             // The two lower corners are round.
