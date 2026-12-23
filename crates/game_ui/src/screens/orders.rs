@@ -61,7 +61,8 @@ fn slip(p: &mut ChildSpawnerCommands, theme: &Theme, order: &OrderView) {
     let color = if order.chosen { theme.palette.ink } else { theme.palette.line };
     p.spawn((
         Node {
-            width: px(374),
+            // Three slips fill the row.
+            width: px(383),
             border: UiRect::all(px(width)),
             // The content stays in its place when the line is thick.
             padding: UiRect::axes(px(21.0 - width), px(17.0 - width)),
@@ -100,7 +101,11 @@ fn slip(p: &mut ChildSpawnerCommands, theme: &Theme, order: &OrderView) {
                     let key = FocusKey(format!("{key} {}", order.id));
                     button(p, theme, look, name).insert((Do::Send(action), key));
                 };
-                let make = if order.offer.is_some() { "Make a new one" } else { "Make this" };
+                let make = match &order.offer {
+                    _ if order.chosen => "Continue",
+                    Some(_) => "Make a new one",
+                    None => "Make this",
+                };
                 match &order.offer {
                     Some(offer) => {
                         let name = format!("Give it for {} coins", offer.price);

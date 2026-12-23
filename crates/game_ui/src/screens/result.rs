@@ -80,7 +80,12 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 p.spawn(theme.soft_text(TextStyle::Body, "Quality"));
                 p.spawn(theme.text(TextStyle::Figure, result.quality.to_string()));
                 if let Some(price) = result.price {
-                    p.spawn(theme.text(TextStyle::Heading, format!("{price} coins")));
+                    if result.order.is_some() {
+                        let line = format!("The shop pays {price} coins");
+                        p.spawn(theme.text(TextStyle::Body, line));
+                    } else {
+                        p.spawn(theme.text(TextStyle::Heading, format!("{price} coins")));
+                    }
                 }
             });
             if let Some(order) = &result.order {

@@ -176,7 +176,8 @@ fn price_line(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let price = leathers.filter_map(price).min()?;
     let more = if order.leather().is_some() { "" } else { " or more" };
     let pays = catalog.order_price(price, order.wishes.iter());
-    Some(format!("Quality {SHOWN_QUALITY} pays {pays} coins{more}. The shop pays {price}."))
+    let line = format!("Quality {SHOWN_QUALITY} and all wishes: {pays} coins{more}.");
+    Some(format!("{line} The shop pays {price}."))
 }
 
 fn order_view(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<OrderView> {

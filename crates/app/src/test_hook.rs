@@ -13,6 +13,7 @@
 //! | `go <choose, shelf, shop, orders, photo or character>` | Leaves the bench. `photo` needs a finished item |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
+//! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
 
 use bevy::prelude::*;
 use craft::Gesture;
@@ -62,6 +63,7 @@ pub enum Command {
     },
     Go(Place),
     Scene(bool),
+    Order(String),
 }
 
 /// `true`: do not draw the 3D scene.
@@ -126,6 +128,8 @@ fn parse(text: &str) -> Option<Command> {
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
         }
+        ["make_order", id] => Command::Order(id.into()),
+        ["refuse_order", id] => Command::Do(UiAction::RefuseOrder(id.into())),
         ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
         ["sell"] => Command::Do(UiAction::Sell),
         ["go", "photo"] => Command::Go(Place::Photo),
@@ -155,6 +159,10 @@ fn act(
             Command::Do(action) => drop(actions.write(action)),
             Command::Go(place) => screens.go(place),
             Command::Scene(on) => no_scene.0 = !on,
+            Command::Order(id) => {
+                screens.go(Place::Choose);
+                actions.write(UiAction::MakeOrder(id));
+            }
         }
     }
 }

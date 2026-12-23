@@ -110,7 +110,7 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
         picture: picture(image),
         customer: customer.into(),
         reason: reason.into(),
-        price: "Quality 80 pays 62 coins. The shop pays 48.".into(),
+        price: "Quality 80 and all wishes: 62 coins. The shop pays 48.".into(),
         ..default()
     };
     *orders = OrdersView {
