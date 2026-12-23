@@ -87,6 +87,7 @@ fn a_hard_item_can_be_finished_and_the_normal_game_does_not_change() {
     assert_eq!(place(&app), Place::Result, "at {}: {}", step(&app), notice(&app));
     let result = app.world().resource::<LevelResult>();
     assert!(result.stars[0].earned && result.opened.is_empty() && result.new_things.is_empty());
+    assert_eq!(result.next.as_deref(), Some("backpack"), "the player goes on from this level");
     let result = app.world().resource::<ResultView>();
     assert!(result.price.is_none() && result.order.is_none() && !result.practice);
     act(&mut app, UiAction::PutOnShelf);

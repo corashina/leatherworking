@@ -250,17 +250,22 @@ fn view(
     Levels { groups, ..default() }
 }
 
-/// First a level that is not finished, then a level without all stars. The last group is first,
-/// because the player goes forward. In free mode all groups are open, so the easy items are first.
-fn next_level(progress: &Progress, open: u8, free: bool) -> Option<String> {
-    let path = path();
-    let stars = |id: &str| progress.items.get(id).map_or([false; STARS], |record| record.stars);
-    let mut open: Vec<_> = path.into_iter().filter(|id| tier(id) <= open).collect();
-    if !free {
-        open.sort_by_key(|id| std::cmp::Reverse(tier(id)));
+/// The next level on the path. `after` is the level that the player finished now.
+fn next_level(progress: &Progress, open: u8, free: bool, after: Option<&str>) -> Option<String> {
+    let mut levels = path();
+    if free {
+        // All groups are open, so the player goes on from this level.
+        let last = levels.iter().position(|id| Some(*id) == after);
+        levels.rotate_left(last.map_or(0, |last| last + 1));
+    } else {
+        // The last group is first, because the player goes forward.
+        levels.retain(|id| tier(id) <= open);
+        levels.sort_by_key(|id| std::cmp::Reverse(tier(id)));
     }
-    let new = open.iter().find(|id| !stars(id)[0]);
-    let id = new.or_else(|| open.iter().find(|id| stars(id).contains(&false)))?;
+    let stars = |id: &str| progress.items.get(id).map_or([false; STARS], |record| record.stars);
+    // First a level that is not finished, then a level without all stars.
+    let new = levels.iter().find(|id| !stars(id)[0]);
+    let id = new.or_else(|| levels.iter().find(|id| stars(id).contains(&false)))?;
     Some((*id).into())
 }
 
@@ -370,7 +375,7 @@ fn finish(
         } else {
             Vec::new()
         },
-        next: next_level(&progress, open, stages.free),
+        next: next_level(&progress, open, stages.free, Some(item)),
     };
 }
 
@@ -397,7 +402,7 @@ fn show_levels(
         let started = started(&save.0, stages.shop);
         // In free mode the workshop has all things.
         let things = if stages.things && !stages.free { things::all() } else { Vec::new() };
-        let next = next_level(&progress, open, stages.free);
+        let next = next_level(&progress, open, stages.free, None);
         let view = view(&progress, (open, done), unlock, &started);
         levels.set_if_neq(Levels { things, next, ..view });
     }
