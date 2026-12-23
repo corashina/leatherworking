@@ -173,9 +173,11 @@ fn the_ruler_has_its_own_pocket_beside_nine_tools() {
 #[test]
 fn the_player_selects_and_starts_with_the_mouse() {
     let mut app = game();
-    click(&mut app, "Start work");
+    click(&mut app, "Choose the leather");
     assert_eq!(screens(&app).place(), Place::Choose, "nothing is selected yet");
     rest_on(&mut app, "Key fob");
+    click(&mut app, "Choose the leather");
+    assert_eq!(screens(&app).place(), Place::Leather);
     click(&mut app, "Veg-tan");
     click(&mut app, "Start work");
     assert_eq!(screens(&app).place(), Place::Bench);
@@ -184,7 +186,7 @@ fn the_player_selects_and_starts_with_the_mouse() {
 }
 
 #[test]
-fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
+fn a_click_on_a_level_opens_its_leathers() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;
     let level = |id: &str, name: &str| guide::LevelView {
@@ -200,16 +202,17 @@ fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
         ..default()
     }];
     settle(&mut app);
-    click(&mut app, "Wallet");
-    assert_eq!(screens(&app).place(), Place::Choose, "it is locked");
     click(&mut app, "Key fob");
+    assert_eq!(screens(&app).place(), Place::Leather);
+    assert!(app.world().resource::<Sent>().0.is_empty(), "the player selects the leather first");
+    click(&mut app, "Start work");
     assert_eq!(screens(&app).place(), Place::Bench);
     let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
     assert_eq!(app.world().resource::<Sent>().0, [start]);
 }
 
 #[test]
-fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
+fn with_the_shop_a_level_opens_with_a_leather_that_the_player_has() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;
     let level = guide::LevelView { id: "fob".into(), name: "Key fob".into(), ..default() };
@@ -224,16 +227,14 @@ fn with_the_shop_one_click_takes_a_leather_that_the_player_has() {
     fob.ready = vec![last.clone()];
     settle(&mut app);
     click(&mut app, "Key fob");
-    let start = UiAction::Start { item: "fob".into(), leather: last };
-    assert_eq!(app.world().resource::<Sent>().0, [start]);
+    assert_eq!(app.world().resource::<Choice>().leather, Some(last));
 }
 
 #[test]
 fn a_slow_click_on_a_level_is_not_lost() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;
-    click(&mut app, "Wallet");
-    app.world_mut().resource_mut::<Sent>().0.clear();
+    settle(&mut app);
     let fob = control(&mut app, "Key fob").unwrap();
     let place = middle(&mut app, fob);
     move_mouse(&mut app, place);
@@ -242,7 +243,7 @@ fn a_slow_click_on_a_level_is_not_lost() {
     std::thread::sleep(std::time::Duration::from_millis(200));
     settle(&mut app);
     mouse_button(&mut app, ButtonState::Released);
-    assert_eq!(screens(&app).place(), Place::Bench);
+    assert_eq!(screens(&app).place(), Place::Leather);
 }
 
 #[test]
@@ -256,9 +257,62 @@ fn the_levels_do_not_hide_the_workshop() {
     move_mouse(&mut app, above);
     assert!(!app.world().resource::<MouseOnUi>().0);
     rest_on(&mut app, "Key fob");
+    click(&mut app, "Choose the leather");
+    assert_eq!(screens(&app).place(), Place::Leather, "the buttons still work");
+}
+
+/// The game with the leathers of the key fob open. `veg` is suitable, `suede` is not.
+fn with_the_leathers() -> App {
+    let mut app = game();
+    let mut catalog = app.world_mut().resource_mut::<Catalog>();
+    let suede = LeatherView { id: "suede".into(), name: "Suede".into(), ..default() };
+    catalog.leathers.push(suede);
+    let fob = catalog.items.iter_mut().find(|item| item.id == "fob").unwrap();
+    fob.not_suitable = vec![("suede".into(), "Suede is too soft.".into())];
+    settle(&mut app);
+    click(&mut app, "Key fob");
+    assert_eq!(screens(&app).place(), Place::Leather);
+    app
+}
+
+#[test]
+fn the_middle_of_the_leather_screen_is_free_for_the_item() {
+    let mut app = with_the_leathers();
+    let space = screens::model_space(app.world().resource::<Canvas>().0, 100);
+    for at in [space.center(), space.min + 4.0, space.max - 4.0] {
+        move_mouse(&mut app, at);
+        assert!(!app.world().resource::<MouseOnUi>().0, "{at}");
+    }
+    let button = control(&mut app, "Start work").unwrap();
+    let place = middle(&mut app, button);
+    move_mouse(&mut app, place);
+    assert!(app.world().resource::<MouseOnUi>().0);
+    press_key(&mut app, KeyCode::Escape);
+    assert_eq!(screens(&app).place(), Place::Choose);
+}
+
+#[test]
+fn an_unsuitable_leather_shows_only_in_the_full_list_and_does_not_start() {
+    let mut app = with_the_leathers();
+    assert!(control(&mut app, "Suede").is_none());
+    click(&mut app, "All leathers: 2");
+    click(&mut app, "Suede");
+    click(&mut app, "Start work");
+    assert_eq!(screens(&app).place(), Place::Leather);
     click(&mut app, "Veg-tan");
     click(&mut app, "Start work");
-    assert_eq!(app.world().resource::<Sent>().0.len(), 1, "the buttons still work");
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
+
+#[test]
+fn the_same_button_turns_the_item_again() {
+    let mut app = with_the_leathers();
+    let clicks = |app: &App| app.world().resource::<nav::ModelView>().clicks;
+    let before = clicks(&app);
+    click(&mut app, "Back");
+    click(&mut app, "Back");
+    assert_eq!(clicks(&app), before + 2);
+    assert_eq!(app.world().resource::<nav::ModelView>().side, nav::ModelSide::Back);
 }
 
 #[test]
@@ -267,7 +321,7 @@ fn a_locked_item_does_not_start() {
     click(&mut app, "Wallet");
     click(&mut app, "Veg-tan");
     click(&mut app, "Start work");
-    assert_eq!(screens(&app).place(), Place::Choose);
+    assert_eq!(screens(&app).place(), Place::Leather);
     assert!(app.world().resource::<Sent>().0.is_empty());
 }
 
@@ -546,7 +600,7 @@ fn an_order_can_be_made_refused_or_given() {
         click(&mut app, key);
         assert_eq!(app.world().resource::<Sent>().0.last(), Some(&action), "{key}");
     }
-    assert_eq!(screens(&app).place(), Place::Choose);
+    assert_eq!(screens(&app).place(), Place::Leather);
     // The result screen gives the item directly.
     app.insert_resource(ResultView { order: Some(offer), ..default() });
     app.world_mut().resource_mut::<Screens>().go(Place::Result);
@@ -762,7 +816,7 @@ fn the_result_opens_the_next_level() {
     app.world_mut().resource_mut::<Screens>().go(Place::Result);
     settle(&mut app);
     click(&mut app, "Next: Key fob");
-    assert_eq!(screens(&app).place(), Place::Choose);
+    assert_eq!(screens(&app).place(), Place::Leather);
     assert_eq!(app.world().resource::<Choice>().item.as_deref(), Some("fob"));
 }
 
@@ -807,9 +861,7 @@ fn the_player_can_continue_the_item_on_the_bench() {
     settle(&mut app);
     assert!(control(&mut app, "Continue work").is_none(), "nothing is selected");
     rest_on(&mut app, "Key fob");
-    for key in ["Veg-tan", "Continue work"] {
-        click(&mut app, key);
-    }
+    click(&mut app, "Continue work");
     let started = UiAction::Start { item: "fob".into(), leather: "veg".into() };
     assert_eq!(app.world().resource::<Sent>().0, [started]);
 }
@@ -895,12 +947,11 @@ fn stars_bring_things_into_the_workshop() {
 fn a_loading_screen_covers_the_change_to_the_bench() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().covers = true;
-    rest_on(&mut app, "Key fob");
-    click(&mut app, "Veg-tan");
+    click(&mut app, "Key fob");
     click(&mut app, "Start work");
     let cover = |app: &App| app.world().resource::<Cover>().clone();
     assert_eq!(cover(&app).title, "Key fob");
-    assert_eq!(screens(&app).place(), Place::Choose, "the player sees the cover first");
+    assert_eq!(screens(&app).place(), Place::Leather, "the player sees the cover first");
     assert_eq!(app.world().resource::<Sent>().0, []);
     let wait = |app: &mut App, is_done: &dyn Fn(&App) -> bool| {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);

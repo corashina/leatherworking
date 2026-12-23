@@ -490,6 +490,7 @@ type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mu
 
 const SCREENS: &[(&str, Setup)] = &[
     ("choose", |_, _, _, _, _| {}),
+    ("leather", |s, _, _, _, _| s.go(Place::Leather)),
     ("bench", |s, _, _, _, _| s.go(Place::Bench)),
     ("bench_done", |_, _, _, step, _| step.can_go_next = true),
     ("help", |s, _, _, step, _| {
@@ -626,29 +627,51 @@ fn fill(
         })
         .into();
     let leathers = [
-        (
-            "veg",
-            "Smooth veg-tan",
-            "Letters and pictures show clearly. Its edge can be polished or painted.",
-            "veg_tan",
-        ),
-        ("pull", "Waxy pull-up", "Letters are faint. Its edge can be polished.", "pull_up"),
-        (
-            "carp",
-            "Carpincho",
-            "It does not keep letters. Its edge can be folded or painted.",
-            "carpincho",
-        ),
+        ("veg", "Smooth veg-tan cowhide", "standard", "veg_tan"),
+        ("veg_scrap", "Smooth veg-tan cowhide", "free scrap", "veg_tan"),
+        ("pull", "Waxy pull-up cowhide", "standard", "pull_up"),
+        ("bridle", "Bridle leather", "select", "bridle"),
+        ("calf", "Calfskin", "standard", "calfskin"),
+        ("goat", "Goatskin", "standard", "goatskin"),
+        ("nubuck", "Nubuck", "standard", "nubuck"),
+        ("ostrich", "Ostrich", "prime", "ostrich"),
+        ("cordovan", "Shell cordovan", "standard", "shell_cordovan"),
+        ("patent", "Patent leather", "standard", "patent"),
+        ("shearling", "Shearling", "standard", "shearling"),
     ];
     catalog.leathers = leathers
-        .map(|(id, name, facts, image)| LeatherView {
+        .map(|(id, name, grade, image)| LeatherView {
             id: id.into(),
-            name: name.into(),
-            facts: facts.into(),
+            name: format!("{name}, {grade}"),
             picture: picture(image),
-            locked: None,
+            locked: (id == "ostrich").then(|| "You have no sheet of it. The shop sells it.".into()),
+            for_sale: id == "ostrich",
+            about: LeatherAbout {
+                kind: name.into(),
+                grade: Some(grade.into()),
+                tan: Some("Vegetable tanned.".into()),
+                look: Some(
+                    "A pale, smooth surface with fine pores. The sun makes it brown.".into(),
+                ),
+                used_for: "Wallets, belts, cases and all items with letters or carved pictures."
+                    .into(),
+                tip: "Make it a little wet before you press letters into it.".into(),
+                firmness: 0.6,
+                thickness_mm: Some([1.2, 3.6]),
+                habits: vec![
+                    "Water makes it darker.".into(),
+                    "Wet leather keeps the shape that you give it.".into(),
+                ],
+                letters: Some("They show clearly.".into()),
+                edges: Some("They can be polished, painted or natural.".into()),
+                price: Some("The price of the item is 20% higher.".into()),
+            },
         })
         .into();
+    catalog.amount = Some("4.2 dm² in 4 pieces, 1.2 mm thick.".into());
+    catalog.items[1].outer_mm = Some(1.4);
+    let hair = "This leather has hair, so it is too thick for a card holder.";
+    catalog.items[1].not_suitable = vec![("shearling".into(), hair.into())];
     *choice = Choice { item: Some("card_holder".into()), leather: Some("veg".into()) };
     *step = StepView {
         groups: vec![],

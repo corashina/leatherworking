@@ -3,6 +3,7 @@
 mod bench;
 mod choose;
 mod exercises;
+mod leather;
 mod menu;
 mod orders;
 mod question;
@@ -30,6 +31,8 @@ use crate::widgets::{
     ButtonLook, ButtonText, FocusKey, button, column, dark_panel, own_button, paper_sheet, row,
     shadow, wrapped_row,
 };
+pub use leather::model_space;
+pub(crate) use leather::show_model_wait;
 pub use result::SIDE;
 pub use sold::sold_button;
 
@@ -69,6 +72,7 @@ pub(crate) struct Views<'w> {
     pub shelf: Res<'w, Shelf>,
     pub shop: Res<'w, ShopView>,
     pub shop_page: Res<'w, crate::nav::ShopPage>,
+    pub list: Res<'w, crate::nav::LeatherList>,
     pub question: Res<'w, crate::nav::Question>,
     pub notice: Res<'w, Notice>,
     pub exercises: Res<'w, Exercises>,
@@ -118,6 +122,14 @@ impl Views<'_> {
                     || self.stages.is_changed()
                     || self.levels.is_changed()
                     // Large text and wide windows have a different layout.
+                    || self.settings.is_changed()
+                    || self.canvas.is_changed()
+            }
+            ScreenRoot::Place(Place::Leather) => {
+                self.catalog.is_changed()
+                    || self.choice.is_changed()
+                    || self.list.is_changed()
+                    || self.stages.is_changed()
                     || self.settings.is_changed()
                     || self.canvas.is_changed()
             }
@@ -201,6 +213,7 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
         entity.with_children(|p| match root {
             ScreenRoot::Place(Place::Choose) => choose::build(p, &v),
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
+            ScreenRoot::Place(Place::Leather) => leather::build(p, &v),
             ScreenRoot::Place(Place::Result) => result::build(p, &v),
             ScreenRoot::Place(Place::Shelf) if v.stages.shelf_scene => {}
             ScreenRoot::Place(Place::Shelf) => shelf::build(p, &v),

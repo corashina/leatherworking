@@ -51,6 +51,10 @@ impl Plugin for FlowPlugin {
     }
 }
 
+pub fn initials(settings: &Settings) -> &str {
+    if settings.initials.is_empty() { INITIALS } else { &settings.initials }
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
 struct Game<'w, 's> {
     commands: Commands<'w, 's>,
@@ -64,7 +68,7 @@ struct Game<'w, 's> {
 
 impl Game<'_, '_> {
     fn initials(&self) -> &str {
-        if self.settings.initials.is_empty() { INITIALS } else { &self.settings.initials }
+        initials(&self.settings)
     }
 
     /// Continues the saved work on this item, or starts a new item.
@@ -80,7 +84,7 @@ impl Game<'_, '_> {
             }
             Err(reason) => {
                 self.notice.0 = Some(reason);
-                self.screens.go(Place::Choose);
+                self.screens.go(Place::Leather);
             }
         }
     }
@@ -110,11 +114,11 @@ impl Game<'_, '_> {
             Ok(()) => {}
             Err(CannotStart::Reason(reason)) => {
                 self.notice.0 = Some(reason);
-                return self.screens.go(Place::Choose);
+                return self.screens.go(Place::Leather);
             }
             Err(CannotStart::OtherItem(other)) => {
                 self.trade.ask_to_replace(&other, item, leather);
-                self.screens.go(Place::Choose);
+                self.screens.go(Place::Leather);
                 return self.screens.open(Panel::Question);
             }
         }

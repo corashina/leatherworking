@@ -69,6 +69,35 @@ pub enum SetTo {
     NoInitials,
 }
 
+/// The leathers that the list below the 3D model shows.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LeatherList {
+    /// Also the leathers that are not suitable for the item.
+    pub all: bool,
+    /// `None`: the page with the selected leather.
+    pub page: Option<usize>,
+}
+
+/// A side of the 3D model on the leather screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModelSide {
+    #[default]
+    Full,
+    /// So near that the grain shows.
+    Near,
+    Back,
+}
+
+/// The 3D model on the leather screen. The `workshop` crate shows it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModelView {
+    pub side: ModelSide,
+    /// It changes with each click, so the same button works again after the player turned the model.
+    pub clicks: u32,
+    /// `app` makes the model. Until then, the screen tells the player to wait.
+    pub waits: bool,
+}
+
 /// What a control does when the player uses it. Add it to a button.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub enum Do {
@@ -78,9 +107,13 @@ pub enum Do {
     Toggle(Panel),
     SelectItem(Id),
     SelectLeather(Id),
-    /// Selects this level on the path. When it is selected already, the work starts.
+    /// Opens the leathers for this level. Unfinished work on it continues immediately.
     PickLevel(Id),
-    /// Opens the levels with this one selected.
+    /// Opens a page of the leathers.
+    ListLeathers(LeatherList),
+    /// Turns the 3D model.
+    ShowSide(ModelSide),
+    /// Opens the leathers for the next level after the result.
     NextLevel(Id),
     ShowPage(OpenPage),
     ShowGoods(ShopPage),
@@ -169,6 +202,7 @@ pub(crate) fn on_activate(
     mut screens: ResMut<Screens>,
     mut choice: ResMut<Choice>,
     (mut liked, mut goals): (ResMut<Liked>, ResMut<GoalsOf>),
+    (mut list, mut model): (ResMut<LeatherList>, ResMut<ModelView>),
     mut settings: ResMut<Settings>,
     mut page: ResMut<OpenPage>,
     mut shop_page: ResMut<ShopPage>,
@@ -212,15 +246,22 @@ pub(crate) fn on_activate(
             choice.leather = Some(id);
         }
         Do::ShowPage(new) => *page = new,
-        Do::NextLevel(id) => {
-            select_level(&mut choice, &scene.catalog, &liked, id);
-            screens.go(Place::Choose);
+        Do::ListLeathers(new) => *list = new,
+        Do::ShowSide(side) => {
+            (model.side, model.clicks) = (side, model.clicks.wrapping_add(1));
         }
-        start @ (Do::Start | Do::PickLevel(_)) => {
-            if let Do::PickLevel(id) = start
-                && (choice.item.as_ref() != Some(&id) || choice.check(&scene.catalog).is_err())
-            {
-                select_level(&mut choice, &scene.catalog, &liked, id);
+        start @ (Do::Start | Do::PickLevel(_) | Do::NextLevel(_)) => {
+            if let Do::PickLevel(id) | Do::NextLevel(id) = start {
+                if choice.item.as_ref() != Some(&id) || choice.check(&scene.catalog).is_err() {
+                    select_level(&mut choice, &scene.catalog, &liked, id);
+                }
+                // The leather of the item on the bench is already cut.
+                let on_bench = scene.catalog.on_bench.clone();
+                if on_bench.is_none() || choice.check(&scene.catalog).ok() != on_bench {
+                    *list = LeatherList::default();
+                    (model.side, model.clicks) = (ModelSide::Full, model.clicks.wrapping_add(1));
+                    return screens.go(Place::Leather);
+                }
             }
             if let Ok((item, leather)) = choice.check(&scene.catalog) {
                 goals.0 = Some(item.clone());
@@ -291,7 +332,7 @@ fn send(
             }
             screens.go(Place::Shop);
         }
-        UiAction::MakeOrder(_) => screens.go(Place::Choose),
+        UiAction::MakeOrder(_) => screens.go(Place::Leather),
         UiAction::GiveOrder { .. } => screens.go(Place::Orders),
         _ => {}
     }

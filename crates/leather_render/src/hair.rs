@@ -19,7 +19,7 @@ use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
 };
 use bevy::shader::ShaderRef;
-use leather_core::ecs::{BenchSet, MM_TO_WORLD};
+use leather_core::ecs::{BenchSet, MM_TO_WORLD, WarmUp};
 use leather_core::{Point, polygon_contains};
 use leather_data::catalog;
 
@@ -85,11 +85,21 @@ impl Plugin for HairPlugin {
         app.add_plugins(MaterialPlugin::<HairMaterial>::default())
             .init_resource::<DrawnHair>()
             .init_resource::<Strand>()
+            .add_systems(Startup, spawn_sample)
             .add_systems(
                 Update,
                 draw_hair.run_if(resource_changed::<Drawings>).after(BenchSet::Draw),
             );
     }
+}
+
+/// The first hair can appear on the leather screen, without a loading screen in front.
+fn spawn_sample(mut commands: Commands, strand: Res<Strand>, mut meshes: ResMut<Assets<Mesh>>) {
+    let mut strands = Strands::default();
+    let points = [Vec3::ZERO, Vec3::new(0.5, 1.0, 0.0), Vec3::new(1.0, 1.5, 0.0)];
+    strands.add(&points, 0.2, Vec4::ONE, |_| 1.0, |t| t);
+    let mesh = Mesh3d(meshes.add(strands.build()));
+    commands.spawn((WarmUp, strand.hair(mesh, Transform::default()), Visibility::Hidden));
 }
 
 /// The hair on the screen now, for each piece.

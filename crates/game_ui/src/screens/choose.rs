@@ -4,8 +4,7 @@
 use super::*;
 use crate::UiAction;
 use crate::guide::{LevelGroup, LevelView, Star, Thing};
-use crate::view::CannotStart;
-use crate::widgets::{card, picture, star};
+use crate::widgets::{picture, star};
 
 const TAG: f32 = 348.0;
 /// The size of a patch, and the space around it.
@@ -397,7 +396,7 @@ fn tag(p: &mut ChildSpawnerCommands, v: &Views) {
             p.spawn(theme.text(TextStyle::Title, "Select a level"));
             p.spawn(theme.text(TextStyle::Body, "Each patch is one item to make."));
             p.spawn(Node { flex_grow: 1.0, ..default() });
-            start(p, v);
+            open(p, v);
         });
         return;
     };
@@ -407,9 +406,8 @@ fn tag(p: &mut ChildSpawnerCommands, v: &Views) {
         // Large text needs more height than the tag has, so all but the button scrolls.
         scroll_column(p, theme, &format!("tag {}", item.id), 10.0, |p| {
             about(p, v, item, level);
-            leathers(p, v, item);
         });
-        start(p, v);
+        open(p, v);
     });
 }
 
@@ -484,97 +482,28 @@ pub(super) fn goal(p: &mut ChildSpawnerCommands, one: &Star, on: Ground, text: i
     });
 }
 
-fn leathers(p: &mut ChildSpawnerCommands, v: &Views, item: &ItemView) {
+/// Opens the leathers for this level, or continues the work on it.
+fn open(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    let chosen = v.choice.leather.as_deref().and_then(|id| v.catalog.leather(id));
-    p.spawn(Node { flex_shrink: 0.0, ..column(4.0) }).with_children(|p| {
-        let title = match chosen {
-            Some(leather) => leather.name.clone(),
-            None => "Select a leather".into(),
-        };
-        p.spawn(theme.text(TextStyle::Name, title));
-        if let Some(leather) = chosen {
-            p.spawn(theme.soft_text(TextStyle::Small, leather.facts.clone()));
-        }
-    });
-    let reason = |leather: &LeatherView| {
-        let bad = item.not_suitable.iter().find(|(id, _)| *id == leather.id);
-        leather.locked.is_some() || bad.is_some()
-    };
-    // The leathers for the selected item come first.
-    let (last, first): (Vec<_>, Vec<_>) = v.catalog.leathers.iter().partition(|l| reason(l));
-    p.spawn(Node { flex_shrink: 0.0, align_items: AlignItems::FlexStart, ..wrapped_row(8.0) })
-        .with_children(|p| {
-            for leather in first.into_iter().chain(last) {
-                let selected = v.choice.leather.as_ref() == Some(&leather.id);
-                let node = Node {
-                    width: px(94),
-                    padding: UiRect::all(px(6)),
-                    flex_shrink: 0.0,
-                    ..column(3.0)
-                };
-                let off = reason(leather);
-                card(p, theme, &leather.name, selected, node, |p| {
-                    let mut entity =
-                        p.spawn(picture(theme, leather.picture.as_ref(), percent(100), px(44)));
-                    if off {
-                        entity
-                            .entry::<ImageNode>()
-                            .and_modify(|mut image| image.color = Color::srgb(0.45, 0.42, 0.40));
-                    }
-                    let (text, mut font, color) =
-                        theme.text(TextStyle::Small, leather.name.clone());
-                    font.font_size = FontSize::Rem(0.9375);
-                    p.spawn((text, font, color, Pickable::IGNORE));
-                })
-                .insert(Do::SelectLeather(leather.id.clone()));
-            }
-        });
-}
-
-/// Says why the work cannot start, or starts it.
-fn start(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
-    let check = v.choice.check(&v.catalog);
-    let continues = check.is_ok() && check.as_ref().ok() == v.catalog.on_bench.as_ref();
-    let line = match &check {
-        _ if continues => Some("This item is on the bench. It is not finished.".into()),
-        Ok(_) | Err(CannotStart::NoItem) => None,
-        Err(CannotStart::NoLeather) => Some("Select a leather.".into()),
-        Err(CannotStart::Reason(reason)) => Some(reason.clone()),
-    };
-    let to_buy = v.catalog.to_buy.as_ref().filter(|_| check.is_err());
-    let line = to_buy.map(|buy| buy.text.clone()).or(line);
+    let item = v.choice.item.as_deref().and_then(|id| v.catalog.item(id));
+    let on_bench =
+        v.catalog.on_bench.as_ref().filter(|work| Some(&work.0) == v.choice.item.as_ref());
+    let order = v.catalog.order.as_ref().filter(|(id, _)| Some(id) == v.choice.item.as_ref());
     p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
-        if let Some(line) = line {
+        if on_bench.is_some() {
+            let line = "This item is on the bench. It is not finished.";
             p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.ink, line));
         }
-        let order = v.catalog.order.as_ref();
-        if let Some((_, line)) = order.filter(|(id, _)| Some(id) == v.choice.item.as_ref()) {
+        if let Some((_, line)) = order {
             p.spawn(theme.text(TextStyle::Body, line.clone()));
         }
-        // Without a shop nothing is locked, so practice is not different.
-        if v.stages.shop {
-            let mut practice = button(p, theme, ButtonLook::Normal, "Practice");
-            practice.insert(Do::Practice);
-            if v.choice.check_practice(&v.catalog).is_err() {
-                practice.insert(bevy::ui::InteractionDisabled);
-            }
-        }
-        let label = match to_buy {
-            Some(buy) => format!("Buy for {} coins", buy.price),
-            None if continues => "Continue work".into(),
-            None => "Start work".into(),
+        let label = if on_bench.is_some() { "Continue work" } else { "Choose the leather" };
+        let mut open = button(p, theme, ButtonLook::Main, label);
+        open.entry::<Node>().and_modify(|mut node| node.min_height = px(56));
+        match item {
+            Some(item) => open.insert(Do::PickLevel(item.id.clone())),
+            None => open.insert(bevy::ui::InteractionDisabled),
         };
-        let mut start = button(p, theme, ButtonLook::Main, &label);
-        start.insert(match to_buy {
-            Some(buy) => Do::Send(UiAction::BuyAll(buy.offers.clone())),
-            None => Do::Start,
-        });
-        start.entry::<Node>().and_modify(|mut node| node.min_height = px(56));
-        if check.is_err() && !to_buy.is_some_and(|buy| buy.can_pay) {
-            start.insert(bevy::ui::InteractionDisabled);
-        }
     });
 }
 
