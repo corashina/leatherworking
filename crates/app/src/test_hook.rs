@@ -10,6 +10,7 @@
 //! | `play_to <step id> [error_mm] [tension]` | The robot plays until this step is open. `end`: until the item is finished |
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `color <id>` | Selects a colour for the thread, dye, paint or metal of this step |
+//! | `tool <id>` | Takes a tool. `data-tool` has the id of the correct one |
 //! | `design <id>` | Selects a design to carve or stamp |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
@@ -138,6 +139,7 @@ fn parse(text: &str) -> Option<Command> {
         ["next"] => Command::Do(UiAction::NextStep),
         ["skip"] => Command::Do(UiAction::SkipStep),
         ["color", id] => Command::Do(UiAction::SelectColor(id.into())),
+        ["tool", id] => Command::Do(UiAction::TakeTool(id.into())),
         ["design", id] => Command::Do(UiAction::SelectDesign(id.into())),
         ["back"] => Command::Do(UiAction::StepBack),
         ["finish_row"] => Command::Do(UiAction::FinishRow),

@@ -118,7 +118,7 @@ fn place_name(place: Place) -> &'static str {
 
 /// Without a bench, all values are empty. `data-step` is `done` when the item is finished.
 /// `data-scores` is JSON with the six parts and `quality`. A part without a score is `null`.
-fn work_attributes(work: Option<&ItemWork>, scores: &Scores) -> [(&'static str, String); 5] {
+fn work_attributes(work: Option<&ItemWork>, scores: &Scores) -> [(&'static str, String); 6] {
     let text = |read: fn(&ItemWork) -> String| work.map_or_else(String::new, read);
     let json = |_: &ItemWork| {
         let mut json = serde_json::to_value(scores.parts).expect("the scores are numbers");
@@ -129,6 +129,7 @@ fn work_attributes(work: Option<&ItemWork>, scores: &Scores) -> [(&'static str, 
         ("data-item", text(|w| w.item().into())),
         ("data-leather", text(|w| w.leather().into())),
         ("data-step", text(|w| w.step().map_or("done", |s| s.id.as_str()).into())),
+        ("data-tool", text(|w| w.tool().unwrap_or_default().into())),
         ("data-progress", text(|w| format!("{:.3}", w.progress()))),
         ("data-scores", work.map_or_else(String::new, json)),
     ]
