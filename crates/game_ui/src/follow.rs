@@ -5,12 +5,13 @@ use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::enter::{Enter, Way};
-use crate::guide::{Anchor, GuideView, NextPlace, StepResult, ToolState};
+use crate::guide::{Anchor, GuideView, Levels, NextPlace, StepResult, ToolState};
+use crate::nav::GoalsOf;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::skin::Skin;
+use crate::skin::{Ground, Skin};
 use crate::theme::{TextStyle, Theme};
-use crate::widgets::{column, dark_panel, row};
+use crate::widgets::{column, dark_panel, row, star};
 use crate::{Canvas, FreeSpace};
 
 /// The side of the window that a part of the bench screen covers.
@@ -44,6 +45,7 @@ const RING: f32 = 64.0;
 const ARROW: Vec2 = Vec2::new(54.0, 40.0);
 /// The score of a step goes away after this many seconds.
 const SCORE_SECONDS: f32 = 6.0;
+const GOALS_SECONDS: f32 = 9.0;
 const EDGE: f32 = 16.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
@@ -190,6 +192,43 @@ fn bubble_at(anchor: Anchor, place: Option<Vec2>, size: Vec2, space: Rect) -> (f
     (left.clamp(low.x, high.x).round(), top.clamp(low.y, high.y).round())
 }
 
+/// A dark leather patch at the left. It goes away after some seconds.
+fn patch(seconds: f32) -> impl Bundle {
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: px(20),
+        bottom: px(214),
+        width: px(262),
+        padding: UiRect::axes(px(24), px(20)),
+        border_radius: BorderRadius::all(px(16)),
+        ..column(2.0)
+    };
+    let patch = ScorePatch { left: seconds };
+    (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), Pickable::IGNORE)
+}
+
+/// Shows the goals of the level for some seconds when the work starts.
+pub(crate) fn show_goals(
+    mut commands: Commands,
+    theme: Res<Theme>,
+    levels: Res<Levels>,
+    mut goals: ResMut<GoalsOf>,
+) {
+    let Some(id) = goals.0.take() else { return };
+    let mut all = levels.groups.iter().flat_map(|group| &group.levels);
+    let Some(level) = all.find(|level| level.id == id) else { return };
+    commands.spawn(patch(GOALS_SECONDS)).with_children(|p| {
+        p.spawn(theme.light_text(TextStyle::Name, format!("Level {}", level.number)));
+        for goal in &level.stars {
+            p.spawn(row(10.0)).with_children(|p| {
+                p.spawn(star(24.0, goal.earned, Ground::Dark));
+                p.spawn(Node { flex_shrink: 1.0, ..default() })
+                    .with_child(theme.light_text(TextStyle::Small, goal.goal.clone()));
+            });
+        }
+    });
+}
+
 /// Shows the score for some seconds after each step.
 #[expect(clippy::too_many_arguments, reason = "the score follows the step, the place and the look")]
 pub(crate) fn show_score(
@@ -215,42 +254,25 @@ pub(crate) fn show_score(
     if !(is_new && here) || screens.is_open(Panel::Help) {
         return;
     }
-    let place = Node {
-        position_type: PositionType::Absolute,
-        left: px(20),
-        bottom: px(214),
-        width: px(250),
-        padding: UiRect::axes(px(24), px(20)),
-        border_radius: BorderRadius::all(px(16)),
-        ..column(2.0)
-    };
-    commands
-        .spawn((
-            dark_panel(place),
-            ScorePatch { left: SCORE_SECONDS },
-            Enter::new(Way::Pop, 0.0),
-            GlobalZIndex(1),
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            p.spawn(theme.light_text(TextStyle::Name, result.name.clone()));
-            p.spawn(row(12.0)).with_children(|p| {
-                let (text, mut font, _) = theme.text(TextStyle::Title, "0");
-                font.font_size = FontSize::Rem(2.7);
-                let gold = TextColor(theme.palette.gold);
-                let count = Enter::new(Way::Count(result.score.into()), 0.15);
-                p.spawn((text, font, gold, count));
-                p.spawn(Node { flex_shrink: 1.0, ..default() })
-                    .with_child(theme.light_text(TextStyle::Small, praise(result.score)));
-            });
-            if !result.line.is_empty() {
-                p.spawn(theme.light_text(TextStyle::Small, result.line.clone()));
-            }
-            if let Some(star) = &result.lost_star {
-                let line = format!("This star is not possible now: {star}.");
-                p.spawn(theme.soft_light_text(TextStyle::Small, line));
-            }
+    commands.spawn(patch(SCORE_SECONDS)).with_children(|p| {
+        p.spawn(theme.light_text(TextStyle::Name, result.name.clone()));
+        p.spawn(row(12.0)).with_children(|p| {
+            let (text, mut font, _) = theme.text(TextStyle::Title, "0");
+            font.font_size = FontSize::Rem(2.7);
+            let gold = TextColor(theme.palette.gold);
+            let count = Enter::new(Way::Count(result.score.into()), 0.15);
+            p.spawn((text, font, gold, count));
+            p.spawn(Node { flex_shrink: 1.0, ..default() })
+                .with_child(theme.light_text(TextStyle::Small, praise(result.score)));
         });
+        if !result.line.is_empty() {
+            p.spawn(theme.light_text(TextStyle::Small, result.line.clone()));
+        }
+        if let Some(star) = &result.lost_star {
+            let line = format!("This star is not possible now: {star}.");
+            p.spawn(theme.soft_light_text(TextStyle::Small, line));
+        }
+    });
 }
 
 /// One or two words for a quality.

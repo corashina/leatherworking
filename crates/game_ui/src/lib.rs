@@ -84,6 +84,8 @@ impl Plugin for GameUiPlugin {
             .init_resource::<FreeSpace>()
             .init_resource::<Canvas>()
             .init_resource::<screens::ShownStep>()
+            .init_resource::<nav::Liked>()
+            .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
             .init_resource::<nav::ShopPage>()
             .init_resource::<nav::Question>()
@@ -108,7 +110,7 @@ impl Plugin for GameUiPlugin {
                 (
                     nav::keys,
                     nav::close_old_notice,
-                    nav::choose_next_level,
+                    (nav::choose_next_level, nav::look_at_level).chain(),
                     set_sizes,
                     screens::build_screens,
                     screens::remember_step,
@@ -116,7 +118,7 @@ impl Plugin for GameUiPlugin {
                     follow::find_free_space,
                     follow::place_help,
                     follow::show_next_place,
-                    follow::show_score,
+                    (follow::show_goals, follow::show_score).chain(),
                     scroll::keep_scroll,
                     scroll::show_scroll_bars,
                     scroll::follow_focus,

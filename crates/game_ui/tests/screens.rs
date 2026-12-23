@@ -104,6 +104,15 @@ fn click(app: &mut App, key: &str) {
     mouse_button(app, ButtonState::Released);
 }
 
+/// The mouse stays on the control, but does not click.
+fn rest_on(app: &mut App, key: &str) {
+    let entity = control(app, key).unwrap_or_else(|| panic!("no control {key}"));
+    let position = middle(app, entity);
+    move_mouse(app, position);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    settle(app);
+}
+
 fn press_key(app: &mut App, key_code: KeyCode) {
     let window = window(app);
     for state in [ButtonState::Pressed, ButtonState::Released] {
@@ -153,9 +162,34 @@ fn the_player_selects_and_starts_with_the_mouse() {
     let mut app = game();
     click(&mut app, "Start work");
     assert_eq!(screens(&app).place(), Place::Choose, "nothing is selected yet");
-    click(&mut app, "Key fob");
+    rest_on(&mut app, "Key fob");
     click(&mut app, "Veg-tan");
     click(&mut app, "Start work");
+    assert_eq!(screens(&app).place(), Place::Bench);
+    let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+}
+
+#[test]
+fn one_click_starts_a_level_with_the_leather_that_the_player_likes() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    let level = |id: &str, name: &str| guide::LevelView {
+        id: id.into(),
+        name: name.into(),
+        number: 1,
+        stars: vec![guide::Star { goal: "Finish the item".into(), earned: false }],
+        ..default()
+    };
+    app.world_mut().resource_mut::<guide::Levels>().groups = vec![guide::LevelGroup {
+        number: 1,
+        levels: vec![level("fob", "Key fob"), level("wallet", "Wallet")],
+        ..default()
+    }];
+    settle(&mut app);
+    click(&mut app, "Wallet");
+    assert_eq!(screens(&app).place(), Place::Choose, "it is locked");
+    click(&mut app, "Key fob");
     assert_eq!(screens(&app).place(), Place::Bench);
     let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
     assert_eq!(app.world().resource::<Sent>().0, [start]);
@@ -560,7 +594,8 @@ fn the_player_can_continue_the_item_on_the_bench() {
     app.world_mut().resource_mut::<Catalog>().on_bench = Some(("fob".into(), "veg".into()));
     settle(&mut app);
     assert!(control(&mut app, "Continue work").is_none(), "nothing is selected");
-    for key in ["Key fob", "Veg-tan", "Continue work"] {
+    rest_on(&mut app, "Key fob");
+    for key in ["Veg-tan", "Continue work"] {
         click(&mut app, key);
     }
     let started = UiAction::Start { item: "fob".into(), leather: "veg".into() };
