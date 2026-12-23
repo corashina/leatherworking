@@ -12,7 +12,7 @@ use craft::ecs::{Bench, CraftInput, CraftOutput, CraftPlugin, HeldTool};
 use craft::robot::{self, Player};
 use craft::{Change, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
 use game_ui::screen::{Place, Screens};
-use game_ui::{MouseOnUi, Settings};
+use game_ui::{MouseOnUi, Settings, UiCovers};
 use leather_core::ecs::*;
 use leather_core::*;
 use leather_data::StepKind;
@@ -1217,6 +1217,81 @@ fn is_seen(b: &mut Game, p: Point) -> bool {
     let camera = world.query::<&Camera>().single(world).unwrap();
     let at = camera.world_to_viewport(&transform, to_world(p, 1.0)).unwrap();
     at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all()
+}
+
+fn covers() -> UiCovers {
+    // The box and the bar of the bench screen. Their sizes are for a window of 1280 x 720.
+    let scale = VIEW / Vec2::new(1280.0, 720.0);
+    let cover = |x: f32, y: f32, right: f32, low: f32| {
+        Rect::from_corners(Vec2::new(x, y) * scale, Vec2::new(right, low) * scale)
+    };
+    UiCovers(vec![cover(24.0, 24.0, 504.0, 230.0), cover(24.0, 628.0, 1256.0, 696.0)])
+}
+
+fn is_free(b: &mut Game, p: Point) -> bool {
+    let transform = GlobalTransform::from(b.camera());
+    let top = b.top_mm();
+    let world = b.0.world_mut();
+    let camera = world.query::<&Camera>().single(world).unwrap();
+    let at = camera.world_to_viewport(&transform, to_world(p, top)).unwrap();
+    let free = !covers().0.iter().any(|cover| cover.contains(at));
+    free && at.cmpge(Vec2::ZERO).all() && at.cmple(VIEW).all()
+}
+
+/// The next place of each step is in the part of the window without sheets.
+#[test]
+fn the_sheets_of_the_screen_do_not_hide_the_work() {
+    let items = [
+        ("key_fob", "veg_tan"),
+        ("card_holder", "veg_tan"),
+        ("card_holder", "carpincho"),
+        ("folding_wallet", "pull_up"),
+        ("belt", "veg_tan"),
+        ("flap_purse", "veg_tan"),
+        ("ankle_boots", "pull_up"),
+    ];
+    for (item, leather) in items {
+        let mut b = Game::empty();
+        b.0.insert_resource(Settings { less_motion: true, ..default() });
+        b.0.insert_resource(covers());
+        b.0.insert_resource(Bench(ItemWork::start(item, leather, "AB").unwrap()));
+        while let Some(step) = b.work().step() {
+            b.frames(3);
+            if let Some(next) = b.work().next_place() {
+                assert!(is_free(&mut b, next.at), "{item} {leather} {}: {next:?}", step.id);
+            }
+            let whole = view_width(&mut b) < 39.0;
+            if let Target::Paths(paths) = b.work().target()
+                && whole
+            {
+                let active = b.work().active_piece().unwrap().to_string();
+                for p in paths.iter().filter(|p| p.piece == active).flat_map(|p| &p.path) {
+                    assert!(is_free(&mut b, *p), "{item} {leather} {}: {p:?}", step.id);
+                }
+            }
+            let work = &mut b.0.world_mut().resource_mut::<Bench>().0;
+            robot::play_step(work, &Player::PERFECT);
+            work.apply(Gesture::NextStep).unwrap();
+        }
+    }
+}
+
+/// A sheet can get its size after the step starts.
+#[test]
+fn a_new_sheet_moves_only_a_new_view() {
+    let mut b = Game::cut();
+    let first = b.camera();
+    b.0.insert_resource(covers());
+    b.settle();
+    let second = b.camera();
+    assert!(second.translation.distance(first.translation) > 0.1);
+    b.cursor(VIEW / 2.0);
+    b.wheel(1.0);
+    b.settle();
+    let third = b.camera();
+    b.0.insert_resource(UiCovers(vec![Rect::new(0.0, 0.0, 800.0, 900.0)]));
+    b.settle();
+    assert!(b.camera().translation.distance(third.translation) < 1e-4);
 }
 
 /// The strap of a satchel is 1 m long.

@@ -45,6 +45,11 @@ pub use theme::{TextStyle, Theme};
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MouseOnUi(pub bool);
 
+/// The sheets and buttons that take the mouse, in pixels of the window. The bench keeps the work out
+/// of them.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct UiCovers(pub Vec<Rect>);
+
 /// The screens are built in this set, in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct GameUiSet;
@@ -61,6 +66,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<Screens>()
             .init_resource::<Settings>()
             .init_resource::<MouseOnUi>()
+            .init_resource::<UiCovers>()
             .init_resource::<nav::OpenPage>()
             .init_resource::<nav::ShopPage>()
             .init_resource::<nav::Question>()
@@ -79,6 +85,7 @@ impl Plugin for GameUiPlugin {
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))
+            .add_systems(PostUpdate, find_covers.after(bevy::ui::UiSystems::Layout))
             .add_systems(
                 Update,
                 (
@@ -119,4 +126,30 @@ fn set_sizes(
 fn find_mouse(hover: Res<HoverMap>, nodes: Query<(), With<Node>>, mut on_ui: ResMut<MouseOnUi>) {
     let on = hover.values().flat_map(|hits| hits.keys()).any(|entity| nodes.contains(*entity));
     on_ui.set_if_neq(MouseOnUi(on));
+}
+
+type Sheet<'a> = (&'a ComputedNode, &'a UiGlobalTransform, &'a InheritedVisibility);
+
+/// A node that ignores the mouse can contain sheets. The parts of a sheet are not necessary.
+fn find_covers(
+    roots: Query<Entity, (With<Node>, Without<ChildOf>)>,
+    nodes: Query<(Sheet, Option<&Pickable>, Option<&Children>)>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut covers: ResMut<UiCovers>,
+) {
+    let scale = windows.single().map_or(1.0, |window| window.scale_factor());
+    let mut found = Vec::new();
+    let mut left: Vec<Entity> = roots.iter().collect();
+    while let Some(entity) = left.pop() {
+        let Ok(((node, place, visible), pickable, children)) = nodes.get(entity) else { continue };
+        if !visible.get() {
+            continue;
+        }
+        if pickable.is_some_and(|p| !p.should_block_lower && !p.is_hoverable) {
+            left.extend(children.into_iter().flatten());
+        } else if node.size().min_element() > 0.0 {
+            found.push(Rect::from_center_size(place.translation / scale, node.size() / scale));
+        }
+    }
+    covers.set_if_neq(UiCovers(found));
 }

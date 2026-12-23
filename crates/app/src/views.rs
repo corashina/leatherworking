@@ -357,18 +357,22 @@ fn task(work: &ItemWork) -> &'static str {
     }
     match work.target() {
         Target::Layout { .. } => "Click in each outline to put the patterns on the leather.",
-        Target::Paths(_) => {
-            "Hold the left button at the ring. Follow the line in the direction of the arrow."
+        Target::Paths(_) => "Hold the left button on the line and follow it. Start at any place.",
+        Target::Hits(_) => {
+            "Hold the left button at a mark for half a second, then release it. Use any order."
         }
-        Target::Hits(_) => "Hold the left button at the ring for half a second, then release it.",
         Target::Stitches { .. } | Target::Pulls { .. } => {
-            "Hold the left button at the ring, pull in the direction of the arrow, then release it."
+            "Hold the left button at the ring or a hole, pull away from the line, then release it."
         }
         Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
         Target::PressArea { .. } => "Hold the left button and press on all of the area.",
         Target::Press { .. } => "Hold the left button on the line and move slowly along it.",
     }
 }
+
+/// How to move the view. See `bench/src/camera.rs`.
+const VIEW_HELP: &str = "View: W, A, S, D or the arrow keys move it, the right button turns it, and \
+                         the wheel zooms. Space goes back to the work. C shows the full piece.";
 
 /// How to do the gesture of this target. `bench` gives the control.
 fn mouse_help(target: &Target) -> &'static str {
@@ -378,16 +382,16 @@ fn mouse_help(target: &Target) -> &'static str {
              different place. While you drag, the wheel or R turns it."
         }
         Target::Paths(_) => {
-            "Mouse: hold the left button at the ring. Follow the line in the direction of the \
-             arrow."
+            "Mouse: hold the left button on the line and follow it. Start at any place, and go in \
+             the direction that you like. You can stop and go on at a different place."
         }
         Target::Hits(_) => {
-            "Mouse: hold the left button at the ring for half a second, then release it. \
-             A longer hold is a harder hit. A and D turn the tool."
+            "Mouse: hold the left button at a mark for half a second, then release it. The ring \
+             shows a good next place. A longer hold is a harder hit. Q and E turn the tool."
         }
         Target::Stitches { .. } | Target::Pulls { .. } => {
-            "Mouse: hold the left button at the ring, pull in the direction of the arrow, then \
-             release it. A longer pull is a tighter thread."
+            "Mouse: hold the left button at the ring or a hole, pull in the direction of the \
+             arrow, then release it. A longer pull is a tighter thread."
         }
         Target::Edge(_) | Target::Area { .. } => {
             "Mouse: hold the left button and rub, until all of it is done."
@@ -407,7 +411,7 @@ fn show_help(bench: Option<Res<Bench>>, mut view: ResMut<HelpView>) {
         Some(note) => format!("{note} {}", help.what),
         None => help.what.clone(),
     };
-    let what = format!("{what} {}", mouse_help(&work.target()));
+    let what = format!("{what} {} {VIEW_HELP}", mouse_help(&work.target()));
     let (why, mistake) = (help.why.clone(), help.mistake.clone());
     view.set_if_neq(HelpView { what, why, mistake, movement: None });
 }
