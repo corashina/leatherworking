@@ -55,7 +55,7 @@ fn body() -> Option<web_sys::HtmlElement> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn set_body_attributes(attributes: &[(&str, String)]) {
+pub fn set_body_attributes(attributes: &[(&str, String)]) {
     if let Some(body) = body() {
         for (name, value) in attributes {
             // This fails only for an incorrect attribute name.
@@ -78,7 +78,7 @@ pub fn remove_body_attribute(name: &str) {
 
 // A desktop build has no page.
 #[cfg(not(target_arch = "wasm32"))]
-fn set_body_attributes(_attributes: &[(&str, String)]) {}
+pub fn set_body_attributes(_attributes: &[(&str, String)]) {}
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_body_attribute(_name: &str) -> Option<String> {

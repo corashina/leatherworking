@@ -242,6 +242,30 @@ fn each_gesture_gives_one_result_and_only_real_changes_count() {
 }
 
 #[test]
+fn the_player_can_change_the_letters_until_the_first_one_is_on_the_leather() {
+    let mut app = game();
+    start(&mut app, "key_fob", "veg_tan");
+    assert_eq!(app.world().resource::<StepView>().letters, None);
+    let until = Some("stamp".into());
+    command(&mut app, Command::Play { until, player: Player::PERFECT });
+    let letters = |app: &App| app.world().resource::<StepView>().letters.clone();
+    assert_eq!(letters(&app).as_deref(), Some("AB"));
+    let set = |app: &mut App, initials: &str| {
+        let settings = Settings { initials: initials.into(), ..default() };
+        app.insert_resource(settings.clone());
+        act(app, UiAction::ChangeSettings(settings));
+        app.update();
+    };
+    set(&mut app, "KM");
+    assert_eq!(letters(&app).as_deref(), Some("KM"));
+    let hit = craft::robot::gestures(&app.world().resource::<Bench>().0, &Player::PERFECT);
+    send(&mut app, hit[0].clone());
+    set(&mut app, "XY");
+    assert_eq!(app.world().resource::<Bench>().0.initials(), "KM");
+    assert_eq!(letters(&app), None);
+}
+
+#[test]
 fn the_buttons_of_the_bench_change_the_step() {
     let mut app = game();
     start(&mut app, "key_fob", "veg_tan");
@@ -405,5 +429,8 @@ fn the_screens_get_the_data_of_stage_1() {
     let catalog = app.world().resource::<Catalog>();
     assert_ne!(catalog.item("key_fob").unwrap().steps, veg_tan, "carpincho has other steps");
     let book = app.world().resource::<game_ui::view::ToolBook>();
-    assert_eq!((book.tools.len(), book.leathers.len()), (24, 24));
+    assert_eq!((book.tools.len(), book.leathers.len()), (leather_data::catalog().tools.len(), 24));
+    let groups: Vec<_> = book.tools.iter().map(|t| &t.group).collect();
+    let starts = 1 + groups.windows(2).filter(|w| w[0] != w[1]).count();
+    assert_eq!(starts, 8, "each group is one time in the list");
 }
