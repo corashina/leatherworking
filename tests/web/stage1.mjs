@@ -99,13 +99,18 @@ function hand(game) {
     await page.keyboard.up(name);
     await game.settle();
   };
+  /** Takes the correct tool for this step. */
+  const take = async () => {
+    await game.act(`tool ${(await game.state()).tool}`);
+    await frames(2);
+  };
   const rises = async (name, work) => {
     const before = await progress();
     await work();
     const after = await progress();
     check(name, after > before, `${before} ${after}`);
   };
-  return { aim, drag, hit, key, rises };
+  return { aim, drag, hit, key, rises, take };
 }
 
 /** Clicks a place on the screen of 1280 x 720. */
@@ -117,6 +122,15 @@ async function click(game, x, y) {
   await game.frames(2);
   await game.page.mouse.up();
   await game.frames(3);
+}
+
+/** Opens the second group. The customers come then. */
+async function sellTwo(game) {
+  for (let n = 0; n < 2; n++) {
+    await game.act("start key_fob veg_tan/scrap");
+    await game.act("play_to end 0.5 1.1");
+    await game.act("sell");
+  }
 }
 
 const cases = {
@@ -233,10 +247,11 @@ const cases = {
   /** Works at different places of a line, and moves the view with the keys. */
   async controls(context) {
     const game = await open(context);
-    const { aim, drag, key, rises } = hand(game);
+    const { aim, drag, key, rises, take } = hand(game);
     await game.act("start card_holder carpincho");
     await game.act("play");
     await game.act("next");
+    await take();
     await game.settle();
     await game.shot("8-line");
     const [line] = await aim();
@@ -264,10 +279,11 @@ const cases = {
   /** Makes holes and a stitch at different places of a seam. */
   async places(context) {
     const game = await open(context);
-    const { aim, drag, hit, rises } = hand(game);
+    const { aim, drag, hit, rises, take } = hand(game);
     await game.act("start card_holder veg_tan");
     await game.act("play_to punch_rim");
     await game.settle();
+    await take();
     const holes = await aim();
     for (const i of [Math.floor(holes.length / 2), 1]) {
       await rises(`hit ${i} of ${holes.length}`, () => hit(holes[i][0]));
@@ -275,6 +291,7 @@ const cases = {
     await game.shot("9-holes");
     await game.act("play_to stitch_rim");
     await game.settle();
+    await take();
     await rises("a stitch", async () => drag((await aim())[0], 3));
     await game.shot("9-stitch");
     game.noErrors();
@@ -316,6 +333,7 @@ const cases = {
   /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
   async orders(context) {
     let game = await open(context, "&shop=1");
+    await sellTwo(game);
     await game.act("go orders");
     await game.shot("7-orders");
     // The first orders have the ids 1, 2 and 3. A new game has only free scrap, so refuse the others.
@@ -323,7 +341,7 @@ const cases = {
     do {
       if (order) await game.act(`refuse_order ${order}`);
       await game.act(`make_order ${++order}`);
-      await click(game, 815, 630); // Start work
+      await click(game, 1088, 654); // Start work
     } while ((await game.state()).place !== "bench" && order < 15);
     let state = await game.state();
     check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
@@ -335,13 +353,13 @@ const cases = {
     await game.page.close();
     game = await open(context, "&shop=1");
     await game.act(`make_order ${order}`);
-    await click(game, 815, 630); // Continue work
+    await click(game, 1088, 654); // Continue work
     state = await game.state();
     check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
     await game.act("play_to end 0.5 1.1");
     await game.shot("7-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     state = await game.state();
     check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("7-thanks");
@@ -362,6 +380,8 @@ const cases = {
     }
     check("a customer wants a design", suits(), `order ${id}, ${item}, ${JSON.stringify(wishes)}`);
     await game.shot("8-choose");
+    // After the search, because the second group brings orders for tools that the player does not have.
+    await sellTwo(game);
     await game.act(`start ${item} veg_tan/scrap`);
     await game.act("play_to decorate");
     await game.shot("8-design");
@@ -376,7 +396,7 @@ const cases = {
     await game.act("play_to end 0.3 1");
     await game.shot("8-result");
     const before = Number((await game.state()).coins);
-    await click(game, 930, 616); // Give to the customer
+    await click(game, 1146, 673); // Give to the customer
     const state = await game.state();
     check("the customer pays for the design", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("8-thanks");

@@ -4,7 +4,7 @@
 use super::*;
 use crate::action::{DesignChange, UiAction};
 use crate::enter::{Enter, Way};
-use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough};
+use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough, ToolPictures};
 use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{card, color_choice, list_choice, picture, rivet};
@@ -173,11 +173,21 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
                 }
             }
         }
+        // In the first play, the paper also tells how to use the mouse.
+        let help = guide.bubble.as_ref().filter(|help| help.tool.is_none() && help.text != *job);
+        if let Some(help) = help {
+            let ink = theme.palette.ink;
+            p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, ink, help.text.clone()));
+        }
         // Without a choice of tools, the paper tells the tool.
         if guide.tools.is_empty() && !step.tool.is_empty() {
             p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
         }
-        if let Some(note) = step.note.as_ref().filter(|note| *note != job) {
+        if let Some(note) = step
+            .note
+            .as_ref()
+            .filter(|note| *note != job && help.is_none_or(|help| help.text != **note))
+        {
             p.spawn(theme.text_in(
                 TextStyle::Body,
                 Weight::Strong,
@@ -375,7 +385,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         height: px(height),
         ..default()
     };
-    p.spawn((bottom(roll), Covers::Bottom, Skin::leather(Hide::Dark), shadow(8.0))).with_child((
+    p.spawn((bottom(roll), Skin::leather(Hide::Dark), shadow(8.0))).with_child((
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
@@ -386,8 +396,11 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
         },
         Skin::Seam,
     ));
+    // A click on a tool takes it, so the work stays above the tools and not only above the roll.
+    // This part stays in its place when the tools move.
+    p.spawn((bottom(pockets + TOOL_ABOVE), Covers::Bottom, Pickable::IGNORE));
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets + TOOL_ABOVE) };
-    p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+    p.spawn((row, ToolPictures, Pickable::IGNORE)).with_children(|p| {
         for tool in tools {
             stand(p, v, tool, wide, pockets);
         }
@@ -538,9 +551,9 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
                 theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
             font.font_size = FontSize::Rem(0.87 * size);
             p.spawn((text, font, color, Pickable::IGNORE));
-            // A click on the picture takes the tool too. With a tool in the hand, the mouse goes
-            // through the pictures to the leather behind.
-            let is_working = v.guide.tools.iter().any(|tool| tool.state == ToolState::InHand);
+            // A click on the picture takes the tool too. During the work, the mouse goes through the
+            // pictures to the leather behind.
+            let is_working = v.guide.has_tool();
             if let Some(cutout) = v.cutouts.tools.get(&tool.id).filter(|_| !is_working) {
                 let (size, below) = tool_size(cutout, wide);
                 p.spawn(Node {
@@ -564,15 +577,13 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
 fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let Some(bubble) = v.guide.bubble.as_ref().filter(|b| !b.text.is_empty()) else { return };
-    // The bubble stands above the tool to take.
+    // It stands above the tool to take. Without a tool, the paper of the job has the text.
     let tools = &v.guide.tools;
     let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
-    let above = index.map(|index| {
-        let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
-        let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
-        let last = (v.canvas.0.x - BUBBLE - EDGE).max(EDGE);
-        (tool, (tool - BUBBLE * 0.5).clamp(EDGE, last))
-    });
+    let Some(index) = index else { return };
+    let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
+    let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
+    let left = (tool - BUBBLE * 0.5).clamp(EDGE, (v.canvas.0.x - BUBBLE - EDGE).max(EDGE));
     let node = Node {
         position_type: PositionType::Absolute,
         // Not visible before `follow` knows the size.
@@ -581,15 +592,10 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
         padding: UiRect::axes(px(20), px(16)),
         ..column(6.0)
     };
-    p.spawn((
-        paper_sheet(node),
-        BubblePlace { at: bubble.at, left: above.map(|(_, left)| left) },
-        (MouseGoesThrough, Pickable::IGNORE),
-    ))
-    .with_children(|p| {
-        p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
-        p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
-        if let Some((tool, left)) = above {
+    p.spawn((paper_sheet(node), BubblePlace { left }, (MouseGoesThrough, Pickable::IGNORE)))
+        .with_children(|p| {
+            p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
+            p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
             let node = Node {
                 position_type: PositionType::Absolute,
                 left: px(tool - left - TOOL_ARROW * 0.5),
@@ -600,8 +606,7 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
             };
             let down = UiTransform::from_rotation(Rot2::degrees(90.0));
             p.spawn((node, Skin::Arrow, down, Pickable::IGNORE));
-        }
-    });
+        });
 }
 
 pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -625,7 +630,7 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
             let key = format!("help {}", v.step.number);
             scroll_column(p, theme, &key, theme.gap, |p| {
                 if v.help.movement.is_some() {
-                    p.spawn(picture(theme, v.help.movement.as_ref(), percent(100), px(190)));
+                    p.spawn(picture(theme, v.help.movement.as_ref(), percent(100), px(130)));
                 }
                 for (title, text) in [
                     ("What to do", &v.help.what),
@@ -660,11 +665,20 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 /// The keys that work on the bench.
-const KEYS: [(&str, &str); 5] = [
+const KEYS: [(&str, &str); 14] = [
     ("Left button", "Use the tool"),
+    ("Middle button", "Move the view"),
     ("Right button", "Turn the view"),
-    ("Wheel", "Go nearer or farther"),
+    ("Wheel, + and -", "Go nearer or farther"),
+    ("W, A, S, D", "Move the view. The arrow keys do the same"),
+    ("Shift and W, A, S, D", "Turn the view"),
+    ("Space", "Go to the next place"),
+    ("C", "Show the full piece, or go near"),
     ("1 to 9", "Take a tool"),
+    ("Q and E", "Turn the tool"),
+    ("R", "Turn a pattern"),
+    ("F", "Finish the row"),
+    ("Enter", "Next step"),
     ("H", "Show me"),
 ];
 

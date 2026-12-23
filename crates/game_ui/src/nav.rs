@@ -151,7 +151,7 @@ pub(crate) fn on_activate(
         }
         start @ (Do::Start | Do::PickLevel(_)) => {
             if let Do::PickLevel(id) = start
-                && choice.item.as_ref() != Some(&id)
+                && (choice.item.as_ref() != Some(&id) || choice.check(&catalog).is_err())
             {
                 select_level(&mut choice, &catalog, &liked, id);
             }
@@ -209,9 +209,15 @@ pub(crate) fn on_activate(
 
 /// Selects the item. A leather that is not possible for it changes to the first good one.
 fn select_level(choice: &mut Choice, catalog: &Catalog, liked: &Liked, id: Id) {
-    let leathers = [liked.0.clone(), choice.leather.clone()]
-        .into_iter()
-        .chain(catalog.leathers.iter().map(|leather| Some(leather.id.clone())));
+    let wanted = [liked.0.clone(), choice.leather.clone()];
+    if let Some(ready) = catalog.item(&id).map(|item| &item.ready).filter(|ready| !ready.is_empty())
+    {
+        let leather = wanted.into_iter().flatten().find(|leather| ready.contains(leather));
+        *choice = Choice { item: Some(id), leather: leather.or_else(|| ready.first().cloned()) };
+        return;
+    }
+    let leathers =
+        wanted.into_iter().chain(catalog.leathers.iter().map(|leather| Some(leather.id.clone())));
     let options = leathers.map(|leather| Choice { item: Some(id.clone()), leather });
     // Nothing is locked here, because a locked level still shows a good leather.
     let good = options.into_iter().find(|option| option.check_practice(catalog).is_ok());

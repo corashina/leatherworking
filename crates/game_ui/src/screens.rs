@@ -318,7 +318,7 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
         ("Exercises", Place::Exercises, true),
         ("Shelf", Place::Shelf, true),
         ("Shop", Place::Shop, stages.shop),
-        ("Orders", Place::Orders, stages.shop),
+        ("Orders", Place::Orders, stages.orders),
         ("Character", Place::Character, stages.character),
     ];
     let node = Node {

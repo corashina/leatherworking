@@ -353,7 +353,8 @@ impl Game {
                 self.point(point_along(&path, start.into_iter().find(on_leather).unwrap()));
                 self.press();
                 self.frames(1);
-                let step_mm = (4.0 * row).min((high - low).min_element());
+                // A longer step goes over the ends of the rows.
+                let step_mm = (4.0 * row).min((high.x - low.x) / 5.0).min(40.0);
                 let count = (length / step_mm).ceil() as usize;
                 for i in 0..=count {
                     self.point(point_along(&path, length * i as f32 / count as f32));
@@ -672,6 +673,12 @@ fn a_press_on_a_sheet_does_nothing_but_a_drag_continues_over_it() {
     g.point(point_along(&line, 10.0));
     g.frames(1);
     assert!(g.actions().len() > count && g.pose().visible);
+    g.release();
+    g.frames(1);
+    assert!(!g.pose().visible, "no tool below a sheet after the drag");
+    g.0.insert_resource(MouseOnUi(false));
+    g.frames(1);
+    assert!(g.pose().visible);
 }
 
 #[test]

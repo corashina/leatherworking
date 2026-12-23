@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use craft::{ItemWork, Target};
-use game_ui::view::{Choice, OrderOffer, OrderView, OrdersView, ResultView, WishView};
+use game_ui::view::{Choice, OrderOffer, OrderView, OrdersView, ResultView, Stages, WishView};
 use game_ui::{Place, Screens};
 use leather_data::{ColorUse, catalog as data, find_design};
 use shop::ecs::{ShopCatalog, ShopOutput};
@@ -298,9 +298,10 @@ pub fn show_order_offer(
     known: Res<Known>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
+    stages: Res<Stages>,
     mut view: ResMut<ResultView>,
 ) {
-    let made = on_bench.made.zip(known.0.as_ref());
+    let made = on_bench.made.zip(known.0.as_ref()).filter(|_| stages.orders);
     let order = made.and_then(|(made, shop)| best_order(shop, &catalog.0, made));
     if view.order != order {
         view.order = order;
