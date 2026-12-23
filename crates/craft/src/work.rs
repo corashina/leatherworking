@@ -1,9 +1,9 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use leather_core::{MAX_TENSION, Point, path_length, point_along};
-use leather_data::{Action, Job, Sheet, Step, StepKind, Suits, catalog};
+use leather_data::{Action, Color, ColorUse, Job, Sheet, Step, StepKind, Suits, catalog};
 use serde::{Deserialize, Serialize};
 
 use crate::follow::START_REACH_MM;
@@ -13,6 +13,7 @@ use crate::log::*;
 use crate::parts::{Part, parts};
 use crate::plan::{HitTool, Plan, PullOn, Shape};
 use crate::progress::{first_open_piece, is_ready, last_piece, progress, remove_last_piece};
+use crate::robot;
 use crate::score::{PartScores, hit_score, mean, open, pull_score, step_score};
 use crate::target::{HitTarget, Target};
 
@@ -37,6 +38,9 @@ pub struct ItemWork {
     pub(crate) hide: Option<Hide>,
     /// One record for each step until the current step. A step with parts has one for each part.
     pub(crate) log: Vec<StepLog>,
+    /// The ids of the colours that the player selected.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) colors: BTreeMap<ColorUse, String>,
     /// The piece below the tool, until the player lifts it. It is not in the text: after a load,
     /// the tool is up.
     #[serde(skip)]
@@ -58,7 +62,33 @@ impl ItemWork {
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
         let (item, leather) = (item.into(), leather.into());
-        Ok(Self { version: VERSION, item, leather, initials, hide: None, log, held: None })
+        let mut work = Self {
+            version: VERSION,
+            item,
+            leather,
+            initials,
+            hide: None,
+            log,
+            colors: BTreeMap::new(),
+            held: None,
+        };
+        while work.step().is_some_and(|step| work.is_prepared(&step.id)) {
+            robot::play_step(&mut work, &robot::Player::PERFECT);
+            work.apply(Gesture::NextStep).map_err(|_| "The game cannot prepare this exercise.")?;
+        }
+        Ok(work)
+    }
+
+    /// True for the steps of an exercise that the game does. A usual item has no such steps.
+    fn is_prepared(&self, step_id: &str) -> bool {
+        catalog().exercise(&self.item).is_some_and(|e| !e.practise.iter().any(|id| id == step_id))
+    }
+
+    /// The steps that the player does. An exercise prepares the other steps.
+    pub fn own_steps(&self) -> Vec<&'static Step> {
+        let mut steps: Vec<_> = self.job().steps().collect();
+        steps.retain(|step| !self.is_prepared(&step.id));
+        steps
     }
 
     pub fn item(&self) -> &str {
@@ -71,6 +101,30 @@ impl ItemWork {
 
     pub fn initials(&self) -> &str {
         &self.initials
+    }
+
+    /// Changes the letters. It works only until the player stamps the first letter.
+    pub fn set_initials(&mut self, initials: &str) -> Result<(), Refused> {
+        let new = Self::start(&self.item, &self.leather, initials);
+        let new = new.map_err(|_| Refused::WrongGesture)?.initials;
+        if new != self.initials && self.stamp_logs().any(|log| !log.is_empty()) {
+            return Err(Refused::WrongGesture);
+        }
+        self.initials = new;
+        Ok(())
+    }
+
+    /// The letters on the item. `None` when the player did not stamp all of them.
+    pub fn stamped_letters(&self) -> Option<&str> {
+        let job = self.job();
+        let mut stamps = job.steps().filter(|step| step.action.stamps_letters());
+        stamps.any(|step| self.is_complete(&step.id)).then_some(&*self.initials)
+    }
+
+    /// The records of the steps that put the letters on the leather.
+    fn stamp_logs(&self) -> impl Iterator<Item = &StepLog> {
+        let units = units(&self.job()).zip(&self.log);
+        units.filter(|((step, _), _)| step.action.stamps_letters()).map(|(_, log)| log)
     }
 
     /// The player starts on this sheet. It works only while the first step is empty.
@@ -93,6 +147,33 @@ impl ItemWork {
 
     pub fn job(&self) -> Job<'static> {
         catalog().job(&self.item, &self.leather).expect("`start` and `from_text` check the item")
+    }
+
+    /// The colour that the player can select now: the current step uses it, and no work with it is
+    /// done yet. All thread of an item has one colour. The same is true for dye, paint and metal.
+    pub fn open_color(&self) -> Option<ColorUse> {
+        let what = self.job().color_use(&self.step()?.action)?;
+        (!self.has_color(what)).then_some(what)
+    }
+
+    /// True after the first work with this colour.
+    fn has_color(&self, what: ColorUse) -> bool {
+        let job = self.job();
+        let mut worked = units(&job).zip(&self.log).filter(|(_, log)| !log.is_empty());
+        worked.any(|((step, _), _)| job.color_use(&step.action) == Some(what))
+    }
+
+    /// The colour of this work, also before it starts. It is the usual colour until the player
+    /// selects a different one.
+    pub fn color_for(&self, what: ColorUse) -> &'static Color {
+        let id = self.colors.get(&what).map(String::as_str);
+        catalog().color(what, id).expect("`check` finds a use without colours")
+    }
+
+    /// The id of the colour on the item. `None`: the item has no such work yet, or the player
+    /// skipped it.
+    pub fn color(&self, what: ColorUse) -> Option<&'static str> {
+        self.has_color(what).then(|| self.color_for(what).id.as_str())
     }
 
     /// The current step. `None` when the item is complete.
@@ -132,6 +213,11 @@ impl ItemWork {
 
     pub(crate) fn plan(&self) -> Option<Rc<Plan>> {
         self.step().map(|step| self.plan_of(step, self.current().part))
+    }
+
+    /// The complete steps of the player, with their targets and records.
+    pub(crate) fn done(&self) -> impl Iterator<Item = (&'static Step, Rc<Plan>, &StepLog)> {
+        self.worked().filter(|(s, _, log)| log.state == State::Done && !self.is_prepared(&s.id))
     }
 
     /// Each step or part of a step that has a record, with its targets.
@@ -240,6 +326,14 @@ impl ItemWork {
             (Gesture::Skip, _) => self.skip(step),
             (Gesture::Back, _) => self.back(&plan),
             (Gesture::FinishRow, _) => self.finish_row(&plan),
+            (Gesture::Color { what, id }, _) => {
+                let exists = catalog().colors_for(what).iter().any(|c| c.id == id);
+                if self.open_color() != Some(what) || !exists {
+                    return Err(Refused::WrongGesture);
+                }
+                self.colors.insert(what, id);
+                Ok(Change::None)
+            }
             (Gesture::Place { piece, at, turn_deg }, Plan::Place(pieces)) => {
                 if !pieces.contains(&piece) {
                     return Err(Refused::WrongGesture);
@@ -402,7 +496,9 @@ impl ItemWork {
             let index = before.iter().rposition(|l| l.state != State::NotNeeded);
             let index = index.ok_or(Refused::CannotGoBack)?;
             let (step, part) = units(&self.job()).nth(index).ok_or(Refused::CannotGoBack)?;
-            if is_final(&step.action, part) && self.log[index].state == State::Done {
+            if self.is_prepared(&step.id)
+                || is_final(&step.action, part) && self.log[index].state == State::Done
+            {
                 return Err(Refused::CannotGoBack);
             }
             let plan = self.plan_of(step, part);
@@ -470,7 +566,7 @@ impl ItemWork {
         let job = self.job();
         let mut scores: Vec<(&'static Step, Vec<f32>)> = Vec::new();
         for ((step, part), log) in units(&job).zip(&self.log) {
-            if log.state != State::Done || !wanted(step) {
+            if log.state != State::Done || !wanted(step) || self.is_prepared(&step.id) {
                 continue;
             }
             let score = f32::from(step_score(&job, self.hide(), &self.plan_of(step, part), log));

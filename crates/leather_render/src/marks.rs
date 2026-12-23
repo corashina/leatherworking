@@ -16,6 +16,7 @@ use crate::form::Form;
 use crate::letters::strokes;
 use crate::piece_mesh::Turned;
 use crate::thread::slit_end;
+use crate::tint::Tint;
 
 const BUBBLE_MM: f32 = 5.0;
 const CELL_MM: f32 = 2.0;
@@ -51,6 +52,7 @@ pub struct Extra {
     pub turned: Option<Turned>,
     /// The form of the piece, when it is not flat.
     pub form: Form,
+    pub tint: Tint,
 }
 
 struct Mark {

@@ -30,7 +30,7 @@ pub fn use_leather(sheet: u32, outline: Vec<Point>) -> ShopAction {
 }
 
 pub fn finish(score: u8) -> ShopAction {
-    ShopAction::Finish { mode: Mode::Shop, parts: parts(score) }
+    ShopAction::Finish { mode: Mode::Shop, parts: parts(score), details: Details::default() }
 }
 
 /// Makes a key fob from free scrap. Gives its id.

@@ -61,7 +61,7 @@ fn draw(
                 let mesh = all_stitches(piece);
                 entity.with_child((
                     Mesh3d(meshes.add(mesh)),
-                    MeshMaterial3d(shared.thread.clone()),
+                    MeshMaterial3d(shared.thread(&piece.extra.tint)),
                     stitch_place(view.thickness_mm),
                     layers.clone(),
                 ));
@@ -70,7 +70,7 @@ fn draw(
                 item.spawn((hair, layers.clone()));
             }
             for part in &drawings.fitted {
-                for model in stock.models(part, &mut meshes) {
+                for model in stock.models(part, &drawings.tint, &mut meshes) {
                     item.spawn((model, Transform::from_isometry(part.place), layers.clone()));
                 }
             }

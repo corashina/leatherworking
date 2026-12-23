@@ -2,7 +2,7 @@
 //!
 //! `cargo run -p character --example view -- <pictures.json>` writes pictures and stops.
 //! The file has a list of {file, look, worn, from, to, size}. `from` and `to` are camera places in cm.
-//! `worn` is a list of [item, leather].
+//! `worn` is a list of [item, leather]. `leather+dye=black` also selects a colour.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,8 +16,8 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use character::worn::{MadeItem, WornItems};
 use character::{Character, CharacterPlugin, Look};
-use craft::ItemWork;
-use craft::robot::{Player, finish};
+use craft::robot::{Player, Style, play_step};
+use craft::{Gesture, ItemWork};
 use serde::Deserialize;
 
 #[derive(Deserialize, Clone)]
@@ -48,8 +48,14 @@ struct Jobs {
 const LAYER: RenderLayers = RenderLayers::layer(5);
 
 fn make((item, leather): &(String, String)) -> Arc<MadeItem> {
+    let (leather, style) = leather.split_once('+').unwrap_or((leather, ""));
+    let style = Style::parse(style).expect("the style is `use=color`");
     let mut work = ItemWork::start(item, leather, "AB").expect("the item and the leather exist");
-    finish(&mut work, &Player::PERFECT);
+    while work.step().is_some() {
+        style.select(&mut work);
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).expect("the step is complete");
+    }
     Arc::new(MadeItem::new(&work))
 }
 

@@ -66,6 +66,23 @@ for (const [item, leather] of items.filter(([item]) => !only || only.includes(it
   }
   check(`${item} in ${leather}`, step === "done" && place === "result" && quality >= 90, `${step} ${place} ${quality}`);
 }
+// The exercises, with small errors. `EXERCISES=holes,stitch` makes pictures of these. This is slow.
+const exercises = ["straight_cut", "round_cut", "stitch_line", "holes", "stitch", "round_holes", "skive", "edge", "dye", "letters"];
+const shown = process.env.EXERCISES?.split(",") ?? [];
+for (const name of exercises) {
+  await act(`exercise practice_${name}`);
+  await act("play_to end 0.4 0.8");
+  const { step, place, scores } = await state();
+  if (shown.includes(name)) {
+    await act("scene on");
+    await page.waitForTimeout(8000);
+    await picture(`one-file-exercise-${name}`);
+    await act("scene off");
+  }
+  check(`exercise ${name}`, step === "done" && place === "result", `${step} ${place} ${JSON.parse(scores || "{}").quality}`);
+}
+await act("go exercises");
+await picture("one-file-exercises");
 await act("go shelf");
 await picture("one-file-shelf");
 check("no errors", !errors.length, errors.join(" | ").slice(0, 600));

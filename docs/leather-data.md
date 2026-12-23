@@ -16,6 +16,8 @@ job.cut_strokes(piece);          // the outline as single pulls of the knife
 job.holes(seam, line);           // exact place and direction of each hole
 job.tools();                     // tools for this item in this leather
 job.sheet();                     // smallest sheet, and the place of each pattern on it
+job.color_use(&step.action);     // the dye, thread, edge paint or metal that the player selects
+catalog().colors_for(ColorUse::Thread); // the colours to select, the usual one is first
 catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 ```
 
@@ -31,8 +33,10 @@ catalog().help[&step.action.kind()]; // what, why, motion, mistake, too_early
 | `leathers.json` | 24 leathers with sources |
 | `tools.json` | 65 tools |
 | `hardware.json` | Rings, rivets, buckles, zips |
+| `colors.json` | Colours of dye, thread, edge paint and metal |
 | `help.json` | Help for each kind of step |
 | `items/<id>.json` | Pieces, seams, folds, fittings, pockets and steps of one item |
+| `exercises/<name>.json` | One exercise for one technique: `practise`, `goal` and an item |
 
 The types are in `src/model.rs`. A file with an unknown field does not load.
 
@@ -85,6 +89,12 @@ A `braid` step on one piece with long cutouts makes a braid of the strands betwe
 Chrome-tanned leather gets no bevel. The check refuses it.
 Hardware with `lengths` comes in more than one post length. `Job::grip_mm` gives the leather thickness, and `Hardware::length_for` gives the length.
 Soft leather has `core: true`: it gets a thin veg-tan layer inside.
+
+## Exercises
+
+- The player does only the steps in `practise`. They are the last steps of the item. The game does the steps before them.
+- `catalog().item(id)` and `job(id, leather)` also find exercises. `catalog().items` does not have them.
+- To add one, make the file and add its name to `exercise_files!` in `src/catalog.rs`.
 
 ## Add or change an item
 

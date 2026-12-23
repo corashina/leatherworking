@@ -11,6 +11,7 @@
 //! out of focus, so it costs almost no time. `tools/room` makes this picture.
 
 mod lamp;
+mod notes;
 mod orbit;
 mod photo;
 mod photo_screen;
@@ -69,6 +70,7 @@ impl Plugin for WorkshopPlugin {
                     )
                         .chain()
                         .after(BenchSet::Input),
+                    (notes::build, notes::place).chain().after(GameUiSet).after(orbit::turn),
                     (photo_screen::build, photo_screen::show_values, photo::save)
                         .chain()
                         .after(GameUiSet),

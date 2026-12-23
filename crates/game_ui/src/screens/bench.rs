@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::action::UiAction;
-use crate::widgets::{FocusKey, column, picture, row};
+use crate::view::ColorChoice;
+use crate::widgets::{FocusKey, color_choice, column, list_choice, picture, row, wrapped_row};
 
 /// The distance between the sheets and the edge of the window.
 const EDGE: f32 = 24.0;
@@ -35,6 +36,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
         if let Some(note) = &step.note {
             p.spawn(theme.text(TextStyle::Body, note.clone()));
+        }
+        if !step.colors.colors.is_empty() {
+            colors(p, theme, &step.colors);
         }
     });
     p.spawn((
@@ -83,6 +87,29 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 .insert((Do::Toggle(Panel::Help), FocusKey("Help".into())));
             button(p, theme, normal, "Tool book").insert(Do::Open(Panel::ToolBook));
             button(p, theme, normal, "Menu").insert(Do::Open(Panel::Menu));
+        });
+    });
+}
+
+/// The colours, with the name of the current one.
+fn colors(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &ColorChoice) {
+    let current = choice.colors.iter().find(|c| c.id == choice.selected);
+    let name = current.map_or("", |c| c.name.as_str()).to_lowercase();
+    p.spawn(Node { margin: UiRect::top(px(8)), ..column(8.0) }).with_children(|p| {
+        p.spawn(theme.soft_text(TextStyle::Body, format!("{}: {name}", choice.title)));
+        p.spawn(wrapped_row(8.0)).with_children(|p| {
+            for swatch in &choice.colors {
+                let current = swatch.id == choice.selected;
+                let key = &choice.title;
+                match swatch.color {
+                    Some([r, g, b]) => {
+                        let color = Color::srgb_u8(r, g, b);
+                        color_choice(p, theme, key, &swatch.name, color, current)
+                    }
+                    None => list_choice(p, theme, key, &swatch.name, current),
+                }
+                .insert(Do::Send(UiAction::SelectColor(swatch.id.clone())));
+            }
         });
     });
 }

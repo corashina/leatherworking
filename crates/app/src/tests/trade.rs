@@ -15,7 +15,7 @@ use crate::trade::{sheet_offer, tool_offer};
 struct Sold(Vec<ShopOutput>);
 
 /// A player with small errors.
-const CAREFUL: Player = Player { error_mm: 0.5, tension: 1.1 };
+pub const CAREFUL: Player = Player { error_mm: 0.5, tension: 1.1 };
 
 fn with_shop(mut app: App) -> App {
     app.world_mut().resource_mut::<Stages>().shop = true;
@@ -30,7 +30,7 @@ fn with_shop(mut app: App) -> App {
     app
 }
 
-fn shop_game() -> App {
+pub fn shop_game() -> App {
     with_shop(game())
 }
 
@@ -54,12 +54,12 @@ fn reason(app: &mut App, item: &str, leather: &str) -> String {
     }
 }
 
-fn play(app: &mut App, step: &str, player: Player) {
+pub fn play(app: &mut App, step: &str, player: Player) {
     command(app, Command::Play { until: Some(step.into()), player });
 }
 
 /// Makes the item and stays at the result. Gives its quality.
-fn make(app: &mut App, item: &str, leather: &str, player: Player) -> u8 {
+pub fn make(app: &mut App, item: &str, leather: &str, player: Player) -> u8 {
     assert_eq!(reason(app, item, leather), "");
     act(app, UiAction::Start { item: item.into(), leather: leather.into() });
     assert_eq!(place(app), Place::Bench, "{}", notice(app));
@@ -68,7 +68,7 @@ fn make(app: &mut App, item: &str, leather: &str, player: Player) -> u8 {
     app.world().resource::<ResultView>().quality
 }
 
-fn coins(app: &App) -> u32 {
+pub fn coins(app: &App) -> u32 {
     app.world().resource::<ShopView>().coins
 }
 

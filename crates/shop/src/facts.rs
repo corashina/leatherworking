@@ -1,7 +1,8 @@
 use leather_data::shape::bounds;
-use leather_data::{Item, Job, Material};
+use leather_data::{Item, Job, Material, StepKind};
 
 use crate::catalog::{Facts, ItemFacts, LeatherNeeds, SizeMm};
+use crate::orders::WorkPart;
 
 impl Facts {
     /// Takes what the shop needs from the item data. A thin inner layer of a second leather is free.
@@ -22,7 +23,12 @@ fn item_facts(data: &leather_data::Catalog, item: &Item) -> ItemFacts {
     for suits in &item.leathers {
         // The item lists this leather, so there is always a job.
         let Ok(job) = data.job(&item.id, &suits.leather) else { continue };
-        let needs = LeatherNeeds { pieces_mm: pieces(&job), tools: tools(&job, false) };
+        let needs = LeatherNeeds {
+            pieces_mm: pieces(&job),
+            tools: tools(&job, false),
+            letters: job.steps().any(|step| step.action.stamps_letters()),
+            parts: work_parts(&job),
+        };
         facts.leathers.insert(suits.leather.clone(), needs);
         facts.optional_tools.extend(tools(&job, true));
     }
@@ -40,6 +46,16 @@ fn pieces(job: &Job) -> Vec<SizeMm> {
         std::iter::repeat_n([high.x - low.x, high.y - low.y], count)
     })
     .collect()
+}
+
+/// The parts of the work that this item always has.
+fn work_parts(job: &Job) -> Vec<WorkPart> {
+    use StepKind::*;
+    let has = |kinds: &[StepKind]| {
+        job.steps().any(|step| !step.optional && kinds.contains(&step.action.kind()))
+    };
+    let stitches = has(&[Stitch]).then_some(WorkPart::Stitches);
+    stitches.into_iter().chain(has(&[Sand, Bevel, FinishEdge]).then_some(WorkPart::Edges)).collect()
 }
 
 /// The tools of all optional steps, or of all other steps. Each tool is in the list one time.

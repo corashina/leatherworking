@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::help::MAX_HELP_POINTS;
+use crate::orders::{Wish, WorkPart};
 use crate::quality::{PartWeights, factor_at};
 use crate::sheet::{fits, pack};
 
@@ -67,6 +68,33 @@ pub struct LeatherPrice {
     pub sheets: Vec<String>,
 }
 
+/// The orders of the customers. A bonus is a part of the price: 0.1 adds 10 percent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OrderPrices {
+    /// The number of open orders.
+    pub open: usize,
+    /// The grade that a customer asks for.
+    pub grade: Grade,
+    /// The score that a part of the work needs.
+    pub part_score: u8,
+    pub leather_bonus: f32,
+    pub letters_bonus: f32,
+    pub grade_bonus: f32,
+    pub part_bonus: f32,
+}
+
+impl OrderPrices {
+    pub fn bonus(&self, wish: &Wish) -> f32 {
+        match wish {
+            Wish::Leather(_) => self.leather_bonus,
+            Wish::Letters(_) => self.letters_bonus,
+            Wish::Grade(_) => self.grade_bonus,
+            Wish::Part(_) => self.part_bonus,
+        }
+    }
+}
+
 /// All numbers that we can tune.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +116,7 @@ pub struct Prices {
     pub items: BTreeMap<String, u32>,
     /// The price of each tool at the basic level.
     pub tools: BTreeMap<String, u32>,
+    pub orders: OrderPrices,
 }
 
 impl Prices {
@@ -105,6 +134,12 @@ pub struct LeatherNeeds {
     pub pieces_mm: Vec<SizeMm>,
     /// The tools for all steps that the player cannot skip.
     pub tools: Vec<String>,
+    /// The player can put letters on the item.
+    #[serde(default)]
+    pub letters: bool,
+    /// The parts of the work that a customer can ask for.
+    #[serde(default)]
+    pub parts: Vec<WorkPart>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -202,6 +237,12 @@ impl Catalog {
         Some(coins(base * leather * grade * factor_at(&self.prices.quality_factor, quality)))
     }
 
+    /// The price of the shop, and more for each wish that the item meets.
+    pub fn order_price<'a>(&self, price: u32, met: impl Iterator<Item = &'a Wish>) -> u32 {
+        let bonus: f32 = met.map(|wish| self.prices.orders.bonus(wish)).sum();
+        coins(price as f32 * (1.0 + bonus))
+    }
+
     /// How many sheets of this size an item needs in a leather. The player can possibly use fewer.
     /// `None` when a piece is too large for the sheet.
     pub fn sheets_needed(&self, item: &str, leather: &str, size: &str) -> Option<usize> {
@@ -279,6 +320,14 @@ impl Catalog {
         need(rising && positive, "quality_factor: the numbers must rise and be more than 0".into());
         need(p.part_weights.total() > 0, "part_weights: all are 0".into());
         need(p.unlock_quality <= 100, "unlock_quality: more than 100".into());
+        let o = &p.orders;
+        let bonuses = [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus];
+        need(
+            o.part_score <= 100
+                && o.grade > Grade::Scrap
+                && bonuses.iter().all(|bonus| (0.0..=0.5).contains(bonus)),
+            "orders: a number is wrong".into(),
+        );
 
         // The rule that keeps the player out of a dead end.
         let free = self.facts.items.values().any(|item| {

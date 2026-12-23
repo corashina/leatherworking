@@ -58,6 +58,27 @@ item_files![
     "jacket"
 ];
 
+macro_rules! exercise_files {
+    ($($id:literal),* $(,)?) => {
+        const EXERCISE_FILES: &[(&str, &str)] =
+            &[$(($id, include_str!(concat!("../data/exercises/", $id, ".json")))),*];
+    };
+}
+
+// The simple techniques are first.
+exercise_files![
+    "straight_cut",
+    "round_cut",
+    "stitch_line",
+    "holes",
+    "stitch",
+    "round_holes",
+    "skive",
+    "edge",
+    "dye",
+    "letters",
+];
+
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))
 }
@@ -101,9 +122,14 @@ impl Catalog {
             tools: read("tools.json", include_str!("../data/tools.json"))?,
             hardware: read("hardware.json", include_str!("../data/hardware.json"))?,
             help: read("help.json", include_str!("../data/help.json"))?,
+            colors: read("colors.json", include_str!("../data/colors.json"))?,
             items: ITEM_FILES
                 .iter()
                 .map(|(id, text)| read(&format!("items/{id}.json"), text))
+                .collect::<Result<_, _>>()?,
+            exercises: EXERCISE_FILES
+                .iter()
+                .map(|(id, text)| read(&format!("exercises/{id}.json"), text))
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -120,8 +146,26 @@ impl Catalog {
         self.hardware.iter().find(|x| x.id == id)
     }
 
+    /// The colours for one use. The usual colour is first.
+    pub fn colors_for(&self, what: ColorUse) -> &[Color] {
+        self.colors.get(&what).map_or(&[], Vec::as_slice)
+    }
+
+    /// The colour with this id. Without an id, or with an id that we do not know, the usual colour.
+    pub fn color(&self, what: ColorUse, id: Option<&str>) -> Option<&Color> {
+        let colors = self.colors_for(what);
+        id.and_then(|id| colors.iter().find(|c| c.id == id)).or(colors.first())
+    }
+
+    /// An item, or the scrap of an exercise.
     pub fn item(&self, id: &str) -> Option<&Item> {
-        self.items.iter().find(|x| x.id == id)
+        let exercise = || self.exercise(id).map(|x| &x.item);
+        self.items.iter().find(|x| x.id == id).or_else(exercise)
+    }
+
+    /// `id` is the id of its item, for example `practice_holes`.
+    pub fn exercise(&self, id: &str) -> Option<&Exercise> {
+        self.exercises.iter().find(|x| x.item.id == id)
     }
 
     /// An item in one leather: only the pieces, seams and steps that this leather needs.
@@ -192,6 +236,24 @@ impl<'a> Job<'a> {
     pub fn steps(&self) -> impl Iterator<Item = &'a Step> {
         let job = *self;
         self.item.steps.iter().filter(move |s| job.fits(&s.when))
+    }
+
+    /// The colour that this work puts on the item.
+    pub fn color_use(&self, action: &Action) -> Option<ColorUse> {
+        let is_metal = |id: &String| {
+            let fitting = self.fittings().find(|f| f.id == *id);
+            fitting.and_then(|f| catalog().hardware(&f.hardware)).is_some_and(|h| h.metal)
+        };
+        match action {
+            Action::Dye { .. } => Some(ColorUse::Dye),
+            Action::Stitch { .. } => Some(ColorUse::Thread),
+            Action::FinishEdge { method: Edge::Paint, .. } => Some(ColorUse::Edge),
+            Action::SetHardware { fittings } => {
+                fittings.iter().any(is_metal).then_some(ColorUse::Metal)
+            }
+            Action::SetZip { .. } => Some(ColorUse::Metal),
+            _ => None,
+        }
     }
 
     /// All tools that this item needs in this leather.
@@ -440,6 +502,20 @@ mod tests {
             };
             assert_eq!(item.stage, stage, "{}", item.id);
         }
+    }
+
+    #[test]
+    fn a_step_tells_its_colour() {
+        let uses = |item, leather| -> BTreeSet<ColorUse> {
+            let job = catalog().job(item, leather).unwrap();
+            job.steps().filter_map(|s| job.color_use(&s.action)).collect()
+        };
+        use ColorUse::*;
+        assert_eq!(uses("key_fob", "veg_tan"), [Dye, Metal].into());
+        assert_eq!(uses("folding_wallet", "goatskin"), [Thread, Edge].into());
+        assert_eq!(catalog().color(Thread, None).unwrap().id, "natural");
+        assert_eq!(catalog().color(Thread, Some("gold")).unwrap().id, "natural");
+        assert_eq!(catalog().color(Thread, Some("red")).unwrap().id, "red");
     }
 
     #[test]

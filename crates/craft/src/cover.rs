@@ -17,6 +17,21 @@ const GOOD_PRESSURE: f32 = 0.5;
 /// Air below a lining cannot take more than this part of the score.
 const MAX_BUBBLE_LOSS: f32 = 0.6;
 
+/// The quality of one coat.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Quality {
+    /// 0..=1. 1.0 is sufficient.
+    pub covered: f32,
+    /// The mean difference of the pressure.
+    pub uneven: f32,
+    /// The mean distance of the tool from the target.
+    pub off_mm: f32,
+    /// 0..=1. 1.0 is sufficient pressure.
+    pub firm: f32,
+    /// The part of the score that air below a lining costs.
+    pub air: f32,
+}
+
 impl CoverTarget {
     /// The radius of the tool.
     pub fn reach_mm(&self) -> f32 {
@@ -136,22 +151,40 @@ impl CoverTarget {
 
     /// The score of one coat, 0..=100: the covered part, the evenness and the distance from the line.
     pub fn score(&self, log: &CoverLog) -> f32 {
+        let Quality { covered, uneven, off_mm, firm, air } = self.quality(log);
+        let near = 1.0 - off_mm / self.reach_mm();
+        100.0 * covered * (1.0 - 2.0 * uneven).max(0.0) * near.max(0.0) * firm * (1.0 - air)
+    }
+
+    /// What the score of one coat uses.
+    pub fn quality(&self, log: &CoverLog) -> Quality {
         let pressures = self.pressures(log);
         let good: Vec<f32> = pressures.iter().copied().filter(|p| *p >= MIN_PRESSURE).collect();
         if good.is_empty() {
-            return 0.0;
+            return Quality::default();
         }
         let mean = good.iter().sum::<f32>() / good.len() as f32;
         let uneven = good.iter().map(|p| (p - mean).abs()).sum::<f32>() / good.len() as f32;
-        let covered = (good.len() as f32 / pressures.len() as f32 / FULL).min(1.0);
         // A brush goes a little over the edge of a surface. That is not an error.
         let free = if self.shape.is_surface() { self.reach_mm() / 2.0 } else { 0.0 };
         let off: f32 = log.dabs.0.iter().map(|d| (self.distance(d.at) - free).max(0.0)).sum();
-        let near = 1.0 - off / log.dabs.0.len() as f32 / self.reach_mm();
-        let firm = (mean / GOOD_PRESSURE).min(1.0);
         let bubbles = self.bubbles(log).len() as f32 / pressures.len() as f32;
-        let flat = 1.0 - (2.0 * bubbles).min(MAX_BUBBLE_LOSS);
-        100.0 * covered * (1.0 - 2.0 * uneven).max(0.0) * near.max(0.0) * firm * flat
+        Quality {
+            covered: (good.len() as f32 / pressures.len() as f32 / FULL).min(1.0),
+            uneven,
+            off_mm: off / log.dabs.0.len() as f32,
+            firm: (mean / GOOD_PRESSURE).min(1.0),
+            air: (2.0 * bubbles).min(MAX_BUBBLE_LOSS),
+        }
+    }
+
+    /// The tested places that are not covered. Places that follow each other are together.
+    pub fn gaps(&self, log: &CoverLog) -> Vec<Vec<Point>> {
+        let places: Vec<_> = self.samples().iter().copied().zip(self.pressures(log)).collect();
+        let is_empty = |place: &(Point, f32)| place.1 < MIN_PRESSURE;
+        let parts = places.chunk_by(|a, b| is_empty(a) == is_empty(b));
+        let empty = parts.filter(|part| is_empty(&part[0]));
+        empty.map(|part| part.iter().map(|place| place.0).collect()).collect()
     }
 
     /// The places where air stays below a lining: the player pressed them before the place that is

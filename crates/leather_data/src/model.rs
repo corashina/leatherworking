@@ -152,6 +152,13 @@ pub struct Hardware {
     #[serde(default)]
     pub lengths: Vec<HardwareLength>,
     pub purpose: String,
+    /// False: it is of horn or cloth, or nobody sees it, so the player selects no metal.
+    #[serde(default = "yes")]
+    pub metal: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -594,6 +601,19 @@ pub struct Item {
     pub steps: Vec<Step>,
 }
 
+/// A short piece of work on a scrap, to practise one technique.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exercise {
+    /// The ids of the last steps of `item`. The player does only these. The game does the steps
+    /// before them.
+    pub practise: Vec<String>,
+    /// What good work looks like.
+    pub goal: String,
+    /// It has the same format as a usual item, but it is not in `Catalog::items`.
+    pub item: Item,
+}
+
 // ------------------------------------------------------------------- steps
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -809,6 +829,11 @@ impl StepKind {
 }
 
 impl Action {
+    /// True when the player puts letters on the leather.
+    pub fn stamps_letters(&self) -> bool {
+        matches!(self, Self::Stamp { what: StampWhat::Initials, .. })
+    }
+
     pub fn kind(&self) -> StepKind {
         match self {
             Action::ChooseLeather { .. } => StepKind::ChooseLeather,
@@ -839,6 +864,37 @@ impl Action {
     }
 }
 
+// ------------------------------------------------------------------ colours
+
+/// What has the colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorUse {
+    Dye,
+    Thread,
+    /// The paint on a cut edge.
+    Edge,
+    Metal,
+}
+
+impl ColorUse {
+    pub const ALL: [ColorUse; 4] =
+        [ColorUse::Dye, ColorUse::Thread, ColorUse::Edge, ColorUse::Metal];
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Color {
+    pub id: String,
+    pub name: String,
+    /// sRGB. A metal without a colour keeps the colour of each part.
+    #[serde(default)]
+    pub rgb: Option<[u8; 3]>,
+    /// Only for metal: 0.0 is a mirror.
+    #[serde(default)]
+    pub roughness: Option<f32>,
+}
+
 /// All data of the game.
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
@@ -847,6 +903,10 @@ pub struct Catalog {
     pub hardware: Vec<Hardware>,
     pub help: BTreeMap<StepKind, StepHelp>,
     pub items: Vec<Item>,
+    /// In the order of the practice screen.
+    pub exercises: Vec<Exercise>,
+    /// For each use, the usual colour is first.
+    pub colors: BTreeMap<ColorUse, Vec<Color>>,
 }
 
 pub(crate) fn point([x, y]: [f32; 2]) -> Point {

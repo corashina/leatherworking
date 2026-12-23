@@ -2,14 +2,15 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
-use craft::{Change, Gesture, ItemWork, PartScores, Refused, Target};
+use craft::{Change, Feedback, Gesture, ItemWork, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
-use leather_data::{Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
+use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
+use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
 use crate::save::{Made, read_made};
@@ -305,11 +306,12 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let (data, job) = (catalog(), work.job());
     let tool = work.tool().and_then(|id| data.tool(id));
     let part = || work.part()?.text().map(String::from);
+    let steps = work.own_steps();
     StepView {
         item: job.item.name.clone(),
         leather: job.leather.name.to_lowercase(),
-        number: job.steps().position(|s| s.id == step.id).map_or(0, |i| i + 1),
-        count: job.steps().count(),
+        number: steps.iter().position(|s| s.id == step.id).map_or(0, |i| i + 1),
+        count: steps.len(),
         groups: Vec::new(),
         name: data.help.get(&step.action.kind()).map_or_else(String::new, |h| h.name.clone()),
         tool: tool.map_or_else(String::new, |t| t.name.clone()),
@@ -318,6 +320,22 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
         note: note.or_else(part),
+        colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
+    }
+}
+
+fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
+    let title = match what {
+        ColorUse::Dye => "Dye colour",
+        ColorUse::Thread => "Thread colour",
+        ColorUse::Edge => "Paint colour",
+        ColorUse::Metal => "Metal colour",
+    };
+    let swatch = |c: &Color| Swatch { id: c.id.clone(), name: c.name.clone(), color: c.rgb };
+    ColorChoice {
+        title: title.into(),
+        colors: catalog().colors_for(what).iter().map(swatch).collect(),
+        selected: work.color_for(what).id.clone(),
     }
 }
 
@@ -380,57 +398,72 @@ fn score(
 }
 
 /// `shop_views` adds the price.
-pub fn show_result(bench: Option<Res<Bench>>, scores: Res<Scores>, mut view: ResMut<ResultView>) {
+pub fn show_result(
+    bench: Option<Res<Bench>>,
+    scores: Res<Scores>,
+    results: Res<Results>,
+    mut view: ResMut<ResultView>,
+) {
     let Some(bench) = bench.filter(|b| scores.is_changed() && b.0.step().is_none()) else { return };
     let job = bench.0.job();
     *view = ResultView {
         item: job.item.name.clone(),
         leather: job.leather.name.to_lowercase(),
         quality: scores.quality,
-        parts: part_views(&scores.parts),
+        parts: part_views(&scores.parts, &bench.0.feedback()),
+        exercise: is_exercise(&bench.0).then(|| exercises::result(&bench.0, &results)),
         ..default()
     };
 }
 
-fn part_views(scores: &PartScores) -> Vec<PartView> {
-    let part = |name: &str, value: Option<u8>, good: &str, practise: &str| {
-        let (name, good, practise) = (name.into(), good.into(), practise.into());
-        Some(PartView { name, value: value?, good, practise })
+/// The texts are about the largest change and the best work of each part. A part without them has
+/// the general text.
+fn part_views(scores: &PartScores, feedback: &Feedback) -> Vec<PartView> {
+    let part = |name: &str, read: fn(&PartScores) -> Option<u8>, good: &str, practise: &str| {
+        let best = feedback.good.iter().find(|f| f.is_in(read));
+        let change = feedback.change.iter().find(|f| f.is_in(read));
+        Some(PartView {
+            name: name.into(),
+            value: read(scores)?,
+            good: best.map_or_else(|| good.into(), |f| f.text.clone()),
+            practise: change
+                .map_or_else(|| practise.into(), |f| format!("{} {}", f.text, f.change)),
+        })
     };
     [
         part(
             "Stitches",
-            scores.stitches,
+            |scores| scores.stitches,
             "The stitches have the same tension.",
             "Pull each stitch with the same force.",
         ),
         part(
             "Cuts",
-            scores.cuts,
+            |scores| scores.cuts,
             "The lines and cuts are exact.",
             "Move the tool slowly and stay on the line.",
         ),
         part(
             "Edges",
-            scores.edges,
+            |scores| scores.edges,
             "The edges are smooth.",
             "Keep the tool on the edge along the full length.",
         ),
         part(
             "Holes",
-            scores.holes,
+            |scores| scores.holes,
             "The holes are straight and open.",
             "Put the tool on the mark, then hit it with full force.",
         ),
         part(
             "Assembly",
-            scores.assembly,
+            |scores| scores.assembly,
             "The pieces fit well.",
             "Cover the full glue area and press on the line.",
         ),
         part(
             "Surface",
-            scores.surface,
+            |scores| scores.surface,
             "The surface is even.",
             "Use even strokes, and put the patterns near each other.",
         ),

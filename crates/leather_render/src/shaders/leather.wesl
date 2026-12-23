@@ -40,6 +40,9 @@ struct LeatherParams {
     deep: vec4<f32>,
     // The colour of the cut edge and of the back.
     core: vec4<f32>,
+    // The part of the light that stays after dye.
+    dye_tint: vec4<f32>,
+    edge_paint: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> params: LeatherParams;
@@ -260,7 +263,7 @@ fn edge_finish(color: vec3<f32>, top: vec3<f32>, edge: vec4<f32>) -> vec4<f32> {
     }
     if edge.x < 2.5 {
         // Painted: one even colour.
-        return vec4<f32>(mix(color, vec3<f32>(0.040, 0.021, 0.014), sqrt(edge.w)), 0.26);
+        return vec4<f32>(mix(color, params.edge_paint.rgb, sqrt(edge.w)), 0.26);
     }
     return vec4<f32>(mix(color, top, edge.w), 0.6);
 }
@@ -285,8 +288,9 @@ fn amounts(p: vec2<f32>) -> Amounts {
 
 // The colour of the wear layer after dye and water.
 fn stained(color: vec3<f32>, on: Amounts) -> vec3<f32> {
-    let dyed = color * vec3<f32>(0.34, 0.20, 0.135);
-    return mix(color, dyed, on.dye * params.dye) * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.49, 0.43), on.wet * params.wet);
+    // Each layer of dye takes its part of the light. Two even coats give the full colour.
+    let layers = min(-log(max(1.0 - on.dye, 0.2)) * params.dye, 1.2);
+    return color * pow(params.dye_tint.rgb, vec3<f32>(layers)) * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.49, 0.43), on.wet * params.wet);
 }
 
 fn turned(v: vec3<f32>, turn: vec4<f32>) -> vec3<f32> {
@@ -347,7 +351,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.material.perceptual_roughness = look.roughness;
         pbr.material.reflectance = vec3<f32>(0.3);
         // The work on the edge, from the first to the last.
-        var color = mix(look.color, look.color * vec3<f32>(0.55, 0.40, 0.31), on.dye * 0.45 * params.dye);
+        var color = mix(look.color, look.color * mix(vec3<f32>(1.0), params.dye_tint.rgb, 0.7), on.dye * 0.45 * params.dye);
         let mean = base * vec3<f32>(1.32, 1.18, 1.02);
         let smooth_side = max(m0.edge.y * 0.65, m0.edge.w);
         color = mix(color, mix(mean, stained(mean, on), 0.45), m0.edge.y * 0.55);

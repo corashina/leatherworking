@@ -1,5 +1,7 @@
 //! Plays the full game with its real plugins, but without a window or a graphics card.
 
+mod exercises;
+mod orders;
 mod trade;
 mod wear;
 
@@ -13,6 +15,7 @@ use craft::robot::Player;
 use craft::{Gesture, ItemWork};
 use game_ui::view::{Catalog, Choice, HelpView, Notice, ResultView, Shelf, Stages, StepView};
 use game_ui::{Place, Screens, Settings, UiAction};
+use leather_data::ColorUse;
 use shop::SaveGame;
 use shop::ecs::{Save, SaveInput, SaveOutput, SaveState, ShopCatalog};
 
@@ -262,6 +265,24 @@ fn the_buttons_of_the_bench_change_the_step() {
     act(&mut app, UiAction::SkipStep);
     assert_eq!(step(&app), "dye");
     assert!(!app.world().resource::<HelpView>().what.is_empty());
+}
+
+#[test]
+fn the_player_selects_the_colours() {
+    let mut app = game();
+    start(&mut app, "dog_collar", "veg_tan");
+    assert!(app.world().resource::<StepView>().colors.colors.is_empty());
+    for (at, id) in [("dye", "blue"), ("stitch_keeper", "red"), ("buckle", "copper")] {
+        play_to(&mut app, at);
+        assert_eq!(step(&app), at);
+        act(&mut app, UiAction::SelectColor("gold".into()));
+        act(&mut app, UiAction::SelectColor(id.into()));
+        assert_eq!(app.world().resource::<StepView>().colors.selected, id);
+        command(&mut app, Command::Play { until: None, player: Player::PERFECT });
+        assert!(app.world().resource::<StepView>().colors.colors.is_empty(), "the work started");
+    }
+    let colors = |work: &ItemWork| ColorUse::ALL.map(|what| work.color(what));
+    assert_eq!(colors(work(&app)), [Some("blue"), Some("red"), None, Some("copper")]);
 }
 
 #[test]
