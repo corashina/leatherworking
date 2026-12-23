@@ -11,7 +11,7 @@ use leather_core::{
     FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, Point, TENSION_ERROR_FOR_0, nearest_on_path,
 };
 use leather_data::StepKind;
-use shop::{Catalog, Mode, Shop, help_factor};
+use shop::{Catalog, Mode, Shop, ToolLevel, help_factor};
 
 /// The distance from an edge or a fold that gives a score of 0.
 const COVER_ERROR_FOR_0_MM: f32 = 5.0;
@@ -19,8 +19,19 @@ const COVER_ERROR_FOR_0_MM: f32 = 5.0;
 const GOOD_PRESSURE: f32 = 0.8;
 const PRESSURE_ERROR_FOR_0: f32 = 0.25;
 
-/// The quality points of help in the current step: the mean of all its tools.
+/// In free mode, the player has the best level of each tool.
+pub fn best_points(work: &ItemWork, catalog: &Catalog) -> f32 {
+    let best = catalog.prices().tool_levels.get(&ToolLevel::Master);
+    mean(work, |_| best.map_or(0.0, |level| level.help_points))
+}
+
+/// The quality points of help in the current step.
 pub fn points(work: &ItemWork, shop: &Shop, catalog: &Catalog, mode: Mode) -> f32 {
+    mean(work, |tool| shop.help_points(catalog, mode, tool))
+}
+
+/// The mean of all tools of the current step.
+fn mean(work: &ItemWork, points: impl Fn(&str) -> f32) -> f32 {
     let mut tools: Vec<&str> =
         work.step().map_or(&[][..], |step| &step.tools).iter().map(String::as_str).collect();
     // The tools of a design are not in the step.
@@ -30,7 +41,7 @@ pub fn points(work: &ItemWork, shop: &Shop, catalog: &Catalog, mode: Mode) -> f3
     );
     tools.sort_unstable();
     tools.dedup();
-    let sum: f32 = tools.iter().map(|tool| shop.help_points(catalog, mode, tool)).sum();
+    let sum: f32 = tools.iter().map(|tool| points(tool)).sum();
     sum / tools.len().max(1) as f32
 }
 

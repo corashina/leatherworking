@@ -12,7 +12,7 @@ use leather_core::Point;
 use leather_data::catalog as data;
 use shop::ecs::{ShopCatalog, ShopOutput};
 use shop::{
-    Catalog, Grade, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
+    Catalog, Grade, Job, Layout, Mode, PlaceError, SaveGame, Sheet, Shop, ShopAction, ShopError,
     ShopEvent, SizeMm, ToolLevel, find_layout, pack, work_part,
 };
 
@@ -112,6 +112,9 @@ impl Trade<'_> {
 
     /// The points of help from the tools in the current step.
     pub fn help_points(&self, save: &SaveGame, work: &ItemWork) -> f32 {
+        if self.stages.free && !is_exercise(work) {
+            return crate::tool_help::best_points(work, &self.catalog.0);
+        }
         if !self.has(work) {
             return 0.0;
         }
@@ -151,26 +154,23 @@ impl Trade<'_> {
         mode: Mode,
     ) -> Result<(), CannotStart> {
         let (leather, grade) = read_leather_id(leather);
-        let grade = grade.or_else(|| {
-            let mut grades = grades(save.shop(), leather);
-            grades.find(|g| has_leather(save.shop(), &self.catalog.0, item, leather, *g))
-        });
-        if let Some(job) = save.shop().job(mode) {
-            if (job.item.as_str(), job.leather.as_str()) == (item, leather) {
-                *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
-                return Ok(());
-            }
-            // Practice leather is free, and unused leather is still in the stock.
-            if mode == Mode::Shop && job.grade.is_some() {
-                return Err(CannotStart::OtherItem(item_name(&job.item)));
-            }
+        let grade = usable_grade(save.shop(), &self.catalog.0, item, leather, grade).or(grade);
+        let same = |job: &&Job| (job.item.as_str(), job.leather.as_str()) == (item, leather);
+        if let Some(job) = save.shop().job(mode).filter(same) {
+            *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
+            return Ok(());
         }
+        // First the check, so the player does not lose an item for one that cannot start.
         let shop = save.shop();
         if mode == Mode::Shop {
             shop.check_start(&self.catalog.0, item, leather)
                 .map_err(|error| CannotStart::Reason(explain(&error)))?;
             if !grade.is_some_and(|g| has_leather(shop, &self.catalog.0, item, leather, g)) {
                 return Err(CannotStart::Reason(NO_LEATHER.into()));
+            }
+            // Unused leather is still in the stock.
+            if let Some(job) = shop.job(mode).filter(|job| job.grade.is_some()) {
+                return Err(CannotStart::OtherItem(item_name(&job.item)));
             }
         }
         if shop.job(mode).is_some() {
@@ -199,9 +199,17 @@ impl Trade<'_> {
         };
     }
 
-    pub fn give_up(&mut self, save: &mut SaveGame) {
+    pub fn give_up(&mut self, save: &mut SaveGame, mode: Mode) {
         // The player can say yes only while there is a job.
-        let _ = self.act(save, ShopAction::GiveUp { mode: Mode::Shop });
+        let _ = self.act(save, ShopAction::GiveUp { mode });
+    }
+
+    /// The leather for the first screen after the player bought what the item needs. The leather
+    /// before can be a scrap that is too small.
+    pub fn leather_to_use(&self, save: &SaveGame, item: &str, leather: &str) -> Option<String> {
+        let (leather, grade) = read_leather_id(leather);
+        let grade = usable_grade(save.shop(), &self.catalog.0, item, leather, grade)?;
+        Some(leather_id(leather, grade))
     }
 
     /// Puts the sheet of the player on the bench. Gives `false` when the patterns of `work` are
@@ -252,7 +260,9 @@ impl Trade<'_> {
         });
         if let Some((sheet, outlines)) = own {
             let outlines = outlines.map_err(|error| match error {
-                PlaceError::NoSpace => "The patterns are too near to each other or to a used part.",
+                PlaceError::NoSpace => {
+                    "The patterns are too near to each other or to a used part. Click a pattern to send it back."
+                }
                 _ => "A pattern is not fully on the leather.",
             })?;
             return self.cut_from(save, sheet, outlines);
@@ -329,6 +339,13 @@ impl Trade<'_> {
         let _ = self.act(save, ShopAction::NewFreeSheet { mode: Mode::Shop });
     }
 
+    /// Nothing is on the bench after a load. The grade is for the unfinished item of the shop.
+    pub fn close(&mut self, save: &SaveGame) {
+        // Without the shop, a leather has no grade.
+        let grade = save::read_grade(save).filter(|_| self.is_open());
+        *self.on_bench = OnBench { grade, ..default() };
+    }
+
     /// Reads which job the open work belongs to. False: the shop does not know this work.
     pub fn load(&mut self, save: &SaveGame, part: &str, work: &ItemWork) -> bool {
         let mode = if part == work_part(Mode::Practice) { Mode::Practice } else { Mode::Shop };
@@ -353,7 +370,7 @@ impl Trade<'_> {
     }
 }
 
-const NO_LEATHER: &str = "Your leather is too small for this item. Buy a larger sheet in the shop.";
+const NO_LEATHER: &str = "You do not have enough leather for this item. The shop sells it.";
 
 /// The game does this without a question, so it makes no sound.
 fn new_free_sheet(save: &mut SaveGame, catalog: &Catalog, mode: Mode) {
@@ -423,13 +440,27 @@ pub fn to_buy(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Opti
         offers.push(tool_offer(tool, ToolLevel::Basic));
         names.push(data().tool(tool).map_or_else(|| tool.clone(), |tool| tool.name.to_lowercase()));
     }
-    if !grades(shop, leather).any(|grade| has_leather(shop, catalog, item, leather, grade)) {
-        let size = catalog.prices().leathers.get(leather)?.sheets.iter();
-        let mut size = size.filter(|size| catalog.sheets_needed(item, leather, size) == Some(1));
-        let size = size.next()?;
-        price += catalog.sheet_cost(leather, size, Grade::Standard)?;
-        offers.push(sheet_offer(leather, size, Grade::Standard));
-        names.push("a sheet of leather".into());
+    if usable_grade(shop, catalog, item, leather, None).is_none() {
+        // Large items need more than one sheet.
+        let cheapest = |grade: Grade| {
+            let sizes = catalog.prices().leathers.get(leather)?.sheets.iter();
+            let options = sizes.filter_map(|size| {
+                let count = catalog.sheets_needed(item, leather, size)?;
+                Some((catalog.sheet_cost(leather, size, grade)? * count as u32, count, size))
+            });
+            options.min().map(|(cost, count, size)| (cost, count, size, grade))
+        };
+        // A customer can ask for a better grade. It must not stop a player with few coins.
+        let order = shop.chosen_order().filter(|order| order.item == item);
+        let better = order.and_then(|order| cheapest(order.grade()?));
+        let better = better.filter(|(cost, ..)| price + cost <= shop.coins());
+        let (cost, count, size, grade) = better.or_else(|| cheapest(Grade::Standard))?;
+        price += cost;
+        offers.extend(std::iter::repeat_n(sheet_offer(leather, size, grade), count));
+        names.push(match count {
+            1 => "a sheet of leather".into(),
+            count => format!("{count} sheets of leather"),
+        });
     }
     if offers.is_empty() {
         return None;
@@ -437,9 +468,24 @@ pub fn to_buy(shop: &Shop, catalog: &Catalog, item: &str, leather: &str) -> Opti
     let mut text = format!("You need: {}.", names.join("; "));
     if price > shop.coins() {
         let missing = price - shop.coins();
-        text = format!("{text} You need {missing} more coins. Sell an item to earn coins.");
+        let how = if shop.shelf().next().is_some() {
+            "Sell an item to earn coins."
+        } else {
+            "Make a key fob and sell it. Its leather is free."
+        };
+        text = format!("{text} You need {missing} more coins. {how}");
     }
     Some(ToBuy { text, price, offers, can_pay: price <= shop.coins() })
+}
+
+/// The leathers that the player can buy for this item, the cheapest first. The price includes the
+/// tools that are missing.
+pub fn leathers_to_buy(shop: &Shop, catalog: &Catalog, item: &str) -> Vec<&'static str> {
+    let price = |leather: &str| to_buy(shop, catalog, item, leather).map(|list| list.price);
+    let mut leathers: Vec<_> =
+        LEATHERS.iter().filter_map(|leather| Some((price(leather)?, *leather))).collect();
+    leathers.sort_by_key(|(price, _)| *price);
+    leathers.into_iter().map(|(_, leather)| leather).collect()
 }
 
 pub fn grade_id(grade: Grade) -> &'static str {
@@ -524,6 +570,18 @@ pub fn stock<'a>(shop: &'a Shop, leather: &'a str) -> impl Iterator<Item = &'a S
 pub fn grades(shop: &Shop, leather: &str) -> impl Iterator<Item = Grade> + use<> {
     let grades: std::collections::BTreeSet<_> = stock(shop, leather).map(|s| s.grade).collect();
     grades.into_iter()
+}
+
+/// `wanted`, if the item can be cut from it. If not, the lowest grade that is possible.
+pub fn usable_grade(
+    shop: &Shop,
+    catalog: &Catalog,
+    item: &str,
+    leather: &str,
+    wanted: Option<Grade>,
+) -> Option<Grade> {
+    let has = |grade: &Grade| has_leather(shop, catalog, item, leather, *grade);
+    wanted.filter(has).or_else(|| grades(shop, leather).find(has))
 }
 
 fn find_in_stock(shop: &Shop, pieces: &[SizeMm], leather: &str, grade: Grade) -> Option<Layout> {

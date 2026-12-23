@@ -211,28 +211,18 @@ fn earned_coins_open_each_tier_in_a_fair_number_of_items() {
     }
 }
 
+/// Without a second way, a player with quality 45 or less stays in the first tier forever.
 #[test]
-fn a_weak_player_can_buy_the_help_that_opens_the_next_tier() {
+fn a_weak_player_also_opens_each_tier() {
     let c = catalog();
-    let mut shop = Shop::new(&c, 1);
-    // Without help, the errors give quality 48.
-    let quality = |points: f32| {
-        let error = 0.52;
-        100 - (100.0 * error * help_factor(error, 1.0, points)).round() as u8
-    };
-    assert_eq!(quality(0.0), 48);
-    let mut count = 0;
-    while shop.open_tier() == 1 {
-        count += 1;
-        assert!(count < 80, "{} coins", shop.coins());
-        let tools: Vec<_> = c.start_tools().into_iter().map(String::from).collect();
-        for tool in &tools {
-            let _ =
-                shop.act(&c, ShopAction::BuyTool { tool: tool.clone(), level: ToolLevel::Master });
+    for quality in [0, 30, 48] {
+        let mut shop = Shop::new(&c, 1);
+        let mut counts = Vec::new();
+        for tier in 2..=LAST_TIER {
+            counts.push(play_to_tier(&mut shop, &c, tier, quality, 200));
         }
-        let points: f32 = tools.iter().map(|t| shop.help_points(&c, Mode::Shop, t)).sum();
-        let made = make_key_fob(&mut shop, &c, quality(points / tools.len() as f32));
-        shop.act(&c, ShopAction::Sell { made }).unwrap();
+        println!("quality {quality}: items for tiers 2 to 6: {counts:?}, coins {}", shop.coins());
+        assert_eq!(counts[0], 5, "the items of the first tier are free");
+        assert!(counts.iter().sum::<usize>() <= 80, "{counts:?}");
     }
-    println!("a weak player needs {count} key fobs to open tier 2");
 }

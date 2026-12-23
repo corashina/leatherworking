@@ -3,7 +3,7 @@
 //! `cargo run -p game_ui --example preview` opens a window.
 //! `cargo run -p game_ui --example preview -- <folder> [width height text_size]` saves a picture
 //! of each screen, without a window. `PICTURES=$PWD/crates/app/pictures` gives it the
-//! pictures of the game. `ONLY=bench,choose` saves only these screens.
+//! pictures of the game. `ONLY=bench,choose` saves only these screens. `FREE=1` shows free mode.
 
 use std::path::PathBuf;
 
@@ -597,7 +597,9 @@ fn fill(
     };
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
-    *stages = Stages { shop: true, character: true, levels: true, orders: true, ..default() };
+    let free = std::env::var("FREE").is_ok();
+    *stages =
+        Stages { shop: !free, character: true, levels: true, orders: !free, free, ..default() };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),

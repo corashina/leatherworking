@@ -51,6 +51,8 @@ pub struct ItemView {
     /// With the shop: the leathers that can start now, the best one first. The locks of the
     /// catalog are only for the selected item, but a click can start another one.
     pub ready: Vec<Id>,
+    /// With the shop: the leathers that the player can buy for this item, the cheapest one first.
+    pub can_buy: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -440,6 +442,8 @@ pub struct Stages {
     pub things: bool,
     /// A loading screen covers the change to a different scene. See `cover`.
     pub covers: bool,
+    /// Free mode: all levels, leathers and tools are open. `shop` is off then.
+    pub free: bool,
 }
 
 impl Catalog {

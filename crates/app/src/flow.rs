@@ -11,7 +11,7 @@ use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
 use shop::Mode;
-use shop::ecs::{Save, SaveInput, ShopCatalog};
+use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
@@ -133,7 +133,9 @@ impl Game<'_, '_> {
         };
         match work {
             Ok(work) => {
-                save::store_grade(save, self.trade.on_bench.grade);
+                if mode == Mode::Shop {
+                    save::store_grade(save, self.trade.on_bench.grade);
+                }
                 save::open_work(save, &self.trade.work_name(&work), &work);
                 self.commands.insert_resource(Bench(work));
                 if self.screens.place() != Place::Bench {
@@ -158,6 +160,25 @@ impl Game<'_, '_> {
             None => work.leather().into(),
         };
         self.start(work.item(), &leather, mode);
+    }
+
+    /// Stops the work on the bench and makes the same item from the beginning.
+    fn start_over(&mut self, work: &ItemWork) {
+        let (item, leather) = (work.item(), work.leather());
+        if !is_exercise(work) {
+            save::remove_work(&mut self.save.0, &self.trade.work_name(work));
+            if self.trade.is_open() {
+                self.trade.give_up(&mut self.save.0, self.trade.mode());
+                // The other sheets can be too small. Then the first screen says what to buy.
+                let leather = self.trade.leather_to_use(&self.save.0, item, leather);
+                let leather = leather.unwrap_or_else(|| work.leather().into());
+                *self.choice = Choice { item: Some(item.into()), leather: Some(leather) };
+            }
+        }
+        // If the new work cannot start, `leave` must not save the old work again.
+        self.commands.remove_resource::<Bench>();
+        self.screens.close(Panel::Menu);
+        self.start_again(work);
     }
 
     fn show_error(&mut self, result: Result<(), String>) {
@@ -186,6 +207,7 @@ fn act(
     mut actions: MessageReader<UiAction>,
     mut gestures: MessageWriter<CraftInput>,
     mut saves: MessageWriter<SaveInput>,
+    mut loaded: MessageWriter<SaveOutput>,
     bench: Option<Res<Bench>>,
     mut game: Game,
 ) {
@@ -199,9 +221,13 @@ fn act(
                 game.start(item, leather, Mode::Practice);
             }
             UiAction::Replace { item, leather } => {
-                game.trade.give_up(&mut game.save.0);
+                game.trade.give_up(&mut game.save.0, Mode::Shop);
                 game.start(item, leather, Mode::Shop);
             }
+            UiAction::StartOver => match &bench {
+                Some(bench) => game.start_over(&bench.0),
+                None => game.screens.go(Place::Choose),
+            },
             UiAction::MakeAgain => match &bench {
                 Some(bench) => game.start_again(&bench.0),
                 None => game.screens.go(Place::Choose),
@@ -249,6 +275,11 @@ fn act(
                 if let Some(leather) = ids.iter().find_map(|id| trade::bought_leather(id)) {
                     game.choice.leather = Some(leather);
                 }
+                if let Choice { item: Some(item), leather: Some(leather) } = &*game.choice
+                    && let Some(good) = game.trade.leather_to_use(&game.save.0, item, leather)
+                {
+                    game.choice.leather = Some(good);
+                }
                 game.show_error(result);
             }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
@@ -256,6 +287,13 @@ fn act(
             UiAction::MakeOrder(id) => {
                 let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
                 game.show_error(result);
+            }
+            // The names of the parts for the open work are different in the two modes.
+            UiAction::SetFreeMode(free) => {
+                if bench.is_none() {
+                    save::store_mode(&mut game.save.0, *free);
+                    loaded.write(SaveOutput::Loaded);
+                }
             }
             UiAction::PutBackOrder => game.trade.put_back_order(&mut game.save.0),
             UiAction::RefuseOrder(id) => {
