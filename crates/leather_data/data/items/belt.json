@@ -188,6 +188,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "strap", "at": [-270, 0], "area_mm": [260, 22]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "A row of marks is a classic belt.",
+      "when": {"carve": true}
+    },
+    {
       "id": "skive_end",
       "action": {
         "do": "skive",

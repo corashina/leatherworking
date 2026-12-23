@@ -36,8 +36,10 @@ impl PathLog {
         if distance_to_path(to, target) > REACH_MM {
             return;
         }
+        // The end of a small ring is near its start. The tool must go around it.
+        let part = path_length(target) / 2.5;
         let Some(from) = self.points.0.last().copied() else {
-            if let Some((mm, p)) = project(target, self.mm, START_REACH_MM, to) {
+            if let Some((mm, p)) = project(target, self.mm, START_REACH_MM.min(part), to) {
                 self.push(mm, p);
             }
             return;
@@ -49,7 +51,7 @@ impl PathLog {
         let count = (moved / WALK_MM).ceil() as usize;
         for i in 1..=count {
             let raw = from.lerp(to, i as f32 / count as f32);
-            match project(target, self.mm, WALK_REACH_MM, raw) {
+            match project(target, self.mm, WALK_REACH_MM.min(part), raw) {
                 Some((mm, p)) if mm > self.mm => self.push(mm, p),
                 _ => {}
             }

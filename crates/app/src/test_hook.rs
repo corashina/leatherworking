@@ -137,6 +137,7 @@ fn parse(text: &str) -> Option<Command> {
         ["next"] => Command::Do(UiAction::NextStep),
         ["skip"] => Command::Do(UiAction::SkipStep),
         ["color", id] => Command::Do(UiAction::SelectColor(id.into())),
+        ["design", id] => Command::Do(UiAction::SelectDesign(id.into())),
         ["back"] => Command::Do(UiAction::StepBack),
         ["finish_row"] => Command::Do(UiAction::FinishRow),
         ["go", "choose"] => Command::Go(Place::Choose),

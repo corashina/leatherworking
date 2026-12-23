@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use leather_core::{Point, angle_along, path_length, point_along};
 use serde::de::DeserializeOwned;
 
+use crate::design::Space;
 use crate::model::*;
 use crate::shape::{bounds, inset, span, strokes};
 
@@ -203,6 +204,7 @@ impl<'a> Job<'a> {
             && (when.tan.is_empty() || when.tan.contains(&self.leather.tan))
             && when.core.is_none_or(|core| core == self.suits.core)
             && when.stamp.is_none_or(|stamp| stamp == (self.leather.stamp != Stamp::No))
+            && when.carve.is_none_or(|carve| carve == (self.leather.stamp == Stamp::Yes))
             && (when.leather.is_empty() || when.leather.contains(&self.leather.id))
     }
 
@@ -238,6 +240,12 @@ impl<'a> Job<'a> {
     pub fn steps(&self) -> impl Iterator<Item = &'a Step> {
         let job = *self;
         self.item.steps.iter().filter(move |s| job.fits(&s.when))
+    }
+
+    /// The free space for a design, from a `decorate` step.
+    pub fn space(&self, action: &Action) -> Option<Space> {
+        let Action::Decorate { at, area_mm, turn_deg, .. } = action else { return None };
+        Some(Space { at: point(*at), size_mm: *area_mm, turn_deg: *turn_deg })
     }
 
     /// The colour that this work puts on the item.

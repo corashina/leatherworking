@@ -428,7 +428,9 @@ fn each_part_of_a_later_step_has_a_sound() {
             game.app.world_mut().resource_mut::<HeldTool>().0 = part.tool.map(Into::into);
             let (sounds, loops) = game.play();
             let works = sounds.iter().any(|s| !matches!(s, Sound::ToolUp | Sound::ToolDown));
-            assert!(works || !loops.is_empty(), "{id} {step} {part:?}");
+            // The choice of a design is work for the eyes.
+            let is_choice = part.work == craft::Work::Design;
+            assert!(works || !loops.is_empty() || is_choice, "{id} {step} {part:?}");
             all.extend(sounds);
             all.extend(loops);
             all.extend(game.after(Gesture::NextStep));

@@ -100,7 +100,7 @@ impl ItemWork {
         for (step, plan, log) in self.done() {
             let kind = step.action.kind();
             let mut topics = match &*plan {
-                Plan::Place(_) => Vec::new(),
+                Plan::Place(_) | Plan::Design { .. } => Vec::new(),
                 Plan::Follow(paths) => lines(&job, kind, paths, log),
                 Plan::Hit { hits, rows, tool } => holes(kind, hits, rows, *tool, &log.hits.0),
                 Plan::Pull(rows) => pulls(self, kind, rows, &log.pulls),
@@ -250,6 +250,7 @@ fn lines(job: &Job, kind: StepKind, paths: &[PathTarget], log: &StepLog) -> Vec<
         }
         (_, true) if on_edge => format!("The {tool} is {away:.1} mm inside the edge."),
         (_, false) if on_edge => format!("The {tool} is {away:.1} mm off the edge."),
+        (StepKind::Decorate, _) => format!("The {tool} is {away:.1} mm beside the drawing."),
         (_, true) => format!("Most of the {tool} is inside the pattern, by {away:.1} mm."),
         (_, false) => format!("Most of the {tool} is outside the pattern, by {away:.1} mm."),
     };
@@ -328,7 +329,7 @@ fn hit_error(tool: HitTool, target: &HitTarget, hit: &HitMark) -> Error {
     let (x, y) = (hit.at.x - target.at.x, hit.at.y - target.at.y);
     let period = match tool {
         HitTool::Slit => PI,
-        HitTool::Letter => TAU,
+        HitTool::Letter | HitTool::Pattern => TAU,
         HitTool::Round | HitTool::Setter => 0.0,
     };
     let turn_rad = if period > 0.0 {
@@ -368,6 +369,7 @@ fn holes(
     let thing = match tool {
         HitTool::Slit | HitTool::Round => "holes",
         HitTool::Letter => "letters",
+        HitTool::Pattern => "stamps",
         HitTool::Setter => "hits",
     };
     // The points that one hit loses, for one kind of error.
@@ -397,14 +399,16 @@ fn holes(
     let of = |wrong: usize| if wrong == 0 { "Some".into() } else { format!("{wrong} of {count}") };
     let mut topics = Vec::new();
 
-    if matches!(tool, HitTool::Slit | HitTool::Letter) {
+    if matches!(tool, HitTool::Slit | HitTool::Letter | HitTool::Pattern) {
         let (row, wrong) = topic(&|e| place(e.across_mm));
         let far = most(&|e| e.across_mm.abs());
         topics.push(Topic {
             good: format!("The {thing} are in one line."),
             bad: format!("{} {thing} are beside the line, by up to {far:.1} mm.", of(wrong)),
             change: match tool {
-                HitTool::Letter => "Put the stamp on the line and hold it straight. Then hit it.",
+                HitTool::Letter | HitTool::Pattern => {
+                    "Put the stamp on the line and hold it straight. Then hit it."
+                }
                 _ => "Put the chisel on the line and hold it straight. Then hit it.",
             },
             ..row
@@ -461,16 +465,16 @@ fn holes(
     topics.push(Topic {
         good: match tool {
             HitTool::Slit | HitTool::Round => "All holes are fully open.".into(),
-            HitTool::Letter => "The letters are equally deep.".into(),
+            HitTool::Letter | HitTool::Pattern => format!("The {thing} are equally deep."),
             HitTool::Setter => "Each hit has sufficient force.".into(),
         },
         bad: match tool {
             HitTool::Slit | HitTool::Round => format!("{} holes are only part open.", of(wrong)),
-            HitTool::Letter => format!("{} letters are weak.", of(wrong)),
+            HitTool::Letter | HitTool::Pattern => format!("{} {thing} are weak.", of(wrong)),
             HitTool::Setter => format!("{} hits are too weak.", of(wrong)),
         },
         change: match tool {
-            HitTool::Letter => {
+            HitTool::Letter | HitTool::Pattern => {
                 "Hit the stamp one time with more force. Here, hold the button for half a second."
             }
             _ => "Hit with more force. Here, hold the button for half a second or longer.",

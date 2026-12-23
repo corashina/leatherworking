@@ -263,6 +263,8 @@ fn loop_sound(step: &Step, tool: &str) -> Option<(Sound, f32)> {
         (Action::Bevel { .. }, _) => (Sound::Bevel, 100.0),
         (Action::AddLining { .. } | Action::SetZip { .. }, _) => (Sound::LiningSmooth, 200.0),
         (Action::WetForm { .. }, "modelling_tool") => (Sound::ModelRub, 150.0),
+        (Action::Decorate { .. }, "swivel_knife") => (Sound::KnifeCut, 100.0),
+        (Action::Decorate { .. }, _) => (Sound::ModelRub, 150.0),
         (Action::LastShape { .. }, "bone_folder") => (Sound::WetPress, 200.0),
         (Action::WetForm { .. }, _) => (Sound::WetPress, 200.0),
         (Action::FinishEdge { method, .. }, _) => match method {
@@ -287,6 +289,7 @@ fn rubs(work: &ItemWork, gesture: &Gesture) -> bool {
             let edge: Vec<_> = outline.iter().chain(outline.first()).copied().collect();
             polygon_contains(&outline, *at) || distance_to_path(*at, &edge) <= REACH_MM
         }
+        Target::Ground { ground, .. } => ground.contains(*at),
         Target::Edge(paths) => paths
             .iter()
             .filter(|path| Some(path.piece.as_str()) == work.active_piece())
@@ -306,7 +309,10 @@ fn start_sound(step: Option<&Step>, tool: &str) -> Option<Sound> {
         Action::Fold { .. } => Some(Sound::FoldCreak),
         // The edge must be wet before the wood rubs it.
         Action::FinishEdge { method: Edge::Burnish, .. } => Some(Sound::SpongeWet),
-        Action::WetForm { .. } if tool == "water_sponge" => Some(Sound::SpongeWet),
+        Action::Decorate { .. } if tool == "swivel_knife" => Some(Sound::KnifeIn),
+        Action::WetForm { .. } | Action::Decorate { .. } if tool == "water_sponge" => {
+            Some(Sound::SpongeWet)
+        }
         _ => None,
     }
 }
@@ -400,9 +406,9 @@ fn hit_sound(
             Sound::ChiselHitTilted
         }
         StepKind::PunchSeam | StepKind::PunchRound => hole_sound(kind, tool, force),
-        StepKind::Stamp if error_rad > TILTED_RAD => Sound::StampHitTilted,
+        StepKind::Stamp | StepKind::Decorate if error_rad > TILTED_RAD => Sound::StampHitTilted,
         StepKind::Stamp if tool == "letter_stamps" => Sound::StampHit,
-        StepKind::Stamp => Sound::CarveHit,
+        StepKind::Stamp | StepKind::Decorate => Sound::CarveHit,
         StepKind::SetHardware => match tool {
             "rivet_setter" | "snap_setter" if error_mm > RIVET_OFF_MM => Sound::RivetBent,
             "rivet_setter" | "snap_setter" if !full => Sound::RivetHit,
