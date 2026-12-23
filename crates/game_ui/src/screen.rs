@@ -33,6 +33,8 @@ pub enum Panel {
     Settings,
     /// A question before a step that the player cannot undo.
     Question,
+    /// The list of the sold items. The shelf opens it.
+    Sold,
 }
 
 /// The open screens. Change it only with its functions.

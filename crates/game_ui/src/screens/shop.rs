@@ -206,7 +206,12 @@ fn sell(p: &mut ChildSpawnerCommands, v: &Views) {
         }
         let line = format!("{}. Quality {}.", item.leather, item.quality);
         p.spawn(theme.text(TextStyle::Body, line));
-        p.spawn(theme.soft_text(TextStyle::Body, "The item leaves the shelf. Its photo stays."));
+        p.spawn(
+            theme.soft_text(
+                TextStyle::Body,
+                "The item goes from the shelf to the list of sold items.",
+            ),
+        );
         p.spawn(row(8.0)).with_children(|p| {
             button(p, theme, ButtonLook::Main, &format!("Sell for {price} coins"))
                 .insert((Do::Send(UiAction::SellItem(item.id.clone())), FocusKey("Sell".into())));

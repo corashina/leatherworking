@@ -11,7 +11,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         v,
         Place::Shelf,
         "Your shelf",
-        |_| {},
+        |p| sold_button(p, theme, &v.shelf),
         |p| {
             if v.shelf.items.is_empty() {
                 p.spawn(Node {
@@ -41,8 +41,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                             p.spawn(picture(theme, item.picture.as_ref(), percent(100), px(180)));
                             p.spawn(theme.text(TextStyle::Name, item.name.clone()));
                             p.spawn(theme.soft_text(TextStyle::Body, item.leather.clone()));
-                            let sold = if item.sold { " Sold." } else { "" };
-                            let line = format!("Quality {}.{sold}", item.quality);
+                            let line = format!("Quality {}.", item.quality);
                             p.spawn(theme.text(TextStyle::Body, line));
                         })
                         // Two items can have the same name.

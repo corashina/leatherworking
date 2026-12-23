@@ -171,7 +171,7 @@ pub(crate) fn save(
                 notice.0 = Some("The photo cannot be saved.".into());
                 return;
             };
-            // The shelf shows the photo of the player after the sale.
+            // The list of sold items shows the photo of the player.
             if let Some((item, png)) = item.zip(small_png(&image)) {
                 small.write(NewSmallPhoto { item, png });
             }

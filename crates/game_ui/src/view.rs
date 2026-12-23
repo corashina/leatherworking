@@ -289,7 +289,10 @@ impl ResultView {
 /// The finished items.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Shelf {
+    /// The items that the player still has.
     pub items: Vec<ShelfItem>,
+    /// They are not on the shelf. A list shows them.
+    pub sold: Vec<SoldItem>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -299,10 +302,20 @@ pub struct ShelfItem {
     pub leather: String,
     pub quality: u8,
     pub picture: Option<Handle<Image>>,
-    /// The item is sold. Its photo stays.
-    pub sold: bool,
     /// What the shop pays now. `None` when the player cannot sell the item.
     pub offer: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SoldItem {
+    pub name: String,
+    pub leather: String,
+    pub quality: u8,
+    pub picture: Option<Handle<Image>>,
+    /// The coins that the player got.
+    pub price: u32,
+    /// `the shop`, or the name of the customer.
+    pub buyer: String,
 }
 
 /// What the shop sells. For the items that the player can sell, see `ShelfItem::offer`.

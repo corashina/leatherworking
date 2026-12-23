@@ -1,4 +1,4 @@
-//! A small photo of each finished item. `app` keeps it, so a sold item stays on the shelf.
+//! A small photo of each finished item. `app` keeps it, so the list of sold items can show it.
 //! A camera of its own takes it at the result screen. "Save photo" makes a new one.
 
 use std::f32::consts::FRAC_PI_4;
