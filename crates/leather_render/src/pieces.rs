@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use craft::Gesture;
 use craft::ecs::{Bench, CraftInput, HeldTool};
-use leather_core::ecs::BenchSet;
+use leather_core::ecs::{BenchCamera, BenchSet};
 use leather_data::{ColorUse, StepKind, catalog};
 
 use crate::arrange::{Drawings, PieceDrawing, arrange};
@@ -34,8 +34,8 @@ impl Plugin for PiecesPlugin {
                 (
                     clear.run_if(resource_removed::<Bench>),
                     read_bench.run_if(resource_exists::<Bench>),
-                    (draw_pieces, draw_targets, draw_hardware, move_table)
-                        .run_if(resource_changed::<Drawings>),
+                    (draw_pieces, draw_hardware, move_table).run_if(resource_changed::<Drawings>),
+                    draw_targets.run_if(resource_exists::<Drawings>),
                 )
                     .chain()
                     .in_set(BenchSet::Draw),
@@ -293,8 +293,11 @@ fn draw_pieces(
     }
 }
 
+/// Draws the marks again when the work changes, or when the camera is much nearer or farther.
 fn draw_targets(
     drawings: Res<Drawings>,
+    camera: Query<(&Camera, &Projection, &Transform), With<BenchCamera>>,
+    mut drawn: Local<f32>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     mut targets: Query<(
@@ -304,11 +307,18 @@ fn draw_targets(
         &MeshMaterial3d<StandardMaterial>,
     )>,
 ) {
+    let pixel_mm = camera.iter().next().and_then(pixel_mm).unwrap_or_default();
+    // Equal steps of size, so a movement of the camera does not make a new mesh in each frame.
+    let pixel_mm = 1.3_f32.powf(pixel_mm.max(0.01).log(1.3).ceil());
+    if !drawings.is_changed() && *drawn == pixel_mm {
+        return;
+    }
+    *drawn = pixel_mm;
     for (target, mut mesh, mut visibility, paint) in &mut targets {
         let any = drawings.targets.iter().any(|t| t.strong == target.strong);
         visibility.set_if_neq(if any { Visibility::Inherited } else { Visibility::Hidden });
         if any {
-            mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong));
+            mesh.0 = meshes.add(target_mesh(&drawings.targets, target.strong, pixel_mm));
             let color = target_color(&drawings, target.strong);
             if plain.get(paint).is_some_and(|paint| paint.base_color != color)
                 && let Some(mut paint) = plain.get_mut(paint)
@@ -317,6 +327,15 @@ fn draw_targets(
             }
         }
     }
+}
+
+/// The size of a pixel on the leather at the centre of the picture.
+fn pixel_mm((camera, projection, at): (&Camera, &Projection, &Transform)) -> Option<f32> {
+    let Projection::Perspective(lens) = projection else { return None };
+    let pixels = camera.physical_viewport_size()?.y.max(1) as f32;
+    let down = -at.forward().y;
+    let distance = (down > 0.05).then(|| at.translation.y / down)?;
+    Some(2.0 * distance * (lens.fov / 2.0).tan() / pixels / leather_core::ecs::MM_TO_WORLD)
 }
 
 /// Light lines on dark leather, and dark lines on light leather. A placed pattern is light card.
