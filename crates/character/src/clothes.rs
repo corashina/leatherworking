@@ -82,6 +82,8 @@ pub struct Over {
     pub boots: bool,
     /// They hide the hands.
     pub gloves: bool,
+    /// It hides the hair above its brim.
+    pub hat: bool,
 }
 
 /// The pieces on top of the base layer.

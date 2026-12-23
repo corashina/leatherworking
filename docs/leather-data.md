@@ -66,6 +66,7 @@ The types are in `src/model.rs`. A file with an unknown field does not load.
 - `mirrored_copy`: cut the piece and its mirrored copy. Do each step and each seam on the two sides.
   A seam between such a piece and a single piece is also on the two sides.
 - `place` gives the position of a flat piece on the base piece. `flipped` means that the grain side is down.
+  `on` names a different piece below, for example a hat band on the wall of a hat.
 - `ease_mm` of a fold: the outer piece is longer. In the closed item, the inner layers move `ease_mm / 2` away from the fold line, on each side.
 
 ## Closed form

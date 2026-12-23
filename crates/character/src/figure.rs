@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use bevy::math::{Vec2, Vec3};
 use bevy::utils::default;
+use leather_data::WornAt;
 
 use crate::beard::{Growth, Layers};
 use crate::clothes::{BASE, Cloth, Over, Piece, pieces};
@@ -13,7 +14,7 @@ use crate::look::{Hair, Look, Shoes};
 use crate::shape::shape;
 use crate::surface::{Surface, normals};
 use crate::worn::garment::{self, Garment};
-use crate::worn::{MadeItem, Shell, Worn};
+use crate::worn::{MadeItem, Shell, Worn, place_of};
 
 /// What a part is made of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -189,6 +190,7 @@ impl Maker {
             garment: has("vest") || has("jacket") || has("apron"),
             boots: has("ankle_boots"),
             gloves: has("gloves"),
+            hat: items.iter().any(|item| place_of(&item.item) == Some(WornAt::Head)),
         };
         let mut figure = self.figure_below(look, over);
         if over.boots {
@@ -293,6 +295,11 @@ impl Maker {
         let afro = if look.hair == Hair::Afro { Growth::Afro } else { Growth::None };
         let layers = [Growth::Beard(look.facial_hair), afro];
         parts.extend(self.layers(layers, &points));
+        if over.hat {
+            let brim = brim_height(&parts);
+            let is_hair = |p: &&mut Part| matches!(p.material, Material::Hair(_) | Material::Afro);
+            parts.iter_mut().filter(is_hair).for_each(|hair| cut_above(hair, brim + 0.6));
+        }
         let bones = (0..self.data.bones.len()).map(|b| self.data.bone_head(&points, b)).collect();
         let hip = parts
             .iter()
@@ -395,6 +402,21 @@ impl Default for Maker {
 
 fn middle(points: &[Vec3]) -> Vec3 {
     points.iter().sum::<Vec3>() / points.len() as f32
+}
+
+/// The height of the brim of a hat: above the eyebrows.
+pub(crate) fn brim_height(parts: &[Part]) -> f32 {
+    /// The hat goes down over the head by this distance.
+    const DEEP_CM: f32 = 8.6;
+    let head = parts.iter().filter(|p| p.material == Material::Head).flat_map(|p| &p.positions);
+    head.map(|p| p.y).fold(f32::MIN, f32::max) - DEEP_CM
+}
+
+/// Removes the triangles that have a corner above this height.
+fn cut_above(part: &mut Part, height: f32) {
+    let is_low = |t: &&[u32; 3]| t.iter().all(|&i| part.positions[i as usize].y < height);
+    let kept = part.triangles.as_chunks::<3>().0.iter().filter(is_low);
+    part.triangles = kept.flatten().copied().collect();
 }
 
 /// The head is empty. A dark plate behind the lips closes the mouth.

@@ -12,7 +12,7 @@ use super::path::{Cut, Path, Solid, section, solids};
 use super::shell::{Joints, Shell};
 use super::{Firm, Worn};
 use crate::data::BodyData;
-use crate::figure::Figure;
+use crate::figure::{Figure, Material, brim_height};
 
 pub fn on(
     item: &str,
@@ -39,6 +39,7 @@ pub fn on(
         }
         WornAt::InHand => Some(body.in_hand(closed, bounds)),
         WornAt::Wrist => body.on_wrist(closed, bounds),
+        WornAt::Head => body.on_head(closed),
         _ => None,
     }
 }
@@ -366,6 +367,26 @@ impl On<'_> {
         self.firm(closed, Isometry3d::new(at - turn * from, turn), "wrist.R")
     }
     /// A ring around the left wrist. The snap is on the side of the palm.
+    /// The hat is around the head, a little lower at the back.
+    fn on_head(&self, closed: &Finished) -> Option<Worn> {
+        /// The half sizes of the opening of the hat.
+        const OPENING_CM: Vec2 = Vec2::new(8.0, 9.6);
+        const LEAN_RAD: f32 = -0.07;
+        let brim = brim_height(&self.figure.parts);
+        let head = self.figure.parts.iter().filter(|p| p.material == Material::Head);
+        let inside = head.flat_map(|p| &p.positions).filter(|p| p.y > brim).map(|p| p.xz());
+        let (low, high) = inside.map(|p| (p, p)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+        // The maker cuts a larger hat for a large head.
+        let half = (high - low) / 2.0 + 0.35;
+        let wide = (half / OPENING_CM).clamp(Vec2::splat(0.85), Vec2::splat(1.5));
+        let middle = (low + high) / 2.0;
+        let turn = Quat::from_rotation_x(LEAN_RAD);
+        let place = Isometry3d::new(Vec3::new(middle.x, brim, middle.y), turn);
+        let mut worn = self.firm(closed, place, "head");
+        worn.firm[0].scale = Vec3::new(wide.x, 1.0, wide.y);
+        Some(worn)
+    }
+
     fn on_wrist(&self, closed: &Finished, (low, high): (Vec3, Vec3)) -> Option<Worn> {
         let WristPath { path, up, back_of_hand } = wrist(self.data, self.figure, &self.solids)?;
         let (centre, far) = round(&path);

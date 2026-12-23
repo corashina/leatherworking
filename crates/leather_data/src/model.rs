@@ -350,6 +350,9 @@ pub struct Piece {
     pub holes: Vec<RoundHole>,
     #[serde(default)]
     pub place: Option<Place>,
+    /// `place` is on this piece, not on the base piece.
+    #[serde(default)]
+    pub on: Option<String>,
     /// The direction that must not stretch, counter-clockwise from +x.
     #[serde(default)]
     pub firm_deg: Option<f32>,
