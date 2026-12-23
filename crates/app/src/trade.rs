@@ -136,6 +136,10 @@ impl Trade<'_> {
         if let Some(name) = self.customer_name(save, work) {
             view.item.push_str(&format!(" for {name}"));
         }
+        if let Some(line) = self.color_line(save, work) {
+            view.note =
+                Some(view.note.take().map_or(line.clone(), |note| format!("{note} {line}")));
+        }
         let tool = work.step().and_then(|step| step.tools.first());
         let level = tool.and_then(|tool| save.shop().tool_level(tool));
         if let Some(level) = level.filter(|level| *level > ToolLevel::Basic) {

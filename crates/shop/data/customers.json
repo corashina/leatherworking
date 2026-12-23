@@ -47,6 +47,10 @@
     "gloves": ["My hands are cold in the morning."],
     "ankle_boots": ["I walk much, and I want boots that last."],
     "vest": ["I want a warm layer that leaves my arms free."],
-    "jacket": ["I want one good jacket, for many years."]
+    "jacket": ["I want one good jacket, for many years."],
+    "tassel": ["I want something small and pretty for my bag."],
+    "phone_sleeve": ["My phone has scratches from my keys."],
+    "drawstring_pouch": ["I need a soft bag for small things."],
+    "valet_tray": ["I never know where my keys are in the evening."]
   }
 }

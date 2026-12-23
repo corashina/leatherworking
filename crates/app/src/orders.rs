@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use craft::ItemWork;
 use game_ui::view::{Choice, OrderOffer, OrderView, OrdersView, ResultView, WishView};
 use game_ui::{Place, Screens};
-use leather_data::catalog as data;
+use leather_data::{ColorUse, catalog as data};
 use shop::ecs::{ShopCatalog, ShopOutput};
 use shop::{
     Catalog, Details, Grade, Mode, Order, SaveGame, Shop, ShopAction, ShopError, ShopEvent, Wish,
@@ -23,7 +23,11 @@ const SHOWN_QUALITY: u8 = 80;
 
 /// What the shop must know about a finished item, for the wishes of the customers.
 pub fn details(work: &ItemWork) -> Details {
-    Details { letters: work.stamped_letters().map(String::from) }
+    let color = |what| Some((what, work.color(what)?.to_owned()));
+    Details {
+        letters: work.stamped_letters().map(String::from),
+        colors: ColorUse::ALL.into_iter().filter_map(color).collect(),
+    }
 }
 
 impl Trade<'_> {
@@ -42,6 +46,14 @@ impl Trade<'_> {
     pub fn customer_name(&self, save: &SaveGame, work: &ItemWork) -> Option<&'static str> {
         let order = self.order_for(save, work.item(), self.mode())?;
         Some(&order.customer()?.name)
+    }
+
+    /// A line for the step where the player selects a colour that the customer wants.
+    pub fn color_line(&self, save: &SaveGame, work: &ItemWork) -> Option<String> {
+        let what = work.open_color()?;
+        let order = self.order_for(save, work.item(), self.mode())?;
+        let color = color_text(what, order.color(what)?).to_lowercase();
+        Some(format!("{} wants {color}.", order.customer()?.name))
     }
 
     /// Selects the order, its item and a leather for it. The player can still change the leather.
@@ -115,6 +127,17 @@ fn best_leather(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String>
     })
 }
 
+/// For example `Blue thread`.
+fn color_text(what: ColorUse, id: &str) -> String {
+    let work = match what {
+        ColorUse::Dye => "dye",
+        ColorUse::Thread => "thread",
+        ColorUse::Edge => "edge paint",
+        ColorUse::Metal => "metal",
+    };
+    data().color(what, Some(id)).map_or_else(String::new, |color| format!("{} {work}", color.name))
+}
+
 fn wish_text(catalog: &Catalog, wish: &Wish) -> String {
     let score = catalog.prices().orders.part_score;
     match wish {
@@ -126,6 +149,7 @@ fn wish_text(catalog: &Catalog, wish: &Wish) -> String {
             name[..1].make_ascii_uppercase();
             format!("{name} leather or better")
         }
+        Wish::Color(what, id) => color_text(*what, id),
         Wish::Part(WorkPart::Stitches) => format!("Stitches {score} or more"),
         Wish::Part(WorkPart::Edges) => format!("Edges {score} or more"),
     }
