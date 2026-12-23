@@ -241,7 +241,7 @@ impl std::fmt::Display for ShopError {
             Self::NotEnoughCoins { cost, coins } => {
                 return write!(f, "You need {} more coins.", cost.saturating_sub(*coins));
             }
-            Self::TierClosed { tier } => return write!(f, "Tier {tier} is not open yet."),
+            Self::TierClosed { tier } => return write!(f, "Group {tier} is not open yet."),
             Self::AlreadyOwned => "You have this tool.",
             Self::NotForSale => "The shop does not sell this.",
             Self::MissingTools(_) => "You need more tools for this item.",

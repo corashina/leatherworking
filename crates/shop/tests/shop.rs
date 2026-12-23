@@ -181,6 +181,8 @@ fn two_good_items_open_the_next_tier() {
         other => panic!("{other:?}"),
     }
     assert_eq!(shop.check_start(&c, "belt", "carpincho"), Err(ShopError::TierClosed { tier: 3 }));
+    // The screen with the levels has the same word.
+    assert_eq!(ShopError::TierClosed { tier: 3 }.to_string(), "Group 3 is not open yet.");
 }
 
 #[test]
