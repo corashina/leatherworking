@@ -15,7 +15,9 @@ use craft::robot::{Player, gestures, play_step};
 use craft::{Gesture, ItemWork, PieceView};
 use leather_core::ecs::{BenchCamera, ContractPlugin, SceneReady, ToolPose};
 use leather_core::{BenchEvent, PieceRecord, PieceSpec, Point, angle_along};
-use leather_render::{Drawings, Extra, LeatherLook, LeatherRenderPlugin, PieceDrawing};
+use leather_render::{
+    Drawings, Extra, LampLight, LampPlace, LeatherLook, LeatherRenderPlugin, PieceDrawing,
+};
 
 #[derive(Resource, Default)]
 struct Saved(usize);
@@ -75,6 +77,7 @@ fn main() {
         })
         .collect();
     shots.extend(cards.iter().map(|card| (card.0, Some(card))));
+    let mut lamp = None;
     for (state, item) in shots {
         let world = app.world_mut();
         *world.resource_mut::<ToolPose>() = ToolPose::default();
@@ -107,6 +110,7 @@ fn main() {
             app.update();
             app.update();
             views.push(card_view(app.world().resource::<Drawings>()));
+            lift_lamp(app.world_mut(), &mut lamp);
         }
         for (view, from, to) in views {
             if !wanted(4, view) {
@@ -133,6 +137,15 @@ fn main() {
             }
         }
     }
+}
+
+/// The lamp must not be too near to a tall item. The game does the same.
+fn lift_lamp(world: &mut World, usual: &mut Option<LampPlace>) {
+    let top = world.resource::<Drawings>().bounds().expect("an item").1.y;
+    let mut lamps = world.query_filtered::<(&mut SpotLight, &mut Transform), With<LampLight>>();
+    let (mut light, mut place) = lamps.single_mut(world).expect("one lamp");
+    let usual = usual.get_or_insert_with(|| LampPlace::of(&light, &place));
+    usual.move_away(top, &mut light, &mut place);
 }
 
 /// A view of the full item, for the pictures on the first screen. The middle square has the item.

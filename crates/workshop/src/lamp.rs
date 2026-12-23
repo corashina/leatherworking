@@ -4,7 +4,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use game_ui::{Place, Screens};
 use leather_core::ecs::BenchCamera;
-use leather_render::{Drawings, LampLight};
+use leather_render::{Drawings, LampLight, LampPlace};
 use tool_models::shape::Shape;
 use tool_models::{Surface, ToolMaterial};
 
@@ -18,8 +18,6 @@ const FOOT: Vec3 = Vec3::new(57.0, 0.0, -22.0);
 /// The camera needs this much free space around its line to the leather.
 const FREE_CM: f32 = 15.0;
 
-/// The light is at least this far above the top of the item.
-const ABOVE_CM: f32 = 14.0;
 /// If the light goes farther away than this, the lamp does not fit on the bench.
 const ON_BENCH: f32 = 1.3;
 
@@ -85,33 +83,24 @@ pub(crate) fn move_away(
     mut away: ResMut<Away>,
     light: Single<(&mut SpotLight, &mut Transform), With<LampLight>>,
     mut lamp: Query<&mut Transform, (With<Lamp>, Without<LampLight>)>,
-    mut usual: Local<Option<(Vec3, f32, f32)>>,
+    mut usual: Local<Option<LampPlace>>,
 ) {
     // The photo mode changes the same light, and puts it back when it closes.
     if screens.place() == Place::Photo {
         return;
     }
     let (mut light, mut place) = light.into_inner();
-    let (at, intensity, range) =
-        *usual.get_or_insert((place.translation, light.intensity, light.range));
-    let bounds = drawings.bounds().unwrap_or_default();
-    let new = distance(bounds.1.y, at.y);
+    let usual = *usual.get_or_insert_with(|| LampPlace::of(&light, &place));
+    let top = drawings.bounds().unwrap_or_default().1.y;
+    let new = usual.distance(top);
     if away.0 == new {
         return;
     }
     away.0 = new;
-    // It looks at the middle of a tall item. A flat item is at 0.
-    let middle = Vec3::Y * bounds.1.y / 2.0 * (new - 1.0).min(1.0);
-    *place = Transform::from_translation(at * new).looking_at(middle, Vec3::Y);
-    light.intensity = intensity * new * new;
-    light.range = range * new;
+    usual.move_away(top, &mut light, &mut place);
     for mut lamp in &mut lamp {
         lamp.scale = Vec3::splat(new.min(ON_BENCH));
     }
-}
-
-fn distance(top: f32, light: f32) -> f32 {
-    ((top + ABOVE_CM) / light).max(1.0)
 }
 
 /// The lamp must not be between the camera and the leather.
@@ -202,12 +191,6 @@ mod tests {
         assert!(!is_free(HEAD, HEAD + Vec3::X * 5.0), "the camera is in the shade");
         assert!(is_free(HEAD, Vec3::new(0.0, 22.0, 15.0)), "the usual view");
         assert!(is_free(HEAD, Vec3::ZERO));
-    }
-
-    #[test]
-    fn the_light_is_above_a_tall_item() {
-        assert_eq!(distance(1.5, 21.0), 1.0, "a wallet has the usual light");
-        assert!(distance(39.0, 21.0) * 21.0 >= 39.0 + ABOVE_CM);
     }
 
     #[test]
