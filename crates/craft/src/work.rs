@@ -92,6 +92,30 @@ impl ItemWork {
         &self.initials
     }
 
+    /// Changes the letters. It works only until the player stamps the first letter.
+    pub fn set_initials(&mut self, initials: &str) -> Result<(), Refused> {
+        let new = Self::start(&self.item, &self.leather, initials);
+        let new = new.map_err(|_| Refused::WrongGesture)?.initials;
+        if new != self.initials && self.stamp_logs().any(|log| !log.is_empty()) {
+            return Err(Refused::WrongGesture);
+        }
+        self.initials = new;
+        Ok(())
+    }
+
+    /// The letters on the item. `None` when the player did not stamp all of them.
+    pub fn stamped_letters(&self) -> Option<&str> {
+        let job = self.job();
+        let mut stamps = job.steps().filter(|step| step.action.stamps_letters());
+        stamps.any(|step| self.is_complete(&step.id)).then_some(&*self.initials)
+    }
+
+    /// The records of the steps that put the letters on the leather.
+    fn stamp_logs(&self) -> impl Iterator<Item = &StepLog> {
+        let units = units(&self.job()).zip(&self.log);
+        units.filter(|((step, _), _)| step.action.stamps_letters()).map(|(_, log)| log)
+    }
+
     /// The player starts on this sheet. It works only while the first step is empty.
     pub fn set_hide(&mut self, hide: Hide) -> Result<(), Refused> {
         if self.log.len() > 1 || !self.current().is_empty() || !hide.is_correct() {

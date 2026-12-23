@@ -384,6 +384,37 @@ fn the_player_sells_an_item_from_the_shelf() {
 }
 
 #[test]
+fn an_order_can_be_made_refused_or_given() {
+    let mut app = in_the_shop(nav::ShopTab::Tools);
+    let offer = OrderOffer { order: "2".into(), made: "7".into(), price: 62, ..default() };
+    let orders = vec![
+        OrderView { id: "1".into(), ..default() },
+        OrderView { id: "2".into(), offer: Some(offer.clone()), ..default() },
+        OrderView { id: "3".into(), chosen: true, ..default() },
+    ];
+    app.insert_resource(OrdersView { orders, ..default() });
+    click(&mut app, "Orders");
+    assert_eq!(screens(&app).place(), Place::Orders);
+    assert!(control(&mut app, "refuse 3").is_none(), "the player makes this one");
+    for (key, action) in [
+        ("refuse 1", UiAction::RefuseOrder("1".into())),
+        ("give 2", UiAction::GiveOrder { order: "2".into(), made: "7".into() }),
+        ("put back 3", UiAction::PutBackOrder),
+        ("make 1", UiAction::MakeOrder("1".into())),
+    ] {
+        click(&mut app, key);
+        assert_eq!(app.world().resource::<Sent>().0.last(), Some(&action), "{key}");
+    }
+    assert_eq!(screens(&app).place(), Place::Choose);
+    // The result screen gives the item directly.
+    app.insert_resource(ResultView { order: Some(offer), ..default() });
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(&mut app);
+    click(&mut app, "Give to ");
+    assert_eq!(screens(&app).place(), Place::Orders);
+}
+
+#[test]
 fn practice_opens_a_locked_item() {
     let mut app = in_the_shop(nav::ShopTab::Tools);
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
@@ -440,8 +471,15 @@ fn large_text_keeps_the_buttons_in_their_row() {
         let node = app.world().get::<ComputedNode>(entity).unwrap();
         app.world().get::<UiGlobalTransform>(entity).unwrap().translation.x + node.size().x * 0.5
     };
-    let places =
-        [Place::Choose, Place::Bench, Place::Result, Place::Shelf, Place::Shop, Place::Exercises];
+    let places = [
+        Place::Choose,
+        Place::Bench,
+        Place::Result,
+        Place::Shelf,
+        Place::Shop,
+        Place::Exercises,
+        Place::Orders,
+    ];
     for place in places {
         app.world_mut().resource_mut::<Screens>().go(place);
         settle(&mut app);

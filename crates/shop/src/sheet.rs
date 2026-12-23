@@ -248,7 +248,7 @@ pub(crate) fn make_flaws(seed: &mut u64, size: SizeMm, per_dm2: f32) -> Vec<Flaw
 }
 
 /// SplitMix64. Gives 0.0..1.0.
-fn random(seed: &mut u64) -> f32 {
+pub(crate) fn random(seed: &mut u64) -> f32 {
     *seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let mut z = *seed;
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

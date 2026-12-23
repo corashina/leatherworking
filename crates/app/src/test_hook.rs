@@ -11,9 +11,10 @@
 //! | `next`, `skip`, `back`, `finish_row` | The buttons on the bench |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
-//! | `go <choose, shelf, shop, photo, character or exercises>` | Leaves the bench. `photo` needs a finished item |
+//! | `go <choose, shelf, shop, photo, character, exercises or orders>` | Leaves the bench. `photo` needs a finished item |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
+//! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
 
 use bevy::prelude::*;
 use craft::Gesture;
@@ -65,6 +66,7 @@ pub enum Command {
     Scene(bool),
     /// The id of an exercise.
     Exercise(String),
+    Order(String),
 }
 
 /// `true`: do not draw the 3D scene.
@@ -125,9 +127,12 @@ fn parse(text: &str) -> Option<Command> {
         ["go", "choose"] => Command::Go(Place::Choose),
         ["go", "shelf"] => Command::Go(Place::Shelf),
         ["go", "shop"] => Command::Go(Place::Shop),
+        ["go", "orders"] => Command::Go(Place::Orders),
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
         }
+        ["make_order", id] => Command::Order(id.into()),
+        ["refuse_order", id] => Command::Do(UiAction::RefuseOrder(id.into())),
         ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
         ["sell"] => Command::Do(UiAction::Sell),
         ["go", "photo"] => Command::Go(Place::Photo),
@@ -162,6 +167,10 @@ fn act(
             Command::Exercise(id) => {
                 screens.go(Place::Bench);
                 actions.write(UiAction::StartExercise(id));
+            }
+            Command::Order(id) => {
+                screens.go(Place::Choose);
+                actions.write(UiAction::MakeOrder(id));
             }
         }
     }

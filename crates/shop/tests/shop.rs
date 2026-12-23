@@ -209,7 +209,14 @@ fn practice_has_all_open_and_changes_nothing() {
     let next = shop.job_sheets(Mode::Practice).next().unwrap().id;
     shop.act(&c, use_it(next)).unwrap();
     assert_eq!(
-        shop.act(&c, ShopAction::Finish { mode: Mode::Practice, parts: parts(90) }),
+        shop.act(
+            &c,
+            ShopAction::Finish {
+                mode: Mode::Practice,
+                parts: parts(90),
+                details: Details::default()
+            }
+        ),
         Ok(ShopEvent::PracticeFinished { quality: 90 })
     );
     assert!(shop.made().is_empty());
@@ -326,10 +333,17 @@ fn old_items_can_be_sold_and_open_tiers() {
     let c = catalog();
     let mut save = SaveGame::new(&c, 1);
     for item in ["card_holder", "card_holder", "key_fob"] {
-        save.add_old_item(&c, item, "veg_tan", parts(90), "records".into());
+        save.add_old_item(&c, item, "veg_tan", parts(90), Details::default(), "records".into());
         assert_eq!(save.shop().open_tier(), 1);
     }
-    let id = save.add_old_item(&c, "key_fob", "veg_tan", parts(60), "records".into());
+    let id = save.add_old_item(
+        &c,
+        "key_fob",
+        "veg_tan",
+        parts(60),
+        Details::default(),
+        "records".into(),
+    );
     assert_eq!(save.shop().open_tier(), 3, "the card holders count also");
     assert_eq!(save.part(&item_part(id)), Some("records"));
     save.act(&c, ShopAction::Sell { made: id }).unwrap();

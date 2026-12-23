@@ -820,6 +820,11 @@ impl StepKind {
 }
 
 impl Action {
+    /// True when the player puts letters on the leather.
+    pub fn stamps_letters(&self) -> bool {
+        matches!(self, Self::Stamp { what: StampWhat::Initials, .. })
+    }
+
     pub fn kind(&self) -> StepKind {
         match self {
             Action::ChooseLeather { .. } => StepKind::ChooseLeather,

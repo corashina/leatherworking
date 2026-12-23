@@ -4,6 +4,7 @@ use leather_core::Point;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LAST_TIER, ToolLevel};
+use crate::orders::Orders;
 use crate::quality::PartScores;
 use crate::sheet::{PlaceError, Sheet, make_flaws};
 
@@ -24,6 +25,14 @@ pub struct Practice {
     pub tools: ToolLevel,
 }
 
+/// What the player added to an item, and a customer can ask for.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Details {
+    /// The letters that the player stamped.
+    pub letters: Option<String>,
+}
+
 /// A complete item. It stays in the list after the sale, but it is not on the shelf then.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MadeItem {
@@ -33,6 +42,11 @@ pub struct MadeItem {
     pub grade: Grade,
     pub parts: PartScores,
     pub quality: u8,
+    #[serde(default)]
+    pub details: Details,
+    /// The customer who ordered it. See `Order`.
+    #[serde(default)]
+    pub customer: Option<String>,
     /// The sale price. `None` when the player still has the item.
     pub sold_for: Option<u32>,
 }
@@ -53,6 +67,8 @@ pub struct Shop {
     made: Vec<MadeItem>,
     next_id: u32,
     seed: u64,
+    #[serde(default)]
+    pub(crate) orders: Orders,
 }
 
 /// Which bench an action uses. A practice job does not stop the normal job.
@@ -106,8 +122,22 @@ pub enum ShopAction {
     Finish {
         mode: Mode,
         parts: PartScores,
+        details: Details,
     },
     Sell {
+        made: u32,
+    },
+    /// The player makes this order now. `None`: no order.
+    ChooseOrder {
+        order: Option<u32>,
+    },
+    /// Closes an order at no cost. A new one comes immediately.
+    RefuseOrder {
+        order: u32,
+    },
+    /// Gives an item to the customer who ordered it.
+    Deliver {
+        order: u32,
         made: u32,
     },
 }
@@ -154,6 +184,19 @@ pub enum ShopEvent {
         made: u32,
         price: u32,
     },
+    OrderChosen {
+        order: Option<u32>,
+    },
+    OrderRefused {
+        order: u32,
+    },
+    Delivered {
+        order: u32,
+        made: u32,
+        price: u32,
+        /// The item met all wishes.
+        all_met: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -181,6 +224,9 @@ pub enum ShopError {
     NoLeatherUsed,
     NoItem,
     AlreadySold,
+    NoOrder,
+    /// The customer ordered a different item.
+    OtherItem,
 }
 
 impl std::fmt::Display for ShopError {
@@ -206,6 +252,8 @@ impl std::fmt::Display for ShopError {
             Self::NoLeatherUsed => "The item has no leather yet.",
             Self::NoItem => "You do not have this item.",
             Self::AlreadySold => "This item is sold.",
+            Self::NoOrder => "This order is not open.",
+            Self::OtherItem => "The customer wants a different item.",
         })
     }
 }
@@ -233,12 +281,13 @@ impl Shop {
             made: Vec::new(),
             next_id: 1,
             seed,
+            orders: Orders::default(),
         };
         shop.repair(catalog);
         shop
     }
 
-    /// Gives back what the player must always have: the start tools and the free scrap.
+    /// Gives back what the player must always have: the start tools, the free scrap and the orders.
     /// Use it after the load of a save, because newer data can need more.
     pub fn repair(&mut self, catalog: &Catalog) {
         for tool in catalog.start_tools() {
@@ -249,6 +298,11 @@ impl Shop {
         if self.scrap.leather != prices.scrap_leather || self.scrap.size_mm != prices.scrap_mm {
             self.scrap = self.new_scrap(catalog);
         }
+        self.repair_orders(catalog);
+    }
+
+    pub(crate) fn seed(&self) -> u64 {
+        self.seed
     }
 
     pub fn coins(&self) -> u32 {
@@ -384,15 +438,31 @@ impl Shop {
                 self.job_mut(mode).take().ok_or(ShopError::NoJob)?;
                 Ok(ShopEvent::GaveUp { mode })
             }
-            ShopAction::Finish { mode, parts } => self.finish(catalog, mode, parts),
+            ShopAction::Finish { mode, parts, details } => {
+                self.finish(catalog, mode, parts, details)
+            }
             ShopAction::Sell { made } => {
                 let price = self.offer(catalog, made)?;
-                let item = self.made.iter_mut().find(|m| m.id == made).ok_or(ShopError::NoItem)?;
-                item.sold_for = Some(price);
-                self.coins = self.coins.saturating_add(price);
+                self.sell_to(made, price, None)?;
                 Ok(ShopEvent::Sold { made, price })
             }
+            ShopAction::ChooseOrder { order } => self.choose_order(order),
+            ShopAction::RefuseOrder { order } => self.refuse_order(catalog, order),
+            ShopAction::Deliver { order, made } => self.deliver(catalog, order, made),
         }
+    }
+
+    /// The item leaves the shelf. `customer` is `None` for the shop.
+    pub(crate) fn sell_to(
+        &mut self,
+        made: u32,
+        price: u32,
+        customer: Option<String>,
+    ) -> Result<(), ShopError> {
+        let item = self.made.iter_mut().find(|m| m.id == made).ok_or(ShopError::NoItem)?;
+        (item.sold_for, item.customer) = (Some(price), customer);
+        self.coins = self.coins.saturating_add(price);
+        Ok(())
     }
 
     fn buy_tool(
@@ -517,6 +587,7 @@ impl Shop {
         catalog: &Catalog,
         mode: Mode,
         parts: PartScores,
+        details: Details,
     ) -> Result<ShopEvent, ShopError> {
         let job = self.job_mut(mode).as_ref().ok_or(ShopError::NoJob)?;
         let grade = job.grade.ok_or(ShopError::NoLeatherUsed)?;
@@ -529,7 +600,7 @@ impl Shop {
             .sale_price(&job.item, &job.leather, grade, quality)
             .ok_or_else(|| ShopError::Unknown(job.item.clone()))?;
         let Job { item, leather, .. } = self.job.take().ok_or(ShopError::NoJob)?;
-        let (id, opened_tier) = self.add_made(catalog, item, leather, grade, parts);
+        let (id, opened_tier) = self.add_made(catalog, item, leather, grade, parts, details);
         Ok(ShopEvent::Finished { made: id, quality, price, opened_tier })
     }
 
@@ -541,10 +612,21 @@ impl Shop {
         leather: String,
         grade: Grade,
         parts: PartScores,
+        details: Details,
     ) -> (u32, Option<u8>) {
         let id = self.take_id();
         let quality = catalog.prices().part_weights.quality(&parts);
-        self.made.push(MadeItem { id, item, leather, grade, parts, quality, sold_for: None });
+        self.made.push(MadeItem {
+            id,
+            item,
+            leather,
+            grade,
+            parts,
+            quality,
+            details,
+            customer: None,
+            sold_for: None,
+        });
         let before = self.open_tier;
         // Old items can already be sufficient for more than one tier.
         while self.unlock_progress(catalog).is_some_and(|(good, need)| good >= need) {

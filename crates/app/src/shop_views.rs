@@ -9,6 +9,7 @@ use shop::ecs::{Save, ShopCatalog};
 use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel};
 
 use crate::flow::FlowSet;
+use crate::orders::{order_line, show_order_offer, show_orders};
 use crate::photos::Photos;
 use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
@@ -20,7 +21,11 @@ impl Plugin for ShopViewsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Known>().add_systems(
             Update,
-            (read_shop, select_work, (show_choice, show_goods, show_shelf, show_price))
+            (
+                read_shop,
+                select_work,
+                (show_choice, show_goods, show_shelf, show_price, show_orders, show_order_offer),
+            )
                 .chain()
                 .after(FlowSet::Leave)
                 .after(show_result)
@@ -36,7 +41,7 @@ pub fn is_open(stages: Res<Stages>) -> bool {
 /// The shop at the last change. `Save` changes with each stroke, but these views need it only
 /// after a change of the shop.
 #[derive(Resource, Default)]
-struct Known(Option<Shop>);
+pub struct Known(pub Option<Shop>);
 
 fn read_shop(save: Res<Save>, mut known: ResMut<Known>) {
     if save.is_changed() && known.0.as_ref() != Some(save.0.shop()) {
@@ -118,6 +123,7 @@ fn choice_view(
             leather_choices(shop, catalog, leather, item, cut)
         })
         .collect();
+    view.order = order_line(shop, catalog);
     view.on_bench = job.map(|job| (job.item.clone(), job_leather(job, on_bench)));
     view
 }

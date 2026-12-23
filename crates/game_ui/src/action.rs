@@ -55,4 +55,15 @@ pub enum UiAction {
     NewGame,
     /// Start an exercise on a scrap of leather. The bench is open now.
     StartExercise(Id),
+    /// Make this order. The first screen is open now.
+    MakeOrder(Id),
+    /// The player does not make the selected order now. It stays in the list.
+    PutBackOrder,
+    /// Close this order. A new one comes.
+    RefuseOrder(Id),
+    /// Give an item to the customer. The orders are open now.
+    GiveOrder {
+        order: Id,
+        made: Id,
+    },
 }

@@ -67,6 +67,30 @@ fn skip_also_skips_the_steps_that_need_it() {
 }
 
 #[test]
+fn the_letters_can_change_until_the_first_one_is_stamped() {
+    // One leather holds the stamp. The other one has a patch.
+    for leather in ["veg_tan", "carpincho"] {
+        let mut work = start("card_holder", leather);
+        until(&mut work, StepKind::Stamp);
+        assert_eq!(work.set_initials("12"), Err(Refused::WrongGesture));
+        work.set_initials("rv").unwrap();
+        let mut skipped = work.clone();
+        let HitTarget { at, angle_rad, .. } = work.next_hit().unwrap();
+        work.apply(Gesture::Hit { at, angle_rad, force: 1.0 }).unwrap();
+        assert_eq!(
+            (work.set_initials("AB"), work.set_initials("RV")),
+            (Err(Refused::WrongGesture), Ok(()))
+        );
+        assert_eq!(work.stamped_letters(), None, "only one letter is there");
+        finish(&mut work, &Player::PERFECT);
+        assert_eq!(work.stamped_letters(), Some("RV"));
+        skipped.apply(Gesture::Skip).unwrap();
+        finish(&mut skipped, &Player::PERFECT);
+        assert_eq!(skipped.stamped_letters(), None);
+    }
+}
+
+#[test]
 fn a_required_step_cannot_be_skipped() {
     let mut work = start("key_fob", "veg_tan");
     assert_eq!(work.apply(Gesture::Skip), Err(Refused::NotOptional));

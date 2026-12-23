@@ -2,6 +2,7 @@
 
 mod exercises;
 mod flow;
+mod orders;
 mod own_sheet;
 mod photos;
 mod pictures;
@@ -110,7 +111,9 @@ fn hide_scene(
         _ if test.0 => RenderLayers::none(),
         Place::Bench | Place::Result | Place::Photo => RenderLayers::default(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
-        Place::Choose | Place::Shop | Place::Character | Place::Exercises => RenderLayers::none(),
+        Place::Choose | Place::Shop | Place::Character | Place::Exercises | Place::Orders => {
+            RenderLayers::none()
+        }
     };
     camera.set_if_neq(layers);
 }
