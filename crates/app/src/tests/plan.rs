@@ -163,5 +163,5 @@ fn the_bench_and_the_result_show_real_sizes() {
     assert_eq!(place(&app), Place::Result);
     assert!(texts(&app).is_empty(), "the sizes are only for the layout step");
     let used = app.world().resource::<LeatherUsed>().0.as_ref().unwrap();
-    assert!(used.contains(" dm² of ") && used.contains("A sheet of "), "{used}");
+    assert!(used.contains(" dm² of ") && used.contains("Buy a sheet of "), "{used}");
 }

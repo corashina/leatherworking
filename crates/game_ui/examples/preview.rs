@@ -190,8 +190,8 @@ fn fill_plan(
         ..default()
     };
     commands.insert_resource(LeatherUsed(Some(
-        "At home you need 2.4 dm² of smooth veg-tan, 1 mm to 1.2 mm thick. A sheet of 26 x 10 cm \
-         holds all pieces."
+        "At home you need 2.4 dm² of smooth veg-tan, 1 mm to 1.2 mm thick. Buy a sheet of \
+         30 x 20 cm."
             .into(),
     )));
     if std::env::var("PLAN_CHECK").is_ok() {

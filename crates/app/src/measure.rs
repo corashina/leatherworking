@@ -129,12 +129,13 @@ fn at_home(work: &ItemWork, catalog: &Catalog, units: Units) -> String {
         job.leather.name.to_lowercase(),
         crate::plan::thickness(&amount, units)
     );
-    // Large items need more than one skin.
     let sheets = trade::cheapest(catalog, work.item(), work.leather(), Grade::Standard);
-    let many = sheets.filter(|sheets| sheets.count > 1).and_then(|sheets| {
+    let buy = sheets.and_then(|sheets| {
         let size = units.size(*catalog.prices().sheets.get(sheets.size)?);
-        Some(format!("Buy {} sheets of {size}.", sheets.count))
+        Some(match sheets.count {
+            1 => format!(" Buy a sheet of {size}."),
+            count => format!(" Buy {count} sheets of {size}."),
+        })
     });
-    let one = || format!("A sheet of {} holds all pieces.", units.size_to_buy(amount.sheet_mm));
-    format!("{need} {}", many.unwrap_or_else(one))
+    need + &buy.unwrap_or_default()
 }

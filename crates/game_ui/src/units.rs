@@ -38,15 +38,6 @@ impl Units {
         format!("{} x {} {}", self.number(a.max(b)), self.number(a.min(b)), self.sign())
     }
 
-    /// The size of a sheet to buy, in full centimetres or half inches. It is never too small.
-    pub fn size_to_buy(self, size: [f32; 2]) -> String {
-        let step = match self {
-            Self::Centimetres => 10.0,
-            Self::Inches => INCH / 2.0,
-        };
-        self.size(size.map(|mm| (mm / step - 0.01).ceil() * step))
-    }
-
     /// For example `6.5 dm²` or `0.7 sq ft`.
     pub fn area(self, mm2: f32) -> String {
         match self {
@@ -143,11 +134,5 @@ mod tests {
         assert_eq!(IN.size([304.8, 609.6]), "24 x 12 in");
         assert_eq!(IN.area(92_903.0), "1 sq ft");
         assert_eq!(IN.thickness(1.2), "3 oz (1.2 mm)");
-    }
-
-    #[test]
-    fn a_sheet_to_buy_is_never_too_small() {
-        assert_eq!(CM.size_to_buy([254.0, 100.0]), "26 x 10 cm");
-        assert_eq!(IN.size_to_buy([254.0, 101.0]), "10 x 4 in");
     }
 }
