@@ -130,7 +130,7 @@ impl Plugin for GameUiPlugin {
                     scroll::follow_focus,
                     scroll::show_first,
                     widgets::move_slider_parts,
-                    widgets::paint_buttons,
+                    (widgets::paint_buttons, widgets::show_on_mouse),
                     (widgets::paint_focus, widgets::show_hand).chain(),
                     enter::play,
                     skin::dress,

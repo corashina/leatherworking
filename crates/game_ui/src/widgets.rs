@@ -501,6 +501,26 @@ pub(crate) fn paint_buttons(
     }
 }
 
+/// A text in a button that shows only while the mouse or the keyboard focus is on the button.
+#[derive(Component)]
+pub(crate) struct OnMouse;
+
+pub(crate) fn show_on_mouse(
+    focus: Res<InputFocus>,
+    visible: Res<InputFocusVisible>,
+    buttons: Query<&Hovered, With<Button>>,
+    mut texts: Query<(&ChildOf, &mut Node), With<OnMouse>>,
+) {
+    for (parent, mut node) in &mut texts {
+        let has_focus = visible.0 && focus.get() == Some(parent.parent());
+        let on = has_focus || buttons.get(parent.parent()).is_ok_and(Hovered::get);
+        let wanted = if on { Display::Flex } else { Display::None };
+        if node.display != wanted {
+            node.display = wanted;
+        }
+    }
+}
+
 /// The mouse is a hand on each button that the player can click.
 pub(crate) fn show_hand(
     buttons: Query<&Hovered, (With<Button>, Without<InteractionDisabled>)>,

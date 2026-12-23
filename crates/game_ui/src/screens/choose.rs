@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::UiAction;
-use crate::guide::{LevelGroup, LevelView, Star};
+use crate::guide::{LevelGroup, LevelView, Star, Thing};
 use crate::view::CannotStart;
 use crate::widgets::{card, picture, star};
 
@@ -18,27 +18,38 @@ const STARS: f32 = 26.0;
 const TURN: f32 = 30.0;
 /// The space between the leather and its content.
 const INSIDE: f32 = 30.0;
+const INSIDE_TOP: f32 = 22.0;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    p.spawn(Node { width: percent(100), height: percent(100), ..default() }).with_children(|p| {
-        p.spawn(Node {
+    let full = Node { width: percent(100), height: percent(100), ..default() };
+    p.spawn((full, Pickable::IGNORE)).with_children(|p| {
+        let left = Node {
             flex_grow: 1.0,
             flex_basis: px(0),
             min_width: px(0),
             height: percent(100),
             ..column(12.0)
-        })
-        .with_children(|p| {
+        };
+        p.spawn((left, Pickable::IGNORE)).with_children(|p| {
             place_buttons(p, theme, &v.stages, Place::Choose);
-            let node = Node {
+            let mut node = Node {
                 flex_grow: 1.0,
                 min_height: px(0),
                 margin: UiRect { left: px(EDGE), right: px(0), top: px(0), bottom: px(EDGE) },
-                padding: UiRect::axes(px(INSIDE), px(22)),
+                padding: UiRect::axes(px(INSIDE), px(INSIDE_TOP)),
                 ..column(0.0)
             };
-            p.spawn(dark_panel(node)).with_children(|p| levels(p, v));
+            if v.stages.room_scene {
+                // The leather lies low, so the workshop shows above it.
+                node.flex_grow = 0.0;
+                node.height = px(Path::new(v).low_panel());
+                node.margin.top = auto();
+            }
+            p.spawn(dark_panel(node)).with_children(|p| {
+                next_thing(p, v);
+                levels(p, v);
+            });
         });
         p.spawn(Node {
             width: px(TAG + 2.0 * EDGE),
@@ -117,6 +128,11 @@ impl Path {
         )
     }
 
+    /// One group, and the name of the next one with its goal.
+    fn low_panel(&self) -> f32 {
+        2.0 * (INSIDE_TOP + self.heading) + self.row() + 6.0
+    }
+
     fn width(&self) -> f32 {
         self.columns as f32 * self.cell + 2.0 * TURN
     }
@@ -149,6 +165,30 @@ fn levels(p: &mut ChildSpawnerCommands, v: &Views) {
             });
         }
     });
+}
+
+/// How many stars are missing for the next thing of the workshop.
+fn next_thing(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let Some(thing) = v.levels.next_thing() else { return };
+    let earned = v.levels.earned();
+    let node = Node { flex_shrink: 0.0, margin: UiRect::bottom(px(8)), ..wrapped_row(12.0) };
+    p.spawn(node).with_children(|p| {
+        p.spawn(star(26.0, true, Ground::Dark));
+        p.spawn(theme.light_text(TextStyle::Name, format!("{earned} of {} stars", thing.stars)));
+        let bar = Node { width: px(180), height: px(18), ..default() };
+        p.spawn((bar, Skin::row(earned, thing.stars, 14, Ground::Dark)));
+        p.spawn(theme.light_text(TextStyle::Body, missing_stars(thing, earned)));
+    });
+}
+
+/// For example `2 more stars bring a mug to your workshop.`
+pub(super) fn missing_stars(thing: &Thing, earned: usize) -> String {
+    let (more, bring) = match thing.stars - earned {
+        1 => ("1 more star".into(), "brings"),
+        more => (format!("{more} more stars"), "bring"),
+    };
+    format!("{more} {bring} {} to your workshop.", thing.name)
 }
 
 fn is_done(level: &LevelView) -> bool {

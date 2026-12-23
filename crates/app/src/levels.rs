@@ -11,6 +11,7 @@ use craft::{Change, ItemWork, PartScores};
 use game_ui::guide::{LevelGroup, LevelResult, LevelView, Levels, Star};
 use game_ui::view::{Catalog, Stages};
 use game_ui::{Place, Screens};
+use leather_core::ecs::RoomThings;
 use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
 use shop::ecs::{Save, ShopCatalog};
@@ -19,11 +20,12 @@ use shop::{Mode, SaveGame};
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::save::{self, Made};
+use crate::things;
 use crate::trade::{OnBench, orders_line};
 use crate::views::{ITEMS, LEATHERS};
 
 /// A level has this many stars.
-const STARS: usize = 3;
+pub const STARS: usize = 3;
 const GOOD_QUALITY: u8 = 75;
 const GOOD_PART: u8 = 85;
 
@@ -31,9 +33,9 @@ pub struct LevelsPlugin;
 
 impl Plugin for LevelsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Progress>().add_systems(
+        app.init_resource::<Progress>().init_resource::<RoomThings>().add_systems(
             Update,
-            (finish, show_levels, lock_items)
+            (finish, (show_levels, things::show), lock_items)
                 .chain()
                 .after(FlowSet::Leave)
                 .run_if(|stages: Res<Stages>| stages.levels),
@@ -103,6 +105,11 @@ impl Progress {
         self.learned.insert(kind)
     }
 
+    /// All stars of the player.
+    pub fn stars(&self) -> usize {
+        self.items.values().flat_map(|record| record.stars).filter(|earned| *earned).count()
+    }
+
     fn best(&self, item: &str) -> Option<u8> {
         self.items.get(item).map(|record| record.best)
     }
@@ -155,7 +162,7 @@ fn stars(item: &str, earned: [bool; STARS]) -> Vec<Star> {
     goals(item).into_iter().zip(earned).map(|(goal, earned)| Star { goal, earned }).collect()
 }
 
-fn tier(item: &str) -> u8 {
+pub fn tier(item: &str) -> u8 {
     catalog().item(item).map_or(1, |item| item.tier)
 }
 
@@ -224,7 +231,7 @@ fn view(
         groups.last_mut().expect("a group was added").levels.push(level);
     }
     let next = next_level(progress, open);
-    Levels { groups, next }
+    Levels { groups, next, things: Vec::new() }
 }
 
 /// First a level that is not finished, then a level without all stars. The last group is first,
@@ -304,6 +311,7 @@ fn finish(
 
     let before = open_tier(&progress, unlock);
     let old = progress.items.get(item).copied();
+    let stars_before = progress.stars();
     let record = progress.items.entry(item.into()).or_default();
     record.best = record.best.max(quality);
     let new_stars = (0..STARS).filter(|i| now[*i] && !record.stars[*i]).count();
@@ -323,6 +331,11 @@ fn finish(
         best_before: old.map(|old| old.best),
         opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
         news: on_bench.opened.and_then(orders_line).map(String::from),
+        new_things: if stages.things {
+            things::new(stars_before, progress.stars())
+        } else {
+            Vec::new()
+        },
         next: next_level(&progress, open),
     };
 }
@@ -348,7 +361,9 @@ fn show_levels(
         let done =
             in_shop.map_or_else(|| good_items(&progress, open, unlock.quality), |(done, _)| done);
         let started = started(&save.0, stages.shop);
-        levels.set_if_neq(view(&progress, (open, done), unlock, &started));
+        let things = if stages.things { things::all() } else { Vec::new() };
+        let view = view(&progress, (open, done), unlock, &started);
+        levels.set_if_neq(Levels { things, ..view });
     }
 }
 

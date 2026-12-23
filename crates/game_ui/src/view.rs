@@ -435,6 +435,9 @@ pub struct Stages {
     pub levels: bool,
     /// Customers order items. This needs the shop.
     pub orders: bool,
+    /// Stars bring small things into the workshop. This needs the levels, and a room that shows
+    /// `RoomThings`.
+    pub things: bool,
 }
 
 impl Catalog {
