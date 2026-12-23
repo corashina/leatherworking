@@ -3,7 +3,7 @@
 //! `names` is a list with commas, or `all`. See `SHOTS`. Other names:
 //! `page_1` is a page of the shelf with all items of the game, in different leathers and colours.
 //! `result:tote:bridle:thread=red+edge=black` and `photo:tote:bridle:` show any item.
-//! `THINGS=mug,flowers` puts things in the room. `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
+//! `THINGS=mug,flowers` puts things in the room. `SIMPLE=1` shows the simple room. `TIME=1` also measures the time of one frame. `PLAIN=1` leaves out the workshop, to compare.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
@@ -18,7 +18,7 @@ use craft::ecs::{Bench, CraftPlugin};
 use craft::robot::{Player, Style, finish, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use game_ui::view::{ChangeView, ExerciseResult, Notice, ResultView, Shelf, ShelfItem};
-use game_ui::{GameUiPlugin, Place, Screens};
+use game_ui::{GameUiPlugin, Place, Screens, Settings};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, ContractPlugin, RoomThings, SceneReady};
 use leather_data::{ColorUse, catalog};
@@ -122,6 +122,8 @@ fn main() {
             RenderTarget::Image(target.clone().into()),
         ))
         .id();
+    let simple_room = std::env::var_os("SIMPLE").is_some();
+    app.insert_resource(Settings { simple_room, ..default() });
     if let Ok(things) = std::env::var("THINGS") {
         app.insert_resource(RoomThings(things.split(',').map(Into::into).collect()));
     }
