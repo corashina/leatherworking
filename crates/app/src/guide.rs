@@ -10,7 +10,7 @@ use game_ui::guide::{
     ToolState,
 };
 use game_ui::view::Stages;
-use game_ui::{Screens, UiAction};
+use game_ui::{Screens, Settings, UiAction};
 use leather_core::ecs::{BenchCamera, BenchSet, to_world};
 use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
@@ -230,6 +230,7 @@ fn show_guide(
     stages: Res<Stages>,
     show: Res<ShowMe>,
     progress: Res<Progress>,
+    settings: Res<Settings>,
     mut view: ResMut<GuideView>,
     mut lines: Local<(Option<PlaceInWork>, Vec<StepLine>)>,
 ) {
@@ -241,7 +242,8 @@ fn show_guide(
         || picked.is_changed()
         || tries.is_changed()
         || stages.is_changed()
-        || show.is_changed();
+        || show.is_changed()
+        || settings.is_changed();
     if !changed {
         return;
     }
@@ -280,7 +282,8 @@ fn show_guide(
         tools: work.tray().into_iter().enumerate().map(slot).collect(),
         fingers: work.tool().is_none(),
         wrong: tries.line.clone(),
-        bubble: progress.is_learning(step.action.kind()).then(|| bubble(work, hand)),
+        bubble: (settings.first_help && progress.is_learning(step.action.kind()))
+            .then(|| bubble(work, hand)),
         example: show.is_on(),
     });
 }

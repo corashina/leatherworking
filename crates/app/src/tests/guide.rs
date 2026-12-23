@@ -214,3 +214,15 @@ fn help_opens_by_itself_only_the_first_time() {
     play_to(&mut app, "stitch_rim");
     assert!(view(&app).bubble.is_some(), "sewing is new");
 }
+
+#[test]
+fn a_setting_turns_off_the_help_that_opens_by_itself() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    assert!(view(&app).bubble.is_some());
+    app.insert_resource(Settings { first_help: false, ..default() });
+    settle(&mut app);
+    assert_eq!(view(&app).bubble, None);
+    act(&mut app, UiAction::ShowMe);
+    assert!(view(&app).example, "the button works without the setting");
+}
