@@ -1,5 +1,5 @@
 use leather_data::shape::bounds;
-use leather_data::{ColorUse, Item, Job, Material, StepKind};
+use leather_data::{ColorUse, DESIGNS, Item, Job, Material, StepKind};
 
 use crate::catalog::{Facts, ItemFacts, LeatherNeeds, SizeMm};
 use crate::orders::WorkPart;
@@ -29,6 +29,7 @@ fn item_facts(data: &leather_data::Catalog, item: &Item) -> ItemFacts {
             letters: job.steps().any(|step| step.action.stamps_letters()),
             parts: work_parts(&job),
             colors: color_uses(&job),
+            designs: designs(&job),
         };
         facts.leathers.insert(suits.leather.clone(), needs);
         facts.optional_tools.extend(tools(&job, true));
@@ -64,10 +65,21 @@ fn color_uses(job: &Job) -> Vec<ColorUse> {
     ColorUse::ALL.into_iter().filter(has).collect()
 }
 
+/// The designs that are not too large for the item. Many leathers cannot have a design.
+fn designs(job: &Job) -> Vec<String> {
+    let spaces: Vec<_> = job.steps().filter_map(|step| job.space(&step.action)).collect();
+    let fits = DESIGNS.iter().filter(|design| spaces.iter().any(|space| design.fits(space)));
+    fits.map(|design| design.id.to_owned()).collect()
+}
+
 /// The tools of all optional steps, or of all other steps. Each tool is in the list one time.
 fn tools(job: &Job, optional: bool) -> Vec<String> {
-    let steps = job.steps().filter(|step| step.optional == optional);
-    let mut tools: Vec<_> = steps.flat_map(|step| step.tools.iter().cloned()).collect();
+    let steps = || job.steps().filter(|step| step.optional == optional);
+    let mut tools: Vec<_> = steps().flat_map(|step| step.tools.iter().cloned()).collect();
+    // The player selects the design at the bench, so its tools are not in the step.
+    if steps().any(|step| step.action.kind() == StepKind::Decorate) {
+        tools.extend(DESIGNS.iter().flat_map(|design| design.tools()).map(String::from));
+    }
     tools.sort();
     tools.dedup();
     tools

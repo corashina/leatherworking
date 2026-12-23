@@ -28,7 +28,7 @@ pub struct PartScores {
     pub holes: Option<u8>,
     /// Glue, folds, hardware, linings, zips, side panels and shapes.
     pub assembly: Option<u8>,
-    /// Dye, stamp and flaws.
+    /// Dye, stamp, designs and flaws.
     pub surface: Option<u8>,
 }
 
@@ -55,7 +55,7 @@ impl PartScores {
                 TurnOut,
                 LastShape,
             ]),
-            surface: part(&[ChooseLeather, Stamp, Dye]),
+            surface: part(&[ChooseLeather, Stamp, Dye, Decorate]),
         }
     }
 }
@@ -80,13 +80,15 @@ pub fn step_score(job: &Job<'static>, hide: Option<&Hide>, plan: &Plan, log: &St
             mean(made.map(|(n, hit)| hit_score(*tool, &hits[n], hit)))
         }
         Plan::Pull(_) => mean(log.pulls.iter().map(|t| pull_score(*t))),
+        // A free choice has no score. `ItemWork::scores` does not use this value.
+        Plan::Design { .. } => Some(100.0),
         Plan::Cover { targets, .. } => mean(log.covers.iter().map(|l| targets[l.target].score(l))),
     };
     to_u8(score.unwrap_or(0.0))
 }
 
 /// The distance from the line, at equal steps along the full record.
-fn line_errors<'a>(target: &'a PathTarget, log: &'a PathLog) -> impl Iterator<Item = f32> + 'a {
+pub fn line_errors<'a>(target: &'a PathTarget, log: &'a PathLog) -> impl Iterator<Item = f32> + 'a {
     const SAMPLE_MM: f32 = 0.5;
     let between = log.points.0.windows(2).flat_map(|pair| {
         let count = (pair[0].distance(pair[1]) / SAMPLE_MM).ceil().max(1.0) as usize;
@@ -101,7 +103,9 @@ pub fn hit_score(tool: HitTool, target: &HitTarget, hit: &HitMark) -> f32 {
         HitTool::Round | HitTool::Setter => 0.0,
         // A slit is the same after a half turn.
         HitTool::Slit => turn_between(hit.angle_rad, target.angle_rad, PI),
-        HitTool::Letter => turn_between(hit.angle_rad, target.angle_rad, 2.0 * PI),
+        HitTool::Letter | HitTool::Pattern => {
+            turn_between(hit.angle_rad, target.angle_rad, 2.0 * PI)
+        }
     };
     let angle = 1.0 - (turn / FRAC_PI_4).min(1.0) / 2.0;
     let force = 0.5 + open(hit.force) / 2.0;

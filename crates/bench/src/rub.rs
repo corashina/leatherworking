@@ -1,7 +1,7 @@
 //! Hold the left button and rub: dye, glue, wet, sand, finish an edge. Or press a fold, a lining or
 //! a wet shape.
 
-use craft::{Gesture, Target, surface_reach_mm};
+use craft::{GROUND_REACH_MM, Gesture, Target, surface_reach_mm};
 use leather_core::{Point, angle_along, distance_to_path, nearest_on_path, polygon_contains};
 
 use crate::goal::Goal;
@@ -80,6 +80,7 @@ fn reach_mm(goal: &Goal) -> f32 {
         Target::Area { outline, .. } | Target::PressArea { outline, .. } => {
             surface_reach_mm(outline)
         }
+        Target::Ground { .. } => GROUND_REACH_MM,
         _ => LINE_REACH_MM,
     }
 }
@@ -99,6 +100,13 @@ fn distance(p: Point, goal: &Goal) -> f32 {
     match &goal.target {
         Target::Area { outline, .. } | Target::PressArea { outline, .. } => {
             if polygon_contains(outline, p) { 0.0 } else { distance_to_path(p, outline) }
+        }
+        Target::Ground { ground, .. } => {
+            if ground.contains(p) {
+                0.0
+            } else {
+                ground.distance_to_lines(p)
+            }
         }
         Target::Press { line, .. } => distance_to_path(p, line),
         _ => goal.paths().map(|t| distance_to_path(p, &t.path)).fold(f32::INFINITY, f32::min),

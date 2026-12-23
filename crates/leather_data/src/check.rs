@@ -6,7 +6,7 @@ use leather_core::{Point, distance_to_path, path_length, polygon_contains};
 
 use crate::model::*;
 use crate::shape::{bounds, crosses_itself};
-use crate::{Catalog, Job};
+use crate::{Catalog, DESIGNS, Job};
 
 /// A round hole needs this much leather around it.
 const HOLE_MARGIN_MM: f32 = 2.0;
@@ -501,9 +501,12 @@ impl<'a, 'b> Walk<'a, 'b> {
             self.say(step, "no tool".into());
         }
         if step.optional
-            && !matches!(step.action.kind(), StepKind::Stamp | StepKind::Dye | StepKind::Skive)
+            && !matches!(
+                step.action.kind(),
+                StepKind::Stamp | StepKind::Decorate | StepKind::Dye | StepKind::Skive
+            )
         {
-            self.say(step, "only stamp, dye and skive can be optional".into());
+            self.say(step, "only stamp, decorate, dye and skive can be optional".into());
         }
         let at = format!("step {}", step.id);
         match &step.action {
@@ -565,6 +568,21 @@ impl<'a, 'b> Walk<'a, 'b> {
                         break;
                     }
                 }
+            }
+            Action::Decorate { piece: id, .. } => {
+                let Some(piece) = self.need_cut(step, id) else { return };
+                if !step.optional {
+                    self.say(step, "a design must be optional".into());
+                }
+                if !matches!(piece.material, Material::Main(_))
+                    || self.job.leather.stamp != Stamp::Yes
+                {
+                    self.say(step, format!("{id} cannot be carved"));
+                }
+                if self.glued.contains(id.as_str()) {
+                    self.say(step, format!("decorate {id} before you glue it"));
+                }
+                self.check_space(step, piece);
             }
             Action::Dye { pieces, coats } => {
                 for id in pieces {
@@ -761,6 +779,17 @@ impl<'a, 'b> Walk<'a, 'b> {
                     self.need_cut(step, id);
                 });
             }
+        }
+    }
+
+    /// A design needs free leather. It must stay away from all other work.
+    fn check_space(&mut self, step: &Step, piece: &Piece) {
+        let Some(space) = self.job.space(&step.action) else { return };
+        if DESIGNS.iter().filter(|d| d.fits(&space)).count() < 5 {
+            self.say(step, "a player needs five designs or more for this space".into());
+        }
+        for what in space.used_near(self.job, piece) {
+            self.say(step, format!("the space for the design is too near to {what}"));
         }
     }
 

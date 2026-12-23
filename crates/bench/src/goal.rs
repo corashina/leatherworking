@@ -125,6 +125,13 @@ impl Goal {
             }
             Target::Press { line, .. } => area(line),
             Target::Pulls { places, .. } => area(places.iter().map(|p| &p.at)),
+            Target::Design { space, .. } => {
+                let (low, high) = space.corners();
+                area(&[low, high])
+            }
+            Target::Ground { ground, .. } => area(&ground.outline),
+            // Only the damp part of the leather is important.
+            Target::Area { outline, .. } if self.kind == StepKind::Decorate => area(outline),
             Target::Layout { .. }
             | Target::Stitches { .. }
             | Target::Area { .. }

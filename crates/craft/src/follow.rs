@@ -53,6 +53,8 @@ pub struct Stroke {
     raw: Point,
     /// The place that the record gets.
     at: Point,
+    /// The tool can go only in the direction of `forward`.
+    one_way: bool,
 }
 
 impl Stroke {
@@ -137,6 +139,120 @@ pub fn advance(
     marked
 }
 
+/// The lines of a design are near each other and meet at small angles. So one stroke works on only
+/// one line, in one direction. The first part of the stroke shows which line the player wants.
+#[derive(Clone, Debug)]
+pub struct LineChoice {
+    /// The records before the stroke.
+    before: Vec<PathLog>,
+    way: Vec<Point>,
+    /// The line, and true when the stroke goes to its end.
+    line: Option<(usize, bool)>,
+}
+
+/// After this length the line of a stroke does not change.
+const SURE_MM: f32 = 10.0;
+
+impl LineChoice {
+    pub fn new(logs: &[PathLog]) -> Self {
+        Self { before: logs.to_vec(), way: Vec::new(), line: None }
+    }
+
+    /// The same as `advance`, but a better line replaces the first one.
+    pub fn advance(
+        &mut self,
+        logs: &mut Vec<PathLog>,
+        stroke: &mut Option<Stroke>,
+        paths: &[PathTarget],
+        lines: &[usize],
+        to: Point,
+    ) -> bool {
+        if let Some(line) = self.line {
+            return Self::go(logs, stroke, paths, line, to);
+        }
+        let moved = self.way.last().map_or(f32::INFINITY, |last| last.distance(to));
+        if moved < MIN_STEP_MM {
+            return false;
+        }
+        if !self.way.is_empty() && moved > JUMP_MM {
+            self.line = self.best(paths, lines);
+            return false;
+        }
+        self.way.push(to);
+        let Some(line) = self.best(paths, lines) else {
+            self.way.clear();
+            return false;
+        };
+        let old = std::mem::replace(logs, self.before.clone());
+        *stroke = None;
+        for at in &self.way {
+            Self::go(logs, stroke, paths, line, *at);
+        }
+        if path_length(&self.way) > SURE_MM {
+            self.line = Some(line);
+        }
+        *logs != old
+    }
+
+    fn go(
+        logs: &mut Vec<PathLog>,
+        stroke: &mut Option<Stroke>,
+        paths: &[PathTarget],
+        (line, forward): (usize, bool),
+        to: Point,
+    ) -> bool {
+        let marked = advance(logs, stroke, paths, &[line], to);
+        if let Some(stroke) = stroke {
+            (stroke.forward, stroke.one_way) = (forward, true);
+        }
+        marked
+    }
+
+    /// The open line that is most parallel to the stroke, and near to it.
+    fn best(&self, paths: &[PathTarget], lines: &[usize]) -> Option<(usize, bool)> {
+        /// How important the distance is. A crooked stroke can be parallel to its line.
+        const DISTANCE_PART: f32 = 0.3;
+        let first = self.way.first()?;
+        let length = path_length(&self.way);
+        let count = (length / WALK_MM).ceil() as usize;
+        let places: Vec<Point> = (0..=count)
+            .map(|i| point_along(&self.way, length * i as f32 / count.max(1) as f32))
+            .collect();
+        let cost = |path: &[Point]| {
+            let away: Vec<f32> = places.iter().map(|p| distance_to_path(*p, path)).collect();
+            let mean = |of: &dyn Fn(f32) -> f32| {
+                away.iter().map(|mm| of(*mm)).sum::<f32>() / away.len() as f32
+            };
+            let middle = mean(&|mm| mm);
+            mean(&|mm| (mm - middle).powi(2)).sqrt() + DISTANCE_PART * middle
+        };
+        let open = lines.iter().copied().filter(|i| !is_line_done(&self.before, paths, *i));
+        let ways = open.flat_map(|i| {
+            let hit = nearest_on_path(*first, &paths[i].path);
+            let hit = hit.filter(|hit| hit.distance_mm <= START_REACH_MM);
+            let way = move |forward| {
+                let part = part_of(&paths[i], hit?.along_mm, length + JOIN_MM, forward);
+                Some((cost(&part), (i, forward)))
+            };
+            [way(true), way(false)].into_iter().flatten()
+        });
+        ways.min_by(|a, b| a.0.total_cmp(&b.0)).map(|best| best.1)
+    }
+}
+
+/// The part of a line after a place, or before it. A closed line goes on over its start.
+fn part_of(target: &PathTarget, mm: f32, length: f32, forward: bool) -> Vec<Point> {
+    let all = path_length(&target.path);
+    let (from, to) = if forward { (mm, mm + length) } else { (mm - length, mm) };
+    let mut part = cut_out(&target.path, from.max(0.0), to.min(all));
+    if target.closed && from < 0.0 {
+        part.splice(0..0, cut_out(&target.path, (from + all).max(0.0), all));
+    } else if target.closed && to > all {
+        part.extend(cut_out(&target.path, 0.0, (to - all).min(all)));
+    }
+    part
+}
+
 /// One short part of a move.
 fn step(
     logs: &mut Vec<PathLog>,
@@ -150,7 +266,7 @@ fn step(
     };
     let path = &paths[old.path];
     let length = path_length(&path.path);
-    let Some((distance, mm, at)) = project(path, length, old.mm, raw) else { return false };
+    let Some((distance, mm, at)) = project(path, length, &old, raw) else { return false };
     if distance > LINE_REACH_MM {
         *stroke = None;
         return false;
@@ -180,7 +296,7 @@ fn step(
         mark((old.mm, old.at), (mm, at))
     };
     let mm = if (0.0..=length).contains(&mm) { mm } else { mm.rem_euclid(length) };
-    *stroke = Some(Stroke { path: old.path, mm, forward, raw, at });
+    *stroke = Some(Stroke { mm, forward, raw, at, ..old });
     marked
 }
 
@@ -207,7 +323,7 @@ fn start(
     let Some((path, hit)) = nearest else { return false };
     let (length, mm) = (length(path), hit.along_mm);
     let at = limited(hit.at, hit.distance_mm, raw);
-    *stroke = Some(Stroke { path, mm, forward: true, raw, at });
+    *stroke = Some(Stroke { path, mm, forward: true, raw, at, one_way: false });
     let gaps = gaps(logs, path, length);
     let Some((low, high)) = gaps.into_iter().find(|gap| gap.0 <= mm && mm <= gap.1) else {
         return false;
@@ -330,11 +446,18 @@ fn push(points: &mut Vec<Point>, p: Point) {
     points.push(p);
 }
 
-/// The nearest place on the part of the line around `mm`. Gives its distance, its position along the
+/// The nearest place on the part of the line around the tool. Gives its distance, its position along the
 /// line, and `p` moved to the largest permitted error or less. On a closed line the position can be
 /// less than 0 or more than the length.
-fn project(target: &PathTarget, length: f32, mm: f32, p: Point) -> Option<(f32, f32, Point)> {
-    let (from, to) = (mm - WALK_REACH_MM, mm + WALK_REACH_MM);
+fn project(target: &PathTarget, length: f32, tool: &Stroke, p: Point) -> Option<(f32, f32, Point)> {
+    // The end of a small ring is near its start. The tool must go around it.
+    let ends = target.path[0].distance(target.path[target.path.len() - 1]);
+    let is_ring = ends < length / 2.0;
+    let reach = if is_ring { WALK_REACH_MM.min(length / 2.5) } else { WALK_REACH_MM };
+    let (mut from, mut to) = (tool.mm - reach, tool.mm + reach);
+    if tool.one_way {
+        (from, to) = if tool.forward { (tool.mm, to) } else { (from, tool.mm) };
+    }
     let mut best: Option<(f32, f32, Point)> = None;
     let turns: &[f32] = if target.closed { &[0.0, -1.0, 1.0] } else { &[0.0] };
     for turn in turns {

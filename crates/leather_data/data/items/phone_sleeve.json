@@ -168,6 +168,14 @@
       "when": {"stamp": false}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "front", "at": [0, 10], "area_mm": [76, 90]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "Put the design in the centre of the front.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["front", "back", "pocket"], "coats": 2},
       "tools": ["wool_dauber"],

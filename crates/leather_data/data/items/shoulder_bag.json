@@ -554,6 +554,14 @@
       "when": {"stamp": true}
     },
     {
+      "id": "decorate",
+      "action": {"do": "decorate", "piece": "front", "at": [0, 4], "area_mm": [150, 90]},
+      "tools": ["water_sponge", "mallet", "stone_slab"],
+      "optional": true,
+      "note": "The front of the bag has no pocket.",
+      "when": {"carve": true}
+    },
+    {
       "id": "dye",
       "action": {"do": "dye", "pieces": ["back", "front", "gusset", "zip_panel", "pocket"], "coats": 2},
       "tools": ["wool_dauber"],

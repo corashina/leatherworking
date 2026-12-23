@@ -84,6 +84,7 @@ pub struct OrderPrices {
     pub grade_bonus: f32,
     pub part_bonus: f32,
     pub color_bonus: f32,
+    pub design_bonus: f32,
 }
 
 impl OrderPrices {
@@ -94,6 +95,7 @@ impl OrderPrices {
             Wish::Grade(_) => self.grade_bonus,
             Wish::Part(_) => self.part_bonus,
             Wish::Color(..) => self.color_bonus,
+            Wish::Design(_) => self.design_bonus,
         }
     }
 }
@@ -146,6 +148,9 @@ pub struct LeatherNeeds {
     /// What can have a colour of the player.
     #[serde(default)]
     pub colors: Vec<ColorUse>,
+    /// The ids of the designs that are not too large for the item.
+    #[serde(default)]
+    pub designs: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -327,8 +332,14 @@ impl Catalog {
         need(p.part_weights.total() > 0, "part_weights: all are 0".into());
         need(p.unlock_quality <= 100, "unlock_quality: more than 100".into());
         let o = &p.orders;
-        let bonuses =
-            [o.leather_bonus, o.letters_bonus, o.grade_bonus, o.part_bonus, o.color_bonus];
+        let bonuses = [
+            o.leather_bonus,
+            o.letters_bonus,
+            o.grade_bonus,
+            o.part_bonus,
+            o.color_bonus,
+            o.design_bonus,
+        ];
         need(
             o.part_score <= 100
                 && o.grade > Grade::Scrap

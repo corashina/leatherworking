@@ -170,7 +170,7 @@ impl ItemWork {
                 open.into_iter().find(|place| place.place == n).map(|place| place.target)
             }
             Plan::Follow(_) => self.next_on_line(&plan),
-            Plan::Place(_) | Plan::Cover { .. } => None,
+            Plan::Place(_) | Plan::Design { .. } | Plan::Cover { .. } => None,
         }
     }
 

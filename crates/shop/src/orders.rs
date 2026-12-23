@@ -3,7 +3,7 @@
 //! A customer pays the price of the shop, and more for each wish that the item meets. So an order
 //! never pays less than the shop.
 
-use leather_data::ColorUse;
+use leather_data::{ColorUse, find_design};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LeatherNeeds};
@@ -42,6 +42,8 @@ pub enum Wish {
     Part(WorkPart),
     /// A colour id of `leather_data::Catalog::colors_for`.
     Color(ColorUse, String),
+    /// An id of `leather_data::DESIGNS`. The player carves or stamps it.
+    Design(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -84,19 +86,28 @@ impl Order {
         })
     }
 
-    /// False when newer data does not have the item, the leather, a colour or the customer.
+    /// The design that the customer wants on the item.
+    pub fn design(&self) -> Option<&str> {
+        self.wishes.iter().find_map(|wish| match wish {
+            Wish::Design(id) => Some(id.as_str()),
+            _ => None,
+        })
+    }
+
+    /// False when newer data does not have the item, the customer or a part of a wish.
     fn is_known(&self, catalog: &Catalog) -> bool {
         let item = catalog.facts().items.get(&self.item);
         let suits = |item: &crate::ItemFacts| {
             self.leather().is_none_or(|leather| item.leathers.contains_key(leather))
         };
-        let has_colors = self.wishes.iter().all(|wish| match wish {
+        let has_wishes = self.wishes.iter().all(|wish| match wish {
             Wish::Color(what, id) => {
                 leather_data::catalog().colors_for(*what).iter().any(|color| color.id == *id)
             }
+            Wish::Design(id) => find_design(id).is_some(),
             _ => true,
         });
-        self.customer().is_some() && item.is_some_and(suits) && has_colors
+        self.customer().is_some() && item.is_some_and(suits) && has_wishes
     }
 }
 
@@ -282,6 +293,7 @@ impl LeatherNeeds {
             Wish::Letters(_) => self.letters,
             Wish::Part(part) => self.parts.contains(part),
             Wish::Color(what, _) => self.colors.contains(what),
+            Wish::Design(id) => self.designs.contains(id),
         }
     }
 }
@@ -306,6 +318,7 @@ fn possible_wishes(
         Some(Wish::Color(*what, pick(seed, colors)?.id.clone()))
     });
     wishes.extend(color);
+    wishes.extend(pick(seed, &needs.designs).cloned().map(Wish::Design));
     wishes
 }
 
@@ -315,6 +328,7 @@ fn is_met(catalog: &Catalog, wish: &Wish, made: &MadeItem) -> bool {
         Wish::Letters(letters) => made.details.letters.as_ref() == Some(letters),
         Wish::Grade(grade) => made.grade >= *grade,
         Wish::Color(what, id) => made.details.colors.get(what) == Some(id),
+        Wish::Design(id) => made.details.designs.contains(id),
         Wish::Part(part) => {
             part.score(&made.parts).is_some_and(|s| s >= catalog.prices().orders.part_score)
         }

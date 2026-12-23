@@ -3,14 +3,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use leather_core::{MAX_TENSION, Point};
-use leather_data::{Action, Color, ColorUse, Job, Sheet, Step, StepKind, Suits, catalog};
+use leather_data::{
+    Action, Color, ColorUse, Job, Sheet, Step, StepKind, Suits, catalog, find_design,
+};
 use serde::{Deserialize, Serialize};
 
-use crate::follow::{Stroke, advance};
+use crate::follow::{LineChoice, Stroke, advance};
 use crate::gesture::{Change, Gesture, Refused};
 use crate::hide::Hide;
 use crate::log::*;
-use crate::parts::{Part, parts};
+use crate::parts::{Part, Work, parts};
 use crate::plan::{HitTool, Plan, PullOn, Shape};
 use crate::progress::{is_ready, last_piece, open_piece, progress, remove_last_piece};
 use crate::robot;
@@ -63,6 +65,8 @@ pub(crate) struct Hand {
     pub last: Option<Stroke>,
     /// The place that the player selected for the next hit or pull.
     pub chosen: Option<usize>,
+    /// The line of a design, until the player lifts the tool.
+    choice: Option<LineChoice>,
 }
 
 impl Hand {
@@ -88,7 +92,8 @@ impl ItemWork {
             return Err("Select one to three letters.".into());
         }
         let job = catalog().job(item, leather)?;
-        let possible = units(&job).all(|(s, part)| Plan::new(&job, s, part, &initials).is_some());
+        let possible =
+            units(&job).all(|(s, part)| Plan::new(&job, s, part, &initials, None).is_some());
         let first = job.steps().next().filter(|_| possible);
         let first = first.ok_or("This version of the game cannot make this item yet.")?;
         let log = vec![StepLog { id: first.id.clone(), ..Default::default() }];
@@ -252,7 +257,11 @@ impl ItemWork {
 
     /// The current part of the step: its number, its tool and a line for the player.
     pub fn part(&self) -> Option<Part> {
-        parts(self.step()?).get(self.current().part).copied()
+        let mut part = parts(self.step()?).get(self.current().part).copied()?;
+        if part.work == Work::Pattern {
+            part.tool = self.pattern_tool();
+        }
+        Some(part)
     }
 
     /// The id of the tool in use. `None`: the player uses the fingers.
@@ -263,19 +272,27 @@ impl ItemWork {
     /// The targets of a step. Large items have thousands of holes and points, so a plan is made only
     /// one time.
     pub(crate) fn plan_of(&self, step: &'static Step, part: usize) -> Rc<Plan> {
-        type Plans = HashMap<(*const Step, usize), Rc<Plan>>;
+        // A plan of a design is good only for one place of the design.
+        type Plans = HashMap<(*const Step, usize), (Option<PlaceLog>, Rc<Plan>)>;
         thread_local! {
             /// The plans of the last item, its leather and the initials.
             static PLANS: RefCell<([String; 3], Plans)> = RefCell::default();
         }
+        let is_design = step.action.kind() == StepKind::Decorate && part > 0;
+        let laid = if is_design { self.design_log(&step.id) } else { None };
         PLANS.with_borrow_mut(|(item, plans)| {
             if [&self.item, &self.leather, &self.initials] != item.each_ref() {
                 *item = [&self.item, &self.leather, &self.initials].map(String::clone);
                 plans.clear();
             }
-            let plan = || Plan::new(&self.job(), step, part, &self.initials);
+            let plan = || Plan::new(&self.job(), step, part, &self.initials, laid);
             let plan = || Rc::new(plan().expect("`start` checks each step"));
-            plans.entry((std::ptr::from_ref(step), part)).or_insert_with(plan).clone()
+            let new = || (laid.cloned(), plan());
+            let kept = plans.entry((std::ptr::from_ref(step), part)).or_insert_with(new);
+            if kept.0.as_ref() != laid {
+                *kept = new();
+            }
+            kept.1.clone()
         })
     }
 
@@ -329,11 +346,18 @@ impl ItemWork {
                     PullOn::Places(places) => Target::Pulls { piece, places: places.clone() },
                 }
             }
+            Plan::Design { piece, space } => {
+                let laid = self.current().places.first().map(|p| (p.piece.clone(), p.laid()));
+                Target::Design { piece: piece.clone(), space: *space, laid }
+            }
             Plan::Cover { targets, .. } => {
                 let active = self.active_piece();
                 let at = targets.iter().find(|t| Some(t.piece.as_str()) == active);
                 let first = at.unwrap_or(&targets[0]);
                 let piece = first.piece.clone();
+                if let Some(ground) = &first.ground {
+                    return Target::Ground { piece, ground: ground.clone() };
+                }
                 match (first.shape, &first.path[..]) {
                     (Shape::Form | Shape::Lining, outline) => {
                         Target::PressArea { piece, outline: outline.to_vec() }
@@ -404,7 +428,7 @@ impl ItemWork {
                 let places = &mut self.current_mut().places;
                 places.retain(|p| p.piece != piece);
                 let turn_deg = exact(turn_deg.rem_euclid(360.0));
-                places.push(PlaceLog { piece, at: exact_point(at), turn_deg });
+                places.push(PlaceLog { piece, at: exact_point(at), turn_deg, scale: 1.0 });
                 Ok(Change::Marked)
             }
             (Gesture::GoTo { place }, Plan::Hit { .. } | Plan::Pull(_))
@@ -413,7 +437,15 @@ impl ItemWork {
                 self.hand.chosen = Some(place);
                 Ok(Change::None)
             }
-            (Gesture::Follow { at }, Plan::Follow(_)) => Ok(self.follow(&plan, at)),
+            (Gesture::Design { id, laid }, Plan::Design { space, .. }) => {
+                let design = find_design(&id).filter(|design| design.fits(space));
+                let laid = design.ok_or(Refused::WrongGesture)?.settle(space, laid);
+                let (at, turn_deg) = (exact_point(laid.at), exact(laid.turn_deg));
+                let place = PlaceLog { piece: id, at, turn_deg, scale: exact(laid.scale) };
+                self.current_mut().places = vec![place];
+                Ok(Change::Marked)
+            }
+            (Gesture::Follow { at }, Plan::Follow(_)) => Ok(self.follow(step, &plan, at)),
             (Gesture::Hit { at, angle_rad, force }, Plan::Hit { hits, tool, .. }) => {
                 let next = self.next_index();
                 let Some(next) = next.filter(|n| hits[*n].at.distance(at) <= HIT_REACH_MM) else {
@@ -427,7 +459,7 @@ impl ItemWork {
                 log.hits.0.push(HitMark { at: exact_point(at), angle_rad, force });
                 Ok(match tool {
                     HitTool::Slit | HitTool::Round => Change::HoleMade(open(force)),
-                    HitTool::Letter | HitTool::Setter => Change::Marked,
+                    HitTool::Letter | HitTool::Setter | HitTool::Pattern => Change::Marked,
                 })
             }
             (Gesture::Pull { tension }, Plan::Pull(_)) => {
@@ -453,13 +485,21 @@ impl ItemWork {
         }
     }
 
-    fn follow(&mut self, plan: &Plan, at: Point) -> Change {
+    fn follow(&mut self, step: &Step, plan: &Plan, at: Point) -> Change {
         let Plan::Follow(paths) = plan else { return Change::None };
         let Some(piece) = self.active_piece().map(str::to_string) else { return Change::None };
         let lines: Vec<usize> = (0..paths.len()).filter(|i| paths[*i].piece == piece).collect();
         let mut stroke = self.hand.stroke;
+        let is_design = step.action.kind() == StepKind::Decorate;
+        let mut choice = self.hand.choice.take();
         let logs = &mut self.current_mut().paths;
-        let marked = advance(logs, &mut stroke, paths, &lines, at);
+        let marked = if is_design {
+            let choice = choice.get_or_insert_with(|| LineChoice::new(logs));
+            choice.advance(logs, &mut stroke, paths, &lines, at)
+        } else {
+            advance(logs, &mut stroke, paths, &lines, at)
+        };
+        self.hand.choice = choice;
         self.hand.stroke = stroke;
         if stroke.is_some() {
             self.hand.last = stroke;
@@ -471,7 +511,23 @@ impl ItemWork {
     fn cover(&mut self, plan: &Plan, at: Point, pressure: f32) -> Change {
         let Plan::Cover { targets, coats } = plan else { return Change::None };
         let Some(piece) = self.active_piece().map(str::to_string) else { return Change::None };
+        // A coat is full a little before its last place. The rest of the stroke still belongs to it.
+        let strokes = self.hand.piece.is_some();
         let logs = &mut self.current_mut().covers;
+        let is_last = |i: usize| {
+            let same = |l: &&CoverLog| l.target == logs[i].target && l.full;
+            logs.iter().filter(same).count() >= *coats
+        };
+        let gap = (0..logs.len()).find(|i| {
+            let target = &targets[logs[*i].target];
+            let is_near = target.piece == piece && target.distance(at) <= target.reach_mm();
+            logs[*i].full && is_near && target.fills_gap(&logs[*i], at, strokes || is_last(*i))
+        });
+        if let Some(gap) = gap {
+            targets[logs[gap].target].dab(&mut logs[gap], at, pressure);
+            self.hand.piece = Some(piece);
+            return Change::Marked;
+        }
         let full = |i| logs.iter().filter(|l| l.target == i && l.full).count();
         let nearest = (0..targets.len())
             .filter(|i| targets[*i].piece == piece && full(*i) < *coats)
@@ -536,8 +592,11 @@ impl ItemWork {
                 let state = self.log.iter().find(|l| l.id == *need).map(|l| l.state);
                 matches!(state, Some(State::Skipped | State::NotNeeded))
             };
-            let open =
-                !step.needs.as_ref().is_some_and(left_out) && !(part > 0 && left_out(&step.id));
+            // Some designs do not need all tools.
+            let by_design = part > 0 && step.action.kind() == StepKind::Decorate;
+            let open = !step.needs.as_ref().is_some_and(left_out)
+                && !(part > 0 && left_out(&step.id))
+                && !(by_design && self.plan_of(step, part).is_empty());
             let state = if open { State::Open } else { State::NotNeeded };
             self.log.push(StepLog { id: step.id.clone(), part, state, ..Default::default() });
             if open {
@@ -565,22 +624,31 @@ impl ItemWork {
             self.log.truncate(index + 1);
             let log = self.current_mut();
             log.state = State::Open;
-            remove_last_piece(&plan, log);
+            // The design stays, so the player can move it.
+            if !matches!(*plan, Plan::Design { .. }) {
+                remove_last_piece(&plan, log);
+            }
         }
         self.hand = Hand::default();
         Ok(Change::None)
     }
 
-    /// True after five good holes or stitches in the current row.
+    /// True after five good holes, hits or stitches in the current row, or after three good lines
+    /// of a design.
     pub fn can_finish_row(&self) -> bool {
-        self.plan().is_some_and(|plan| self.row_to_finish(&plan).is_some())
+        self.plan().is_some_and(|plan| match &*plan {
+            Plan::Follow(paths) => self.can_finish_lines(paths),
+            _ => self.row_to_finish(&plan).is_some(),
+        })
     }
 
     /// The last five holes or stitches when they are good, and the open places in their row.
     fn row_to_finish(&self, plan: &Plan) -> Option<([usize; GOOD_IN_A_ROW], Vec<usize>)> {
         let log = self.current();
         let score = |i: usize| match plan {
-            Plan::Hit { hits, tool: tool @ (HitTool::Slit | HitTool::Round), .. } => {
+            Plan::Hit { hits, tool, .. }
+                if *tool != HitTool::Letter && *tool != HitTool::Setter =>
+            {
                 Some(hit_score(*tool, &hits[log.target_of(i)], &log.hits.0[i]))
             }
             Plan::Pull(_) => Some(pull_score(log.pulls[i])),
@@ -601,6 +669,13 @@ impl ItemWork {
     /// Repeats the errors of the last five holes or stitches until the row is complete.
     fn finish_row(&mut self, plan: &Plan) -> Result<Change, Refused> {
         const TOO_EARLY: &str = "Make five good holes or stitches in a row first.";
+        if let Plan::Follow(paths) = plan
+            && self.can_finish_lines(paths)
+        {
+            self.hand.lift();
+            self.current_mut().paths = self.rest_of_lines(paths);
+            return Ok(Change::Marked);
+        }
         let (good, open) = self.row_to_finish(plan).ok_or(Refused::TooEarly(TOO_EARLY))?;
         let mut change = Change::None;
         for (n, source) in open.into_iter().zip(good.into_iter().cycle()) {
@@ -637,13 +712,17 @@ impl ItemWork {
             if log.state != State::Done || !wanted(step) || self.is_prepared(&step.id) {
                 continue;
             }
+            // The choice of a design has no score.
+            if parts(step)[part].work == Work::Design {
+                continue;
+            }
             let score = f32::from(step_score(&job, self.hide(), &self.plan_of(step, part), log));
             match scores.last_mut().filter(|(last, _)| last.id == step.id) {
                 Some((_, parts)) => parts.push(score),
                 None => scores.push((step, vec![score])),
             }
         }
-        let complete = scores.into_iter().filter(|(step, done)| done.len() == parts(step).len());
+        let complete = scores.into_iter().filter(|(step, _)| self.is_complete(&step.id));
         let mean_of = |done: Vec<f32>| mean(done.into_iter()).unwrap_or(0.0).round() as u8;
         complete.map(|(step, done)| (step, mean_of(done))).collect()
     }
@@ -653,7 +732,9 @@ impl ItemWork {
         let units = units(&self.job()).zip(&self.log).filter(|((step, _), _)| step.id == step_id);
         let mut done = 0;
         for ((step, _), log) in units {
-            done += usize::from(log.state == State::Done);
+            // The first part tells if the player does this step.
+            let left_out = log.part > 0 && log.state == State::NotNeeded;
+            done += usize::from(log.state == State::Done || left_out);
             if done == parts(step).len() {
                 return true;
             }
@@ -685,6 +766,36 @@ impl ItemWork {
         (best, worst.filter(|k| k.0 < 90.0 && Some(k.1) != best).map(|k| k.1))
     }
 
+    /// An old save has no `decorate` step. The player did not do it, so it is a skipped step.
+    fn add_new_steps(&mut self) {
+        let job = self.job();
+        let is_decorate = |step: &Step| step.action.kind() == StepKind::Decorate;
+        let units: Vec<_> = units(&job).collect();
+        if !units.iter().any(|(step, _)| is_decorate(step)) {
+            return;
+        }
+        // An old dog collar has one hit of a pattern in a step that is now `decorate`.
+        const OLD_ID: &str = "stamp";
+        let has_old_id = units.iter().any(|(step, _)| step.id == OLD_ID);
+        let mut old = std::mem::take(&mut self.log).into_iter().peekable();
+        for (step, part) in units {
+            let Some(next) = old.peek() else { break };
+            let mut state = if part == 0 { State::Skipped } else { State::NotNeeded };
+            if !is_decorate(step) || next.id == step.id {
+                self.log.extend(old.next());
+                continue;
+            }
+            if part == 0 && next.id == OLD_ID && !has_old_id {
+                if next.state == State::Open {
+                    state = State::Open;
+                }
+                old.next();
+            }
+            self.log.push(StepLog { id: step.id.clone(), part, state, ..Default::default() });
+        }
+        self.log.extend(old);
+    }
+
     pub fn to_text(&self) -> String {
         serde_json::to_string(self).expect("the records have only simple values")
     }
@@ -700,8 +811,9 @@ impl ItemWork {
         if version != VERSION {
             return Err("The saved item is from another version of the game.".into());
         }
-        let work: Self = serde_json::from_str(text).map_err(|e| damaged(&e))?;
+        let mut work: Self = serde_json::from_str(text).map_err(|e| damaged(&e))?;
         Self::start(&work.item, &work.leather, &work.initials)?;
+        work.add_new_steps();
         work.check().map_err(|e| damaged(&e))?;
         Ok(work)
     }

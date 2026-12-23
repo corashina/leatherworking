@@ -1,6 +1,7 @@
 //! Checks a loaded item. A wrong record must give an error, not stop the game.
 
 use leather_core::{MAX_TENSION, path_length};
+use leather_data::{StepKind, find_design};
 
 use crate::log::*;
 use crate::plan::Plan;
@@ -23,7 +24,11 @@ impl ItemWork {
             }
             let last = i + 1 == self.log.len();
             let plan = self.plan_of(step, *part);
+            // The design tells which parts it has.
+            let by_design = step.action.kind() == StepKind::Decorate && *part > 0;
             let state = match log.state {
+                _ if by_design && plan.is_empty() => log.state == State::NotNeeded,
+                State::NotNeeded if by_design => false,
                 State::Open => last,
                 State::Done => is_ready(&plan, log),
                 State::Skipped => step.optional && *part == 0 && log.is_empty(),
@@ -62,6 +67,19 @@ fn fits(plan: &Plan, log: &StepLog) -> bool {
             };
             let one = |p: &PlaceLog| log.places.iter().filter(|q| q.piece == p.piece).count() == 1;
             log.places.iter().all(|p| good(p) && one(p))
+                && *log == StepLog { places: log.places.clone(), ..empty }
+        }
+        Plan::Design { space, .. } => {
+            let good = |p: &PlaceLog| {
+                let laid = p.laid();
+                find_design(&p.piece).is_some_and(|design| {
+                    design.fits(space)
+                        && (0.0..=1.0).contains(&p.scale)
+                        && design.settle(space, laid).at.distance(laid.at) < 0.1
+                })
+            };
+            log.places.len() <= 1
+                && log.places.iter().all(good)
                 && *log == StepLog { places: log.places.clone(), ..empty }
         }
         Plan::Follow(paths) => {

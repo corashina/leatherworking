@@ -1,4 +1,5 @@
 use leather_core::Point;
+use leather_data::{Ground, Laid, Space};
 
 /// What the current step wants.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +26,10 @@ pub enum Target {
     /// `HitTarget::angle_rad`: across the braid, or out over the edge of the last.
     /// `ItemWork::next_place` gives the next one.
     Pulls { piece: String, places: Vec<HitTarget> },
+    /// Select a design for this space. `ItemWork::drawing` gives its lines.
+    Design { piece: String, space: Space, laid: Option<(String, Laid)> },
+    /// Cover this ground, but not the picture. `GROUND_REACH_MM` is the radius of the tool.
+    Ground { piece: String, ground: Ground },
 }
 
 #[derive(Clone, Debug, PartialEq)]

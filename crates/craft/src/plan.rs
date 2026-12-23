@@ -4,9 +4,11 @@ use std::cell::OnceCell;
 
 use leather_core::{Point, SLIT_SLANT_RAD};
 use leather_data::shape::bounds;
-use leather_data::{Action, EdgeSpan, Fitting, Job, StampWhat, Step};
+use leather_data::{Action, EdgeSpan, Fitting, Ground, Job, Space, StampWhat, Step};
 
+use crate::carve;
 use crate::later;
+use crate::log::PlaceLog;
 use crate::parts::{Work, parts};
 use crate::seam::{line_piece, open_lines};
 use crate::target::{HitTarget, PathTarget};
@@ -27,6 +29,10 @@ pub enum Plan {
         targets: Vec<CoverTarget>,
         coats: usize,
     },
+    Design {
+        piece: String,
+        space: Space,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +45,8 @@ pub enum HitTool {
     Letter,
     /// It makes no hole. The angle is not important. Also a clip, and a corner that is pushed out.
     Setter,
+    /// It makes no hole. The angle is important, and the player can finish the row.
+    Pattern,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,13 +70,21 @@ pub struct CoverTarget {
     /// A line, or a closed outline for a surface.
     pub path: Vec<Point>,
     pub shape: Shape,
+    /// Only for `Shape::Ground`. `path` is its outline.
+    pub ground: Option<Ground>,
     /// The tested places. See `CoverTarget::samples`.
     samples: OnceCell<Vec<Point>>,
 }
 
 impl CoverTarget {
     pub fn new(piece: &str, path: Vec<Point>, shape: Shape) -> Self {
-        Self { piece: piece.into(), path, shape, samples: OnceCell::new() }
+        Self { piece: piece.into(), path, shape, ground: None, samples: OnceCell::new() }
+    }
+
+    pub fn ground(piece: &str, ground: Ground) -> Self {
+        let mut target = Self::new(piece, ground.outline.clone(), Shape::Ground);
+        target.ground = Some(ground);
+        target
     }
 
     /// Equal places on the target. The player must cover them.
@@ -86,6 +102,8 @@ pub enum Shape {
     Form,
     /// The same, but air stays inside when the player does not start at the centre.
     Lining,
+    /// The ground around a picture.
+    Ground,
 }
 
 impl Shape {
@@ -95,7 +113,7 @@ impl Shape {
     }
 
     pub fn is_surface(self) -> bool {
-        matches!(self, Self::Area | Self::Form | Self::Lining)
+        matches!(self, Self::Area | Self::Form | Self::Lining | Self::Ground)
     }
 }
 
@@ -106,6 +124,7 @@ impl Plan {
         step: &'static Step,
         part: usize,
         initials: &str,
+        laid: Option<&PlaceLog>,
     ) -> Option<Self> {
         let work = parts(step).get(part)?.work;
         Some(match &step.action {
@@ -144,8 +163,8 @@ impl Plan {
                 let hits = holes.iter().map(|h| round_hole(job, h)).collect::<Option<Vec<_>>>()?;
                 Self::Hit { rows: vec![hits.len()], hits, tool: HitTool::Round }
             }
-            Action::Stamp { piece, at, area_mm, what, turn_deg } => {
-                let hits = letters(piece, *at, area_mm[0], *turn_deg, *what, initials);
+            Action::Stamp { piece, at, area_mm, what: StampWhat::Initials, turn_deg } => {
+                let hits = letters(piece, *at, area_mm[0], *turn_deg, initials);
                 Self::Hit { rows: vec![hits.len()], hits, tool: HitTool::Letter }
             }
             // A ring beside a rivet needs no hit. If no part has a hole, the player puts each part on.
@@ -225,7 +244,20 @@ impl Plan {
                     _ => cover_lines(lines),
                 }
             }
+            Action::Decorate { .. } => carve::plan(job, step, work, laid)?,
         })
+    }
+
+    /// True for a part that the selected design does not have.
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Place(pieces) => pieces.is_empty(),
+            Self::Follow(paths) => paths.is_empty(),
+            Self::Hit { hits, .. } => hits.is_empty(),
+            Self::Pull(rows) => rows.is_empty(),
+            Self::Cover { targets, .. } => targets.is_empty(),
+            Self::Design { .. } => false,
+        }
     }
 
     /// The number of pieces of work in each row. Only for `Hit` and `Pull`.
@@ -347,15 +379,8 @@ fn part_place(fitting: &Fitting) -> Option<HitTarget> {
 }
 
 /// One hit for each letter, from left to right.
-fn letters(
-    piece: &str,
-    at: [f32; 2],
-    width: f32,
-    turn_deg: f32,
-    what: StampWhat,
-    initials: &str,
-) -> Vec<HitTarget> {
-    let count = if what == StampWhat::Initials { initials.chars().count() } else { 1 };
+fn letters(piece: &str, at: [f32; 2], width: f32, turn_deg: f32, initials: &str) -> Vec<HitTarget> {
+    let count = initials.chars().count();
     let angle_rad = turn_deg.to_radians();
     let hit = |i: usize| {
         let along = (i as f32 - (count as f32 - 1.0) / 2.0) * width / 3.0;

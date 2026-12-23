@@ -2,8 +2,9 @@
 
 use craft::{Gesture, Target};
 use leather_core::{Point, polygon_contains};
-use leather_data::Placed;
+use leather_data::{Laid, Placed};
 
+use crate::goal::Goal;
 use crate::tool::Desk;
 
 const TURN_DEG_PER_LINE: f32 = 15.0;
@@ -130,6 +131,44 @@ impl Drag {
 
     pub fn turn_rad(&self) -> f32 {
         self.turn_deg.to_radians()
+    }
+}
+
+/// One movement of a design on the leather. `craft` keeps it in its space.
+pub struct DesignDrag {
+    id: String,
+    /// The place of the design when the pointer is at 0,0.
+    grip: Point,
+    laid: Laid,
+    sent: Laid,
+}
+
+impl DesignDrag {
+    /// The player can press at each place of the leather. `None`: there is no design yet.
+    pub fn new(pointer: Point, goal: &Goal) -> Option<Self> {
+        let Target::Design { laid: Some((id, laid)), .. } = &goal.target else { return None };
+        let grip = Point { x: laid.at.x - pointer.x, y: laid.at.y - pointer.y };
+        Some(Self { id: id.clone(), grip, laid: *laid, sent: *laid })
+    }
+
+    pub fn move_to(&mut self, pointer: Point) {
+        self.laid.at = Point { x: pointer.x + self.grip.x, y: pointer.y + self.grip.y };
+    }
+
+    pub fn turn_lines(&mut self, lines: f32) {
+        if lines.is_finite() {
+            let turn_deg = self.laid.turn_deg + lines * TURN_DEG_PER_LINE;
+            self.laid.turn_deg = turn_deg.rem_euclid(360.0);
+        }
+    }
+
+    /// It sends nothing without movement.
+    pub fn send(&mut self, desk: &mut Desk) {
+        let is_near = self.sent.at.distance(self.laid.at) < 0.1;
+        if !is_near || self.sent.turn_deg != self.laid.turn_deg {
+            self.sent = self.laid;
+            desk.send(Gesture::Design { id: self.id.clone(), laid: self.laid });
+        }
     }
 }
 

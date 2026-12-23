@@ -1,5 +1,5 @@
 // Plays the first three items in a browser. Usage: node tests/web/stage1.mjs [folder or address] [case...]
-// Cases: start, items, photo, restart, careless, mouse, controls, places, shop, orders. Without a case, all cases run.
+// Cases: start, items, photo, restart, careless, mouse, controls, places, shop, orders, wishes. Without a case, all cases run.
 // `crates/app/src/test_hook.rs` describes the commands. Software drawing is slow, so run one test at a time.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -106,6 +106,17 @@ function hand(game) {
     check(name, after > before, `${before} ${after}`);
   };
   return { aim, drag, hit, key, rises };
+}
+
+/** Clicks a place on the screen of 1280 x 720. */
+async function click(game, x, y) {
+  const scale = Math.min(width / 1280, height / 720);
+  await game.page.mouse.move(x * scale, y * scale);
+  await game.frames(2);
+  await game.page.mouse.down();
+  await game.frames(2);
+  await game.page.mouse.up();
+  await game.frames(3);
 }
 
 const cases = {
@@ -305,15 +316,6 @@ const cases = {
   /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
   async orders(context) {
     let game = await open(context, "&shop=1");
-    const click = async (x, y) => {
-      const scale = Math.min(width / 1280, height / 720);
-      await game.page.mouse.move(x * scale, y * scale);
-      await game.frames(2);
-      await game.page.mouse.down();
-      await game.frames(2);
-      await game.page.mouse.up();
-      await game.frames(3);
-    };
     await game.act("go orders");
     await game.shot("7-orders");
     // The first orders have the ids 1, 2 and 3. A new game has only free scrap, so refuse the others.
@@ -321,7 +323,7 @@ const cases = {
     do {
       if (order) await game.act(`refuse_order ${order}`);
       await game.act(`make_order ${++order}`);
-      await click(815, 630); // Start work
+      await click(game, 815, 630); // Start work
     } while ((await game.state()).place !== "bench" && order < 15);
     let state = await game.state();
     check("an order opens the bench", state.place === "bench", `order ${order}, ${state.item}`);
@@ -333,16 +335,51 @@ const cases = {
     await game.page.close();
     game = await open(context, "&shop=1");
     await game.act(`make_order ${order}`);
-    await click(815, 630); // Continue work
+    await click(game, 815, 630); // Continue work
     state = await game.state();
     check("the order stays after a restart", state.item === item && state.place === "bench", JSON.stringify(state));
     await game.act("play_to end 0.5 1.1");
     await game.shot("7-result");
     const before = Number((await game.state()).coins);
-    await click(930, 616); // Give to the customer
+    await click(game, 930, 616); // Give to the customer
     state = await game.state();
     check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("7-thanks");
+    game.noErrors();
+  },
+  /** Finds an order with a design, and makes it exactly as the customer wants. */
+  async wishes(context) {
+    const game = await open(context, "&shop=1");
+    let wishes = {}, id = 0, item = "";
+    // A new game has only free scrap of veg-tan.
+    const suits = () => wishes.design && wishes.leather === "veg_tan" && !wishes.grade;
+    while (!suits() && id < 150) {
+      if (id) await game.act(`refuse_order ${id}`);
+      await game.act(`make_order ${++id}`);
+      const order = JSON.parse((await game.state()).order || "{}");
+      wishes = Object.assign({}, ...(order.wishes ?? []));
+      item = order.item;
+    }
+    check("a customer wants a design", suits(), `order ${id}, ${item}, ${JSON.stringify(wishes)}`);
+    await game.shot("8-choose");
+    await game.act(`start ${item} veg_tan/scrap`);
+    await game.act("play_to decorate");
+    await game.shot("8-design");
+    await game.act(`design ${wishes.design}`);
+    await game.shot("8-selected");
+    if (wishes.color) {
+      // At tier 1, an item in veg-tan has only dye and rivets.
+      const [use, color] = wishes.color;
+      await game.act(`play_to ${use === "dye" ? "dye" : "rivets"}`);
+      await game.act(`color ${color}`);
+    }
+    await game.act("play_to end 0.3 1");
+    await game.shot("8-result");
+    const before = Number((await game.state()).coins);
+    await click(game, 930, 616); // Give to the customer
+    const state = await game.state();
+    check("the customer pays for the design", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
+    await game.shot("8-thanks");
     game.noErrors();
   },
 };

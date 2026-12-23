@@ -1,5 +1,5 @@
 use leather_core::Point;
-use leather_data::ColorUse;
+use leather_data::{ColorUse, Laid};
 
 /// One action of the player.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +47,13 @@ pub enum Gesture {
         what: ColorUse,
         /// An id of `Catalog::colors_for`.
         id: String,
+    },
+    /// Put a design on the leather. A second `Design` moves it or replaces it. The design always
+    /// stays in the free space of the step.
+    Design {
+        /// An id of `leather_data::DESIGNS`.
+        id: String,
+        laid: Laid,
     },
     /// The next hit or pull is at this place. The number is from `ItemWork::open_places`. Without
     /// it, the work goes on beside the last place.
@@ -102,6 +109,9 @@ impl Gesture {
             | Self::Back
             | Self::Color { .. }
             | Self::GoTo { .. } => true,
+            Self::Design { laid, .. } => {
+                laid.at.is_finite() && laid.turn_deg.is_finite() && laid.scale.is_finite()
+            }
         }
     }
 }

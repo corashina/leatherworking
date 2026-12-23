@@ -422,7 +422,11 @@ pub fn move_camera(
         // A line or an edge can be longer than the picture. The keys move the leather below the tool.
         let moves = matches!(
             step.target,
-            Target::Paths(_) | Target::Edge(_) | Target::Area { .. } | Target::PressArea { .. }
+            Target::Paths(_)
+                | Target::Edge(_)
+                | Target::Area { .. }
+                | Target::Ground { .. }
+                | Target::PressArea { .. }
         );
         if active && moves && wants.way != Vec2::ZERO && !wants.turns {
             let slow = Keys { zoom: 0.0, ..wants };

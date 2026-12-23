@@ -10,6 +10,7 @@ use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, 
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
+use crate::designs::{self, DesignPictures};
 use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
 use crate::pictures::{Pictures, read_png};
@@ -93,6 +94,7 @@ impl Plugin for ViewsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scores>()
             .init_resource::<Pictures>()
+            .init_resource::<DesignPictures>()
             .insert_resource(tool_book())
             .add_systems(Startup, add_book_pictures)
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
@@ -280,6 +282,7 @@ fn show_step(
     bench: Option<Res<Bench>>,
     trade: Trade,
     save: Res<Save>,
+    pictures: Option<Res<DesignPictures>>,
     mut outputs: MessageReader<CraftOutput>,
     mut view: ResMut<StepView>,
     mut note: Local<Option<String>>,
@@ -298,7 +301,7 @@ fn show_step(
         return;
     };
     if bench.is_changed() || new_note {
-        let mut new = step_view(&bench.0, note.clone());
+        let mut new = step_view(&bench.0, note.clone(), pictures.as_deref());
         trade.name_step(&save.0, &bench.0, &mut new);
         // The customer selected the letters of an order.
         if trade.order_letters(&save.0, bench.0.item(), trade.mode()).is_some() {
@@ -309,7 +312,7 @@ fn show_step(
 }
 
 /// Empty when the item is finished.
-fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
+fn step_view(work: &ItemWork, note: Option<String>, pictures: Option<&DesignPictures>) -> StepView {
     let Some(step) = work.step() else { return default() };
     let (data, job) = (catalog(), work.job());
     let tool = work.tool().and_then(|id| data.tool(id));
@@ -334,6 +337,7 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         letters: work.can_change_letters().then(|| work.initials().into()),
         tenths: (work.progress() * 10.0) as u8,
         colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
+        designs: designs::choice(work, pictures),
     }
 }
 
@@ -354,7 +358,9 @@ fn color_choice(work: &ItemWork, what: ColorUse) -> ColorChoice {
 
 /// What the player does now. `mouse_help` has more details.
 fn task(work: &ItemWork) -> &'static str {
-    if work.can_go_next() {
+    // The player can still move a design that is selected.
+    let has_design = matches!(work.target(), Target::Design { .. });
+    if work.can_go_next() && !has_design {
         return "This step is complete. Press Next step.";
     }
     match work.target() {
@@ -367,6 +373,10 @@ fn task(work: &ItemWork) -> &'static str {
             "Hold the left button at the ring or a hole, pull away from the line, then release it."
         }
         Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
+        // The line of the part tells it.
+        Target::Design { laid: None, .. } => "",
+        Target::Design { .. } => "Press Next step when the design is in its place.",
+        Target::Ground { .. } => "Hold the left button and rub all of the ground.",
         Target::PressArea { .. } => "Hold the left button and press on all of the area.",
         Target::Press { .. } => "Hold the left button on the line and move slowly along it.",
     }
@@ -387,6 +397,9 @@ fn mouse_help(target: &Target) -> &'static str {
             "Mouse: hold the left button on the line and follow it. Start at any place, and go in \
              the direction that you like. You can stop and go on at a different place."
         }
+        Target::Design { .. } => {
+            "Mouse: drag the design to its place. The wheel turns it while you drag."
+        }
         Target::Hits(_) => {
             "Mouse: hold the left button at a mark for half a second, then release it. The ring \
              shows a good next place. A longer hold is a harder hit. Q and E turn the tool."
@@ -397,6 +410,9 @@ fn mouse_help(target: &Target) -> &'static str {
         }
         Target::Edge(_) | Target::Area { .. } => {
             "Mouse: hold the left button and rub, until all of it is done."
+        }
+        Target::Ground { .. } => {
+            "Mouse: hold the left button and move over the ground, beside the picture."
         }
         Target::PressArea { .. } => "Mouse: hold the left button and press on all of the area.",
         Target::Press { .. } => {

@@ -1,7 +1,7 @@
 //! Some steps have more than one part, for example "put glue" and then "press". Each part has its
 //! own tool, its own target and its own record. All other steps have one part.
 
-use leather_data::{Step, StepKind};
+use leather_data::{Step, StepKind, design};
 
 /// What the player does in one part of a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,16 @@ pub enum Work {
     Flatten,
     /// Bend the edge out along the boot last.
     BendOut,
+    /// Select a design and its place.
+    Design,
+    /// Cut the lines of the design.
+    CutLines,
+    /// Press down the leather beside the cut lines.
+    PressLines,
+    /// Press down the ground around the picture.
+    Ground,
+    /// Hit the stamp of a pattern many times.
+    Pattern,
 }
 
 /// The current part of a step, for the screen.
@@ -54,6 +64,11 @@ impl Part {
             Work::Last => "Pull the edge over the last. Start at the centre.",
             Work::Flatten => "Hit the glued edge flat below the last.",
             Work::BendOut => "Bend the lower edge out. Press it flat.",
+            Work::Design => "Select a design. Drag it to its place.",
+            Work::CutLines => "Cut each line of the design with one steady pull.",
+            Work::PressLines => "Press down the outer side of each cut.",
+            Work::Ground => "Press down the ground. Stay beside the picture.",
+            Work::Pattern => "Hit the stamp on each mark. Keep the rows straight.",
         })
     }
 }
@@ -81,6 +96,15 @@ pub fn parts(step: &'static Step) -> Vec<Part> {
         .into_iter()
         .filter(|(_, tool)| tool.is_some())
         .collect(),
+        StepKind::Decorate => vec![
+            (Work::Design, None),
+            (Work::Wet, tool("water_sponge")),
+            (Work::CutLines, Some(design::SWIVEL_KNIFE)),
+            (Work::PressLines, Some(design::BEVELER)),
+            (Work::Ground, Some(design::BACKGROUND)),
+            // The design gives the stamp. See `ItemWork::part`.
+            (Work::Pattern, None),
+        ],
         _ => vec![(Work::Full, step.tools.first().map(String::as_str))],
     };
     let count = list.len();

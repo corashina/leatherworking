@@ -5,9 +5,9 @@
 use leather_core::{
     Point, angle_along, distance_to_path, path_length, point_along, polygon_contains,
 };
-use leather_data::{ColorUse, shape::bounds};
+use leather_data::{ColorUse, DESIGNS, find_design, shape::bounds};
 
-use crate::{Change, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
+use crate::{Change, GROUND_REACH_MM, Gesture, HitTarget, ItemWork, Target, surface_reach_mm};
 
 /// How exact the player is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,11 +26,15 @@ impl Player {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
     pub colors: Vec<(ColorUse, String)>,
+    /// The id of a design. `None`: the first design that is not too large.
+    pub design: Option<String>,
 }
 
 impl Style {
-    /// Reads `dye=black+thread=red`. The uses are `dye`, `thread`, `edge` and `metal`.
+    /// Reads `dye=black+thread=red+design=star`. The uses are `dye`, `thread`, `edge` and `metal`.
     pub fn parse(text: &str) -> Option<Self> {
+        let is_design = |word: &&str| word.starts_with("design=");
+        let design = text.split('+').find(is_design).map(|word| word["design=".len()..].into());
         let read = |word: &str| {
             let (what, id) = word.split_once('=')?;
             let what = match what {
@@ -42,12 +46,17 @@ impl Style {
             };
             Some((what, id.to_string()))
         };
-        let words = text.split('+').filter(|word| !word.is_empty());
-        Some(Self { colors: words.map(read).collect::<Option<_>>()? })
+        let words = text.split('+').filter(|word| !word.is_empty() && !is_design(word));
+        Some(Self { colors: words.map(read).collect::<Option<_>>()?, design })
     }
 
     /// Selects what is possible in the current step. Call it at the start of each step.
     pub fn select(&self, work: &mut ItemWork) {
+        if let (Target::Design { space, .. }, Some(id)) = (work.target(), &self.design) {
+            let laid = find_design(id).expect("the design exists").first_place(&space);
+            let design = Gesture::Design { id: id.clone(), laid };
+            work.apply(design).expect("the design is not too large");
+        }
         for (what, id) in &self.colors {
             if work.open_color() == Some(*what) {
                 let color = Gesture::Color { what: *what, id: id.clone() };
@@ -71,6 +80,12 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
                 let (at, turned) = placed.map_or((aside, false), |p| (p.at, p.turned));
                 out.push(Gesture::Place { piece, at, turn_deg: if turned { 90.0 } else { 0.0 } });
             }
+        }
+        Target::Design { space, laid, .. } => {
+            let design = DESIGNS.iter().find(|design| design.fits(&space));
+            let first = design.map(|d| (d.id.to_string(), d.first_place(&space)));
+            let laid = laid.or(first).into_iter();
+            out.extend(laid.map(|(id, laid)| Gesture::Design { id, laid }));
         }
         Target::Paths(paths) => {
             for path in paths.iter().filter(|p| p.piece == active) {
@@ -105,6 +120,21 @@ pub fn gestures(work: &ItemWork, player: &Player) -> Vec<Gesture> {
         }
         Target::Area { outline, .. } => {
             out.extend(strokes(&outline).map(|at| Gesture::Cover { at, pressure: 0.8 }));
+            out.push(Gesture::Lift);
+        }
+        Target::Ground { ground, .. } => {
+            // Close rows, because the ground is narrow in some places.
+            let (low, high) = bounds(&ground.outline);
+            let (across, down) = (0.8 * GROUND_REACH_MM, 0.5 * GROUND_REACH_MM);
+            let count = |from: f32, to: f32, step: f32| ((to - from) / step).ceil() as usize;
+            for j in 0..=count(low.y, high.y, down) {
+                for i in 0..=count(low.x, high.x, across) {
+                    let at = Point { x: low.x + i as f32 * across, y: low.y + j as f32 * down };
+                    if ground.contains(at) {
+                        out.push(Gesture::Cover { at, pressure: 0.8 });
+                    }
+                }
+            }
             out.push(Gesture::Lift);
         }
         Target::PressArea { outline, .. } => {
@@ -164,7 +194,7 @@ pub fn play_step(work: &mut ItemWork, player: &Player) {
             work.apply(gesture).expect("the target accepts its gesture");
         }
     }
-    panic!("no progress: {:?} at {}", work.step(), work.progress());
+    panic!("no progress: {:?} {:?} at {}", work.step(), work.part(), work.progress());
 }
 
 /// Works until the item is complete. Gives the last change.

@@ -53,6 +53,7 @@ pub fn progress(plan: &Plan, log: &StepLog) -> f32 {
     let part = |done: usize, all: usize| if all == 0 { 1.0 } else { done as f32 / all as f32 };
     let part = match plan {
         Plan::Place(pieces) => part(log.places.len(), pieces.len()),
+        Plan::Design { .. } => part(log.places.len(), 1),
         Plan::Follow(paths) => {
             let (mut all, mut done, mut complete) = (0.0, 0.0, true);
             for (i, path) in paths.iter().enumerate() {
@@ -101,6 +102,7 @@ pub fn open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
             (0..paths.len()).find(open).map(|i| paths[i].piece.clone())
         }
         Plan::Hit { hits, .. } => first_open(log, hits.len()).map(|n| hits[n].piece.clone()),
+        Plan::Design { piece, .. } => log.places.is_empty().then(|| piece.clone()),
         Plan::Pull(_) => {
             first_open(log, plan.count()).and_then(|n| plan.piece_of(n)).map(str::to_string)
         }
@@ -114,7 +116,7 @@ pub fn open_piece(plan: &Plan, log: &StepLog) -> Option<String> {
 /// The piece that the player worked on last.
 fn worked_piece<'a>(plan: &'a Plan, log: &StepLog) -> Option<&'a str> {
     match plan {
-        Plan::Place(_) => None,
+        Plan::Place(_) | Plan::Design { .. } => None,
         Plan::Follow(paths) => Some(&paths.get(log.paths.last()?.path)?.piece),
         Plan::Hit { .. } | Plan::Pull(_) => plan.piece_of(log.targets().next_back()?),
         Plan::Cover { targets, .. } => Some(&targets.get(log.covers.last()?.target)?.piece),
@@ -123,7 +125,7 @@ fn worked_piece<'a>(plan: &'a Plan, log: &StepLog) -> Option<&'a str> {
 
 fn has_open(plan: &Plan, log: &StepLog, piece: &str) -> bool {
     match plan {
-        Plan::Place(_) => false,
+        Plan::Place(_) | Plan::Design { .. } => false,
         Plan::Follow(paths) => {
             (0..paths.len()).any(|i| paths[i].piece == piece && !is_line_done(&log.paths, paths, i))
         }
@@ -141,6 +143,7 @@ fn has_open(plan: &Plan, log: &StepLog, piece: &str) -> bool {
 pub fn last_piece(plan: &Plan) -> Option<String> {
     match plan {
         Plan::Place(pieces) => pieces.last().cloned(),
+        Plan::Design { piece, .. } => Some(piece.clone()),
         Plan::Follow(paths) => paths.last().map(|p| p.piece.clone()),
         Plan::Hit { hits, .. } => hits.last().map(|h| h.piece.clone()),
         Plan::Pull(rows) => rows.last().map(|r| r.piece.clone()),
@@ -152,7 +155,7 @@ pub fn last_piece(plan: &Plan) -> Option<String> {
 pub fn remove_last_piece(plan: &Plan, log: &mut StepLog) {
     log.places.pop();
     match plan {
-        Plan::Place(_) => {}
+        Plan::Place(_) | Plan::Design { .. } => {}
         Plan::Follow(paths) => {
             if let Some(piece) = log.paths.last().map(|l| paths[l.path].piece.clone()) {
                 log.paths.retain(|l| paths[l.path].piece != piece);
