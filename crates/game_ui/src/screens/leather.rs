@@ -166,13 +166,15 @@ fn measures(
     scroll_column(p, theme, &format!("measures {key}"), 12.0, |p| {
         if let Some(leather) = leather {
             let about = &leather.about;
+            // If leather is missing, the lines at the bottom have the amount and the button.
+            let plans = v.catalog.to_buy.as_ref().is_some_and(|buy| buy.needs_leather);
+            if let Some(amount) = v.catalog.amount.as_ref().filter(|_| !plans) {
+                fact(p, theme, "Leather for this item", amount);
+                button(p, theme, ButtonLook::Normal, "Cutting list").insert(Do::Go(Place::Plan));
+            }
             firmness(p, theme, about.firmness);
             if let Some(range) = about.thickness_mm {
                 thickness(p, theme, range, item.and_then(|item| item.outer_mm));
-            }
-            if let Some(amount) = &v.catalog.amount {
-                fact(p, theme, "Leather for this item", amount);
-                button(p, theme, ButtonLook::Normal, "Cutting list").insert(Do::Go(Place::Plan));
             }
             for (title, text) in [("Letters and pictures", &about.letters), ("Edges", &about.edges)]
             {
@@ -501,7 +503,12 @@ fn start(
     let wrong = leather.and_then(|leather| refusal(item, leather));
     // The player cannot buy a way around a leather that is not suitable.
     let to_buy = v.catalog.to_buy.as_ref().filter(|_| check.is_err() && wrong.is_none());
-    let line = to_buy.map(|buy| buy.text.clone()).or(wrong.cloned()).or(line);
+    // The plan tells the tools and the price.
+    let amount = v.catalog.amount.as_ref().map(|amount| format!("You need {amount}."));
+    let line = to_buy
+        .map(|buy| amount.filter(|_| buy.needs_leather).unwrap_or_else(|| buy.text.clone()))
+        .or(wrong.cloned())
+        .or(line);
     p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
         if let Some(line) = line {
             p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.mark, line));
@@ -521,7 +528,7 @@ fn start(
                 }
             }
             let label = match to_buy {
-                Some(buy) if buy.needs_leather => "Plan the leather".into(),
+                Some(buy) if buy.needs_leather => "Plan leather".into(),
                 Some(buy) => format!("Buy for {} coins", buy.price),
                 None if continues => "Continue work".into(),
                 None => "Start work".into(),

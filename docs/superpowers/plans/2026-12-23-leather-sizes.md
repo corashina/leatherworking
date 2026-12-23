@@ -4,7 +4,7 @@ Goal: the player learns how much leather an item needs in real life.
 
 ## In the game
 
-1. The leather screen shows the amount of leather. Its buttons "Plan the leather" and "Cutting list" open the page `Place::Plan`.
+1. The leather screen shows the amount of leather. Its buttons "Plan leather" and "Cutting list" open the page `Place::Plan`.
 2. The page shows the cutting list: each piece with its size and its area.
 3. It adds the waste and gives the leather to buy.
 4. The player selects a sheet from the sizes of the shop. The page does not tell the answer first.
