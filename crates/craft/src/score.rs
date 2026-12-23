@@ -1,11 +1,10 @@
-//! Scores, 0..=100. The rules of stage 0 stay: a mean line error of 3 mm, a mean hole error of 2 mm
+//! Scores, 0..=100. A mean line error of 2.5 mm, a mean hole error of 2 mm
 //! or a mean tension difference of 0.5 gives 0.
 
 use std::f32::consts::{FRAC_PI_4, PI};
 
 use leather_core::{
-    FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, MAX_CUT_ERROR_MM, Point, TENSION_ERROR_FOR_0,
-    distance_to_path,
+    FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, Point, TENSION_ERROR_FOR_0, distance_to_path,
 };
 use leather_data::shape::bounds;
 use leather_data::{Job, StepKind};
@@ -15,6 +14,10 @@ use crate::hide::Hide;
 use crate::log::{HitMark, PathLog, PlaceLog, StepLog};
 use crate::plan::{HitTool, Plan};
 use crate::target::{HitTarget, PathTarget};
+
+/// A mean line error of this size gives 0. The tool never goes so far away, see
+/// `MAX_LINE_ERROR_MM`. So a clean cut at the wrong place still has some value.
+pub const LINE_ERROR_FOR_0_MM: f32 = 2.5;
 
 /// The score of each part, 0..=100. `None` when the item does not use the part.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +77,7 @@ pub fn step_score(job: &Job<'static>, hide: Option<&Hide>, plan: &Plan, log: &St
     let score = match plan {
         Plan::Place(_) => Some(layout(job, hide, &log.places)),
         Plan::Follow(paths) => mean(log.paths.iter().flat_map(|l| line_errors(&paths[l.path], l)))
-            .map(|error| 100.0 * (1.0 - error / MAX_CUT_ERROR_MM)),
+            .map(|error| 100.0 * (1.0 - error / LINE_ERROR_FOR_0_MM)),
         Plan::Hit { hits, tool, .. } => {
             let made = log.targets().zip(&log.hits.0);
             mean(made.map(|(n, hit)| hit_score(*tool, &hits[n], hit)))

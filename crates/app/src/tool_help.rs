@@ -6,10 +6,9 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use craft::{Gesture, ItemWork, Target};
+use craft::{Gesture, ItemWork, LINE_ERROR_FOR_0_MM, Target};
 use leather_core::{
-    FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, MAX_CUT_ERROR_MM, Point, TENSION_ERROR_FOR_0,
-    nearest_on_path,
+    FULL_PUNCH_FORCE, HOLE_ERROR_FOR_0_MM, Point, TENSION_ERROR_FOR_0, nearest_on_path,
 };
 use leather_data::StepKind;
 use shop::{Catalog, Mode, Shop, ToolLevel, help_factor};
@@ -89,7 +88,7 @@ pub fn assist(work: &ItemWork, gesture: Gesture, points: f32) -> Gesture {
     let mut help = Help(points);
     match gesture {
         Gesture::Follow { at } => {
-            Gesture::Follow { at: help.toward_path(at, work, MAX_CUT_ERROR_MM) }
+            Gesture::Follow { at: help.toward_path(at, work, LINE_ERROR_FOR_0_MM) }
         }
         Gesture::Hit { at, angle_rad, force } => {
             let Some(target) = work.next_hit() else {

@@ -933,9 +933,57 @@ fn a_fast_cut_stays_on_the_line() {
         g.point(point_along(&line, mm as f32));
         g.frames(1);
     }
+    g.release();
+    g.frames(1);
     let cut = &g.work().piece_view(&piece).cut_so_far[0];
     assert!(path_length(cut) > 61.0, "{cut:?}");
     assert!(cut.iter().all(|p| distance_to_path(*p, &line) < 0.1));
+}
+
+#[test]
+fn the_knife_moves_smoothly_when_the_mouse_jumps() {
+    let mut g = Game::cut();
+    let line = g.line();
+    let mut far = 20.0;
+    g.point(point_along(&line, far));
+    g.press();
+    g.frames(10);
+    let mut places = vec![g.pose().at];
+    // A slow mouse gives a place only in each third frame.
+    for frame in 0..60 {
+        if frame % 3 == 0 {
+            far += 2.0;
+            g.point(point_along(&line, far));
+        }
+        g.frames(1);
+        places.push(g.pose().at);
+    }
+    let moves: Vec<f32> = places.windows(2).map(|p| p[0].distance(p[1])).collect();
+    // The mean movement is 0.67 mm in each frame.
+    assert!(moves[20..].iter().all(|mm| (0.3..1.1).contains(mm)), "{moves:?}");
+    g.release();
+    g.frames(30);
+    assert!(g.pose().at.distance(point_along(&line, far)) < 0.1);
+}
+
+#[test]
+fn a_trembling_hand_cuts_a_clean_line() {
+    let mut g = Game::cut();
+    let line = g.line();
+    let piece = g.work().active_piece().unwrap().to_string();
+    g.point(point_along(&line, 20.0));
+    g.press();
+    for i in 0..60 {
+        let p = point_along(&line, 20.0 + i as f32 * 0.8);
+        let side = if i % 2 == 0 { 0.8 } else { -0.8 };
+        g.point(shifted(p, side, side));
+        g.frames(1);
+    }
+    g.release();
+    g.frames(1);
+    let cut = g.work().piece_view(&piece).cut_so_far[0].clone();
+    let away = |p: &Point| distance_to_path(*p, &line);
+    assert!(path_length(&cut) > 40.0 && cut.iter().skip(3).all(|p| away(p) < 0.35), "{cut:?}");
 }
 
 #[test]
@@ -982,7 +1030,8 @@ fn the_knife_points_in_the_direction_of_the_cut() {
         g.press();
         g.frames(1);
         g.point(part[1]);
-        g.frames(1);
+        // The tool comes to the mouse without a jump.
+        g.frames(60);
         let wanted = angle_along(&line, 30.0) + turn;
         assert!((g.pose().angle_rad - wanted).cos() > 0.99, "{} {wanted}", g.pose().angle_rad);
         assert!(g.pose().at.distance(part[1]) < 0.1);
@@ -1013,15 +1062,17 @@ fn loss_of_focus_stops_the_cut_and_hides_the_tool() {
     g.point(line[0]);
     g.press();
     g.point(point_along(&line, 10.0));
-    g.frames(1);
+    g.frames(60);
     assert!(g.pose().visible && g.pose().effort > 0.0);
-    let count = g.actions().len();
     g.lose_focus();
     g.point(point_along(&line, 20.0));
     g.frames(3);
     assert!(!g.pose().visible);
     assert_eq!(g.pose().effort, 0.0);
-    assert_eq!(g.actions().len(), count);
+    // The tool stops where the mouse was before.
+    let count = g.actions().len();
+    let Some(Gesture::Follow { at }) = g.actions().pop() else { panic!() };
+    assert!(at.distance(point_along(&line, 10.0)) < 0.1);
     assert_eq!(g.sent().last(), Some(&Gesture::Lift));
     // The player comes back with a new press.
     g.release();

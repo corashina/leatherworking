@@ -208,7 +208,7 @@ fn the_player_can_finish_the_lines_and_the_rows() {
 
 #[test]
 fn bad_lines_cannot_be_finished() {
-    let mut work = with(ITEM, "sun");
+    let mut work = with(ITEM, "mountains");
     play_to(&mut work, Work::CutLines);
     for gesture in gestures(&work, &Player { error_mm: 2.0, ..Player::PERFECT }) {
         assert!(!work.can_finish_row());

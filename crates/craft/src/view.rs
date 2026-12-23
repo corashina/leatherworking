@@ -2,6 +2,7 @@ use leather_core::{Hole, Point, polygon_contains};
 use leather_data::{Action, Edge, EdgeSpan, Job, Piece, Seam, Step, StepKind, StitchKind};
 
 use crate::carve::{Carving, GROUND_REACH_MM};
+use crate::corner::join_corners;
 use crate::log::{HitMark, State, StepLog};
 use crate::parts::{Work, parts};
 use crate::plan::{Plan, PullOn};
@@ -163,7 +164,7 @@ impl ItemWork {
                                 && all > 0
                                 && logs.iter().all(|l| l.is_done(&paths[l.path]));
                             if view.cut_free {
-                                view.outline = view.cut_so_far[..strokes].concat();
+                                view.outline = join_corners(&view.cut_so_far[..strokes]);
                             }
                         }
                         Action::Skive { to_mm, .. } => {

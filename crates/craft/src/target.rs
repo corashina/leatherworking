@@ -38,6 +38,9 @@ pub struct PathTarget {
     /// The first point is also the last point when the path is closed.
     pub path: Vec<Point>,
     pub closed: bool,
+    /// The largest error to the right and to the left, at equal steps along the path. Empty: other
+    /// lines are not important.
+    pub(crate) space: Vec<[f32; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,8 +62,8 @@ pub struct OpenPlace {
 }
 
 impl PathTarget {
-    pub(crate) fn new(piece: &str, path: Vec<Point>) -> Self {
+    pub fn new(piece: &str, path: Vec<Point>) -> Self {
         let closed = path.len() > 2 && path[0].distance(path[path.len() - 1]) < 0.01;
-        Self { piece: piece.into(), path, closed }
+        Self { piece: piece.into(), path, closed, space: Vec::new() }
     }
 }

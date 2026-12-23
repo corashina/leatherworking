@@ -8,7 +8,7 @@ use leather_data::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::follow::{LineChoice, Stroke, advance};
+use crate::follow::{LineChoice, Stroke, advance, smooth_old};
 use crate::gesture::{Change, Gesture, Refused};
 use crate::hide::Hide;
 use crate::log::*;
@@ -44,6 +44,9 @@ pub struct ItemWork {
     /// The sheet of the player. `None`: a new sheet that is just large enough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) hide: Option<Hide>,
+    /// False in a save from before the tools became steady. `from_text` corrects such a save.
+    #[serde(default)]
+    steady: bool,
     /// One record for each step until the current step. A step with parts has one for each part.
     pub(crate) log: Vec<StepLog>,
     /// The ids of the colours that the player selected.
@@ -104,6 +107,7 @@ impl ItemWork {
             leather,
             initials,
             hide: None,
+            steady: true,
             log,
             colors: BTreeMap::new(),
             hand: Hand::default(),
@@ -825,7 +829,26 @@ impl ItemWork {
         Self::start(&work.item, &work.leather, &work.initials)?;
         work.add_new_steps();
         work.check().map_err(|e| damaged(&e))?;
+        if !work.steady {
+            work.smooth_old_lines();
+            work.steady = true;
+        }
         Ok(work)
+    }
+}
+
+impl ItemWork {
+    /// See `smooth_old`.
+    fn smooth_old_lines(&mut self) {
+        let units: Vec<_> = units(&self.job()).collect();
+        for (i, (step, part)) in units.into_iter().enumerate().take(self.log.len()) {
+            if self.log[i].paths.is_empty() {
+                continue;
+            }
+            if let Plan::Follow(paths) = &*self.plan_of(step, part) {
+                smooth_old(&mut self.log[i].paths, paths);
+            }
+        }
     }
 }
 
