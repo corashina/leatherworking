@@ -6,9 +6,7 @@ use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused,
 use game_audio::Volumes;
 use game_ui::Settings;
 use game_ui::view::*;
-use leather_data::{
-    Color, ColorUse, Edge, Fact, Leather, Stamp, StepKind, Tan, ToolGroup, catalog,
-};
+use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
@@ -308,9 +306,6 @@ fn show_step(
     }
 }
 
-/// The first step of each item has no tool that shows what to do.
-const FIRST_LINE: &str = "Click in each outline to put the patterns on the leather.";
-
 /// Empty when the item is finished.
 fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let Some(step) = work.step() else { return default() };
@@ -318,8 +313,6 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
     let tool = work.tool().and_then(|id| data.tool(id));
     let part = || work.part()?.text().map(String::from);
     // The player sees immediately why there is no button for the next step.
-    let is_new = step.action.kind() == StepKind::ChooseLeather && work.placed().is_empty();
-    let first_line = || is_new.then(|| FIRST_LINE.into());
     let off_sheet = || (!work.off_sheet().is_empty()).then(|| OFF_SHEET.into());
     let steps = work.own_steps();
     StepView {
@@ -335,7 +328,7 @@ fn step_view(work: &ItemWork, note: Option<String>) -> StepView {
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
-        note: note.or_else(off_sheet).or_else(part).or_else(first_line),
+        note: note.or_else(off_sheet).or_else(part),
         letters: work.can_change_letters().then(|| work.initials().into()),
         tenths: (work.progress() * 10.0) as u8,
         colors: work.open_color().map(|what| color_choice(work, what)).unwrap_or_default(),
@@ -363,11 +356,13 @@ fn task(work: &ItemWork) -> &'static str {
         return "This step is complete. Press Next step.";
     }
     match work.target() {
-        Target::Layout { .. } => "Drag each pattern onto the leather. R turns it.",
-        Target::Paths(_) => "Hold the left button at the ring and follow the line.",
+        Target::Layout { .. } => "Click in each outline to put the patterns on the leather.",
+        Target::Paths(_) => {
+            "Hold the left button at the ring. Follow the line in the direction of the arrow."
+        }
         Target::Hits(_) => "Hold the left button at the ring for half a second, then release it.",
         Target::Stitches { .. } | Target::Pulls { .. } => {
-            "Hold the left button at the ring, pull away from the line, then release it."
+            "Hold the left button at the ring, pull in the direction of the arrow, then release it."
         }
         Target::Edge(_) | Target::Area { .. } => "Hold the left button and rub all of it.",
         Target::PressArea { .. } => "Hold the left button and press on all of the area.",
