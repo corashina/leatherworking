@@ -1,4 +1,4 @@
-//! How much leather an item needs in real life: its pieces, the waste and the smallest sheet.
+//! How much leather an item needs in real life: its pieces and the waste.
 
 use leather_core::Point;
 
@@ -39,8 +39,6 @@ pub struct Amount {
     /// The largest piece is first.
     pub cuttings: Vec<Cutting>,
     pub extras: Vec<Extra>,
-    /// The smallest rectangle that we found for all pieces of the selected leather.
-    pub sheet_mm: [f32; 2],
 }
 
 impl Amount {
@@ -97,8 +95,7 @@ impl Job<'_> {
             extras.push(Extra { name: piece.name.clone(), leather, area_mm2, thickness_mm });
         }
         cuttings.sort_by(|a, b| b.area_mm2.total_cmp(&a.area_mm2));
-        let sheet = self.sheet();
-        Amount { cuttings, extras, sheet_mm: [sheet.width_mm, sheet.height_mm] }
+        Amount { cuttings, extras }
     }
 }
 
@@ -152,8 +149,9 @@ mod tests {
             for suits in &item.leathers {
                 let at = format!("{} in {}", item.id, suits.leather);
                 let amount = amount(&item.id, &suits.leather);
-                let [w, h] = amount.sheet_mm;
-                assert!(amount.pieces_mm2() <= w * h + 1.0, "{at}");
+                let sheet = catalog().job(&item.id, &suits.leather).unwrap().sheet();
+                let sheet_mm2 = sheet.width_mm * sheet.height_mm;
+                assert!(amount.pieces_mm2() <= sheet_mm2 + 1.0, "{at}");
                 let (low, high) = amount.thickness_mm();
                 assert!(low > 0.0 && low <= high && high < 7.0, "{at}: {low} {high}");
                 for cut in &amount.cuttings {

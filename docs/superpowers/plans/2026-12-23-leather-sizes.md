@@ -18,7 +18,7 @@ The setting "Sizes" selects centimetres or inches. Centimetres are the default.
 
 | File | Work |
 |---|---|
-| `leather_data/src/amount.rs` | `Job::amount()`: pieces, areas, waste, thickness, smallest sheet |
+| `leather_data/src/amount.rs` | `Job::amount()`: pieces, areas, waste, thickness |
 | `game_ui/src/units.rs` | Writes lengths, areas and thicknesses in the units of the player |
 | `game_ui/src/amount.rs` | Data for the screens |
 | `game_ui/src/screens/plan.rs` | The page |

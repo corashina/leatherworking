@@ -320,6 +320,7 @@ fn own_sheet(
 }
 
 /// One line for the choice of a leather, for example `4.2 dm² in 4 pieces, 1.2 mm thick`.
+#[allow(dead_code, reason = "the screen that selects the leather will show it")]
 pub fn line(item: &str, leather: &str, units: Units) -> Option<String> {
     let amount = data().job(item, leather).ok()?.amount();
     let count = amount.count();
@@ -510,7 +511,7 @@ fn fill(outline: &[Point], scale: f32, wide: usize, area: &mut [usize], value: u
             })
             .collect();
         cuts.sort_by(f32::total_cmp);
-        for pair in cuts.chunks_exact(2) {
+        for pair in cuts.as_chunks::<2>().0 {
             let cell = |x: f32| ((x * scale).round().max(0.0) as usize).min(wide);
             row[cell(pair[0])..cell(pair[1])].fill(value);
         }
