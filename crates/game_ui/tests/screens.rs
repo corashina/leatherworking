@@ -458,7 +458,7 @@ fn in_the_shop(tab: nav::ShopTab) -> App {
     let locked = Goods {
         id: "saw".into(),
         name: "Saw".into(),
-        locked: Some("Tier 2 is not open yet.".into()),
+        locked: Some("Group 2 is not open yet.".into()),
         columns: vec!["Basic".into()],
         rows: vec![GoodsRow { offers: vec![offer("saw basic", 1, false)], ..default() }],
         ..default()

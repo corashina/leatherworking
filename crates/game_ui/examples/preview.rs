@@ -327,7 +327,7 @@ fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: 
         text: "Makes a row of holes for the thread. A better chisel keeps the holes in line."
             .into(),
         picture: picture("tools/stitching_chisel_4mm"),
-        locked: (owned == 9).then(|| "Tier 3 is not open yet.".into()),
+        locked: (owned == 9).then(|| "Group 3 is not open yet.".into()),
         stock: None,
         columns: words(&["Basic", "Good", "Master"]),
         rows: vec![GoodsRow {
