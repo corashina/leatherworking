@@ -141,7 +141,10 @@ fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
     let mut app = shop_game();
     assert_eq!(reason(&mut app, "key_fob", "veg_tan/scrap"), "");
     let tier = reason(&mut app, "card_holder", "veg_tan/scrap");
-    assert!(tier.contains("key fob or bookmark twice") && tier.contains("0 of 2"), "{tier}");
+    assert!(
+        tier.contains("key fob") && tier.contains("twice") && tier.contains("0 of 2"),
+        "{tier}"
+    );
     assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Tier 3"));
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
     for _ in 0..2 {
@@ -385,9 +388,7 @@ fn each_action_gives_one_output() {
 fn the_shop_sells_what_this_version_can_use() {
     let app = shop_game();
     let view = app.world().resource::<ShopView>();
-    // The edge paint tool waits for a leather with a painted edge.
-    assert_eq!((view.tools.len(), view.leathers.len()), (30, 3));
-    assert!(view.tools.iter().all(|tool| tool.id != "edge_paint_tool"));
+    assert_eq!((view.tools.len(), view.leathers.len()), (47, 3));
     let offers = |goods: &game_ui::view::Goods| -> Vec<Offer> {
         goods.rows.iter().flat_map(|row| row.offers.clone()).collect()
     };

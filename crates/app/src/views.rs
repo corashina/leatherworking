@@ -17,14 +17,22 @@ use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
 
 /// The items and leathers of this version.
-pub const ITEMS: [&str; 9] = [
+pub const ITEMS: [&str; 17] = [
     "key_fob",
     "bookmark",
+    "cable_wrap",
+    "luggage_tag",
     "card_holder",
     "coin_pouch",
     "glasses_case",
     "passport_cover",
+    "mate_cup_cover",
     "folding_wallet",
+    "belt",
+    "notebook_cover",
+    "watch_strap",
+    "dog_collar",
+    "knife_sheath",
     "clutch",
     "zip_wallet",
 ];

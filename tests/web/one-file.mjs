@@ -41,7 +41,9 @@ await picture("one-file-choose");
 const items = [
   ["key_fob", "pull_up"], ["bookmark", "veg_tan"], ["card_holder", "carpincho"], ["coin_pouch", "pull_up"],
   ["glasses_case", "veg_tan"], ["passport_cover", "carpincho"], ["folding_wallet", "veg_tan"],
-  ["clutch", "carpincho"], ["zip_wallet", "pull_up"],
+  ["clutch", "carpincho"], ["zip_wallet", "pull_up"], ["cable_wrap", "pull_up"], ["luggage_tag", "veg_tan"],
+  ["mate_cup_cover", "carpincho"], ["belt", "veg_tan"], ["notebook_cover", "pull_up"], ["watch_strap", "pull_up"],
+  ["dog_collar", "veg_tan"], ["knife_sheath", "veg_tan"],
 ];
 for (const [item, leather] of items) {
   await act(`start ${item} ${leather}`);

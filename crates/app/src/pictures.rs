@@ -7,7 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 
-const FILES: [(&str, &[u8]); 12] = [
+const FILES: [(&str, &[u8]); 20] = [
     ("key_fob", include_bytes!("../pictures/key_fob.png")),
     ("card_holder", include_bytes!("../pictures/card_holder.png")),
     ("folding_wallet", include_bytes!("../pictures/folding_wallet.png")),
@@ -17,6 +17,14 @@ const FILES: [(&str, &[u8]); 12] = [
     ("passport_cover", include_bytes!("../pictures/passport_cover.png")),
     ("clutch", include_bytes!("../pictures/clutch.png")),
     ("zip_wallet", include_bytes!("../pictures/zip_wallet.png")),
+    ("luggage_tag", include_bytes!("../pictures/luggage_tag.png")),
+    ("cable_wrap", include_bytes!("../pictures/cable_wrap.png")),
+    ("notebook_cover", include_bytes!("../pictures/notebook_cover.png")),
+    ("mate_cup_cover", include_bytes!("../pictures/mate_cup_cover.png")),
+    ("belt", include_bytes!("../pictures/belt.png")),
+    ("watch_strap", include_bytes!("../pictures/watch_strap.png")),
+    ("dog_collar", include_bytes!("../pictures/dog_collar.png")),
+    ("knife_sheath", include_bytes!("../pictures/knife_sheath.png")),
     ("veg_tan", include_bytes!("../pictures/veg_tan.png")),
     ("pull_up", include_bytes!("../pictures/pull_up.png")),
     ("carpincho", include_bytes!("../pictures/carpincho.png")),
