@@ -280,7 +280,7 @@ fn the_player_selects_the_colours() {
         assert!(app.world().resource::<StepView>().colors.colors.is_empty(), "the work started");
     }
     let colors = |work: &ItemWork| ColorUse::ALL.map(|what| work.color(what));
-    assert_eq!(colors(&work(&app)), [Some("blue"), Some("red"), None, Some("copper")]);
+    assert_eq!(colors(work(&app)), [Some("blue"), Some("red"), None, Some("copper")]);
 }
 
 #[test]
