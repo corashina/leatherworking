@@ -34,6 +34,8 @@ pub struct Details {
     pub letters: Option<String>,
     /// The ids of the colours on the item.
     pub colors: BTreeMap<ColorUse, String>,
+    /// The ids of the designs on the item.
+    pub designs: Vec<String>,
 }
 
 /// A complete item. It stays in the list after the sale, but it is not on the shelf then.

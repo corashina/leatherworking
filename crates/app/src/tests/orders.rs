@@ -134,6 +134,31 @@ fn the_bench_tells_the_colour_and_the_customer_pays_for_it() {
 }
 
 #[test]
+fn the_bench_tells_the_design_and_the_customer_pays_for_it() {
+    let mut app = shop_game();
+    let wants = |order: &shop::Order| {
+        order.item == "coaster"
+            && order.leather() == Some("veg_tan")
+            && order.design().is_some_and(|design| design != "heart")
+            && !order.wishes.iter().any(|wish| matches!(wish, Wish::Grade(_)))
+    };
+    let id = find(&mut app, wants);
+    make_order(&mut app, &id);
+    act(&mut app, UiAction::Start { item: "coaster".into(), leather: "veg_tan/scrap".into() });
+    let order = save(&app).shop().chosen_order().unwrap().clone();
+    let design = order.design().unwrap().to_string();
+    let note = |app: &App| app.world().resource::<StepView>().note.clone().unwrap_or_default();
+    play(&mut app, "decorate", CAREFUL);
+    let line = format!("{} wants the ", order.customer().unwrap().name);
+    assert!(note(&app).contains(&line) && note(&app).contains(" design."), "{}", note(&app));
+    act(&mut app, UiAction::SelectDesign(design.clone()));
+    play(&mut app, "end", CAREFUL);
+    assert_eq!(work(&app).decorations(), [design.as_str()]);
+    let offer = offer(&app).unwrap();
+    assert!(offer.wishes.iter().any(|w| w.text.ends_with(" design") && w.met == Some(true)));
+}
+
+#[test]
 fn practice_does_not_use_the_order() {
     let mut app = shop_game();
     let id = find(&mut app, key_fob_with_letters);
