@@ -290,12 +290,12 @@ fn bubble(work: &ItemWork, hand: Option<&str>) -> Bubble {
     let title = work.step().map_or_else(String::new, |step| name_of(step.action.kind()));
     let tool = work.tool().filter(|tool| hand != Some(*tool)).and_then(|id| catalog().tool(id));
     if work.can_go_next() {
-        Bubble { title, text: task(work).into(), at: Anchor::NextStep }
+        Bubble { title, text: task(work).into(), at: Anchor::NextStep, tool: None }
     } else if let Some(tool) = tool {
         let text = format!("Take this tool: {}. {}", tool.name.to_lowercase(), tool.purpose);
-        Bubble { title, text, at: Anchor::Tools }
+        Bubble { title, text, at: Anchor::Tools, tool: Some(tool.id.clone()) }
     } else {
-        Bubble { title, text: task(work).into(), at: Anchor::Work }
+        Bubble { title, text: task(work).into(), at: Anchor::Work, tool: None }
     }
 }
 

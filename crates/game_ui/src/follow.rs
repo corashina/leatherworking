@@ -29,7 +29,11 @@ pub(crate) struct HelpPlace;
 
 /// The paper with the help of the first play.
 #[derive(Component)]
-pub(crate) struct BubblePlace(pub Anchor);
+pub(crate) struct BubblePlace {
+    pub at: Anchor,
+    /// The place above a tool.
+    pub left: Option<f32>,
+}
 
 #[derive(Component)]
 pub(crate) struct NextMark;
@@ -132,9 +136,10 @@ pub(crate) fn show_next_place(
         // The help panel tells the same. With large text, there can be too little space.
         let fits = size.y + EDGE < space.height() && !screens.is_open(Panel::Help);
         let (left, top) = match fits {
-            true => bubble_at(bubble.0, place.map(|p| p.0), size, space),
+            true => bubble_at(bubble.at, place.map(|p| p.0), size, space),
             false => (-2.0 * size.x - 1000.0, 0.0),
         };
+        let left = bubble.left.filter(|_| fits).unwrap_or(left);
         if node.left != px(left) || node.top != px(top) {
             (node.left, node.top) = (px(left), px(top));
         }
@@ -197,7 +202,7 @@ fn patch(seconds: f32) -> impl Bundle {
     let place = Node {
         position_type: PositionType::Absolute,
         left: px(20),
-        bottom: px(214),
+        top: px(206),
         width: px(262),
         padding: UiRect::axes(px(24), px(20)),
         border_radius: BorderRadius::all(px(16)),
@@ -230,7 +235,6 @@ pub(crate) fn show_goals(
 }
 
 /// Shows the score for some seconds after each step.
-#[expect(clippy::too_many_arguments, reason = "the score follows the step, the place and the look")]
 pub(crate) fn show_score(
     mut commands: Commands,
     time: Res<Time<Real>>,

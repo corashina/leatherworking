@@ -5,7 +5,7 @@ use super::*;
 use crate::action::UiAction;
 use crate::enter::{Enter, Way};
 use crate::follow::{BubblePlace, Covers, HelpPlace};
-use crate::guide::{Anchor, ToolSlot, ToolState};
+use crate::guide::{ToolSlot, ToolState};
 use crate::view::ColorChoice;
 use crate::widgets::{color_choice, list_choice, picture, rivet};
 
@@ -23,6 +23,9 @@ const HELP: f32 = 326.0;
 const ROLL: f32 = 120.0;
 const POCKETS: f32 = 80.0;
 const POCKET: f32 = 118.0;
+/// The width of the help that opens by itself, and of its arrow.
+const BUBBLE: f32 = 300.0;
+const TOOL_ARROW: f32 = 46.0;
 /// The part of a tool above the pocket, and the part in it.
 const TOOL_ABOVE: f32 = 118.0;
 const TOOL_IN: f32 = 52.0;
@@ -312,8 +315,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
     if tools.is_empty() {
         return;
     }
-    let space = (v.canvas.0.x - 2.0 * EDGE - 24.0) / tools.len() as f32;
-    let wide = space.min(POCKET);
+    let wide = pocket_width(v);
     // Large names need more height.
     let pockets = POCKETS * v.grow().min(POCKET_TEXT);
     let roll = ROLL - POCKETS + pockets;
@@ -368,6 +370,11 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
             ));
         });
     });
+}
+
+fn pocket_width(v: &Views) -> f32 {
+    let count = v.guide.tools.len().max(1);
+    ((v.canvas.0.x - 2.0 * EDGE - 24.0) / count as f32).min(POCKET)
 }
 
 /// The picture of the tool. The mouse goes through it to the leather behind.
@@ -485,23 +492,37 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
 fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let Some(bubble) = &v.guide.bubble else { return };
+    // The bubble stands above the tool to take.
+    let tools = &v.guide.tools;
+    let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
+    let above = index.map(|index| {
+        let from_middle = index as f32 - (tools.len() - 1) as f32 * 0.5;
+        let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
+        let last = (v.canvas.0.x - BUBBLE - EDGE).max(EDGE);
+        (tool, (tool - BUBBLE * 0.5).clamp(EDGE, last))
+    });
     let node = Node {
         position_type: PositionType::Absolute,
         // Not visible before `follow` knows the size.
         left: percent(200),
-        width: px(300),
+        width: px(BUBBLE),
         padding: UiRect::axes(px(20), px(16)),
         ..column(6.0)
     };
-    p.spawn((paper_sheet(node), BubblePlace(bubble.at), Pickable::IGNORE)).with_children(|p| {
+    p.spawn((
+        paper_sheet(node),
+        BubblePlace { at: bubble.at, left: above.map(|(_, left)| left) },
+        Pickable::IGNORE,
+    ))
+    .with_children(|p| {
         p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
         p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
-        if bubble.at == Anchor::Tools {
+        if let Some((tool, left)) = above {
             let node = Node {
                 position_type: PositionType::Absolute,
-                left: px(127),
+                left: px(tool - left - TOOL_ARROW * 0.5),
                 bottom: px(-52),
-                width: px(46),
+                width: px(TOOL_ARROW),
                 height: px(36),
                 ..default()
             };

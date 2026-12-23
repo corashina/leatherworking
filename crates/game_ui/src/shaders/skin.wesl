@@ -34,6 +34,9 @@ const SOCKET: u32 = 11u;
 const WOOD: u32 = 12u;
 const BARE: u32 = 13u;
 
+// The width of a patch on the path of the levels, the same as in `choose.rs`.
+const PATCH: f32 = 88.0;
+
 const PI: f32 = 3.14159265;
 const TAG_CORNER: f32 = 40.0;
 const EYELET: f32 = 28.0;
@@ -322,6 +325,10 @@ fn turn(place: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     let edge = 6.0;
     let x = select(size.x - place.x, place.x, skin.kind.y == 1u);
     let p = vec2<f32>(x, place.y - size.y * 0.5);
+    // The two patches cover the ends.
+    if length(vec2<f32>(x, size.y * 0.5 - edge - abs(p.y))) < PATCH * 0.5 {
+        return vec4<f32>(0.0);
+    }
     let r = vec2<f32>(size.x - edge, size.y * 0.5 - edge);
     let g = length(p / r);
     let d = (g - 1.0) * g / max(length(p / (r * r)), 1e-4);

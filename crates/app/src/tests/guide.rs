@@ -199,7 +199,7 @@ fn help_opens_by_itself_only_the_first_time() {
     assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);
     play_to(&mut app, "mark");
     let bubble = view(&app).bubble.clone().unwrap();
-    assert_eq!(bubble.at, Anchor::Tools);
+    assert_eq!((bubble.at, bubble.tool.as_deref()), (Anchor::Tools, Some("scratch_awl")));
     assert!(bubble.text.starts_with("Take this tool: scratch awl."), "{bubble:?}");
     take(&mut app, "scratch_awl");
     assert_eq!(view(&app).bubble.as_ref().unwrap().at, Anchor::Work);

@@ -145,6 +145,8 @@ pub struct Bubble {
     pub title: String,
     pub text: String,
     pub at: Anchor,
+    /// The tool to take. The bubble points to it.
+    pub tool: Option<Id>,
 }
 
 /// The thing that a bubble explains.

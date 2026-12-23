@@ -195,13 +195,17 @@ fn thread(p: &mut ChildSpawnerCommands, path: &Path, index: usize, sewn: bool) {
     let middle = |index| path.patch(index) + PATCH * 0.5;
     let (from, to) = (middle(index - 1), middle(index));
     let (low, high) = (from.min(to), from.max(to));
-    let (rect, skin) = if index % path.columns == 0 {
+    let (rect, skin) = if index.is_multiple_of(path.columns) {
         let right = (index / path.columns) % 2 == 1;
         let bend = PATCH * 0.5 + TURN - 4.0;
         let left = if right { low.x } else { low.x - bend };
         let rect = Rect::new(left, low.y - MARGIN, left + bend, high.y + MARGIN);
         (rect, Skin::Turn { right, sewn })
     } else {
+        // A locked patch is a hole, so the thread must not go below it.
+        let end = (to - from).normalize() * (PATCH * 0.5 - 2.0);
+        let (from, to) = (from + end, to - end);
+        let (low, high) = (from.min(to), from.max(to));
         let down = (to.y > from.y) == (to.x > from.x);
         let rect = Rect::new(low.x, low.y - MARGIN, high.x, high.y + MARGIN);
         (rect, Skin::Thread { down, sewn })

@@ -204,6 +204,7 @@ fn fill_levels(
             title: "The next hole".into(),
             text: "Put the first tooth in the last hole. Then hold the left button.".into(),
             at: Anchor::Work,
+            tool: None,
         }),
         ..default()
     };

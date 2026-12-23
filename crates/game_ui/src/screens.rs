@@ -327,6 +327,7 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
         column_gap: px(8),
         row_gap: px(6),
         padding: UiRect::horizontal(px(EDGE + 10.0)),
+        max_width: percent(100),
         flex_shrink: 0.0,
         ..default()
     };

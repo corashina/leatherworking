@@ -5,14 +5,16 @@ use craft::ecs::{Bench, CraftOutput};
 use craft::{Change, Feedback, Gesture, ItemWork, OFF_SHEET, PartScores, Refused, Target};
 use game_audio::Volumes;
 use game_ui::Settings;
+use game_ui::guide::Cutouts;
 use game_ui::view::*;
 use leather_data::{Color, ColorUse, Edge, Fact, Leather, Stamp, Tan, ToolGroup, catalog};
 use shop::ecs::{Save, ShopCatalog};
 use workshop::{ShelfModels, WantedItems};
 
+use crate::cutouts::add_cutouts;
 use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
-use crate::pictures::{Pictures, read_png};
+use crate::pictures::Pictures;
 use crate::save::{Made, read_made};
 use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
@@ -94,7 +96,7 @@ impl Plugin for ViewsPlugin {
         app.init_resource::<Scores>()
             .init_resource::<Pictures>()
             .insert_resource(tool_book())
-            .add_systems(Startup, (add_book_pictures, crate::cutouts::add_cutouts))
+            .add_systems(Startup, (add_cutouts, add_book_pictures).chain())
             .add_systems(Update, (show_catalog.run_if(not(is_open)), set_volumes))
             .add_systems(
                 Update,
@@ -141,13 +143,9 @@ fn show_catalog(
     }
 }
 
-fn add_book_pictures(
-    pictures: Res<Pictures>,
-    mut images: ResMut<Assets<Image>>,
-    mut book: ResMut<ToolBook>,
-) {
+fn add_book_pictures(pictures: Res<Pictures>, cutouts: Res<Cutouts>, mut book: ResMut<ToolBook>) {
     for page in &mut book.tools {
-        page.picture = tool_models::picture(&page.id).map(|png| images.add(read_png(png)));
+        page.picture = cutouts.tools.get(&page.id).map(|cutout| cutout.image.clone());
     }
     for page in &mut book.leathers {
         page.picture = pictures.get(&page.id);
