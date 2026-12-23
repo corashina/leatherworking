@@ -20,6 +20,8 @@ use leather_data::{Laid, StepKind, find_design};
 use super::*;
 use crate::mark::NextMark;
 
+mod clumsy;
+
 const FRAME_S: f32 = 1.0 / 64.0;
 const VIEW: Vec2 = Vec2::new(1600.0, 900.0);
 
@@ -1325,8 +1327,9 @@ fn is_free(b: &mut Game, p: Point) -> bool {
     let top = b.top_mm();
     let world = b.0.world_mut();
     let camera = world.query::<&Camera>().single(world).unwrap();
-    let at = camera.world_to_viewport(&transform, to_world(p, top)).unwrap();
-    free_space().0.contains(at)
+    // A place behind the camera has no place in the window.
+    let at = camera.world_to_viewport(&transform, to_world(p, top));
+    at.is_ok_and(|at| free_space().0.contains(at))
 }
 
 /// The next place of each step is in the part of the window without sheets.
@@ -1680,6 +1683,37 @@ fn a_new_view_of_long_work_shows_the_work_and_not_the_table() {
     let line = |i: u8| Point { x: 0.0, y: low.y + (high.y - low.y) * f32::from(i) / 20.0 };
     let seen = (0..=20).filter(|i| is_free(&mut b, line(*i))).count();
     assert!(seen >= 13, "{seen} of 21 places are in the free part");
+}
+
+/// The player follows a side of the bookmark until it goes below the sheet at the top.
+#[test]
+fn the_view_moves_when_the_line_goes_on_below_a_sheet() {
+    let mut b = Game::at("bookmark", "veg_tan", StepKind::Mark);
+    b.0.insert_resource(free_space());
+    b.key(KeyCode::Space);
+    b.settle();
+    let Target::Paths(paths) = b.work().target() else { panic!() };
+    let long = |a: &&craft::PathTarget, b: &&craft::PathTarget| {
+        path_length(&a.path).total_cmp(&path_length(&b.path))
+    };
+    let line = paths.iter().max_by(long).unwrap().path.clone();
+    let length = path_length(&line) as usize;
+    // The line can come from below the sheet. Then the player follows it in the other direction.
+    let ways = [line.clone(), line.into_iter().rev().collect::<Vec<_>>()];
+    let found = ways.into_iter().find_map(|line| {
+        let seen: Vec<bool> =
+            (0..length).map(|i| is_free(&mut b, point_along(&line, i as f32))).collect();
+        let end = (30..length - 10).find(|i| {
+            let is_straight = angle_along(&line, (i - 30) as f32) - angle_along(&line, *i as f32);
+            seen[i - 30..*i].iter().all(|seen| *seen) && !seen[*i] && is_straight.abs() < 0.01
+        })?;
+        Some((line, end))
+    });
+    let (line, end) = found.expect("a side goes below the sheet");
+    let mm = |mm: usize| point_along(&line, mm as f32);
+    b.drag(&[mm(end - 25), mm(end - 2)], 3.0);
+    b.settle();
+    assert!(is_free(&mut b, mm(end + 8)), "the player sees where the line goes");
 }
 
 /// The tool stays at the mouse, and the leather moves below it.

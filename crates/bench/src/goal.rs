@@ -19,6 +19,8 @@ pub struct Goal {
     pub target: Target,
     /// The place where the work usually goes on.
     pub next: Option<HitTarget>,
+    /// The same for an edge, a surface or a pattern: a place without work.
+    pub open_spot: Option<Point>,
     /// All places on the piece where the next hit or pull can be.
     pub open: Vec<OpenPlace>,
     /// The places on the piece that have a hit.
@@ -61,6 +63,10 @@ impl Goal {
             let old = old.filter(|o| o.view == view).and_then(|o| o.sheet.clone());
             old.unwrap_or_else(|| work.sheet())
         });
+        let open_spot = match &sheet {
+            Some(sheet) => work.open_pattern(sheet),
+            None => work.open_surface(),
+        };
         let open = work.open_places();
         let done = match &target {
             Target::Hits(hits) => {
@@ -79,6 +85,7 @@ impl Goal {
             piece: piece.id.clone(),
             target,
             next: work.next_place(),
+            open_spot,
             open,
             done,
             tool: work.tool().map(str::to_string),
@@ -86,6 +93,15 @@ impl Goal {
             outline: job.cut_outline(piece).to_vec(),
             sheet,
         })
+    }
+
+    /// The place that the view must show.
+    pub fn place(&self) -> Option<HitTarget> {
+        let spot = || {
+            let at = self.open_spot?;
+            Some(HitTarget { piece: self.piece.clone(), at, angle_rad: 0.0 })
+        };
+        self.next.clone().or_else(spot)
     }
 
     /// The open place that is nearest to `p`, the place of the tool there, and the distance.

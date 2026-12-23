@@ -1,7 +1,7 @@
 //! Where the work can go on. The player selects the place: `next_place` is only the usual one.
 
 use leather_core::{Point, angle_along, path_length, point_along};
-use leather_data::StepKind;
+use leather_data::{Sheet, StepKind};
 
 use crate::follow::{Stroke, cut_out, gaps};
 use crate::plan::{HitTool, Plan, PullOn, PullRow};
@@ -172,6 +172,39 @@ impl ItemWork {
             Plan::Follow(_) => self.next_on_line(&plan),
             Plan::Place(_) | Plan::Design { .. } | Plan::Cover { .. } => None,
         }
+    }
+
+    /// A place on the active piece that a brush, a tool or a press did not touch yet: the one that is
+    /// nearest to the last work. `None` for the other steps, and when the player can go on.
+    pub fn open_surface(&self) -> Option<Point> {
+        let plan = self.plan()?;
+        let Plan::Cover { targets, .. } = &*plan else { return None };
+        if self.can_go_next() {
+            return None;
+        }
+        let (piece, log) = (self.active_piece()?, self.current());
+        let on_piece = (0..targets.len()).filter(|i| targets[*i].piece == piece);
+        let places = on_piece.flat_map(|i| {
+            let done = plan.parts_done(log, i);
+            targets[i].samples().iter().copied().zip(done).collect::<Vec<_>>()
+        });
+        let places: Vec<(Point, f32)> = places.filter(|(_, done)| *done < 1.0).collect();
+        // All of the surface gets a coat before the next coat starts.
+        let least = places.iter().map(|(_, done)| *done).fold(1.0, f32::min);
+        let last = log.covers.last().and_then(|cover| cover.dabs.0.last()).map(|dab| dab.at);
+        let mut open = places.into_iter().filter(|(_, done)| *done <= least).map(|(at, _)| at);
+        let Some(last) = last else { return open.next() };
+        open.min_by(|a, b| a.distance(last).total_cmp(&b.distance(last)))
+    }
+
+    /// The good place of the next pattern in the layout step. The centre of the sheet is 0,0.
+    /// `sheet` is `ItemWork::sheet`. `None` for the other steps, and when all patterns are there.
+    pub fn open_pattern(&self, sheet: &Sheet) -> Option<Point> {
+        let Plan::Place(_) = &*self.plan()? else { return None };
+        let (off, places) = (self.off_sheet(), &self.current().places);
+        let lies = |id: &str| places.iter().any(|p| p.piece == id) && !off.contains(&id);
+        let next = sheet.pieces.iter().find(|p| !p.mirrored && !lies(&p.piece))?;
+        Some(Point { x: next.at.x - sheet.width_mm / 2.0, y: next.at.y - sheet.height_mm / 2.0 })
     }
 
     fn next_on_line(&self, plan: &Plan) -> Option<HitTarget> {
