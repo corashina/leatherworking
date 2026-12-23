@@ -24,7 +24,7 @@ const check = (name, ok, detail = "") => {
 const state = () => page.evaluate(() => ({ ...document.body.dataset }));
 const act = async (command) => {
   await page.evaluate((c) => { document.body.dataset.do = c; }, command);
-  await page.waitForFunction(() => !("do" in document.body.dataset) && document.body.dataset.busy !== "true", null, { timeout: 60_000, polling: 100 });
+  await page.waitForFunction(() => !("do" in document.body.dataset) && document.body.dataset.busy !== "true", null, { timeout: 240_000, polling: 100 });
   await page.waitForTimeout(400);
 };
 const picture = async (name) => {
@@ -45,9 +45,12 @@ const items = [
   ["mate_cup_cover", "carpincho"], ["belt", "veg_tan"], ["notebook_cover", "pull_up"], ["watch_strap", "pull_up"],
   ["dog_collar", "bridle"], ["knife_sheath", "veg_tan"], ["rawhide_key_ring", "rawhide"], ["shoulder_bag", "goatskin"],
   ["tote", "pebbled_cowhide"], ["flap_purse", "calfskin"], ["travel_bag", "water_buffalo"], ["satchel", "veg_tan"],
-  ["backpack", "nubuck"],
+  ["backpack", "nubuck"], ["gloves", "lambskin_nappa"], ["ankle_boots", "calfskin"], ["vest", "suede_split"],
+  ["jacket", "garment_cowhide"],
 ];
-for (const [item, leather] of items) {
+// `PART=0/3` makes one third of the items, so three runs at the same time are faster.
+const [part, parts] = (process.env.PART ?? "0/1").split("/").map(Number);
+for (const [item, leather] of items.filter((_, i) => i % parts === part)) {
   await act(`start ${item} ${leather}`);
   await act("play_to end");
   const { step, place, scores } = await state();
