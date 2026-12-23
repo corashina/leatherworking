@@ -151,7 +151,7 @@ pub(crate) fn on_activate(
         }
         start @ (Do::Start | Do::PickLevel(_)) => {
             if let Do::PickLevel(id) = start
-                && choice.item.as_ref() != Some(&id)
+                && (choice.item.as_ref() != Some(&id) || choice.check(&catalog).is_err())
             {
                 select_level(&mut choice, &catalog, &liked, id);
             }

@@ -90,7 +90,12 @@ impl Progress {
     /// `true`: help opens by itself. It does in the full first item, and later in each new kind of
     /// step.
     pub fn is_learning(&self, kind: StepKind) -> bool {
-        self.items.is_empty() || !self.learned.contains(&kind)
+        self.is_first_item() || !self.learned.contains(&kind)
+    }
+
+    /// `true`: no item is finished.
+    pub fn is_first_item(&self) -> bool {
+        self.items.is_empty()
     }
 
     /// `true`: this kind of step is new.

@@ -486,6 +486,14 @@ pub fn sheet_offer(leather: &str, size: &str, grade: Grade) -> String {
     format!("sheet/{leather}/{size}/{}", grade_id(grade))
 }
 
+/// The id for the first screen of the leather in this offer.
+pub fn bought_leather(offer: &str) -> Option<String> {
+    match read_offer_id(offer)? {
+        ShopAction::BuySheet { leather, grade, .. } => Some(leather_id(&leather, grade)),
+        _ => None,
+    }
+}
+
 fn read_offer_id(id: &str) -> Option<ShopAction> {
     match id.split('/').collect::<Vec<_>>()[..] {
         ["tool", tool, level] => {

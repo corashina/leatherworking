@@ -1,8 +1,11 @@
 //! Tool choice, step scores and levels in the full game.
 
 use craft::ecs::{HeldTool, Picked};
-use game_ui::guide::{Anchor, GuideView, LevelResult, Levels, StepResult, StepState, ToolState};
+use game_ui::guide::{
+    Anchor, GuideView, LevelResult, Levels, NextPlace, StepResult, StepState, ToolState,
+};
 use leather_core::ecs::Example;
+use leather_data::StepKind;
 
 use super::trade::{CAREFUL, make, sell, shop_game};
 use super::*;
@@ -300,8 +303,8 @@ fn one_button_buys_all_that_a_level_needs() {
     settle(&mut app);
     assert_eq!(super::trade::coins(&app), before - list.price);
     assert_eq!(to_buy(&app), None);
-    let ready = app.world().resource::<Catalog>().item("card_holder").unwrap().ready.clone();
-    assert!(!ready.is_empty());
+    let (choice, catalog) = (app.world().resource::<Choice>(), app.world().resource::<Catalog>());
+    assert!(choice.check(catalog).is_ok(), "the work can start: {choice:?}");
 
     // The third key fob opens nothing new.
     make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
@@ -318,4 +321,15 @@ fn practice_gives_no_stars() {
     assert_eq!(app.world().resource::<LevelResult>().id, None);
     go(&mut app, Place::Choose);
     assert_eq!(levels(&app).groups[0].levels[0].earned(), 0);
+}
+
+#[test]
+fn a_ring_shows_where_to_start_on_an_edge() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    let edge = work(&app).job().steps().find(|s| s.action.kind() == StepKind::FinishEdge);
+    let edge = edge.unwrap().id.clone();
+    play_to(&mut app, &edge);
+    settle(&mut app);
+    assert!(app.world().resource::<NextPlace>().0.is_some());
 }
