@@ -9,11 +9,15 @@ use std::f32::consts::TAU;
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
+use bevy::pbr::{
+    ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
+};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 use leather_core::ecs::{BenchSet, MM_TO_WORLD};
 use leather_core::{Point, polygon_contains};
@@ -55,6 +59,21 @@ impl MaterialExtension for HairExt {
 
     fn enable_shadows() -> bool {
         false
+    }
+
+    // Many strands lie on one pixel. So each one reads the shadow one time and not nine times.
+    // The strands are thin, so the eye does not see the difference.
+    fn specialize(
+        _: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        let defs = descriptor.fragment.iter_mut().flat_map(|f| &mut f.shader_defs);
+        for def in defs.filter(|def| **def == "SHADOW_FILTER_METHOD_GAUSSIAN".into()) {
+            *def = "SHADOW_FILTER_METHOD_HARDWARE_2X2".into();
+        }
+        Ok(())
     }
 }
 
