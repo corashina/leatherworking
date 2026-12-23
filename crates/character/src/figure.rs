@@ -267,7 +267,15 @@ impl Maker {
         }
         parts.push(mouth(&points, self.mouth, self.data.bone("head") as u16));
         let mut top = (vec![], vec![]);
-        for piece in BASE.iter().chain(&pieces) {
+        // From far away, the shorts below come through in single points at the edge of a leg. So they
+        // have the colour of the piece above them.
+        let mut below = BASE;
+        for low in below.iter_mut().filter(|p| p.is_below_waist()) {
+            if let Some(over) = pieces.iter().find(|p| p.is_below_waist()) {
+                low.color = over.color;
+            }
+        }
+        for piece in below.iter().chain(&pieces) {
             let (cloth, pattern) = self.cloths.entry(piece.mesh).or_insert_with(|| {
                 let cloth = Cloth::new(&self.data, piece.mesh);
                 let pattern = Pattern::new(&cloth.surface, &cloth.uvs_in_cm(), |_| true)

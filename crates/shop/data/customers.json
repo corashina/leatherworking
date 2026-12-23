@@ -51,6 +51,12 @@
     "tassel": ["I want something small and pretty for my bag."],
     "phone_sleeve": ["My phone has scratches from my keys."],
     "drawstring_pouch": ["I need a soft bag for small things."],
-    "valet_tray": ["I never know where my keys are in the evening."]
+    "valet_tray": ["I never know where my keys are in the evening."],
+    "braided_bracelet": ["I want to wear something that is made by hand."],
+    "belt_pouch": ["My pockets are too small for my tools."],
+    "dog_lead": ["My dog pulls, and the old lead hurts my hand."],
+    "tool_roll": ["My tools lie loose in a box, and I cannot find them."],
+    "apron": ["I spill something on my clothes each day."],
+    "hat": ["I work in the sun all summer."]
   }
 }

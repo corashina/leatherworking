@@ -10,6 +10,7 @@ use game_ui::view::ShopView;
 use game_ui::{Place, Screens};
 use leather_core::ecs::SceneReady;
 
+use crate::shop_views::Known;
 use crate::test_hook::Robot;
 use crate::views::Scores;
 
@@ -17,7 +18,7 @@ pub struct ProbePlugin;
 
 impl Plugin for ProbePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Last, (show_frame, show_work));
+        app.add_systems(Last, (show_frame, show_work, show_order));
     }
 }
 
@@ -47,6 +48,15 @@ fn show_work(bench: Option<Res<Bench>>, scores: Res<Scores>, mut was_open: Local
         set_body_attributes(&work_attributes(bench.as_ref().map(|b| &b.0), &scores));
     }
     *was_open = Some(open);
+}
+
+/// `data-order` is the selected order as JSON. It is empty without an order.
+fn show_order(known: Res<Known>) {
+    if known.is_changed() {
+        let order = known.0.as_ref().and_then(|shop| shop.chosen_order());
+        let text = order.and_then(|order| serde_json::to_string(order).ok());
+        set_body_attributes(&[("data-order", text.unwrap_or_default())]);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
