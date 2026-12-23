@@ -17,8 +17,11 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use leather_core::ecs::{BenchSet, MM_TO_WORLD};
 use leather_core::{Point, polygon_contains};
+use leather_data::catalog;
 
 use crate::arrange::{Drawings, PieceDrawing};
+use crate::fold::mm;
+use crate::hardware::{Fitted, What, hangs_in_fold};
 use crate::look::Hair;
 
 /// All pieces together. Large pieces get fewer and wider strands, so the cost has a limit.
@@ -28,6 +31,8 @@ const STILL_POINTS: usize = 60_000;
 
 /// A piece that is higher than this above the leather does not touch its hair.
 const NEAR_MM: f32 = 12.0;
+/// The distance of the points on the outline of a piece that is not flat.
+const OUTLINE_STEP_MM: f32 = 3.0;
 
 pub type HairMaterial = ExtendedMaterial<StandardMaterial, HairExt>;
 
@@ -99,7 +104,7 @@ impl Strand {
         let coats = coats(item);
         let most = STILL_POINTS / coats.len().max(1);
         let hair = |coat: Coat| {
-            let mesh = Mesh3d(meshes.add(hair_mesh(&coat.piece, &coat.covers, most)));
+            let mesh = Mesh3d(meshes.add(hair_mesh(&coat, most)));
             self.hair(mesh, Transform::from_isometry(coat.piece.place))
         };
         coats.into_iter().map(hair).collect()
@@ -112,12 +117,15 @@ struct Coat {
     piece: PieceDrawing,
     /// The outlines of the pieces above, in the space of this piece.
     covers: Vec<Vec<Point>>,
+    /// The centre and the radius of the rivets and the snaps, in mm.
+    parts: Vec<(Vec3, f32)>,
 }
 
 impl Coat {
     fn same_strands(&self, other: &Self) -> bool {
         let (a, b) = (&self.piece, &other.piece);
         self.covers == other.covers
+            && self.parts == other.parts
             && a.look == b.look
             && a.view.outline == b.view.outline
             && a.view.thickness_mm == b.view.thickness_mm
@@ -139,22 +147,34 @@ fn coats(drawings: &Drawings) -> Vec<Coat> {
     let pieces = drawings.pieces.iter();
     let hairy = pieces.filter(|p| p.look.hair.is_some() && up(p));
     let coat = |piece: &PieceDrawing| {
-        // Only a piece that lies on this one holds the hair down.
-        let on_it = |p: &&PieceDrawing| {
-            let change = piece.place.inverse() * p.place;
-            let flat = (change.rotation * Vec3::Y).y.abs() > 0.9;
-            flat && (1e-4..NEAR_MM * MM_TO_WORLD).contains(&change.translation.y)
-        };
-        let above = drawings.pieces.iter().filter(on_it);
-        let to_piece = |p: &PieceDrawing| {
-            let change = piece.place.inverse() * p.place;
-            let points = p.view.outline.iter().map(|at| {
-                let at = change * (Vec3::new(at.x, 0.0, -at.y) * MM_TO_WORLD) / MM_TO_WORLD;
-                Point { x: at.x, y: -at.z }
+        // The parts of the other pieces that lie on this one hold the hair down.
+        let on_it = |p: &PieceDrawing| {
+            let change = mm(piece.place).inverse() * mm(p.place);
+            let form = &p.extra.form;
+            let step = if form.is_flat() { f32::INFINITY } else { OUTLINE_STEP_MM };
+            let next = p.view.outline.iter().cycle().skip(1);
+            let points = p.view.outline.iter().zip(next).flat_map(|(a, b)| {
+                let count = (a.distance(*b) / step).ceil().max(1.0) as usize;
+                (0..count).map(move |i| a.lerp(*b, i as f32 / count as f32))
             });
-            points.collect()
+            let there = points.map(|at| {
+                Vec3::from(change * form.place(Vec3::new(at.x, 0.0, -at.y)).0.translation)
+            });
+            let near = there.filter(|at| (1e-3..NEAR_MM).contains(&at.y));
+            near.map(|at| Point { x: at.x, y: -at.z }).collect::<Vec<_>>()
         };
-        Coat { piece: piece.clone(), covers: above.map(to_piece).collect() }
+        let others = drawings.pieces.iter().filter(|p| p.id != piece.id);
+        let covers = others.map(on_it).filter(|cover| cover.len() > 2).collect();
+        let part = |part: &Fitted| match &part.what {
+            What::Hardware(id) if !hangs_in_fold(id) => {
+                let [x, _, y] = catalog().hardware(id)?.size_mm;
+                let place = mm(piece.place).inverse() * mm(part.place);
+                Some((Vec3::from(place.translation), x.max(y) / 2.0 + 0.5))
+            }
+            _ => None,
+        };
+        let parts = drawings.fitted.iter().filter_map(part).collect();
+        Coat { piece: piece.clone(), covers, parts }
     };
     hairy.map(coat).collect()
 }
@@ -187,7 +207,7 @@ fn draw_hair(
             commands.entity(*entity).insert(place);
             continue;
         }
-        let mesh = Mesh3d(meshes.add(hair_mesh(&coat.piece, &coat.covers, most)));
+        let mesh = Mesh3d(meshes.add(hair_mesh(&coat, most)));
         let entity = match old {
             Some((entity, _)) => {
                 commands.entity(*entity).insert((mesh, place));
@@ -351,7 +371,8 @@ fn curled(hair: &Hair, root: Vec2, r: [f32; 4], wet: f32, count: usize) -> Vec<V
 }
 
 /// The strands of one piece. No strand starts below one of the `covers`.
-fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) -> Mesh {
+fn hair_mesh(coat: &Coat, most_points: usize) -> Mesh {
+    let Coat { piece, covers, parts } = coat;
     let mut strands = Strands::default();
     let Some(hair) = &piece.look.hair else { return strands.build() };
     let outline = &piece.view.outline;
@@ -386,7 +407,7 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
         }
         if !form.is_flat() {
             let turn = form.place(Vec3::new(place.x, top, -place.y)).0.rotation;
-            if !grain_up(piece.place.rotation * Quat::from(turn)) {
+            if !grain_up(piece.place.rotation * turn) {
                 continue;
             }
         }
@@ -401,6 +422,9 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
             if !form.is_flat() {
                 *point = Vec3::from(form.place(*point).0.translation);
             }
+        }
+        if points.iter().any(|p| parts.iter().any(|(at, mm)| p.distance(*at) < *mm)) {
+            continue;
         }
         // A spot has an edge that is not sharp, because the strands of the two colours mix.
         let field = noise(root * 0.045, 41) * 0.7 + noise(root * 0.13, 42) * 0.3;
@@ -435,9 +459,9 @@ fn hair_mesh(piece: &PieceDrawing, covers: &[Vec<Point>], most_points: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bend::Bend;
     use crate::look::LeatherLook;
     use craft::PieceView;
-    use leather_data::catalog;
 
     fn piece(id: &str, w: f32) -> PieceDrawing {
         let p = |x, y| Point { x, y };
@@ -454,11 +478,15 @@ mod tests {
         }
     }
 
+    fn coat(piece: PieceDrawing) -> Coat {
+        Coat { piece, covers: Vec::new(), parts: Vec::new() }
+    }
+
     #[test]
     fn a_large_piece_does_not_cost_more_than_the_limit() {
         for id in ["hair_on_cowhide", "shearling"] {
-            let small = hair_mesh(&piece(id, 20.0), &[], MOST_POINTS).count_vertices();
-            let large = hair_mesh(&piece(id, 600.0), &[], MOST_POINTS).count_vertices();
+            let small = hair_mesh(&coat(piece(id, 20.0)), MOST_POINTS).count_vertices();
+            let large = hair_mesh(&coat(piece(id, 600.0)), MOST_POINTS).count_vertices();
             assert!(small > 10_000, "{small}");
             assert!((MOST_POINTS / 2..=MOST_POINTS).contains(&large), "{large}");
         }
@@ -470,10 +498,33 @@ mod tests {
         let mut high = PieceDrawing { id: "high".into(), ..low.clone() };
         high.place.translation.y += 0.2;
         let coats = coats(&Drawings { pieces: vec![low, high], ..default() });
-        let count =
-            |i: usize| hair_mesh(&coats[i].piece, &coats[i].covers, MOST_POINTS).count_vertices();
+        let count = |i: usize| hair_mesh(&coats[i], MOST_POINTS).count_vertices();
         assert_eq!(count(0), 0);
         assert!(count(1) > 0);
+    }
+
+    #[test]
+    fn a_folded_flap_holds_only_the_hair_below_it() {
+        let low = piece("shearling", 40.0);
+        let mut flap = piece("patent", 40.0);
+        flap.id = "flap".into();
+        flap.place.translation.y -= 0.2;
+        // The half with the larger x goes up, over the half with the smaller x.
+        let to_fold = Isometry3d::from_xyz(-20.0, 0.0, 0.0);
+        flap.extra.form.bend(Bend::new(to_fold, TAU / 2.0, 3.0, 1.5, -1.0, false));
+        let cover = &coats(&Drawings { pieces: vec![low, flap], ..default() })[0].covers[0];
+        let covered = |x| polygon_contains(cover, Point { x, y: 20.0 });
+        assert!(covered(10.0) != covered(30.0), "{cover:?}");
+    }
+
+    #[test]
+    fn a_snap_has_no_hair_on_it() {
+        let low = piece("shearling", 20.0);
+        let place = Isometry3d::from_xyz(1.0, 0.15, -1.0);
+        let fitted = vec![Fitted::hardware("snap_12", place)];
+        let with = coats(&Drawings { pieces: vec![low.clone()], fitted, ..default() });
+        let free = hair_mesh(&coat(low), MOST_POINTS).count_vertices();
+        assert!(hair_mesh(&with[0], MOST_POINTS).count_vertices() < free);
     }
 
     #[test]
