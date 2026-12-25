@@ -4,12 +4,12 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
-use craft::{Change, Fit, Gesture, ItemWork};
+use craft::{Amount, Change, Fit, Gesture, ItemWork, Unit};
 use game_ui::guide::{
     Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
 };
 use game_ui::view::Stages;
-use game_ui::{Screens, Settings, UiAction};
+use game_ui::{Screens, Settings, UiAction, Units};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, BenchSet, Ruler, to_world};
 use leather_data::{StepKind, catalog};
@@ -283,6 +283,7 @@ fn show_guide(
         *lines = (at, step_lines(work));
     }
     let hand = picked.in_hand(work.tool());
+    let (done, all, unit) = in_units(amount, settings.units);
     let slot = |(i, id): (usize, &'static str)| ToolSlot {
         id: id.into(),
         name: catalog().tool(id).map_or_else(String::new, |tool| tool.name.clone()),
@@ -302,9 +303,9 @@ fn show_guide(
             .unwrap_or_else(|| job_of(step.action.kind()))
             .into(),
         steps: lines.1.clone(),
-        done: amount.done,
-        all: amount.all,
-        unit: amount.unit.word().into(),
+        done,
+        all,
+        unit: unit.into(),
         ruler: (work.has_straights() && !work.tray().contains(&RULER)).then(|| ToolSlot {
             id: RULER.into(),
             name: catalog().tool(RULER).map_or_else(String::new, |tool| tool.name.clone()),
@@ -320,6 +321,18 @@ fn show_guide(
             .then(|| bubble(work, hand, ruler.on)),
         example: show.is_on(),
     });
+}
+
+/// The amount in the units of the player. Only a complete step shows the full amount.
+fn in_units(amount: Amount, units: Units) -> (usize, usize, &'static str) {
+    let Amount { done, all, unit } = amount;
+    if (unit, units) != (Unit::Centimetres, Units::Inches) {
+        return (done, all, unit.word());
+    }
+    let inches = |cm: usize| cm as f32 / 2.54;
+    let full = (inches(all).round() as usize).max(1);
+    let part = if done >= all { full } else { (inches(done) as usize).min(full - 1) };
+    (part, full, "in")
 }
 
 fn ruler_state(ruler: &Ruler) -> ToolState {
