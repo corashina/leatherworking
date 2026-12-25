@@ -1,6 +1,7 @@
 //! Tool choice, step scores and levels in the full game.
 
 use craft::ecs::{HeldTool, Picked};
+use game_ui::Units;
 use game_ui::guide::{GuideView, LevelResult, Levels, NextPlace, StepResult, StepState, ToolState};
 use leather_core::ecs::{Example, RoomThings};
 use leather_data::StepKind;
@@ -379,4 +380,17 @@ fn a_ring_shows_where_to_start_on_an_edge() {
     play_to(&mut app, &edge);
     settle(&mut app);
     assert!(app.world().resource::<NextPlace>().0.is_some());
+}
+
+#[test]
+fn the_length_of_the_work_is_in_the_units_of_the_player() {
+    let mut app = game_with_levels();
+    start(&mut app, "knife_sheath", "veg_tan");
+    play_to(&mut app, "cut");
+    let (cm, unit) = (view(&app).all, view(&app).unit.clone());
+    assert_eq!((view(&app).done, unit.as_str()), (0, "cm"));
+    app.world_mut().resource_mut::<Settings>().units = Units::Inches;
+    settle(&mut app);
+    assert_eq!((view(&app).done, view(&app).unit.as_str()), (0, "in"));
+    assert_eq!(view(&app).all, (cm as f32 / 2.54).round() as usize);
 }

@@ -131,6 +131,32 @@ fn a_player_without_coins_reads_what_to_do() {
 }
 
 #[test]
+fn a_player_without_coins_finishes_the_open_item_first() {
+    let mut app = full_game();
+    rich(&mut app, 2);
+    let start = UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() };
+    act(&mut app, start);
+    play_to(&mut app, "cut");
+    super::progress::edit(&mut app, |shop| shop["coins"] = 0.into());
+    open_plan(&mut app, "card_holder", "veg_tan");
+    let list = pick(&mut app, "panel").to_buy.unwrap();
+    assert!(list.text.ends_with("Finish and sell the key fob."), "{}", list.text);
+}
+
+#[test]
+fn a_leather_that_the_player_must_buy_has_no_grade() {
+    let mut app = full_game();
+    rich(&mut app, 2);
+    let grade = |app: &mut App, item: &str| {
+        open_plan(app, item, "veg_tan/scrap");
+        let catalog = app.world().resource::<Catalog>();
+        catalog.leather("veg_tan/scrap").unwrap().about.grade.clone()
+    };
+    assert_eq!(grade(&mut app, "key_fob").as_deref(), Some("free scrap"));
+    assert_eq!(grade(&mut app, "card_holder"), None);
+}
+
+#[test]
 fn the_sizes_change_with_the_units() {
     let mut app = full_game();
     rich(&mut app, 3);

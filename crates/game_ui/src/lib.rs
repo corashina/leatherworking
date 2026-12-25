@@ -118,6 +118,10 @@ impl Plugin for GameUiPlugin {
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))
+            .add_systems(
+                PreUpdate,
+                nav::finish_fast_clicks.after(bevy::picking::PickingSystems::Last),
+            )
             // Before `Update`, the levels and the catalog are from the same save.
             .add_systems(PreUpdate, nav::choose_next_level)
             .add_systems(

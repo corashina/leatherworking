@@ -38,7 +38,8 @@ struct Line {
     line: bool,
 }
 
-/// The width and the height of the sheet, and the size of each pattern on it.
+/// The width and the height of the sheet of the player, and the size of each pattern on it.
+/// Without such a sheet, the bench shows an area that no shop sells, so it has no size.
 fn lines(work: &ItemWork, units: Units) -> Vec<Line> {
     if work.step().is_none() || !matches!(work.target(), Target::Layout { .. }) {
         return Vec::new();
@@ -50,10 +51,11 @@ fn lines(work: &ItemWork, units: Units) -> Vec<Line> {
     let side = |from, to, mm| Line { from, to, text: units.length(mm), line: true };
     let space = sheet.width_mm.max(sheet.height_mm) * SPACE;
     // The paper with the task covers the space above the sheet.
-    let mut lines = vec![
-        side(at(-w, -h - space), at(w, -h - space), sheet.width_mm),
-        side(at(-w - space, -h), at(-w - space, h), sheet.height_mm),
-    ];
+    let mut lines = Vec::new();
+    if work.hide().is_some() {
+        lines.push(side(at(-w, -h - space), at(w, -h - space), sheet.width_mm));
+        lines.push(side(at(-w - space, -h), at(-w - space, h), sheet.height_mm));
+    }
     let amount = job.amount();
     for (piece, centre, turn_deg) in work.patterns() {
         let Some(cut) = amount.cuttings.iter().find(|cut| cut.piece == piece) else { continue };

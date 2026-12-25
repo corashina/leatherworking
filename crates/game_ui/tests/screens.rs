@@ -246,6 +246,35 @@ fn a_slow_click_on_a_level_is_not_lost() {
     assert_eq!(screens(&app).place(), Place::Leather);
 }
 
+/// The tag can change in any frame around the click.
+#[test]
+fn a_click_during_a_change_of_the_tag_is_not_lost() {
+    let mut lost = Vec::new();
+    for (before, during) in (0..5).flat_map(|before| (0..4).map(move |during| (before, during))) {
+        let mut app = game();
+        app.world_mut().resource_mut::<Stages>().levels = true;
+        settle(&mut app);
+        let fob = control(&mut app, "Key fob").unwrap();
+        let position = middle(&mut app, fob);
+        let window = window(&mut app);
+        let moved = CursorMoved { window, position, delta: None };
+        app.world_mut().get_mut::<Window>(window).unwrap().set_cursor_position(Some(position));
+        app.world_mut().write_message(WindowEvent::CursorMoved(moved));
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        for (state, frames) in [(ButtonState::Pressed, before), (ButtonState::Released, during)] {
+            (0..frames).for_each(|_| app.update());
+            let input = MouseButtonInput { button: MouseButton::Left, state, window };
+            app.world_mut().write_message(WindowEvent::MouseButtonInput(input));
+        }
+        settle(&mut app);
+        if screens(&app).place() != Place::Leather {
+            lost.push((before, during));
+        }
+    }
+    assert_eq!(lost, [], "frames before the click and during it");
+}
+
 #[test]
 fn the_levels_do_not_hide_the_workshop() {
     let mut app = game();

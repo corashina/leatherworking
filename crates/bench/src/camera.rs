@@ -142,12 +142,14 @@ impl View {
 
     /// True when the next place is in the picture, and also the start of the line after it.
     fn shows(&self, step: &Goal, next: &HitTarget, lens: Vec2, free: Rect) -> bool {
-        /// The player must see this part of the line.
+        /// The player must see this part of the line, and on large work this part of the picture.
         const LINE_MM: f32 = 12.0;
+        const LINE_PART: f32 = 0.1;
+        let line_mm = LINE_MM.max(LINE_PART * 2.0 * lens.x * self.distance_cm / MM_TO_WORLD);
         let ahead = || {
             let (sin, cos) = next.angle_rad.sin_cos();
             let (low, high) = step.work_area();
-            let ahead = Vec2::new(next.at.x + cos * LINE_MM, next.at.y + sin * LINE_MM);
+            let ahead = Vec2::new(next.at.x + cos * line_mm, next.at.y + sin * line_mm);
             let ahead = ahead.clamp(low, high);
             Point { x: ahead.x, y: ahead.y }
         };

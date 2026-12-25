@@ -12,7 +12,7 @@ use leather_data::{Job, StepKind, catalog};
 
 use crate::log::{CoverLog, HitMark, PathLog, StepLog};
 use crate::plan::{HitTool, Plan, PullOn, PullRow, Shape};
-use crate::score::{LINE_ERROR_FOR_0_MM, PartScores, mean, open, step_score};
+use crate::score::{LINE_ERROR_FOR_0_MM, Layout, PartScores, layout, mean, open, step_score};
 use crate::target::{HitTarget, PathTarget};
 use crate::view::stitch_ends;
 use crate::work::ItemWork;
@@ -101,7 +101,8 @@ impl ItemWork {
         for (step, plan, log) in self.done() {
             let kind = step.action.kind();
             let mut topics = match &*plan {
-                Plan::Place(_) | Plan::Design { .. } => Vec::new(),
+                Plan::Place(_) => patterns(&layout(&job, self.hide(), &log.places)),
+                Plan::Design { .. } => Vec::new(),
                 Plan::Follow(paths) => lines(&job, kind, paths, log),
                 Plan::Hit { hits, rows, tool } => {
                     let made = log.at_targets(hits.len()).into_iter().flatten();
@@ -153,6 +154,29 @@ struct Topic {
 
 fn mark(piece: &str, kind: MarkKind, line: Vec<Point>) -> Mark {
     Mark { piece: piece.into(), kind, line }
+}
+
+// ---------------------------------------------------------------- patterns
+
+/// Good places are not a topic. They are easy, and the best topic must be about the hands.
+fn patterns(layout: &Layout) -> Vec<Topic> {
+    let loss = 100.0 - layout.score.max(0.0);
+    if loss < TO_CHANGE {
+        return Vec::new();
+    }
+    let (bad, change) = if layout.overlaps > 0 {
+        ("Some patterns lie on each other.", "Leave a small gap between the patterns.")
+    } else if layout.off > 0 {
+        ("A pattern is not fully on free leather.", "Keep the patterns on the free part.")
+    } else if layout.flaws > 0 {
+        (
+            "Some pieces have scars or holes.",
+            "Put the patterns away from them, or buy a better grade.",
+        )
+    } else {
+        ("Much leather is lost between the patterns.", "Put the patterns near each other.")
+    };
+    vec![Topic { loss, bad: bad.into(), change, ..Topic::default() }]
 }
 
 // ------------------------------------------------------------------- lines

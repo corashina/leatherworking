@@ -408,7 +408,8 @@ fn step_view(work: &ItemWork, note: Option<String>, pictures: Option<&DesignPict
         name: data.help.get(&step.action.kind()).map_or_else(String::new, |h| h.name.clone()),
         tool: tool.map_or_else(String::new, |t| t.name.clone()),
         task: task(work).into(),
-        can_skip: step.optional,
+        // The first part is already on the leather, so a later part cannot be skipped.
+        can_skip: step.optional && work.part().is_none_or(|part| part.index == 0),
         can_go_back: work.clone().apply(Gesture::Back).is_ok(),
         can_go_next: work.can_go_next(),
         can_finish_row: work.can_finish_row(),
@@ -598,7 +599,7 @@ fn part_views(scores: &PartScores, feedback: &Feedback) -> Vec<PartView> {
             "Surface",
             |scores| scores.surface,
             "The surface is even.",
-            "Use even strokes, and put the patterns near each other.",
+            "Use even strokes on the full surface.",
         ),
     ]
     .into_iter()

@@ -346,6 +346,10 @@ fn the_player_selects_a_design_and_changes_it() {
     assert!(laid.scale < 1.0);
     act(&mut app, UiAction::SelectDesign("basket".into()));
     assert!(!choice(&app).can_turn);
+    assert!(app.world().resource::<StepView>().can_skip);
+    act(&mut app, UiAction::NextStep);
+    assert_eq!(step(&app), "decorate");
+    assert!(!app.world().resource::<StepView>().can_skip, "the design is on the leather");
     play_to(&mut app, "dye");
     assert_eq!(work(&app).decorations(), ["basket"]);
     assert!(choice(&app).designs.is_empty());

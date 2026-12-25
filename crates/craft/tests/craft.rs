@@ -550,17 +550,48 @@ fn the_player_lays_the_patterns_on_an_own_sheet() {
         let at = Point { x, y: hide.good[0].at.y };
         work.apply(Gesture::Place { piece, at, turn_deg }).unwrap();
         work.apply(Gesture::NextStep).unwrap();
-        work.step_score("choose").unwrap()
+        let change = work.feedback().change.first().map_or("", |f| f.change);
+        (work.step_score("choose").unwrap(), change)
     };
     let good = hide.good[0].at.x;
     let flaw = hide.flaws[0].at.x;
-    assert_eq!(score(&work, good), 100, "the rest of the sheet is not waste");
-    assert!(score(&work, flaw) <= 85, "a flaw is on the piece");
-    assert!(score(&work, hide.width_mm - 25.0) <= 75, "the leather is used");
-    assert!(score(&work, -40.0) <= 75, "the piece is not on the sheet");
+    assert_eq!(score(&work, good), (100, ""), "the rest of the sheet is not waste");
+    assert!(score(&work, flaw).0 <= 85, "a flaw is on the piece");
+    let (points, change) = score(&work, hide.width_mm - 25.0);
+    assert!(points <= 75, "the leather is used");
+    assert_eq!(change, "Keep the patterns on the free part.");
+    assert!(score(&work, -40.0).0 <= 75, "the piece is not on the sheet");
     assert!(ItemWork::from_text(&work.to_text()).unwrap() == work);
     let old = start("key_fob", "veg_tan").to_text();
     assert!(!old.contains("hide"), "a save without a sheet does not change");
+}
+
+/// A large piece covers many flaws of a standard sheet, wherever it is.
+#[test]
+fn flaws_cost_less_on_a_large_item() {
+    let score = |item: &str, flaws_per_dm2: f32| {
+        let mut work = start(item, "veg_tan");
+        let mut hide = hide_for(&work);
+        let side_mm = 100.0 / flaws_per_dm2.sqrt();
+        let count = |mm: f32| (mm / side_mm) as usize;
+        let row = |y: usize| {
+            (0..count(hide.width_mm)).map(move |x| {
+                let at = |n: usize| (n as f32 + 0.5) * side_mm;
+                Flaw { at: Point { x: at(x), y: at(y) }, radius_mm: 2.0 }
+            })
+        };
+        hide.flaws = (0..count(hide.height_mm)).flat_map(row).collect();
+        work.set_hide(hide).unwrap();
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+        let change = work.feedback().change.first().map_or("", |f| f.change);
+        let points = work.step_score("choose").unwrap();
+        assert_eq!(points < 90, change.ends_with("buy a better grade."), "{points} {change}");
+        points
+    };
+    let (standard, select, prime) = (score("tote", 0.5), score("tote", 0.2), score("tote", 0.05));
+    assert!(standard >= 60, "{standard}");
+    assert!(standard < select && select < prime, "{standard} {select} {prime}");
 }
 
 #[test]

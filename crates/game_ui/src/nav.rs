@@ -2,9 +2,10 @@
 
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
+use bevy::picking::pointer::PointerPressState;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, Button};
 
 use crate::action::UiAction;
 use crate::amount::SheetPick;
@@ -367,6 +368,24 @@ fn select_level(choice: &mut Choice, catalog: &Catalog, liked: &Liked, id: Id) {
     // Nothing is locked here, because a locked level still shows a good leather.
     let good = options.into_iter().find(|option| option.check_practice(catalog).is_ok());
     *choice = good.unwrap_or(Choice { item: Some(id), leather: None });
+}
+
+/// A fast click can start and end in the frame after a screen is built again. The button is then
+/// new, so it gets the start of the click, but not the end. This completes the click.
+pub(crate) fn finish_fast_clicks(
+    mut commands: Commands,
+    pointers: Query<&PointerPressState>,
+    pressed: Query<(Entity, &Hovered), (With<Button>, With<Pressed>)>,
+) {
+    if pointers.iter().any(PointerPressState::is_primary_pressed) {
+        return;
+    }
+    for (entity, hovered) in &pressed {
+        commands.entity(entity).remove::<Pressed>();
+        if hovered.get() {
+            commands.trigger(Activate { entity });
+        }
+    }
 }
 
 /// The mouse must rest on a level for this time. So it can move across the others.

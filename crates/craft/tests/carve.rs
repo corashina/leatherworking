@@ -51,7 +51,10 @@ fn each_design_can_be_made_where_it_fits() {
             let (id, on) = (work.step().unwrap().id.clone(), piece(&work));
             let mut tools = Vec::new();
             while work.step().is_some_and(|s| s.id == id) {
-                tools.extend(work.tool());
+                if let Some(tool) = work.tool() {
+                    assert!(work.tray().contains(&tool), "{} {}: {tool}", item.id, design.id);
+                    tools.push(tool);
+                }
                 assert_eq!(work.active_piece(), Some(on));
                 play_step(&mut work, &Player::PERFECT);
                 let copy = ItemWork::from_text(&work.to_text()).unwrap();

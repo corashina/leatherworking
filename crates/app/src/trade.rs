@@ -471,10 +471,14 @@ impl Basket {
         let mut text = format!("You need: {}.", names.join("; "));
         if price > shop.coins() {
             let missing = price - shop.coins();
+            // The leather of an unfinished item is already cut. A key fob in its place loses it.
+            let unfinished = shop.job(Mode::Shop).filter(|job| job.grade.is_some());
             let how = if shop.shelf().next().is_some() {
-                "Sell an item to earn coins."
+                "Sell an item to earn coins.".into()
+            } else if let Some(job) = unfinished {
+                format!("Finish and sell the {}.", item_name(&job.item).to_lowercase())
             } else {
-                "Make a key fob and sell it. Its leather is free."
+                "Make a key fob and sell it. Its leather is free.".into()
             };
             text = format!("{text} You need {missing} more coins. {how}");
         }
