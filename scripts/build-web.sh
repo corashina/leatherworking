@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the browser game into dist/. It installs nothing.
-# `OUT=<folder>` changes the output folder. `SMALL=1` makes a smaller file, but it is very slow.
+# `OUT=<folder>` changes the output folder. `QUICK=1` builds faster, but the game runs slower: use it
+# only to test. `SMALL=1` makes a smaller file, but it is very slow.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,8 +20,8 @@ command -v cargo >/dev/null || missing "cargo" "https://rustup.rs"
   missing "wasm-bindgen $bindgen_version" "cargo install wasm-bindgen-cli --version $bindgen_version --locked"
 
 out=${OUT:-dist}
-profile=web
-[ -z "${SMALL:-}" ] || profile=release
+profile=release
+[ -z "${QUICK:-}" ] || profile=web
 
 cargo build --profile "$profile" --target "$target" -p app
 
@@ -31,7 +32,7 @@ cp web/index.html "$out"/
 
 wasm=$out/leather_bg.wasm
 if [ -n "${SMALL:-}" ] && command -v wasm-opt >/dev/null; then
-  wasm-opt -O3 --enable-bulk-memory --enable-bulk-memory-opt --enable-mutable-globals \
+  wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-bulk-memory-opt --enable-mutable-globals \
     --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-multivalue \
     "$wasm" -o "$wasm.opt"
   mv "$wasm.opt" "$wasm"

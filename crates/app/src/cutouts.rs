@@ -5,13 +5,13 @@
 use bevy::prelude::*;
 use game_ui::guide::{Cutout, Cutouts};
 
-use crate::pictures::read_png;
+use crate::pictures::read_picture;
 
 type Files = &'static [(&'static str, &'static [u8])];
 
 macro_rules! files {
     ($folder:literal, [$($id:literal),* $(,)?]) => {
-        &[$(($id, include_bytes!(concat!("../pictures/", $folder, "/", $id, ".png")))),*]
+        &[$(($id, include_bytes!(concat!("../pictures/", $folder, "/", $id, ".webp")))),*]
     };
 }
 
@@ -135,7 +135,7 @@ const ITEMS: Files = files!(
 pub fn add_cutouts(mut images: ResMut<Assets<Image>>, mut cutouts: ResMut<Cutouts>) {
     let mut read = |files: Files| {
         let read = |(id, bytes): &(&str, &[u8])| {
-            let image = read_png(bytes);
+            let image = read_picture(bytes);
             let size = image.size_f32();
             ((*id).to_owned(), Cutout { image: images.add(image), size })
         };
@@ -158,7 +158,7 @@ mod tests {
             assert!(ITEMS.iter().any(|(id, _)| *id == item.id), "{}", item.id);
         }
         for (id, bytes) in TOOLS.iter().chain(ITEMS) {
-            assert!(read_png(bytes).width() > 10, "{id}");
+            assert!(read_picture(bytes).width() > 10, "{id}");
         }
     }
 }

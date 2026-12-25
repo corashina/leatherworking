@@ -12,6 +12,9 @@ leather_data.workspace = true
 craft = { workspace = true, features = ["bevy"] }
 tool_models.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+
 [dev-dependencies]
 # Only for the view of the player in the example `tools`.
 bench.workspace = true

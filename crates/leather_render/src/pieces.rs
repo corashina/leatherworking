@@ -1,5 +1,7 @@
 //! Draws `Drawings`: one entity for each piece, with its cuts and stitches as children.
 
+use std::ops::Range;
+
 use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -17,7 +19,7 @@ use crate::material::*;
 use crate::piece_mesh::{Shape, cut_band_mesh, piece_mesh};
 use crate::scene::Table;
 use crate::targets::target_mesh;
-use crate::thread::{COARSE, Detail, bent_stitch_mesh, stitch_mesh, stitch_place, stitches_mesh};
+use crate::thread::{COARSE, Detail, FINE, FINISHED, stitch_place, stitches_mesh};
 use crate::tint::{Tint, srgb};
 
 pub struct PiecesPlugin;
@@ -63,7 +65,8 @@ struct Drawn(HashMap<String, DrawnPiece>);
 struct DrawnPiece {
     entity: Entity,
     band: Entity,
-    stitches: Vec<Entity>,
+    /// The meshes of the stitches, and the numbers of the stitches in each.
+    stitches: Vec<(Entity, Range<usize>)>,
     /// All stitches are one mesh with less detail.
     is_simple: bool,
     drawing: PieceDrawing,
@@ -135,11 +138,29 @@ pub fn leather_material(
     LeatherMaterial { base: StandardMaterial::default(), extension: LeatherExt { params, holes } }
 }
 
+/// The graphics card needs a command for each mesh, and three more for its shadows. So the stitches
+/// that the player finished are in meshes of this many.
+const RUN: usize = 16;
+
+/// The meshes for this number of stitches. The last stitches change often, so each has its own.
+fn stitch_runs(count: usize) -> Vec<Range<usize>> {
+    let full = count / RUN;
+    let runs = (0..full).map(|i| i * RUN..(i + 1) * RUN);
+    runs.chain((full * RUN..count).map(|i| i..i + 1)).collect()
+}
+
+fn one_run(count: usize) -> Vec<Range<usize>> {
+    if count > 0 { std::iter::once(0..count).collect() } else { Vec::new() }
+}
+
 /// All stitches of a piece in one mesh. Height 0 is the top of the flat leather.
 pub(crate) fn all_stitches(piece: &PieceDrawing, detail: Detail) -> Mesh {
+    some_stitches(piece, 0..piece.view.stitches.len(), detail)
+}
+
+fn some_stitches(piece: &PieceDrawing, run: Range<usize>, detail: Detail) -> Mesh {
     let view = &piece.view;
-    let ends = view
-        .stitches
+    let ends = view.stitches[run]
         .iter()
         .map(|(from, to, tension)| (stitch_ends(&view.holes, *from, *to), *tension));
     let form = Some(&piece.extra.form).filter(|f| !f.is_flat());
@@ -244,50 +265,35 @@ fn draw_pieces(
         }
         // Keep the stitches that did not change.
         let list = &new.view.stitches;
-        let same = piece.drawing.view.stitches.iter().zip(list).take_while(|(a, b)| a == b);
-        let same_kind =
-            piece.is_simple == is_simple && !(is_simple && *list != piece.drawing.view.stitches);
-        let same = if piece.drawing.view.holes == new.view.holes
+        let old = &piece.drawing;
+        let same_place = old.view.holes == new.view.holes
             && same_shape
-            && same_kind
-            && piece.drawing.extra.tint == new.extra.tint
-        {
-            same.count().min(piece.stitches.len())
-        } else {
-            0
+            && piece.is_simple == is_simple
+            && old.extra.tint == new.extra.tint;
+        let same = old.view.stitches.iter().zip(list).take_while(|(a, b)| a == b).count();
+        let same = if !same_place || (is_simple && *list != old.view.stitches) { 0 } else { same };
+        let runs = if is_simple { one_run(list.len()) } else { stitch_runs(list.len()) };
+        let stays = |((_, old), run): &(&(Entity, Range<usize>), &Range<usize>)| {
+            old == *run && run.end <= same
         };
-        for old in piece.stitches.drain(same..) {
+        let kept = piece.stitches.iter().zip(&runs).take_while(stays).count();
+        for (old, _) in piece.stitches.drain(kept..) {
             commands.entity(old).despawn();
         }
         piece.is_simple = is_simple;
-        if is_simple {
-            if piece.stitches.is_empty() && !list.is_empty() {
-                let stitches = (
-                    Mesh3d(meshes.add(all_stitches(new, COARSE))),
-                    MeshMaterial3d(shared.thread(&new.extra.tint)),
-                    stitch_place(top),
-                    ChildOf(piece.entity),
-                );
-                piece.stitches.push(commands.spawn(stitches).id());
-            }
-            piece.drawing = new.clone();
-            continue;
-        }
-        for (from, to, tension) in &list[same..] {
-            let [a, b] = stitch_ends(&new.view.holes, *from, *to);
-            let form = &new.extra.form;
-            let mesh = if form.is_flat() {
-                stitch_mesh(a, b, *tension)
-            } else {
-                bent_stitch_mesh(a, b, *tension, form, top)
+        for run in runs.into_iter().skip(kept) {
+            let detail = match run.len() {
+                _ if is_simple => COARSE,
+                1 => FINE,
+                _ => FINISHED,
             };
-            let stitch = (
-                Mesh3d(meshes.add(mesh)),
+            let stitches = (
+                Mesh3d(meshes.add(some_stitches(new, run.clone(), detail))),
                 MeshMaterial3d(shared.thread(&new.extra.tint)),
                 stitch_place(top),
                 ChildOf(piece.entity),
             );
-            piece.stitches.push(commands.spawn(stitch).id());
+            piece.stitches.push((commands.spawn(stitches).id(), run));
         }
         piece.drawing = new.clone();
     }
@@ -360,4 +366,19 @@ fn target_color(drawings: &Drawings, strong: bool) -> Color {
 
 fn move_table(drawings: Res<Drawings>, mut table: Single<&mut Transform, With<Table>>) {
     table.translation.y = drawings.table_mm * leather_core::ecs::MM_TO_WORLD;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_stitch_is_in_one_mesh() {
+        for count in [0, 1, RUN - 1, RUN, RUN + 1, 3 * RUN + 5] {
+            for runs in [stitch_runs(count), one_run(count)] {
+                assert!(runs.into_iter().flatten().eq(0..count), "{count}");
+            }
+        }
+        assert_eq!(stitch_runs(3 * RUN + 5).len(), 3 + 5);
+    }
 }

@@ -86,22 +86,39 @@ fn picture(drawn: &Drawn) -> Image {
     let [wide, tall] = SIZE.map(|n| n as f32);
     let mm = ((high.x - low.x) / (wide - 16.0)).max((high.y - low.y) / (tall - 16.0));
     let centre = low.lerp(high, 0.5);
-    // A line is about two pixels wide.
-    let line = |away_mm: f32, half: f32| (half + 0.5 - away_mm / mm).clamp(0.0, 1.0);
+    let at = |x: u32, y: u32| Point {
+        x: centre.x + (x as f32 + 0.5 - wide / 2.0) * mm,
+        y: centre.y - (y as f32 + 0.5 - tall / 2.0) * mm,
+    };
+    // How much of each pixel the lines cover. A line is about two pixels wide, so each part of it
+    // changes only the pixels near it.
+    let cover = |paths: &mut dyn Iterator<Item = &Vec<Point>>, half: f32| {
+        let mut cover = vec![0.0_f32; (SIZE[0] * SIZE[1]) as usize];
+        for part in paths.flat_map(|path| path.windows(2.min(path.len().max(1)))) {
+            let (low, high) = bounds(part);
+            let pixels = |low: f32, high: f32, size: u32| {
+                let near = |v: f32| (v + size as f32 / 2.0).clamp(0.0, size as f32) as u32;
+                near(low / mm - half - 1.0)..near(high / mm + half + 2.0)
+            };
+            for y in pixels(centre.y - high.y, centre.y - low.y, SIZE[1]) {
+                for x in pixels(low.x - centre.x, high.x - centre.x, SIZE[0]) {
+                    let away = distance_to_path(at(x, y), part) / mm;
+                    let pixel = &mut cover[(y * SIZE[0] + x) as usize];
+                    *pixel = pixel.max((half + 0.5 - away).clamp(0.0, 1.0));
+                }
+            }
+        }
+        cover
+    };
+    let (pressed, cut) = (cover(&mut stamps.iter(), 1.2), cover(&mut cuts.clone(), 1.0));
     let mut data = Vec::with_capacity((SIZE[0] * SIZE[1] * 4) as usize);
     for y in 0..SIZE[1] {
         for x in 0..SIZE[0] {
-            let at = Point {
-                x: centre.x + (x as f32 + 0.5 - wide / 2.0) * mm,
-                y: centre.y - (y as f32 + 0.5 - tall / 2.0) * mm,
-            };
-            let near = |lines: &mut dyn Iterator<Item = &Vec<Point>>| {
-                lines.map(|path| distance_to_path(at, path)).fold(f32::INFINITY, f32::min)
-            };
-            let is_ground = drawn.ground.as_ref().is_some_and(|ground| ground.contains(at));
+            let i = (y * SIZE[0] + x) as usize;
+            let is_ground = drawn.ground.as_ref().is_some_and(|ground| ground.contains(at(x, y)));
             let mut color = if is_ground { PRESSED } else { LEATHER };
-            color = color.lerp(PRESSED * 0.8, line(near(&mut stamps.iter()), 1.2));
-            color = color.lerp(CUT, line(near(&mut cuts.clone()), 1.0));
+            color = color.lerp(PRESSED * 0.8, pressed[i]);
+            color = color.lerp(CUT, cut[i]);
             data.extend([color.x as u8, color.y as u8, color.z as u8, 255]);
         }
     }
