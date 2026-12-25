@@ -15,7 +15,7 @@ const script = readFileSync(`${folder}/leather.js`, "utf8").replace(/from (['"])
   if (/^import /m.test(text.toString())) throw new Error(`${name} must not have imports`);
   return `from "data:text/javascript;base64,${text.toString("base64")}"`;
 });
-if (script.includes("./snippets/")) throw new Error("A script from snippets is not in the file");
+if (/(from|import)\s*\(?["']\.\/snippets\//.test(script)) throw new Error("A script from snippets is not in the file");
 
 const files = `<script id="packed-script" type="text/plain">${base64(script)}</script>
     <script id="packed-wasm" type="text/plain">${base64(readFileSync(`${folder}/leather_bg.wasm`))}</script>
