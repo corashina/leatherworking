@@ -110,11 +110,17 @@ impl ItemWork {
         })
     }
 
+    /// The stamp of a pattern comes from the design that the player selected.
+    fn tool_of(&self, step: &'static Step, part: usize) -> Option<&'static str> {
+        let part = parts(step)[part];
+        if part.work == Work::Pattern { self.stamp_of(step) } else { part.tool }
+    }
+
     /// All tools that the player takes for this item, each one time.
     pub fn all_tools(&self) -> Vec<&'static str> {
         let mut all: Vec<_> = units(&self.job())
             .filter(|(step, _)| !self.is_prepared(&step.id))
-            .filter_map(|(step, part)| parts(step)[part].tool)
+            .filter_map(|(step, part)| self.tool_of(step, part))
             .collect();
         all.sort_unstable();
         all.dedup();
@@ -125,7 +131,7 @@ impl ItemWork {
     /// The list stays the same for many steps. It is in the order of the tool book.
     pub fn tray(&self) -> Vec<&'static str> {
         let job = self.job();
-        let tool = |(step, part): (&'static Step, usize)| parts(step)[part].tool;
+        let tool = |(step, part): (&'static Step, usize)| self.tool_of(step, part);
         // An exercise has only the tools of its own steps.
         let own = self.own_steps();
         let is_own = |step: &Step| own.iter().any(|s| s.id == step.id);
