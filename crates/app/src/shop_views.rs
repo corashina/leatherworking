@@ -274,8 +274,9 @@ fn leather_choices(
             locked: locked.then(|| lock.into()),
             for_sale: locked,
             about: LeatherAbout {
-                grade: Some(grade_name(grade).into()),
-                price: price_change(catalog, grade),
+                // The player buys a new sheet, so the grade of the small one does not count.
+                grade: (!locked).then(|| grade_name(grade).into()),
+                price: price_change(catalog, grade).filter(|_| !locked),
                 ..leather.about.clone()
             },
             ..leather.clone()

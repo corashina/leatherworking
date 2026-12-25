@@ -131,7 +131,7 @@ pub fn pull_score(tension: f32) -> f32 {
 }
 
 /// Compares the used area with a good arrangement. Patterns on each other cost 25 for each pair.
-/// On the sheet of the player, a pattern on a used part costs 25, and each flaw costs 15.
+/// On the sheet of the player, a pattern on a used part costs 25. For flaws, see `flaw_cost`.
 /// Pieces of another leather are not on this hide.
 fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
     let sheet = hide.map_or_else(|| job.sheet(), Hide::sheet);
@@ -162,7 +162,17 @@ fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
         // The rest of this sheet is not waste: the player keeps it.
         let off = outlines.iter().filter(|outline| hide.is_off(outline)).count();
         let flaws: usize = outlines.iter().map(|outline| hide.flaws_on(outline)).sum();
-        return 100.0 - 25.0 * (overlaps + off) as f32 - 15.0 * flaws as f32;
+        let area_mm2 = boxes.iter().map(|(low, high)| (high.x - low.x) * (high.y - low.y)).sum();
+        return 100.0 - 25.0 * (overlaps + off) as f32 - flaw_cost(area_mm2) * flaws as f32;
     }
     (100.0 * sheet.width_mm * sheet.height_mm / used.max(1.0)).min(100.0) - 25.0 * overlaps as f32
+}
+
+/// The cost of each flaw. The player can keep a small item away from all flaws. The patterns of a
+/// large item always lie on some, so there each one costs less.
+fn flaw_cost(area_mm2: f32) -> f32 {
+    const MOST: f32 = 15.0;
+    /// With this area or less, each flaw has the full cost.
+    const SMALL_MM2: f32 = 40_000.0;
+    MOST * (SMALL_MM2 / area_mm2.max(SMALL_MM2))
 }

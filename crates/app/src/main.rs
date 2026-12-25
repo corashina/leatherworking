@@ -17,6 +17,7 @@ mod pictures;
 mod plan;
 mod probe;
 mod save;
+mod screen;
 mod shop_views;
 mod show_me;
 mod test_hook;

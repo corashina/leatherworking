@@ -11,6 +11,8 @@ const LINE: f32 = 2.0;
 const END: f32 = 14.0;
 /// A shorter length has no space for its text.
 const SHORTEST: f32 = 44.0;
+/// The tools stand below the sheet, so the text of its width is above the line.
+const ABOVE: f32 = 20.0;
 
 #[derive(Component)]
 pub(crate) struct Shown;
@@ -72,10 +74,12 @@ fn measure(p: &mut ChildSpawnerCommands, theme: &Theme, from: Vec2, to: Vec2, on
         }
     }
     // The paper has its middle on the line. Its size depends on the text.
+    let is_flat = one.line && way.x.abs() > way.y.abs();
+    let middle = from.midpoint(to) - Vec2::Y * if is_flat { ABOVE } else { 0.0 };
     let place = Node {
         position_type: PositionType::Absolute,
-        left: px(from.midpoint(to).x - 100.0),
-        top: px(from.midpoint(to).y - 20.0),
+        left: px(middle.x - 100.0),
+        top: px(middle.y - 20.0),
         width: px(200),
         height: px(40),
         align_items: AlignItems::Center,

@@ -563,6 +563,31 @@ fn the_player_lays_the_patterns_on_an_own_sheet() {
     assert!(!old.contains("hide"), "a save without a sheet does not change");
 }
 
+/// A large piece covers many flaws of a standard sheet, wherever it is.
+#[test]
+fn flaws_cost_less_on_a_large_item() {
+    let score = |item: &str, flaws_per_dm2: f32| {
+        let mut work = start(item, "veg_tan");
+        let mut hide = hide_for(&work);
+        let side_mm = 100.0 / flaws_per_dm2.sqrt();
+        let count = |mm: f32| (mm / side_mm) as usize;
+        let row = |y: usize| {
+            (0..count(hide.width_mm)).map(move |x| {
+                let at = |n: usize| (n as f32 + 0.5) * side_mm;
+                Flaw { at: Point { x: at(x), y: at(y) }, radius_mm: 2.0 }
+            })
+        };
+        hide.flaws = (0..count(hide.height_mm)).flat_map(row).collect();
+        work.set_hide(hide).unwrap();
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+        work.step_score("choose").unwrap()
+    };
+    let (standard, select, prime) = (score("tote", 0.5), score("tote", 0.2), score("tote", 0.05));
+    assert!(standard >= 60, "{standard}");
+    assert!(standard < select && select < prime, "{standard} {select} {prime}");
+}
+
 #[test]
 fn a_closed_line_goes_on_over_its_start() {
     let mut work = start("folding_wallet", "veg_tan");
