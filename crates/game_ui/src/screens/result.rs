@@ -46,7 +46,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         p.spawn((title, Pickable::IGNORE)).with_children(|p| {
             let title = match &result.exercise {
                 Some(_) => result.item.clone(),
-                None => format!("Your {} is finished", result.item.to_lowercase()),
+                None => finished(&result.item),
             };
             let (text, shadow) = theme.light_text(TextStyle::Title, title);
             let (text, mut font, color) = text;
@@ -416,6 +416,12 @@ fn finding(p: &mut ChildSpawnerCommands, content: impl FnOnce(&mut ChildSpawnerC
     p.spawn(node).with_children(content);
 }
 
+/// The names of gloves and boots are plural.
+fn finished(item: &str) -> String {
+    let is = if item.ends_with('s') { "are" } else { "is" };
+    format!("Your {} {is} finished", item.to_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +438,11 @@ mod tests {
         let all = ["Belt", "Tote", "Vest", "Clutch", "Gloves"].map(String::from);
         assert_eq!(names(&all[..2]), "belt, tote");
         assert_eq!(names(&all), "belt, tote, vest, clutch and 1 more");
+    }
+
+    #[test]
+    fn the_title_fits_one_thing_and_two_things() {
+        assert_eq!(finished("Satchel"), "Your satchel is finished");
+        assert_eq!(finished("Ankle boots"), "Your ankle boots are finished");
     }
 }

@@ -140,7 +140,7 @@ fn a_player_without_coins_finishes_the_open_item_first() {
     super::progress::edit(&mut app, |shop| shop["coins"] = 0.into());
     open_plan(&mut app, "card_holder", "veg_tan");
     let list = pick(&mut app, "panel").to_buy.unwrap();
-    assert!(list.text.ends_with("Finish the key fob and sell it."), "{}", list.text);
+    assert!(list.text.ends_with("Finish and sell the key fob."), "{}", list.text);
 }
 
 #[test]

@@ -476,7 +476,7 @@ impl Basket {
             let how = if shop.shelf().next().is_some() {
                 "Sell an item to earn coins.".into()
             } else if let Some(job) = unfinished {
-                format!("Finish the {} and sell it.", item_name(&job.item).to_lowercase())
+                format!("Finish and sell the {}.", item_name(&job.item).to_lowercase())
             } else {
                 "Make a key fob and sell it. Its leather is free.".into()
             };
