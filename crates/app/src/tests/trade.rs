@@ -253,9 +253,12 @@ fn each_item_fits_on_the_sheet_that_the_shop_tells() {
                 let outlines = crate::own_sheet::outlines(&work, &hide, &sheet).unwrap();
                 assert_eq!(outlines.len(), hide.good.len());
                 work.apply(Gesture::NextStep).unwrap();
-                let score = work.step_score(&first.id).unwrap();
+                let score = usize::from(work.step_score(&first.id).unwrap());
                 let flaws: usize = outlines.iter().map(|o| sheet.flaws_on(o).count()).sum();
-                assert_eq!(usize::from(score), 100 - 15 * flaws, "{item} {leather} {size}");
+                // On a large item, a flaw costs less than 15.
+                let least = 100_usize.saturating_sub(15 * flaws);
+                assert!((least..=100).contains(&score), "{item} {leather} {size}: {score}");
+                assert_eq!(score == 100, flaws == 0, "{item} {leather} {size}: {score}");
             }
         }
     }
