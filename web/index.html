@@ -114,8 +114,11 @@
           const slow = times[Math.floor(times.length * 0.99)];
           show(`${name.padEnd(26)} ${(1000 / mean).toFixed(0).padStart(4)} fps, slow frames ${slow.toFixed(0)} ms`);
         };
-        while (body.ready !== "true") await wait(300);
+        while (body.ready !== "true") await frame();
+        const loaded = performance.now();
+        const card = (await navigator.gpu.requestAdapter())?.info;
         show(`SPEED TEST, please wait. ${innerWidth * devicePixelRatio} x ${innerHeight * devicePixelRatio}`);
+        show(`first load ${(loaded / 1000).toFixed(1)} s. Graphics card: ${[card?.vendor, card?.architecture, card?.description].filter(Boolean).join(" ")}`);
         await measure("first screen");
         for (const [item, leather, step] of [["key_fob", "pull_up", "rivets"], ["folding_wallet", "veg_tan"], ["satchel", "veg_tan", "stitch_front"]]) {
           await act(`start ${item} ${leather}`);

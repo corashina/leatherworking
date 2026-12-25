@@ -429,7 +429,7 @@ fn a_sold_item_goes_to_the_list_with_its_photo() {
     assert_eq!((item_sold.name.as_str(), item_sold.buyer.as_str()), ("Key fob", "the shop"));
     assert_eq!(before + item_sold.price, coins(&app));
     let general = item_sold.picture.expect("the picture of a key fob");
-    let png = include_bytes!("../../pictures/key_fob.png").to_vec();
+    let png = tool_models::picture("mallet").expect("a small PNG file").to_vec();
     app.world_mut().write_message(NewSmallPhoto { item, png });
     settle(&mut app);
     assert!(sold(&app).picture.is_some_and(|photo| photo != general), "the photo of this item");

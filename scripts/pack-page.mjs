@@ -21,23 +21,29 @@ const marker = '<script type="module">';
 const page = readFileSync(`${folder}/index.html`, "utf8");
 if (page.split(marker).length !== 2) throw new Error("index.html must have exactly one module script");
 const start = `${marker}
-      // Loads the parts of the game at the same time, and shows how much is here.
+      // Loads the parts of the game at the same time, and shows how much is here. The browser gets
+      // them in sequence, so it prepares the program while the rest is on its way.
       async function loadGame() {
         let here = 0;
-        const load = async (name) => {
-          const answer = await fetch(name);
-          if (!answer.ok) throw new Error(\`\${name}: \${answer.status}\`);
-          const chunks = [];
-          const reader = answer.body.getReader();
-          for (let read = await reader.read(); !read.done; read = await reader.read()) {
-            chunks.push(read.value);
-            here += read.value.length;
+        const answers = await Promise.all(${JSON.stringify(parts)}.map((name) => fetch(name)));
+        const failed = answers.find((answer) => !answer.ok);
+        if (failed) throw new Error(\`\${failed.url}: \${failed.status}\`);
+        const count = new TransformStream({
+          transform(chunk, next) {
+            here += chunk.length;
             document.getElementById("loading-text").textContent = \`Loading the workshop: \${Math.min(99, Math.round((100 * here) / ${packed.length}))}%\`;
-          }
-          return new Blob(chunks);
-        };
-        const parts = await Promise.all(${JSON.stringify(parts)}.map(load));
-        return new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+            next.enqueue(chunk);
+          },
+        });
+        // A part does not wait for the parts before it.
+        const waiting = answers.map((answer, i) => (i ? answer.blob().then((blob) => blob.stream()) : answer.body));
+        waiting.forEach((part) => Promise.resolve(part).catch(() => {}));
+        (async () => {
+          for (const part of waiting) await (await part).pipeTo(count.writable, { preventClose: true });
+          await count.writable.close();
+        })().catch((error) => count.writable.abort(error));
+        const game = count.readable.pipeThrough(new DecompressionStream("gzip"));
+        return new Response(game, { headers: { "content-type": "application/wasm" } });
       }
 
       // The frame of the page does not permit a usual download. The page has its own.

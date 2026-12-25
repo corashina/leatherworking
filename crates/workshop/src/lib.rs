@@ -24,6 +24,7 @@ mod room;
 mod shelf;
 mod shelf_screen;
 mod small_photo;
+mod split;
 mod stand;
 mod things;
 

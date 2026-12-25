@@ -1,6 +1,8 @@
 //! Tells the game when the scene is on the screen, and prepares things before the player needs them.
 //! The browser makes a shader program when a material is first on the screen, and all other work
-//! stops until then. So the first frames draw one small `WarmUp` object of each kind.
+//! stops until then. So the first frames show one small `WarmUp` object of each kind. They draw
+//! nothing until the browser has all programs. Then they draw the scene, and when the graphics card
+//! is done with it, the game is ready.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,6 +15,7 @@ use craft::ecs::Bench;
 use leather_core::ecs::{BenchSet, Preparing, SceneReady, WarmUp};
 use tool_models::ToolLibrary;
 
+use crate::programs;
 use crate::tools::models_for;
 use crate::warm::spawn_samples;
 
@@ -28,16 +31,20 @@ struct Steady(Arc<AtomicU32>);
 
 impl Plugin for ReadyPlugin {
     fn build(&self, app: &mut App) {
+        programs::start_together();
         let steady = Steady::default();
-        app.insert_resource(steady.clone()).add_systems(Startup, spawn_samples).add_systems(
-            Update,
-            (
-                (warm_up, set_ready).chain().run_if(|r: Res<SceneReady>| !r.0),
-                (want_tools, count).chain(),
-            )
-                .chain()
-                .in_set(BenchSet::Draw),
-        );
+        app.insert_resource(steady.clone())
+            .init_resource::<Start>()
+            .add_systems(Startup, spawn_samples)
+            .add_systems(
+                Update,
+                (
+                    (warm_up, go_on).chain().run_if(|r: Res<SceneReady>| !r.0),
+                    (want_tools, count).chain(),
+                )
+                    .chain()
+                    .in_set(BenchSet::Draw),
+            );
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
             render_app
                 .insert_resource(steady)
@@ -63,15 +70,39 @@ fn warm_up(mut samples: Query<&mut Visibility, With<WarmUp>>, steady: Res<Steady
     }
 }
 
-fn set_ready(
+/// What the first loading screen waits for.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+enum Start {
+    #[default]
+    Programs,
+    /// The first pictures of the scene. They bring all meshes and pictures to the graphics card.
+    Frames,
+    GraphicsCard,
+}
+
+fn go_on(
     mut commands: Commands,
     steady: Res<Steady>,
     samples: Query<Entity, With<WarmUp>>,
+    mut start: ResMut<Start>,
     mut ready: ResMut<SceneReady>,
 ) {
-    if steady.0.load(Ordering::Relaxed) >= STEADY_FRAMES {
-        ready.0 = true;
-        samples.iter().for_each(|sample| commands.entity(sample).despawn());
+    let is_steady = steady.0.load(Ordering::Relaxed) >= STEADY_FRAMES;
+    match *start {
+        Start::Programs if is_steady && programs::programs_left() == 0 => {
+            programs::start_drawing();
+            steady.0.store(0, Ordering::Relaxed);
+            *start = Start::Frames;
+        }
+        Start::Frames if is_steady => {
+            programs::watch_drawing();
+            *start = Start::GraphicsCard;
+        }
+        Start::GraphicsCard if programs::is_drawn() => {
+            ready.0 = true;
+            samples.iter().for_each(|sample| commands.entity(sample).despawn());
+        }
+        _ => {}
     }
 }
 
@@ -99,7 +130,7 @@ fn count(
 ) {
     let samples = samples.iter().filter(|sample| **sample == Visibility::Hidden).count();
     // The first frames after the last object are work too.
-    let first = if ready.0 { 0 } else { samples + 1 };
+    let first = if ready.0 { 0 } else { samples + programs::programs_left() + 1 };
     preparing.set_if_neq(Preparing(first + library.waiting()));
 }
 
@@ -130,8 +161,9 @@ mod tests {
         let mut app = App::new();
         let steady = Steady::default();
         app.insert_resource(steady.clone())
+            .init_resource::<Start>()
             .init_resource::<SceneReady>()
-            .add_systems(Update, (warm_up, set_ready).chain().run_if(|r: Res<SceneReady>| !r.0));
+            .add_systems(Update, (warm_up, go_on).chain().run_if(|r: Res<SceneReady>| !r.0));
         for _ in 0..3 {
             app.world_mut().spawn((WarmUp, Visibility::Hidden));
         }
@@ -142,7 +174,8 @@ mod tests {
             frames += 1;
             assert!(frames < 50);
         }
-        assert_eq!(frames, 3 + STEADY_FRAMES);
+        // The scene is drawn after all samples are there. One more frame asks the graphics card.
+        assert_eq!(frames, 3 + 2 * STEADY_FRAMES + 1);
         app.update();
         assert_eq!(app.world_mut().query::<&WarmUp>().iter(app.world()).count(), 0);
     }

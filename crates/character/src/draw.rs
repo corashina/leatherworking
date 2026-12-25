@@ -1,6 +1,7 @@
 //! Puts the character on the screen.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
@@ -50,9 +51,18 @@ impl Plugin for CharacterPlugin {
     }
 }
 
-/// Data and pictures that all characters share.
+/// Data and pictures that all characters share. They need a second of work, so the first character
+/// makes them. The start of the game does not wait for them.
 #[derive(Resource)]
-struct Workshop {
+struct Workshop(LazyLock<Shared>);
+
+impl Default for Workshop {
+    fn default() -> Self {
+        Self(LazyLock::new(Shared::new))
+    }
+}
+
+struct Shared {
     maker: Maker,
     head_paint: HeadPaint,
     lashes: Option<Handle<Image>>,
@@ -70,8 +80,8 @@ struct FabricHandles {
     roughness: f32,
 }
 
-impl Default for Workshop {
-    fn default() -> Self {
+impl Shared {
+    fn new() -> Self {
         let maker = Maker::new();
         let head_paint = HeadPaint::new(maker.head_triangles());
         Self {
@@ -131,11 +141,12 @@ fn rebuild(
     mut characters: Query<Drawn, NewLook>,
 ) {
     for (entity, Character(look), items, layers, body) in &mut characters {
+        let shop = &mut *shop.0;
         let items = items.cloned().unwrap_or_default();
         let Some(mut body) = body else {
             let (figure, worn) = shop.maker.dressed(look, &items.list());
             let mut body =
-                first_build(&mut commands, entity, look, layers, &figure, &mut shop, &mut stores);
+                first_build(&mut commands, entity, look, layers, &figure, shop, &mut stores);
             wear(&mut commands, entity, &worn, &mut stores, &mut worn_stores, &mut body);
             body.items = items;
             commands.entity(entity).insert(body);
@@ -149,7 +160,7 @@ fn rebuild(
             body.head_picture = stores.images.add(shop.head_paint.image(look));
             body.eye_picture = stores.images.add(pictures::eye(look.colors.eyes));
         }
-        dress(&mut commands, entity, look, &figure, &mut shop, &mut stores, &mut body);
+        dress(&mut commands, entity, look, &figure, shop, &mut stores, &mut body);
         if body.items != items {
             body.waits = Some((figure, 0.0));
         } else if body.drawn.values != look.values || body.drawn.outfit != look.outfit {
@@ -176,7 +187,7 @@ fn wear_later(
             continue;
         }
         let Some((figure, _)) = body.waits.take() else { continue };
-        let worn = shop.maker.worn(&figure, &body.items.list());
+        let worn = shop.0.maker.worn(&figure, &body.items.list());
         wear(&mut commands, entity, &worn, &mut stores, &mut worn_stores, &mut body);
     }
 }
@@ -214,7 +225,7 @@ fn first_build(
     look: &Look,
     layers: Option<&RenderLayers>,
     figure: &Figure,
-    shop: &mut Workshop,
+    shop: &mut Shared,
     stores: &mut Stores,
 ) -> Body {
     let mut bones: Vec<Entity> = Vec::new();
@@ -265,7 +276,7 @@ fn dress(
     entity: Entity,
     look: &Look,
     figure: &Figure,
-    shop: &mut Workshop,
+    shop: &mut Shared,
     stores: &mut Stores,
     body: &mut Body,
 ) {
@@ -353,7 +364,7 @@ fn color(c: Rgb) -> Color {
 fn material(
     matter: Matter,
     look: &Look,
-    shop: &mut Workshop,
+    shop: &mut Shared,
     images: &mut Assets<Image>,
     body: &Body,
 ) -> (StandardMaterial, f32) {
@@ -513,7 +524,7 @@ fn animate(
 ) {
     for (Character(look), mut body) in &mut characters {
         let stance = Stance {
-            data: &shop.maker.data,
+            data: &shop.0.maker.data,
             heads: &body.heads,
             hip_half_width: body.hip_half_width,
         };
@@ -522,7 +533,7 @@ fn animate(
         let share = 1.0 - (-6.0 * time.delta_secs()).exp();
         for (b, want) in want.into_iter().enumerate() {
             body.turns[b] = body.turns[b].slerp(want, share);
-            let parent = usize::try_from(shop.maker.data.bones[b].parent)
+            let parent = usize::try_from(shop.0.maker.data.bones[b].parent)
                 .map_or(Vec3::ZERO, |p| body.heads[p]);
             if let Ok(mut transform) = transforms.get_mut(body.bones[b]) {
                 *transform = Transform {
@@ -541,7 +552,7 @@ fn animate(
             let mut next = Some(bone);
             while let Some(b) = next {
                 turn = body.turns[b] * turn;
-                next = usize::try_from(shop.maker.data.bones[b].parent).ok();
+                next = usize::try_from(shop.0.maker.data.bones[b].parent).ok();
             }
             if let Ok(mut place) = transforms.get_mut(item) {
                 hang(hangs, turn, &mut place);
