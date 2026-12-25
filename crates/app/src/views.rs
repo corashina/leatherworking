@@ -599,7 +599,7 @@ fn part_views(scores: &PartScores, feedback: &Feedback) -> Vec<PartView> {
             "Surface",
             |scores| scores.surface,
             "The surface is even.",
-            "Use even strokes, and put the patterns near each other.",
+            "Use even strokes on the full surface.",
         ),
     ]
     .into_iter()

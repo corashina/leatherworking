@@ -75,7 +75,7 @@ fn to_u8(score: f32) -> u8 {
 /// The score of a complete step, or of one part of it.
 pub fn step_score(job: &Job<'static>, hide: Option<&Hide>, plan: &Plan, log: &StepLog) -> u8 {
     let score = match plan {
-        Plan::Place(_) => Some(layout(job, hide, &log.places)),
+        Plan::Place(_) => Some(layout(job, hide, &log.places).score),
         Plan::Follow(paths) => mean(log.paths.iter().flat_map(|l| line_errors(&paths[l.path], l)))
             .map(|error| 100.0 * (1.0 - error / LINE_ERROR_FOR_0_MM)),
         Plan::Hit { hits, tool, .. } => {
@@ -130,10 +130,20 @@ pub fn pull_score(tension: f32) -> f32 {
     100.0 * (1.0 - (tension - 1.0).abs() / TENSION_ERROR_FOR_0).max(0.0)
 }
 
+/// How the patterns lie on the leather.
+pub(crate) struct Layout {
+    pub score: f32,
+    /// Pairs of patterns on each other.
+    pub overlaps: usize,
+    /// Patterns on a used part, or over the edge of the sheet.
+    pub off: usize,
+    pub flaws: usize,
+}
+
 /// Compares the used area with a good arrangement. Patterns on each other cost 25 for each pair.
 /// On the sheet of the player, a pattern on a used part costs 25. For flaws, see `flaw_cost`.
 /// Pieces of another leather are not on this hide.
-fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
+pub(crate) fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> Layout {
     let sheet = hide.map_or_else(|| job.sheet(), Hide::sheet);
     let on_hide = places.iter().filter(|p| sheet.pieces.iter().any(|s| s.piece == p.piece));
     let outlines: Vec<Vec<Point>> = on_hide
@@ -145,7 +155,7 @@ fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
     let boxes: Vec<(Point, Point)> = outlines.iter().map(|outline| bounds(outline)).collect();
     let corners: Vec<Point> = boxes.iter().flat_map(|b| [b.0, b.1]).collect();
     if corners.is_empty() {
-        return 100.0;
+        return Layout { score: 100.0, overlaps: 0, off: 0, flaws: 0 };
     }
     let (low, high) = bounds(&corners);
     let used = (high.x - low.x) * (high.y - low.y);
@@ -163,9 +173,11 @@ fn layout(job: &Job<'static>, hide: Option<&Hide>, places: &[PlaceLog]) -> f32 {
         let off = outlines.iter().filter(|outline| hide.is_off(outline)).count();
         let flaws: usize = outlines.iter().map(|outline| hide.flaws_on(outline)).sum();
         let area_mm2 = boxes.iter().map(|(low, high)| (high.x - low.x) * (high.y - low.y)).sum();
-        return 100.0 - 25.0 * (overlaps + off) as f32 - flaw_cost(area_mm2) * flaws as f32;
+        let score = 100.0 - 25.0 * (overlaps + off) as f32 - flaw_cost(area_mm2) * flaws as f32;
+        return Layout { score, overlaps, off, flaws };
     }
-    (100.0 * sheet.width_mm * sheet.height_mm / used.max(1.0)).min(100.0) - 25.0 * overlaps as f32
+    let area = (100.0 * sheet.width_mm * sheet.height_mm / used.max(1.0)).min(100.0);
+    Layout { score: area - 25.0 * overlaps as f32, overlaps, off: 0, flaws: 0 }
 }
 
 /// The cost of each flaw. The player can keep a small item away from all flaws. The patterns of a
