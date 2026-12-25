@@ -32,14 +32,7 @@ fn middle(a: Vec2, b: Vec2, tension: f32, u: f32) -> Vec3 {
 
 /// A stitch from hole to hole. Its ends are inside the holes. Height 0 is the top of the leather.
 pub fn stitch_mesh(a: Point, b: Point, tension: f32) -> Mesh {
-    stitch(a, b, tension).build()
-}
-
-/// The same on a piece that is not flat.
-pub fn bent_stitch_mesh(a: Point, b: Point, tension: f32, form: &Form, thickness_mm: f32) -> Mesh {
-    let mut mesh = stitch(a, b, tension);
-    mesh.shape(form, thickness_mm, false);
-    mesh.build()
+    stitches_mesh([([a, b], tension)], None, 0.0, FINE)
 }
 
 /// How many parts a thread has.
@@ -50,7 +43,11 @@ pub(crate) struct Detail {
     strands: usize,
 }
 
-const FINE: Detail = Detail { along: STEPS, around: SIDES, strands: STRANDS };
+/// For the last stitches of the piece that the player works on.
+pub(crate) const FINE: Detail = Detail { along: STEPS, around: SIDES, strands: STRANDS };
+/// For the stitches that the player finished. In the nearest view, a part of the thread is about 6
+/// pixels long, so nobody sees the difference to `FINE`. It has half of the triangles.
+pub(crate) const FINISHED: Detail = Detail { along: 32, around: 7, strands: STRANDS };
 /// For an item that the camera does not see from near.
 pub(crate) const COARSE: Detail = Detail { along: 20, around: 5, strands: STRANDS };
 /// For a large item on the shelf. The thread is one or two pixels wide there.
@@ -71,12 +68,6 @@ pub(crate) fn stitches_mesh(
         mesh.shape(form, thickness_mm, false);
     }
     mesh.build()
-}
-
-fn stitch(a: Point, b: Point, tension: f32) -> Builder {
-    let mut mesh = Builder::default();
-    add_stitch(&mut mesh, a, b, tension, FINE);
-    mesh
 }
 
 fn add_stitch(mesh: &mut Builder, a: Point, b: Point, tension: f32, detail: Detail) {

@@ -33,10 +33,11 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_camera", "bevy_color", "bevy_image", "bevy_mesh", "bevy_mikktspace", "bevy_shader", "bevy_material",
     "bevy_light", "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_anti_alias", "bevy_post_process",
     "bevy_gizmos", "bevy_gizmos_render",
-    # Tables in the program: tone mapping, SMAA, area lights, blue noise for environment maps
-    "tonemapping_luts", "smaa_luts", "area_light_luts", "bluenoise_texture",
+    # Tables in the program: tone mapping. SMAA, area lights and blue noise have tables too, but the
+    # game does not use them.
+    "tonemapping_luts",
     # Image formats
-    "ktx2", "zstd_rust", "hdr", "png",
+    "ktx2", "zstd_rust", "hdr", "png", "webp",
     # Text
     "bevy_text", "bevy_ui", "bevy_ui_render", "default_font",
     # Screens: buttons, sliders, keyboard focus
@@ -60,7 +61,7 @@ lto = "thin"
 strip = "debuginfo"
 panic = "abort"
 
-# The normal web build. It builds much faster than `release`.
+# The web build for quick tests. It builds faster than `release`, but the game runs slower.
 [profile.web]
 inherits = "release"
 lto = false

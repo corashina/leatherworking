@@ -1,8 +1,7 @@
 //! The room around the bench: a workshop with a stove, plants and two windows.
 //!
 //! No light of the game shines on it. `tools/room3d` calculates the light one time, and the files
-//! in `assets` hold it. Thus the full room is one mesh with one cheap shader, and it makes no
-//! shadows.
+//! in `assets` hold it. Thus the full room has one cheap shader, and it makes no shadows.
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -24,10 +23,11 @@ use image::{ImageFormat, RgbImage};
 use leather_core::ecs::WarmUp;
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 
+use crate::split::split;
 use crate::things::patch_sample;
 
 /// The files of `tools/room3d`.
-const MESH: &[u8] = include_bytes!("../assets/room.mesh");
+pub(crate) const MESH: &[u8] = include_bytes!("../assets/room.mesh");
 const PAGES: [&[u8]; 2] =
     [include_bytes!("../assets/room-0.jpg"), include_bytes!("../assets/room-1.jpg")];
 const GARDEN: &[u8] = include_bytes!("../assets/garden.jpg");
@@ -200,12 +200,14 @@ pub(crate) fn spawn(
         commands.spawn((WarmUp, sample, NotShadowCaster, NotShadowReceiver));
     }
     commands.insert_resource(RoomPaint { solid: solid.clone(), patch });
-    commands.spawn((
-        Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(solid),
-        NotShadowCaster,
-        NotShadowReceiver,
-    ));
+    for part in split(&mesh) {
+        commands.spawn((
+            Mesh3d(meshes.add(part)),
+            MeshMaterial3d(solid.clone()),
+            NotShadowCaster,
+            NotShadowReceiver,
+        ));
+    }
     commands.spawn((
         Garden,
         Mesh3d(meshes.add(garden_mesh())),
