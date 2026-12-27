@@ -7,6 +7,7 @@ mod leather;
 mod orders;
 mod plan;
 mod progress;
+mod rush;
 mod trade;
 mod wear;
 

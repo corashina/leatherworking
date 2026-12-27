@@ -83,6 +83,8 @@ pub enum UiAction {
     StartOver,
     /// Lay the ruler on the straight lines, or put it away.
     UseRuler,
+    /// Start a new round of rush mode. The bench is open now.
+    StartRush,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

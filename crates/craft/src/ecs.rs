@@ -51,13 +51,19 @@ impl Picked {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrongTool;
 
-/// Adds the messages, `HeldTool` and `Picked`.
+/// Rush mode: a press is a full hit immediately, and a thread that is long enough is a stitch. The
+/// keys for the next step and for a full row do nothing. `app` writes it, `bench` reads it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Quick(pub bool);
+
+/// Adds the messages, `HeldTool`, `Picked` and `Quick`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HeldTool>()
             .init_resource::<Picked>()
+            .init_resource::<Quick>()
             .add_message::<CraftInput>()
             .add_message::<CraftOutput>()
             .add_message::<WrongTool>();

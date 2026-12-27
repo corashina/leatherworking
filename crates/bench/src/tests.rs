@@ -21,6 +21,7 @@ use super::*;
 use crate::mark::NextMark;
 
 mod clumsy;
+mod quick;
 
 const FRAME_S: f32 = 1.0 / 64.0;
 const VIEW: Vec2 = Vec2::new(1600.0, 900.0);

@@ -15,6 +15,7 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
+use crate::rush::Rush;
 use crate::save::{self, Made};
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
@@ -306,6 +307,8 @@ fn act(
             }
             // `guide` does these.
             UiAction::TakeTool(_) | UiAction::ShowMe | UiAction::UseRuler => {}
+            // `rush` does this.
+            UiAction::StartRush => {}
             UiAction::GiveOrder { order, made } => {
                 let result = game.trade.give_order(&mut game.save.0, order, made);
                 game.show_error(result);
@@ -352,6 +355,7 @@ fn record(
     catalog: Res<ShopCatalog>,
     mut made: ResMut<Made>,
     mut results: ResMut<Results>,
+    rush: Res<Rush>,
     mut game: Game,
 ) {
     if inputs.is_empty() {
@@ -372,7 +376,9 @@ fn record(
             gesture,
             Gesture::Follow { .. } | Gesture::Cover { .. } | Gesture::Press { .. }
         );
-        let result = game.apply(work, gesture);
+        // In rush mode, all players have the same tools.
+        let result =
+            if rush.is_on() { work.apply(gesture.clone()) } else { game.apply(work, gesture) };
         finished |= result == Ok(Change::ItemDone);
         outputs.write(CraftOutput(result));
     }
@@ -380,6 +386,10 @@ fn record(
         return;
     }
     bench.set_changed();
+    // The save has only the result of a round.
+    if rush.is_on() {
+        return;
+    }
     let quality = || catalog.0.prices().part_weights.quality(&bench.0.part_scores());
     if finished && is_exercise(&bench.0) {
         results.add(&mut game.save.0, &bench.0, quality());

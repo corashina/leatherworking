@@ -63,7 +63,7 @@ pub fn number_places(notes: &[Note]) -> Vec<(usize, Vec3)> {
 
 /// The marks of a finished exercise. A usual item has its 3D form, so it has no marks.
 pub fn notes(work: &ItemWork, drawn: &[PieceDrawing]) -> Vec<Note> {
-    let is_exercise = catalog().exercise(work.item()).is_some();
+    let is_exercise = catalog().exercises.iter().any(|exercise| exercise.item.id == work.item());
     let Some(piece) = drawn.first().filter(|_| is_exercise && work.step().is_none()) else {
         return Vec::new();
     };

@@ -201,6 +201,26 @@ impl Round {
     }
 }
 
+/// All pieces with all letters, so the game can prepare the tools.
+pub fn all_pieces() -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for item in catalog().rush.iter().map(|rush| &rush.item) {
+        let words = if item.steps.iter().any(|step| step.action.stamps_letters()) {
+            &LETTERS[..]
+        } else {
+            &LETTERS[..1]
+        };
+        let leather = &item.leathers[0].leather;
+        pieces.extend(words.iter().map(|letters| Piece {
+            item: &item.id,
+            leather,
+            letters,
+            color: 0,
+        }));
+    }
+    pieces
+}
+
 /// How many stars these points give.
 pub fn stars(points: u32) -> u8 {
     STARS.iter().filter(|goal| points >= **goal).count() as u8
