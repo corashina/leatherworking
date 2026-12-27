@@ -124,6 +124,18 @@ fn the_picture_is_still_while_a_tool_works() {
 }
 
 #[test]
+fn the_last_cut_shakes_while_the_player_still_holds_the_button() {
+    let mut app = game();
+    start(&mut app, "key_fob", "cut");
+    app.world_mut().resource_mut::<ToolPose>().effort = 1.0;
+    wait(&mut app, 0.3);
+    play(&mut app);
+    assert!(app.world().resource::<Bench>().0.progress() >= 1.0);
+    wait(&mut app, 0.05);
+    assert!(is_shaken(&mut app));
+}
+
+#[test]
 fn the_settings_stop_the_shake_and_the_glow() {
     for settings in
         [Settings { shake: 0.0, ..default() }, Settings { less_motion: true, ..default() }]

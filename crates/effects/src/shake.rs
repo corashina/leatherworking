@@ -2,6 +2,7 @@
 //! `bench` reads the mouse with it. So a shake never moves a cut.
 
 use bevy::prelude::*;
+use craft::ecs::Bench;
 use game_ui::Settings;
 use leather_core::ecs::{BenchCamera, Tier, ToolPose};
 
@@ -68,11 +69,15 @@ impl Shake {
 pub fn shake_camera(
     mut shake: ResMut<Shake>,
     pose: Res<ToolPose>,
+    bench: Option<Res<Bench>>,
     settings: Option<Res<Settings>>,
     time: Res<Time>,
     camera: Option<Single<(&Transform, &Projection, &mut GlobalTransform), With<BenchCamera>>>,
 ) {
-    shake.step(pose.effort > 0.0, time.delta_secs());
+    // The player often still holds the button after the last cut. Then no cut is left to disturb.
+    let works = pose.effort > 0.0
+        && (shake.strength == 0.0 || bench.is_none_or(|bench| bench.0.progress() < 1.0));
+    shake.step(works, time.delta_secs());
     let Some(camera) = camera else { return };
     let (place, projection, mut shown) = camera.into_inner();
     let permitted = settings.map_or(1.0, |s| s.shake());
