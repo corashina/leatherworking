@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput, HeldTool};
 use craft::{Change, Gesture, ItemWork};
+use game_ui::Settings;
 use leather_core::ecs::{Burst, Impact, MM_TO_WORLD, Tier, ToolPose, to_world};
 use leather_core::{FULL_PUNCH_FORCE, Point};
 use leather_data::{Action, ColorUse, Edge, Step, StepKind};
@@ -59,6 +60,8 @@ struct Out<'a, 'w> {
     colors: [Vec3; 2],
     /// See `bits::scale`.
     scale: f32,
+    /// `Settings::fewer_flashes`.
+    less_light: bool,
 }
 
 impl Out<'_, '_> {
@@ -80,6 +83,17 @@ impl Out<'_, '_> {
         self.spray(Spray { at, size, colors: [color; 2], life: 0.35, ..Spray::new(Kind::Ring) });
     }
 
+    /// A ring with a short light in it.
+    fn flash(&mut self, at: Vec3, size: f32, color: Vec3) {
+        self.ring(at, size, color);
+        if !self.less_light {
+            let at = at + Vec3::Y * 0.05;
+            let colors = [color * 1.6; 2];
+            let glow = Spray { at, size: size * 0.9, colors, life: 0.22, ..Spray::new(Kind::Glow) };
+            self.spray(glow);
+        }
+    }
+
     fn impact(&mut self, tier: Tier, at: Vec3, burst: Burst) {
         self.impacts.write(Impact::new(tier).at(at).burst(burst));
     }
@@ -95,6 +109,7 @@ pub fn read_work(
     pose: Res<ToolPose>,
     drawings: Res<Drawings>,
     eye: Eye,
+    settings: Option<Res<Settings>>,
     mut bits: ResMut<Bits>,
     mut kick: ResMut<Kick>,
     mut before: Local<Before>,
@@ -116,6 +131,7 @@ pub fn read_work(
     let mut out = Out {
         colors: leather_colors(&drawings),
         scale: scale(eye.height_at(place(pose.at))),
+        less_light: settings.is_some_and(|s| s.fewer_flashes),
         bits: &mut bits,
         impacts: &mut impacts,
     };
@@ -246,32 +262,32 @@ fn hit(out: &mut Out, step: &Step, tool: &str, at: Vec3, angle_rad: f32, force: 
             // The slit throws its crumbs to its two sides.
             let side = Quat::from_rotation_y(angle_rad) * Vec3::Z * 26.0 * power;
             for way in [side, -side] {
-                out.leather(Spray { count: 4.0 * power, way, ..crumbs });
+                out.leather(Spray { count: 8.0 * power, way, ..crumbs });
             }
-            out.dust(at, 2.0 * power, 16.0);
+            out.dust(at, 3.0 * power, 18.0);
             if full {
-                out.ring(at, 0.45, Vec3::splat(0.55));
+                out.flash(at, 0.55, WARM);
             }
         }
         StepKind::PunchRound => {
             if full {
                 let up = 95.0;
                 out.leather(Spray { at, up, fan: 24.0, life: 0.8, ..Spray::new(Kind::Plug) });
-                out.ring(at, 0.6, Vec3::splat(0.55));
+                out.flash(at, 0.75, WARM);
             }
-            out.leather(Spray { count: 6.0 * power, ..crumbs });
-            out.dust(at, 2.0 * power, 18.0);
+            out.leather(Spray { count: 12.0 * power, ..crumbs });
+            out.dust(at, 4.0 * power, 22.0);
         }
         StepKind::Stamp | StepKind::Decorate => {
             // The stamp presses air and dust out at all sides.
-            out.dust(at, 5.0 * power, 40.0);
-            out.leather(Spray { count: 3.0 * power, up: 25.0, ..crumbs });
-            out.ring(at, 0.7 * power, WARM * 0.7);
+            out.dust(at, 7.0 * power, 40.0);
+            out.leather(Spray { count: 5.0 * power, up: 25.0, ..crumbs });
+            out.flash(at, 0.8 * power, WARM);
         }
         StepKind::SetHardware if is_struck(tool) => {
             let sparks = Spray { at, colors: STEEL, life: 0.5, ..Spray::new(Kind::Spark) };
-            out.spray(Spray { count: 12.0 * power, up: 45.0, fan: 85.0 * power, ..sparks });
-            out.ring(at, 0.8 * power, WARM);
+            out.spray(Spray { count: 18.0 * power, up: 45.0, fan: 95.0 * power, ..sparks });
+            out.flash(at, 0.9 * power, WARM);
         }
         _ => {
             out.dust(at, 2.0 * power, 16.0);
@@ -326,18 +342,18 @@ fn stroke(work: &ItemWork, step: &Step, tool: &str) -> Option<(f32, [Option<Spra
         (_, "glue_brush") => one(16.0, drops(GLUE)),
         (_, "water_sponge") => one(14.0, drops(WATER)),
         (Action::Mark { .. }, "silver_pen") => None,
-        (Action::Mark { .. }, _) => one(7.0, Spray { size: 0.03, ..crumbs }),
+        (Action::Mark { .. }, _) => one(7.0, Spray { size: 0.045, ..crumbs }),
         (Action::Cut { .. }, _) => {
             let dust = spray(Kind::Puff, 0.5, 5.0, 10.0, 8.0);
             Some((3.0, [Some(crumbs), Some(Spray { size: 0.25, ..dust })]))
         }
-        (Action::Skive { .. }, _) => one(5.0, curl(0.3)),
-        (Action::MarkStitchLine { .. }, "stitch_groover") => one(5.0, curl(0.16)),
-        (Action::MarkStitchLine { .. }, _) => one(6.0, Spray { size: 0.03, ..crumbs }),
-        (Action::Bevel { .. }, _) => one(4.0, curl(0.2)),
+        (Action::Skive { .. }, _) => one(3.5, curl(0.4)),
+        (Action::MarkStitchLine { .. }, "stitch_groover") => one(3.5, curl(0.22)),
+        (Action::MarkStitchLine { .. }, _) => one(6.0, Spray { size: 0.045, ..crumbs }),
+        (Action::Bevel { .. }, _) => one(2.5, curl(0.3)),
         (Action::Sand { .. }, _) => {
             let dust = spray(Kind::Puff, 1.0, 14.0, 10.0, 16.0);
-            Some((4.0, [Some(dust), Some(Spray { size: 0.025, ..crumbs })]))
+            Some((4.0, [Some(dust), Some(Spray { size: 0.04, ..crumbs })]))
         }
         (Action::Dye { .. }, _) => one(20.0, drops(color(ColorUse::Dye))),
         (Action::Glue { .. }, _) => one(16.0, drops(GLUE)),
@@ -373,7 +389,7 @@ fn piece_is_free(out: &mut Out, outline: &[Point], drawings: &Drawings) {
         let scrap =
             Spray { at, way, up: 48.0, fan: 22.0, floor: Some(floor), ..Spray::new(Kind::Scrap) };
         out.leather(Spray { life: 0.9, ..scrap });
-        out.leather(Spray { kind: Kind::Crumb, size: 0.05, count: 1.5, ..scrap });
+        out.leather(Spray { kind: Kind::Crumb, size: 0.08, count: 1.5, ..scrap });
         if i % 2 == 0 {
             out.leather(Spray {
                 kind: Kind::Puff,

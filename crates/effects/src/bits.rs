@@ -108,8 +108,8 @@ impl Bit {
         let rest = 1.0 - self.part();
         match self.kind {
             Kind::Glow => rest * rest,
-            Kind::Puff => 0.3 * rest,
-            Kind::Ring => 0.7 * rest * rest,
+            Kind::Puff => 0.42 * rest,
+            Kind::Ring => rest * rest,
             _ => rest.min(0.5) * 2.0,
         }
     }
@@ -162,13 +162,13 @@ pub struct Spray {
 impl Spray {
     pub fn new(kind: Kind) -> Self {
         let size = match kind {
-            Kind::Crumb => 0.05,
-            Kind::Curl => 0.2,
-            Kind::Plug => 0.15,
+            Kind::Crumb => 0.085,
+            Kind::Curl => 0.26,
+            Kind::Plug => 0.2,
             Kind::Scrap => 0.28,
-            Kind::Drop => 0.05,
+            Kind::Drop => 0.07,
             Kind::Puff => 0.4,
-            Kind::Spark => 0.035,
+            Kind::Spark => 0.045,
             Kind::Glow | Kind::Ring => 0.5,
         };
         Self {

@@ -185,8 +185,8 @@ fn gold(at: Vec3, height: f32, tier: Tier, less_light: bool) -> Vec<Spray> {
     let base = Spray { at, colors: GOLD, scale, ..Spray::new(Kind::Spark) };
     let (count, speed, glow) = match tier {
         Tier::Small => (5.0, 34.0, 0.05),
-        Tier::Medium => (14.0, 52.0, 0.1),
-        Tier::Large => (34.0, 78.0, 0.2),
+        Tier::Medium => (18.0, 58.0, 0.12),
+        Tier::Large => (44.0, 90.0, 0.24),
     };
     let sparks = Spray { count, up: speed, fan: speed, life: 0.7, ..base };
     let ring =

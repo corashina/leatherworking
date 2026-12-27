@@ -155,7 +155,7 @@ fn main() {
                 break;
             }
         }
-        for _ in 0..25 {
+        for _ in 0..8 {
             app.update();
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -164,10 +164,16 @@ fn main() {
             let gold = Impact::new(Tier::Large).at(focus).burst(Burst::Gold);
             app.world_mut().write_message(gold);
         } else {
-            let last = list.len() - 1;
+            // Only the last gestures need a picture. The others would take minutes.
+            const DRAWN: usize = 12;
+            let count = list.len();
             for (i, gesture) in list.into_iter().enumerate() {
+                if i + DRAWN < count {
+                    app.world_mut().resource_mut::<Bench>().0.apply(gesture).ok();
+                    continue;
+                }
                 send(&mut app, gesture);
-                if i < last {
+                if i + 1 < count {
                     app.update();
                 }
             }
