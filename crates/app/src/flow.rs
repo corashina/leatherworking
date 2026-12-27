@@ -352,6 +352,7 @@ impl Game<'_, '_> {
 }
 
 /// Puts each gesture into the work, and saves it after each complete action.
+#[expect(clippy::too_many_arguments, reason = "each part keeps its own records")]
 fn record(
     mut inputs: MessageReader<CraftInput>,
     mut outputs: MessageWriter<CraftOutput>,
