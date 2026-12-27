@@ -219,6 +219,11 @@ impl Run {
         self.seen = Seen::of(work);
     }
 
+    /// `false` when the work changed without `follow`: it is a different item, or it was loaded.
+    pub fn knows(&self, work: &ItemWork) -> bool {
+        self.seen.unit == work.current_unit() && self.seen.count == work.current().count()
+    }
+
     pub fn multiplier(&self) -> u32 {
         multiplier(self.combo)
     }

@@ -20,6 +20,7 @@
 
 pub mod action;
 pub mod amount;
+mod combo;
 pub mod cover;
 pub mod enter;
 mod focus;
@@ -140,6 +141,9 @@ impl Plugin for GameUiPlugin {
                     (
                         follow::show_goals.run_if(cover::is_away),
                         follow::show_score,
+                        combo::show_plate,
+                        combo::show_pops,
+                        combo::move_pops,
                         follow::place_patch,
                         follow::let_mouse_through,
                     )
