@@ -104,7 +104,7 @@ fn a_careless_player_gets_much_less() {
         play.run.points
     };
     let careless = points(&Player { error_mm: 1.5, tension: 1.3 });
-    assert!(careless > 0 && careless * 4 < points(&Player::PERFECT), "{careless}");
+    assert!(careless > 0 && careless * 2 < points(&Player::PERFECT), "{careless}");
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn the_combo_can_go_on_with_the_next_item() {
 
 #[test]
 fn each_quality_has_a_grade() {
-    let grades = [100.0, 90.0, 89.0, 75.0, 74.0, 50.0, 49.0, 0.0].map(Grade::of);
+    let grades = [100.0, 90.0, 89.0, 65.0, 64.0, 35.0, 34.0, 0.0].map(Grade::of);
     use Grade::*;
     assert_eq!(grades, [Perfect, Perfect, Great, Great, Good, Good, Off, Off]);
     assert_eq!((multiplier(0), multiplier(59), multiplier(500)), (1, 4, 5));

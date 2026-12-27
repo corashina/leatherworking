@@ -57,8 +57,8 @@ impl Grade {
         // The records have steps of 0.01, so the limits have a little space.
         match quality + 0.01 {
             90.0.. => Self::Perfect,
-            75.0.. => Self::Great,
-            50.0.. => Self::Good,
+            65.0.. => Self::Great,
+            35.0.. => Self::Good,
             _ => Self::Off,
         }
     }
