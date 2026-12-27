@@ -1,5 +1,6 @@
-//! Sun rays, dust in the sun, and the glow of the lamps and the fire. They only add light to the
-//! picture, and no other thing needs to know about them.
+//! Sun rays, dust in the sun, the glow of the lamps and the fire, and small things that live: steam,
+//! leaves that fall in the garden, butterflies and gold dust above the bench. No other thing needs to
+//! know about them.
 
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -12,7 +13,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use game_ui::Settings;
-use leather_core::ecs::BenchCamera;
+use leather_core::ecs::{BenchCamera, WarmUp};
 
 use crate::room::{Bulbs, RoomLight};
 
@@ -115,6 +116,8 @@ pub(crate) enum Kind {
     InRays,
     Dust,
     Glow,
+    /// Steam, leaves, butterflies and gold dust. See `Alive`.
+    Life,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
@@ -165,6 +168,7 @@ impl Material for AirMaterial {
             Kind::Rays | Kind::InRays => "RAYS",
             Kind::Dust => "DUST",
             Kind::Glow => "GLOW",
+            Kind::Life => "LIFE",
         };
         descriptor.vertex.shader_defs.push(def.into());
         if let Some(fragment) = &mut descriptor.fragment {
@@ -228,6 +232,13 @@ pub(crate) fn spawn(
     let quiet = || (NotShadowCaster, NotShadowReceiver);
     commands.spawn((Dust, Mesh3d(meshes.add(dust_mesh())), paint(Kind::Dust), quiet()));
     commands.spawn((Mesh3d(meshes.add(squares(&glows(&bulbs.0)))), glow, quiet()));
+    let life = paint(Kind::Life);
+    // The player sees the garden and the kettle later than the first picture.
+    let sample = Mesh3d(meshes.add(squares(&[(Vec3::ZERO, Alive::Gold.data(0.5, 0.5, 0.1))])));
+    commands.spawn((WarmUp, sample, life.clone(), quiet()));
+    for group in alive() {
+        commands.spawn((Dust, Mesh3d(meshes.add(squares(&group))), life.clone(), quiet()));
+    }
 }
 
 pub(crate) fn set_light(light: Res<RoomLight>, mut airs: ResMut<Assets<AirMaterial>>) {
@@ -303,6 +314,57 @@ fn dust_mesh() -> Mesh {
         dust.push((at, [(); 4].map(|()| random(&mut seed))));
     }
     squares(&dust)
+}
+
+/// The numbers are in `air.wesl` too.
+#[derive(Clone, Copy)]
+enum Alive {
+    Steam,
+    Leaf,
+    Butterfly,
+    /// Gold dust in the light of the lamp.
+    Gold,
+}
+
+impl Alive {
+    /// The kind, two numbers from 0 to 1 that make each one different, and the size in cm.
+    fn data(self, a: f32, b: f32, size: f32) -> [f32; 4] {
+        [self as u8 as f32, a, b, size]
+    }
+}
+
+/// The end of the spout of the kettle on the stove. The numbers are from `room.py`.
+const SPOUT: Vec3 = Vec3::new(163.0, 3.0, -138.0);
+
+/// The living things in groups, so that the camera draws only the groups that it sees.
+fn alive() -> [Vec<(Vec3, [f32; 4])>; 4] {
+    let mut seed = 77;
+    let mut random = || random(&mut seed);
+    let steam = vec![(SPOUT, Alive::Steam.data(0.3, 0.0, 9.0))];
+    let mut leaves = |count: usize, low: Vec3, high: Vec3| -> Vec<_> {
+        (0..count)
+            .map(|_| {
+                let at = low + (high - low) * Vec3::new(random(), random(), random());
+                (at, Alive::Leaf.data(random(), random(), 2.6 + 2.2 * random()))
+            })
+            .collect()
+    };
+    // The height changes with the time, so only the middle counts here.
+    let mut back = leaves(26, Vec3::new(-330.0, 80.0, -470.0), Vec3::new(70.0, 80.0, -275.0));
+    let left = leaves(14, Vec3::new(-470.0, 80.0, -190.0), Vec3::new(-290.0, 80.0, 30.0));
+    back.extend([
+        (Vec3::new(-96.0, 50.0, -276.0), Alive::Butterfly.data(0.1, 0.0, 4.2)),
+        (Vec3::new(-60.0, 38.0, -214.0), Alive::Butterfly.data(0.65, 1.0, 3.4)),
+    ]);
+    let gold = (0..56)
+        .map(|_| {
+            let at = Vec3::new(random() - 0.5, random(), random() - 0.5);
+            let size = 0.05 + 0.13 * random() * random();
+            let at = at * Vec3::new(96.0, 30.0, 64.0) + Vec3::Y * 2.5;
+            (at, Alive::Gold.data(random(), random(), size))
+        })
+        .collect();
+    [steam, back, left, gold]
 }
 
 /// The place, the colour and the size of each glow. The places are from `room.py`.

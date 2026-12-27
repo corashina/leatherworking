@@ -11,7 +11,7 @@
 //! 5. On the leather screen, fill `StandModel` with the finished item. The player can turn it.
 //! 6. `leather_core::ecs::RoomThings` holds the ids of the things that the player has in the room.
 //!
-//! At the bench, this crate changes no light and no camera. The light of the room is in files, so
+//! At the bench, this crate changes no light and does not move the camera. `picture` gives it its glow. The light of the room is in files, so
 //! the room costs little time. `tools/room3d` makes these files.
 
 mod air;
@@ -20,6 +20,7 @@ mod notes;
 mod orbit;
 mod photo;
 mod photo_screen;
+mod picture;
 mod room;
 mod shelf;
 mod shelf_screen;
@@ -29,8 +30,8 @@ mod stand;
 mod things;
 
 use bevy::prelude::*;
-use game_ui::GameUiSet;
 use game_ui::view::Stages;
+use game_ui::{GameUiSet, Settings};
 use leather_core::ecs::BenchSet;
 use tool_models::shape::Shape;
 
@@ -71,6 +72,9 @@ impl Plugin for WorkshopPlugin {
             .add_message::<photo::SaveNow>()
             .add_message::<NewSmallPhoto>()
             .add_systems(Startup, ((room::spawn, air::spawn).chain(), lamp::spawn))
+            // The first loading screen makes the shader programs of the glow too.
+            .add_systems(PostStartup, picture::finish)
+            .add_systems(Update, picture::finish.run_if(resource_exists_and_changed::<Settings>))
             .add_systems(
                 Update,
                 (

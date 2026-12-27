@@ -3,9 +3,10 @@
 
 use super::*;
 use crate::action::{DesignChange, UiAction};
-use crate::enter::{Enter, Way};
+use crate::enter::Enter;
 use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough, ToolPictures};
 use crate::guide::{Cutout, ToolSlot, ToolState};
+use crate::lively::Calls;
 use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{OnMouse, card, color_choice, list_choice, picture, rivet};
 
@@ -93,6 +94,7 @@ fn strap(p: &mut ChildSpawnerCommands, v: &Views) {
         },
         Skin::leather(Hide::Tan),
         shadow(5.0),
+        Arrive::from_above(80.0, 0.0),
     ))
     .with_children(|p| {
         let row = Skin::Row { all: count as u32, done: done as u32, on: Ground::Tan, weak: false };
@@ -161,7 +163,7 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
                 .with_child(theme.text(TextStyle::Title, step.name.clone()));
             if step.can_go_next {
                 button(p, theme, ButtonLook::Main, "Next step")
-                    .insert(Do::Send(UiAction::NextStep));
+                    .insert((Do::Send(UiAction::NextStep), Calls));
             } else if guide.all > 0 {
                 amount(p, v);
             }
@@ -415,8 +417,8 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((bottom(pockets + TOOL_ABOVE), Covers::Bottom, Pickable::IGNORE));
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets + TOOL_ABOVE) };
     p.spawn((row, ToolPictures, Pickable::IGNORE)).with_children(|p| {
-        for tool in &tools {
-            stand(p, v, tool, wide, pockets);
+        for (i, tool) in tools.iter().enumerate() {
+            stand(p, v, tool, wide, pockets, 0.05 + 0.03 * i as f32);
         }
     });
     let row = Node { justify_content: JustifyContent::Center, ..bottom(pockets) };
@@ -473,9 +475,18 @@ fn tool_up(tool: &ToolSlot) -> f32 {
 }
 
 /// The picture of the tool. The pocket gets the mouse for it.
-fn stand(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, pockets: f32) {
+/// `delay`: the tools come out of the roll one after the other.
+fn stand(
+    p: &mut ChildSpawnerCommands,
+    v: &Views,
+    tool: &ToolSlot,
+    wide: f32,
+    pockets: f32,
+    delay: f32,
+) {
     let place = Node { width: px(wide), height: percent(100), ..default() };
-    p.spawn((place, Pickable::IGNORE)).with_children(|p| {
+    let rise = Arrive::from_below(TOOL_ABOVE, delay);
+    p.spawn((place, Pickable::IGNORE, rise)).with_children(|p| {
         let Some(cutout) = v.cutouts.tools.get(&tool.id) else { return };
         let (size, below) = tool_size(cutout, wide);
         let up = tool_up(tool);

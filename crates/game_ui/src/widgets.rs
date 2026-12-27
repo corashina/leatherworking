@@ -14,6 +14,7 @@ use bevy::ui_widgets::{
 };
 use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 
+use crate::lively::halo_style;
 use crate::reveal::{Purse, PurseCoin, PurseText, coins_text};
 use crate::skin::{Ground, Hide, Light, Skin};
 use crate::theme::{BLACK, TextStyle, Theme, Weight};
@@ -255,11 +256,14 @@ pub fn own_button<'a>(
 }
 
 fn button_base(look: ButtonLook, label: &str) -> impl Bundle + use<> {
+    let mut shadow = shadow(4.0);
+    // `lively` changes the last one.
+    shadow.0.push(halo_style(0.0));
     (
         Button,
         look,
         skin_of(look, Light::Rest, false),
-        shadow(4.0),
+        shadow,
         Hovered::default(),
         TabIndex(0),
         FocusKey(label.into()),
@@ -495,7 +499,7 @@ pub(crate) fn paint_buttons(
         };
         skin.set_if_neq(skin_of(*look, light, selected));
         // The leather goes down below the finger.
-        let down = if light == Light::Pressed { 1.5 } else { 0.0 };
+        let down = if light == Light::Pressed { 2.5 } else { 0.0 };
         let wanted = Val2::px(0.0, down);
         if place.translation != wanted {
             place.translation = wanted;

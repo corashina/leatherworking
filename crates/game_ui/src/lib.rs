@@ -26,6 +26,7 @@ pub mod enter;
 mod focus;
 pub mod follow;
 pub mod guide;
+pub mod lively;
 mod measure;
 pub mod nav;
 pub mod reveal;
@@ -95,6 +96,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<Canvas>()
             .init_resource::<cover::Cover>()
             .init_resource::<screens::ShownStep>()
+            .init_resource::<enter::OpenFor>()
             .init_resource::<nav::Liked>()
             .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
@@ -144,7 +146,13 @@ impl Plugin for GameUiPlugin {
                     (nav::close_old_notice, nav::look_at_level).chain(),
                     set_sizes,
                     reveal::run,
-                    (screens::build_screens, screens::show_model_wait).chain(),
+                    (
+                        enter::count_open,
+                        screens::build_screens,
+                        screens::show_model_wait,
+                        enter::arrive,
+                    )
+                        .chain(),
                     (screens::remember_step, screens::remember_reveal, rush::remember_piece),
                     (rush::move_clock, rush::show_words, rush::fade).chain(),
                     focus::keep_focus,
@@ -170,11 +178,11 @@ impl Plugin for GameUiPlugin {
                     (scroll::keep_scroll, scroll::show_scroll_bars).chain(),
                     (scroll::follow_focus, scroll::show_first).chain(),
                     widgets::move_slider_parts,
-                    (widgets::paint_buttons, widgets::show_on_mouse),
+                    (widgets::paint_buttons, widgets::show_on_mouse, lively::move_buttons),
                     (widgets::paint_focus, widgets::show_hand).chain(),
                     enter::play.run_if(cover::is_away),
                     (reveal::play, reveal::count_purse, reveal::fly).chain(),
-                    skin::dress,
+                    (skin::keep_still, skin::dress).chain(),
                 )
                     .chain()
                     .in_set(GameUiSet),

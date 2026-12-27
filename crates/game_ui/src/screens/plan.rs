@@ -4,6 +4,7 @@
 use super::*;
 use crate::UiAction;
 use crate::amount::{PlanView, SheetCheck, SheetView};
+use crate::lively::Calls;
 use crate::widgets::{card, coins, number};
 
 const LIST: f32 = 340.0;
@@ -193,7 +194,7 @@ fn pay(p: &mut ChildSpawnerCommands, theme: &Theme, plan: &PlanView) {
     p.spawn(node).with_children(|p| {
         button(p, theme, ButtonLook::Normal, "Back").insert(Do::Go(Place::Leather));
         if plan.ready {
-            button(p, theme, ButtonLook::Main, "Start").insert(Do::Start);
+            button(p, theme, ButtonLook::Main, "Start").insert((Do::Start, Calls));
         } else if let Some(to_buy) = to_buy {
             let label = format!("Buy for {} coins", to_buy.price);
             let mut entity = button(p, theme, ButtonLook::Main, &label);

@@ -62,6 +62,20 @@ fn settle(app: &mut App) {
     }
 }
 
+/// Waits until all parts of a new screen are in their place.
+fn rest(app: &mut App) {
+    settle(app);
+    let mut moving = app.world_mut().query::<&game_ui::enter::Enter>();
+    for _ in 0..1000 {
+        if moving.iter(app.world()).next().is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.update();
+    }
+    settle(app);
+}
+
 fn window(app: &mut App) -> Entity {
     app.world_mut().query_filtered::<Entity, With<PrimaryWindow>>().single(app.world()).unwrap()
 }
@@ -99,6 +113,12 @@ fn mouse_button(app: &mut App, state: ButtonState) {
 }
 
 fn click(app: &mut App, key: &str) {
+    rest(app);
+    click_now(app, key);
+}
+
+/// The new screen can still move.
+fn click_now(app: &mut App, key: &str) {
     let entity = control(app, key).unwrap_or_else(|| panic!("no control {key}"));
     let position = middle(app, entity);
     move_mouse(app, position);
@@ -108,6 +128,7 @@ fn click(app: &mut App, key: &str) {
 
 /// The mouse stays on the control, but does not click.
 fn rest_on(app: &mut App, key: &str) {
+    rest(app);
     let entity = control(app, key).unwrap_or_else(|| panic!("no control {key}"));
     let position = middle(app, entity);
     move_mouse(app, position);
@@ -291,6 +312,25 @@ fn a_slow_click_on_a_level_is_not_lost() {
     assert_eq!(screens(&app).place(), Place::Leather);
 }
 
+/// The levels come from below when the screen opens.
+#[test]
+fn a_moving_button_waits_during_a_click() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let fob = control(&mut app, "Key fob").unwrap();
+    let place = middle(&mut app, fob);
+    move_mouse(&mut app, place);
+    mouse_button(&mut app, ButtonState::Pressed);
+    let at_click = middle(&mut app, fob);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    settle(&mut app);
+    assert_eq!(middle(&mut app, fob), at_click);
+    mouse_button(&mut app, ButtonState::Released);
+    rest(&mut app);
+    assert_eq!(screens(&app).place(), Place::Leather);
+}
+
 /// The tag can change in any frame around the click.
 #[test]
 fn a_click_during_a_change_of_the_tag_is_not_lost() {
@@ -298,7 +338,7 @@ fn a_click_during_a_change_of_the_tag_is_not_lost() {
     for (before, during) in (0..5).flat_map(|before| (0..4).map(move |during| (before, during))) {
         let mut app = game();
         app.world_mut().resource_mut::<Stages>().levels = true;
-        settle(&mut app);
+        rest(&mut app);
         let fob = control(&mut app, "Key fob").unwrap();
         let position = middle(&mut app, fob);
         let window = window(&mut app);
@@ -357,6 +397,7 @@ fn the_middle_of_the_leather_screen_is_free_for_the_item() {
         move_mouse(&mut app, at);
         assert!(!app.world().resource::<MouseOnUi>().0, "{at}");
     }
+    rest(&mut app);
     let button = control(&mut app, "Start work").unwrap();
     let place = middle(&mut app, button);
     move_mouse(&mut app, place);
@@ -1192,7 +1233,7 @@ fn rounds(app: &App) -> usize {
 #[test]
 fn a_round_starts_with_one_click_but_not_by_mistake() {
     let mut app = at_rush();
-    click(&mut app, "rush start");
+    click_now(&mut app, "rush start");
     assert_eq!((rounds(&app), screens(&app).place()), (0, Place::Rush), "too early");
     wait_after_round(&mut app);
     click(&mut app, "rush start");

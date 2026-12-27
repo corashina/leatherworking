@@ -2,7 +2,7 @@
 // reflections. `room.rs` gives the data.
 import bevy_pbr::render::{
     mesh_functions,
-    mesh_view_bindings::{view, light_probes, environment_map_sampler},
+    mesh_view_bindings::{view, globals, light_probes, environment_map_sampler},
     view_transformations::position_world_to_clip,
     pbr_types::pbr_input_new,
     pbr_functions::main_pass_post_lighting_processing,
@@ -50,11 +50,37 @@ struct Pixel {
     @location(6) @interpolate(flat) finish: vec4<f32>,
 };
 
+// The leaves of the plants move a little in the air. Only leaves, bulbs and dark hidden sides have no
+// page, and a bulb is much brighter than a leaf.
+fn breeze(p: vec3<f32>, color: vec4<f32>) -> vec3<f32> {
+    let light = max(color.r, max(color.g, color.b));
+    if color.a >= 0.0 || light > 12.0 {
+        return vec3<f32>(0.0);
+    }
+    let t = globals.time;
+    let gust = 0.6 + 0.4 * sin(t * 0.37 + p.x * 0.01);
+    let a = sin(t * 1.1 + p.x * 0.09 + p.y * 0.05) + 0.4 * sin(t * 2.7 + p.z * 0.17 + p.y * 0.11);
+    let b = sin(t * 0.9 + p.z * 0.08 + p.y * 0.06);
+    return vec3<f32>(a, 0.25 * b, 0.7 * b) * 0.55 * gust * smoothstep(0.06, 0.2, light);
+}
+
+// The place of the fire in the stove. `room.py` and `air.rs` have it too.
+const FIRE = vec3<f32>(193.0, -39.0, -116.0);
+
+// The light of the flames moves on all that is near the stove.
+fn flicker(p: vec3<f32>) -> vec3<f32> {
+    let t = globals.time;
+    let away = distance(p, FIRE);
+    let near = 1.0 / (1.0 + away * away / 3600.0);
+    let beat = sin(t * 9.1) * sin(t * 5.3 + 1.0) + 0.6 * sin(t * 2.1 + 0.5) * sin(t * 13.7);
+    return 1.0 + vec3<f32>(0.42, 0.30, 0.16) * beat * near;
+}
+
 @vertex
 fn vertex(in: Point) -> Pixel {
     var out: Pixel;
     let to_world = mesh_functions::get_world_from_local(in.instance);
-    out.world = (to_world * vec4<f32>(in.position, 1.0)).xyz;
+    out.world = (to_world * vec4<f32>(in.position, 1.0)).xyz + breeze(in.position, in.color);
     out.position = position_world_to_clip(out.world);
     out.normal = in.normal;
     out.uv = in.uv;
@@ -109,6 +135,9 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
             color *= 1.0 + in.finish.w * (value * 2.0 - 1.0);
         }
     }
+
+    @if(!SIMPLE)
+    color *= flicker(in.world);
 
     let gloss = in.finish.x;
     @if(!SIMPLE)

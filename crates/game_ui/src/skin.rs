@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
+use crate::settings::Settings;
 use crate::theme::{BLACK, CREAM, DARK, GOLD, INK, PAPER, RED, TAN, WOOD};
 
 pub(crate) struct SkinPlugin;
@@ -178,7 +179,10 @@ impl Skin {
                 let thread = if light == Light::Off { CREAM.with_alpha(0.45) } else { CREAM };
                 let stitch = if seam > 8 { 10.5 } else { 7.5 };
                 let color = bright(color, of_light(light));
-                (color, thread, f32::from(seam), stitch, strength, [0, selected.into(), 0, 0])
+                // The light of the lamp moves across the main button from time to time.
+                let glints = hide == Hide::Red && seam > 0 && light != Light::Off;
+                let kind = [0, selected.into(), glints.into(), 0];
+                (color, thread, f32::from(seam), stitch, strength, kind)
             }
             Self::Paper { light, selected } => {
                 let by = match light {
@@ -231,6 +235,7 @@ impl Skin {
             other: other.to_linear(),
             size: Vec4::new(scale, seam, stitch, strength),
             kind: UVec4::from_array(kind),
+            more: Vec4::ZERO,
         };
         m
     }
@@ -242,6 +247,8 @@ struct SkinParams {
     other: LinearRgba,
     size: Vec4,
     kind: UVec4,
+    /// x is 1 when nothing must move. The other numbers are free.
+    more: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
@@ -264,6 +271,7 @@ impl UiMaterial for SkinMaterial {
 pub(crate) struct Skins {
     grain: Handle<Image>,
     scale: f32,
+    still: bool,
     made: HashMap<Skin, Handle<SkinMaterial>>,
 }
 
@@ -285,7 +293,24 @@ impl FromWorld for Skins {
         )
         .expect("a correct picture");
         let grain = world.resource_mut::<Assets<Image>>().add(grain);
-        Self { grain, scale: 1.0, made: HashMap::default() }
+        Self { grain, scale: 1.0, still: false, made: HashMap::default() }
+    }
+}
+
+/// With "Less movement" in the settings, no light moves on the materials.
+pub(crate) fn keep_still(
+    settings: Res<Settings>,
+    mut skins: ResMut<Skins>,
+    mut materials: ResMut<Assets<SkinMaterial>>,
+) {
+    if skins.still == settings.less_motion {
+        return;
+    }
+    skins.still = settings.less_motion;
+    for handle in skins.made.values() {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.params.more.x = f32::from(u8::from(skins.still));
+        }
     }
 }
 
@@ -312,11 +337,13 @@ pub(crate) fn dress(
             }
         }
     }
-    let Skins { grain, scale, made } = skins;
+    let Skins { grain, scale, still, made } = skins;
     for (entity, skin) in &changed {
-        let handle = made
-            .entry(*skin)
-            .or_insert_with(|| materials.add(skin.material(*scale, grain.clone())));
+        let handle = made.entry(*skin).or_insert_with(|| {
+            let mut material = skin.material(*scale, grain.clone());
+            material.params.more.x = f32::from(u8::from(*still));
+            materials.add(material)
+        });
         commands.entity(entity).insert(MaterialNode(handle.clone()));
     }
 }
