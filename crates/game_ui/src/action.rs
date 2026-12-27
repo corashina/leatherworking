@@ -88,6 +88,12 @@ pub enum UiAction {
     /// The game does the rest of this step, at the quality of the player. See
     /// `GuideView::can_finish`.
     QuickFinish,
+    /// Buys these offers for the item, then starts it in this leather.
+    BuyAndStart {
+        item: Id,
+        leather: Id,
+        offers: Vec<Id>,
+    },
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

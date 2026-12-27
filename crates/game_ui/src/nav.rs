@@ -182,6 +182,7 @@ impl SceneChange<'_> {
             Some(
                 UiAction::Start { item, .. }
                 | UiAction::StartPractice { item, .. }
+                | UiAction::BuyAndStart { item, .. }
                 | UiAction::Replace { item, .. },
             ) => self.catalog.item(item).map(|item| &item.name),
             Some(UiAction::StartExercise(id)) => {
@@ -328,7 +329,9 @@ pub(crate) fn on_activate(
         Do::Send(action) => {
             let place = match action {
                 UiAction::PutOnShelf => Some(Place::Shelf),
-                UiAction::MakeAgain | UiAction::StartExercise(_) => Some(Place::Bench),
+                UiAction::MakeAgain | UiAction::StartExercise(_) | UiAction::BuyAndStart { .. } => {
+                    Some(Place::Bench)
+                }
                 // `app` goes to the result.
                 UiAction::ShowItem(_) => None,
                 _ => return send(action, &mut screens, &mut actions),

@@ -181,6 +181,21 @@ impl Game<'_, '_> {
         }
     }
 
+    /// The purchase stays when the item cannot start, for example because other work is open.
+    fn buy_and_start(&mut self, item: &str, leather: &str, offers: &[String]) {
+        for offer in offers {
+            if let Err(reason) = self.trade.buy(&mut self.save.0, offer) {
+                self.show_error(Err(reason));
+                return self.screens.go(Place::Leather);
+            }
+        }
+        // The leather before can be a scrap that is too small.
+        let good = self.trade.leather_to_use(&self.save.0, item, leather);
+        let leather = good.unwrap_or_else(|| leather.into());
+        self.choice.leather = Some(leather.clone());
+        self.start(item, &leather, Mode::Shop);
+    }
+
     /// The same item, leather and grade again.
     fn start_again(&mut self, work: &ItemWork) {
         if is_exercise(work) {
@@ -313,6 +328,9 @@ fn act(
                     game.choice.leather = Some(good);
                 }
                 game.show_error(result);
+            }
+            UiAction::BuyAndStart { item, leather, offers } => {
+                game.buy_and_start(item, leather, offers);
             }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
             UiAction::StartExercise(id) => game.start_exercise(id),

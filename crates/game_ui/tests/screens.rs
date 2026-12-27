@@ -1134,3 +1134,36 @@ fn a_loading_screen_covers_the_change_to_the_bench() {
     wait(&mut app, &|app| !cover(app).is_on());
     assert_eq!(app.world().resource::<Sent>().0.len(), 1, "the action comes only one time");
 }
+
+#[test]
+fn with_quick_steps_one_button_buys_the_leather_and_starts() {
+    let mut app = game();
+    let mut stages = app.world_mut().resource_mut::<Stages>();
+    (stages.levels, stages.shop, stages.quick) = (true, true, true);
+    let offers = vec!["sheet".to_string()];
+    let buy = |can_pay| ToBuy {
+        price: 8,
+        offers: offers.clone(),
+        can_pay,
+        needs_leather: true,
+        ..default()
+    };
+    let mut catalog = app.world_mut().resource_mut::<Catalog>();
+    catalog.items[0].ready.clear();
+    catalog.items[0].locked = None;
+    catalog.leathers[0].locked = Some("The shop sells it.".into());
+    catalog.to_buy = Some(buy(false));
+    *app.world_mut().resource_mut::<Choice>() =
+        Choice { item: Some("fob".into()), leather: Some("veg".into()) };
+    app.world_mut().resource_mut::<Screens>().go(Place::Leather);
+    settle(&mut app);
+    assert!(control(&mut app, "Plan leather").is_some(), "the player needs a cheaper sheet");
+    assert!(control(&mut app, "Buy for 8 and make it").is_none());
+    app.world_mut().resource_mut::<Catalog>().to_buy = Some(buy(true));
+    settle(&mut app);
+    assert!(control(&mut app, "Plan leather").is_some());
+    click(&mut app, "Buy for 8 and make it");
+    let start = UiAction::BuyAndStart { item: "fob".into(), leather: "veg".into(), offers };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
