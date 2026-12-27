@@ -35,6 +35,7 @@ mod tool;
 
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
+use craft::ecs::QuickFinish;
 use game_ui::screen::Screens;
 use game_ui::{FreeSpace, MouseOnUi, Settings};
 use leather_core::Point;
@@ -96,11 +97,14 @@ struct Ui<'w> {
     mouse: Option<Res<'w, MouseOnUi>>,
     settings: Option<Res<'w, Settings>>,
     free: Option<Res<'w, FreeSpace>>,
+    quick: Option<Res<'w, QuickFinish>>,
 }
 
 impl Ui<'_> {
+    /// The player waits while the game finishes a step.
     fn bench_is_active(&self) -> bool {
-        self.screens.as_ref().is_none_or(|s| s.bench_is_active())
+        let is_quick = self.quick.as_ref().is_some_and(|quick| quick.on);
+        !is_quick && self.screens.as_ref().is_none_or(|s| s.bench_is_active())
     }
 
     /// The setting `Easy mouse`.

@@ -69,6 +69,7 @@ pub enum SetTo {
     SimpleRoom(bool),
     FewerFlashes(bool),
     FirstHelp(bool),
+    QuickSteps(bool),
     Units(Units),
     /// Adds this letter to the initials.
     Letter(char),
@@ -113,15 +114,18 @@ pub enum Do {
     Toggle(Panel),
     SelectItem(Id),
     SelectLeather(Id),
-    /// Opens the leathers for this level. Unfinished work on it continues immediately.
+    /// Opens the leathers for this level. Unfinished work on it continues immediately. With
+    /// `Stages::quick`, new work also starts immediately when the player has the leather.
     PickLevel(Id),
+    /// Always opens the leathers for this level.
+    ChooseLeather(Id),
     /// Selects a sheet on the page `Place::Plan`.
     PickSheet(Id),
     /// Opens a page of the leathers.
     ListLeathers(LeatherList),
     /// Turns the 3D model.
     ShowSide(ModelSide),
-    /// Opens the leathers for the next level after the result.
+    /// The same as `PickLevel` for the next level after the result.
     NextLevel(Id),
     ShowPage(OpenPage),
     ShowGoods(ShopPage),
@@ -191,6 +195,7 @@ impl SceneChange<'_> {
             Some(
                 UiAction::Start { item, .. }
                 | UiAction::StartPractice { item, .. }
+                | UiAction::BuyAndStart { item, .. }
                 | UiAction::Replace { item, .. },
             ) => self.catalog.item(item).map(|item| &item.name),
             Some(UiAction::StartExercise(id)) => {
@@ -277,14 +282,22 @@ pub(crate) fn on_activate(
         Do::ShowSide(side) => {
             (model.side, model.clicks) = (side, model.clicks.wrapping_add(1));
         }
-        start @ (Do::Start | Do::PickLevel(_) | Do::NextLevel(_)) => {
-            if let Do::PickLevel(id) | Do::NextLevel(id) = start {
+        start @ (Do::Start | Do::PickLevel(_) | Do::NextLevel(_) | Do::ChooseLeather(_)) => {
+            let wants_leathers = matches!(start, Do::ChooseLeather(_));
+            if let Do::PickLevel(id) | Do::NextLevel(id) | Do::ChooseLeather(id) = start {
                 if choice.item.as_ref() != Some(&id) || choice.check(&scene.catalog).is_err() {
                     select_level(&mut choice, &scene.catalog, &liked, id);
                 }
                 // The leather of the item on the bench is already cut.
-                let on_bench = scene.catalog.on_bench.clone();
-                if on_bench.is_none() || choice.check(&scene.catalog).ok() != on_bench {
+                let ready = choice.check(&scene.catalog).ok();
+                let on_bench = ready.is_some() && ready == scene.catalog.on_bench;
+                // The locks of the leathers are still for the level before, so they do not count.
+                let has_leather = ready.as_ref().is_some_and(|(item, leather)| {
+                    let item = scene.catalog.item(item);
+                    !scene.stages.shop || item.is_some_and(|item| item.ready.contains(leather))
+                });
+                let starts = on_bench || scene.stages.quick && has_leather;
+                if wants_leathers || !starts {
                     *list = LeatherList::default();
                     (model.side, model.clicks) = (ModelSide::Full, model.clicks.wrapping_add(1));
                     return screens.go(Place::Leather);
@@ -325,6 +338,7 @@ pub(crate) fn on_activate(
                 SetTo::SimpleRoom(on) => settings.simple_room = on,
                 SetTo::FewerFlashes(on) => settings.fewer_flashes = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
+                SetTo::QuickSteps(on) => settings.quick_steps = on,
                 SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),
@@ -337,7 +351,9 @@ pub(crate) fn on_activate(
         Do::Send(action) => {
             let place = match action {
                 UiAction::PutOnShelf => Some(Place::Shelf),
-                UiAction::MakeAgain | UiAction::StartExercise(_) => Some(Place::Bench),
+                UiAction::MakeAgain | UiAction::StartExercise(_) | UiAction::BuyAndStart { .. } => {
+                    Some(Place::Bench)
+                }
                 // `app` goes to the result.
                 UiAction::ShowItem(_) => None,
                 _ => return send(action, &mut screens, &mut actions),

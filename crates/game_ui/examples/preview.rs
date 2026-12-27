@@ -4,6 +4,7 @@
 //! `cargo run -p game_ui --example preview -- <folder> [width height text_size]` saves a picture
 //! of each screen, without a window. `PICTURES=$PWD/crates/app/pictures` gives it the
 //! pictures of the game. `ONLY=bench,choose` saves only these screens. `FREE=1` shows free mode.
+//! `QUICK=1` shows signs and quick steps.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -403,6 +404,10 @@ fn fill_levels(
         }),
         ..default()
     };
+    if std::env::var("QUICK").is_ok() {
+        (guide.job, guide.bubble) = (String::new(), None);
+        (guide.sign, guide.can_finish) = (Some(Sign::Finish), true);
+    }
     next.0 = Some(ScreenPlace { at: Vec2::new(560.0, 380.0), in_view: true });
     let Ok(folder) = std::env::var("PICTURES") else { return };
     let mut read = |path: String| {
@@ -885,8 +890,16 @@ fn fill(
     let names = ["Straight cut", "Stitch line", "Even holes", "Saddle stitch", "Smooth edge"];
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
     let free = std::env::var("FREE").is_ok();
-    *stages =
-        Stages { shop: !free, character: true, levels: true, orders: !free, free, ..default() };
+    let quick = std::env::var("QUICK").is_ok();
+    *stages = Stages {
+        shop: !free,
+        character: true,
+        levels: true,
+        orders: !free,
+        free,
+        quick,
+        ..default()
+    };
     let items = [
         ("key_fob", "Key fob", 5, "Cut, burnish, rivet", 9, 11, "key_fob"),
         ("card_holder", "Card holder", 15, "Glue, punch, stitch", 14, 16, "card_holder"),

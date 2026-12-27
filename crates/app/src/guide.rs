@@ -4,9 +4,10 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput, Gained, Picked, WrongTool};
-use craft::{Amount, Change, Fit, Gain, Gesture, ItemWork, Unit};
+use craft::{Amount, Change, Fit, Gain, Gesture, ItemWork, Target, Unit};
 use game_ui::guide::{
-    Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
+    Bubble, GuideView, NextPlace, ScreenPlace, Sign, StepLine, StepResult, StepState, ToolSlot,
+    ToolState,
 };
 use game_ui::view::Stages;
 use game_ui::{Screens, Settings, UiAction, Units};
@@ -17,6 +18,7 @@ use shop::ecs::Save;
 
 use crate::flow::FlowSet;
 use crate::levels::{Progress, Special, is_level, special, tier};
+use crate::quick;
 use crate::rush::Rush;
 use crate::show_me::ShowMe;
 use crate::trade::OnBench;
@@ -37,6 +39,10 @@ const KEYS: [KeyCode; craft::TRAY] = [
 const RULER: &str = "steel_ruler";
 /// A smaller move of the next place is not visible, so the screen does not change.
 const STILL_PX: f32 = 0.5;
+/// With `Stages::quick`, a step with a lower score gets a line of advice.
+const NEEDS_ADVICE: u8 = 60;
+/// The sign stays until the player did this part of the step.
+const SIGN_PART: f32 = 0.12;
 
 pub struct GuidePlugin;
 
@@ -208,7 +214,7 @@ fn show_score(
     mut outputs: MessageReader<CraftOutput>,
     mut gained: MessageReader<Gained>,
     bench: Option<Res<Bench>>,
-    tries: Res<Tries>,
+    (tries, stages): (Res<Tries>, Res<Stages>),
     mut result: ResMut<StepResult>,
     mut progress: ResMut<Progress>,
     mut save: ResMut<Save>,
@@ -230,13 +236,16 @@ fn show_score(
     let Some(kind) = work.job().steps().find(|s| s.id == id).map(|s| s.action.kind()) else {
         return;
     };
-    if progress.bypass_change_detection().learn(kind) {
-        progress.store(&mut save.0);
-    }
+    let learner = progress.bypass_change_detection();
+    learner.learn(kind);
+    learner.train(kind, score);
+    progress.store(&mut save.0);
     let feedback = work.feedback();
     let change = feedback.change.iter().find(|f| f.step_id == id);
     let good = feedback.good.iter().find(|f| f.step_id == id);
     let line = change.map(|f| format!("{} {}", f.text, f.change));
+    // The number is sufficient, and only bad work gets one short piece of advice.
+    let quick_line = || change.filter(|_| score < NEEDS_ADVICE).map(|f| f.change.to_string());
     // In the first item, the player still learns the tools. The result tells it.
     let tells = tries.lost_star && !progress.is_first_item();
     let lost = tells && matches!(special(work.item()), Special::Tools);
@@ -244,7 +253,11 @@ fn show_score(
         count: result.count + 1,
         name: name_of(kind),
         score,
-        line: line.or_else(|| good.map(|f| f.text.clone())).unwrap_or_default(),
+        line: if stages.quick {
+            quick_line().unwrap_or_default()
+        } else {
+            line.or_else(|| good.map(|f| f.text.clone())).unwrap_or_default()
+        },
         lost_star: lost.then(|| Special::Tools.text()),
         points: clear.map_or(0, |clear| clear.points),
         clean: clear.is_some_and(|clear| clear.clean),
@@ -263,7 +276,7 @@ fn show_guide(
     stages: Res<Stages>,
     show: Res<ShowMe>,
     progress: Res<Progress>,
-    settings: Res<Settings>,
+    (settings, scar): (Res<Settings>, Res<quick::Scar>),
     ruler: Res<Ruler>,
     mut view: ResMut<GuideView>,
     mut lines: Local<(Option<PlaceInWork>, Vec<StepLine>)>,
@@ -279,6 +292,7 @@ fn show_guide(
         || picked.is_changed()
         || tries.is_changed()
         || stages.is_changed()
+        || scar.is_changed()
         || show.is_changed()
         || settings.is_changed();
     if !changed {
@@ -295,6 +309,11 @@ fn show_guide(
         *lines = (at, step_lines(work));
     }
     let hand = picked.in_hand(work.tool());
+    let learns = settings.first_help && progress.is_learning(step.action.kind());
+    let own_text = work.part().and_then(|part| part.text());
+    let can_finish = quick::is_allowed(&stages, &progress, work);
+    let is_ready = tool_to_take(work, hand).is_none() && work.progress() < SIGN_PART;
+    let sign = || (learns && is_ready).then(|| sign_of(&work.target()))?;
     let (done, all, unit) = in_units(amount, settings.units);
     let slot = |(i, id): (usize, &'static str)| ToolSlot {
         id: id.into(),
@@ -309,11 +328,12 @@ fn show_guide(
         },
     };
     view.set_if_neq(GuideView {
-        job: work
-            .part()
-            .and_then(|part| part.text())
-            .unwrap_or_else(|| job_of(step.action.kind()))
-            .into(),
+        // The name of the step says the same in one word. A part of a step needs its own text.
+        job: match own_text {
+            Some(text) => text.into(),
+            None if stages.quick => String::new(),
+            None => job_of(step.action.kind()).into(),
+        },
         steps: lines.1.clone(),
         done,
         all,
@@ -329,9 +349,19 @@ fn show_guide(
         names_on_mouse: tier(work.item()) > 1,
         fingers: work.tool().is_none(),
         wrong: tries.line.clone(),
-        bubble: (settings.first_help && progress.is_learning(step.action.kind()))
-            .then(|| bubble(work, hand, ruler.on)),
+        bubble: if stages.quick {
+            learns.then(|| tool_to_take(work, hand)).flatten()
+        } else {
+            learns.then(|| bubble(work, hand, ruler.on))
+        },
         example: show.is_on(),
+        sign: match stages.quick {
+            false => None,
+            true if can_finish => Some(Sign::Finish),
+            true if scar.0.is_some() => Some(Sign::Scar),
+            true => sign(),
+        },
+        can_finish,
     });
 }
 
@@ -349,6 +379,26 @@ fn in_units(amount: Amount, units: Units) -> (usize, usize, &'static str) {
 
 fn ruler_state(ruler: &Ruler) -> ToolState {
     if ruler.on { ToolState::InHand } else { ToolState::Free }
+}
+
+/// Only the name of the tool, with an arrow.
+fn tool_to_take(work: &ItemWork, hand: Option<&str>) -> Option<Bubble> {
+    let tool = work.tool().filter(|tool| hand != Some(*tool) && !work.can_go_next())?;
+    let title = catalog().tool(tool)?.name.clone();
+    Some(Bubble { title, text: String::new(), tool: Some(tool.into()) })
+}
+
+fn sign_of(target: &Target) -> Option<Sign> {
+    Some(match target {
+        Target::Layout { .. } => Sign::Click,
+        Target::Paths(_) => Sign::Trace,
+        Target::Hits(_) => Sign::Hit,
+        Target::Stitches { .. } | Target::Pulls { .. } => Sign::Pull,
+        Target::Edge(_) | Target::Area { .. } | Target::Ground { .. } => Sign::Rub,
+        Target::Press { .. } | Target::PressArea { .. } => Sign::Press,
+        // Its own text tells what to do.
+        Target::Design { .. } => return None,
+    })
 }
 
 /// Help that opens by itself: first the tool, then the work, then the next step.
@@ -430,17 +480,20 @@ fn first_place(work: &ItemWork) -> Option<(Point, Option<String>)> {
 /// Tells the screens where the work continues.
 fn show_next_place(
     bench: Option<Res<Bench>>,
+    scar: Res<quick::Scar>,
     camera: Single<(&Camera, &Transform), With<BenchCamera>>,
     mut shown: ResMut<NextPlace>,
     mut target: Local<Option<Vec3>>,
 ) {
     match &bench {
         None => *target = None,
-        Some(bench) if bench.is_changed() => {
+        Some(bench) if bench.is_changed() || scar.is_changed() => {
             let (work, job) = (&bench.0, bench.0.job());
             let next = work.next_place().filter(|_| !work.can_go_next());
             let next = next.map(|next| (next.at, Some(next.piece)));
-            *target = next
+            let scar = scar.0.zip(work.patterns().next().map(|(piece, ..)| Some(piece.into())));
+            *target = scar
+                .or(next)
                 .or_else(|| first_place(work))
                 .or_else(|| {
                     let at = work.open_surface().or_else(|| work.open_pattern(&work.sheet()))?;

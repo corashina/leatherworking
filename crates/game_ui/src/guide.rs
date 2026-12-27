@@ -120,6 +120,45 @@ pub struct GuideView {
     pub bubble: Option<Bubble>,
     /// The game shows the movement now.
     pub example: bool,
+    /// What the hand does, beside the next place. Only with `Stages::quick`.
+    pub sign: Option<Sign>,
+    /// `UiAction::QuickFinish` works now. The key is F.
+    pub can_finish: bool,
+}
+
+/// A movement of the mouse. The screen shows it as a small mouse with one or two words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Click,
+    /// Hold the left button, and follow the line.
+    Trace,
+    /// Hold the left button, then release it.
+    Hit,
+    /// Hold the left button, and pull away from the line.
+    Pull,
+    /// Hold the left button, and go over the full place.
+    Rub,
+    /// Hold the left button, and move slowly.
+    Press,
+    /// The key F does the rest.
+    Finish,
+    /// The patterns are placed, but one is on a flaw of the leather.
+    Scar,
+}
+
+impl Sign {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Click => "Click",
+            Self::Trace => "Hold and trace",
+            Self::Hit => "Hold, let go",
+            Self::Pull => "Hold and pull",
+            Self::Rub => "Hold and rub",
+            Self::Press => "Hold, go slowly",
+            Self::Finish => "Finish it",
+            Self::Scar => "Drag it off the scar",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

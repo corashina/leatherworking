@@ -56,11 +56,14 @@ impl Hide {
 
     /// The number of flaws on a pattern with this outline.
     pub(crate) fn flaws_on(&self, outline: &[Point]) -> usize {
+        self.find_flaws(outline).count()
+    }
+
+    pub(crate) fn find_flaws(&self, outline: &[Point]) -> impl Iterator<Item = &Flaw> {
         let line = closed(outline);
-        let on = |flaw: &&Flaw| {
+        self.flaws.iter().filter(move |flaw| {
             polygon_contains(outline, flaw.at) || distance_to_path(flaw.at, &line) < flaw.radius_mm
-        };
-        self.flaws.iter().filter(on).count()
+        })
     }
 
     /// True when a part of the pattern is not on free leather.

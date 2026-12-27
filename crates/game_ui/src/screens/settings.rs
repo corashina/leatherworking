@@ -48,8 +48,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             );
             if v.stages.levels {
                 let help = on_off(now.first_help, SetTo::FirstHelp);
-                let about = "Help opens by itself at each new kind of step.";
+                let about = "Signs show what to do at each new kind of step.";
                 choices(p, v, "First-time help", about, &help);
+            }
+            if v.stages.quick {
+                let quick = on_off(now.quick_steps, SetTo::QuickSteps);
+                let about = "A complete step goes to the next one by itself.";
+                choices(p, v, "Fast steps", about, &quick);
             }
             let less = on_off(now.less_motion, SetTo::LessMotion);
             let about = "The camera goes to each view immediately. The picture does not shake.";

@@ -36,6 +36,9 @@ pub struct Settings {
     pub shake: f32,
     /// No bright flashes. Each effect that makes a large part of the picture brighter reads this.
     pub fewer_flashes: bool,
+    /// A complete step goes to the next one by itself. Patterns that the player knows go to their
+    /// places by themselves. Only with `Stages::quick`.
+    pub quick_steps: bool,
 }
 
 impl Default for Settings {
@@ -52,6 +55,7 @@ impl Default for Settings {
             units: Units::Centimetres,
             shake: 0.7,
             fewer_flashes: false,
+            quick_steps: true,
         }
     }
 }

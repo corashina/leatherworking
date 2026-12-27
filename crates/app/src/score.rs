@@ -6,7 +6,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use craft::ecs::{Bench, CraftInput, CraftOutput, Gained, LiveScore};
+use craft::ecs::{Bench, CraftInput, CraftOutput, Gained, LiveScore, QuickFinish};
 use craft::{Beat, Change, Gain, Gesture, Grade, ItemWork, MULTIPLIERS, Run, next_multiplier};
 use game_ui::guide::{Praise, ScorePop, ScoreResult, ScoreView};
 use game_ui::view::Stages;
@@ -41,11 +41,13 @@ impl Plugin for ScorePlugin {
 pub struct Score<'w> {
     live: ResMut<'w, LiveScore>,
     gained: MessageWriter<'w, Gained>,
+    quick: Res<'w, QuickFinish>,
 }
 
 impl Score<'_> {
     pub fn follow(&mut self, work: &ItemWork, gesture: &Gesture, change: Change) {
-        let gains = self.live.bypass_change_detection().run.follow(work, gesture, change, true);
+        let (by_hand, live) = (!self.quick.on, self.live.bypass_change_detection());
+        let gains = live.run.follow(work, gesture, change, by_hand);
         if !gains.is_empty() {
             self.live.set_changed();
         }
