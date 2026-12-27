@@ -126,6 +126,7 @@ impl Eye<'_, '_> {
 }
 
 /// Draws each `Impact`. The strongest one of a frame gives the stop and the shake.
+#[allow(clippy::too_many_arguments)]
 fn answer(
     mut impacts: MessageReader<Impact>,
     mut pace: ResMut<Pace>,

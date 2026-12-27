@@ -37,7 +37,7 @@ enum Tile {
 /// All values are for premultiplied colours: with alpha 0, a light adds to the picture.
 fn picture() -> Image {
     let mut data = vec![0; TILES * TILE * TILE * 4];
-    for (i, pixel) in data.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (i % (TILES * TILE), i / (TILES * TILE));
         let half = TILE as f32 / 2.0;
         let at = Vec2::new((x % TILE) as f32 + 0.5, y as f32 + 0.5) / half - 1.0;
