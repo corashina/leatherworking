@@ -67,6 +67,7 @@ pub enum SetTo {
     LessMotion(bool),
     SimpleRoom(bool),
     FirstHelp(bool),
+    QuickSteps(bool),
     Units(Units),
     /// Adds this letter to the initials.
     Letter(char),
@@ -111,15 +112,18 @@ pub enum Do {
     Toggle(Panel),
     SelectItem(Id),
     SelectLeather(Id),
-    /// Opens the leathers for this level. Unfinished work on it continues immediately.
+    /// Opens the leathers for this level. Unfinished work on it continues immediately. With
+    /// `Stages::quick`, new work also starts immediately when the player has the leather.
     PickLevel(Id),
+    /// Always opens the leathers for this level.
+    ChooseLeather(Id),
     /// Selects a sheet on the page `Place::Plan`.
     PickSheet(Id),
     /// Opens a page of the leathers.
     ListLeathers(LeatherList),
     /// Turns the 3D model.
     ShowSide(ModelSide),
-    /// Opens the leathers for the next level after the result.
+    /// The same as `PickLevel` for the next level after the result.
     NextLevel(Id),
     ShowPage(OpenPage),
     ShowGoods(ShopPage),
@@ -262,14 +266,17 @@ pub(crate) fn on_activate(
         Do::ShowSide(side) => {
             (model.side, model.clicks) = (side, model.clicks.wrapping_add(1));
         }
-        start @ (Do::Start | Do::PickLevel(_) | Do::NextLevel(_)) => {
-            if let Do::PickLevel(id) | Do::NextLevel(id) = start {
+        start @ (Do::Start | Do::PickLevel(_) | Do::NextLevel(_) | Do::ChooseLeather(_)) => {
+            let wants_leathers = matches!(start, Do::ChooseLeather(_));
+            if let Do::PickLevel(id) | Do::NextLevel(id) | Do::ChooseLeather(id) = start {
                 if choice.item.as_ref() != Some(&id) || choice.check(&scene.catalog).is_err() {
                     select_level(&mut choice, &scene.catalog, &liked, id);
                 }
                 // The leather of the item on the bench is already cut.
-                let on_bench = scene.catalog.on_bench.clone();
-                if on_bench.is_none() || choice.check(&scene.catalog).ok() != on_bench {
+                let ready = choice.check(&scene.catalog).ok();
+                let on_bench = ready.is_some() && ready == scene.catalog.on_bench;
+                let starts = on_bench || scene.stages.quick && ready.is_some();
+                if wants_leathers || !starts {
                     *list = LeatherList::default();
                     (model.side, model.clicks) = (ModelSide::Full, model.clicks.wrapping_add(1));
                     return screens.go(Place::Leather);
@@ -309,6 +316,7 @@ pub(crate) fn on_activate(
                 SetTo::LessMotion(on) => settings.less_motion = on,
                 SetTo::SimpleRoom(on) => settings.simple_room = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
+                SetTo::QuickSteps(on) => settings.quick_steps = on,
                 SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),
@@ -322,7 +330,9 @@ pub(crate) fn on_activate(
                 // `app` goes to the result.
                 UiAction::ShowItem(_) => None,
                 _ => {
-                    return send(action, &scene.result, &mut screens, &mut notice, &mut actions);
+                    let next = if scene.stages.quick { Place::Choose } else { Place::Shop };
+                    let result = &scene.result;
+                    return send(action, result, next, &mut screens, &mut notice, &mut actions);
                 }
             };
             scene.start(&mut screens, &mut actions, place, Some(action));
@@ -334,6 +344,7 @@ pub(crate) fn on_activate(
 fn send(
     action: UiAction,
     result: &ResultView,
+    after_sale: Place,
     screens: &mut Screens,
     notice: &mut Notice,
     actions: &mut MessageWriter<UiAction>,
@@ -343,7 +354,7 @@ fn send(
             if let Some(price) = result.price {
                 notice.0 = Some(format!("Sold. You get {price} coins."));
             }
-            screens.go(Place::Shop);
+            screens.go(after_sale);
         }
         UiAction::MakeOrder(_) => screens.go(Place::Leather),
         UiAction::GiveOrder { .. } => screens.go(Place::Orders),

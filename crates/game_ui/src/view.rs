@@ -488,6 +488,9 @@ pub struct Stages {
     pub covers: bool,
     /// Free mode: all levels, leathers and tools are open. `shop` is off then.
     pub free: bool,
+    /// Less waiting and less text: one click on a level starts it, and signs beside the work replace
+    /// the sentences. `app` also goes to the next step by itself. See `app::quick`.
+    pub quick: bool,
 }
 
 impl Catalog {

@@ -10,6 +10,8 @@ use crate::view::{ColorChoice, DesignChoice};
 use crate::widgets::{OnMouse, card, color_choice, list_choice, picture, rivet};
 
 const BOARD: f32 = 540.0;
+/// The same with `Stages::quick`: the paper has only the name and the amount.
+const SMALL_BOARD: f32 = 380.0;
 /// The width of the colours and the letters.
 const CHOICES: f32 = 272.0;
 /// The names in the tool roll do not grow more than this, or they do not fit in their pockets.
@@ -27,6 +29,7 @@ const POCKET: f32 = 118.0;
 const POCKET_TOP: f32 = 14.0;
 /// The width of the help that opens by itself, and of its arrow.
 const BUBBLE: f32 = 300.0;
+const SMALL_BUBBLE: f32 = 236.0;
 const TOOL_ARROW: f32 = 46.0;
 /// The part of a tool above the pocket, and the part in it.
 const TOOL_ABOVE: f32 = 118.0;
@@ -131,8 +134,10 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
     // Large text gets a wider paper, up to the parts at the two sides.
     let side = if v.screens.is_open(Panel::Help) { HELP } else { CHOICES };
     let free = v.canvas.0.x - 2.0 * (EDGE + side + 12.0);
+    let quick = v.stages.quick;
+    let board = if quick { SMALL_BOARD } else { BOARD };
     let paper = Node {
-        width: px((BOARD * v.grow()).min(free).max(BOARD)),
+        width: px((board * v.grow()).min(free).max(board)),
         margin: UiRect::top(px(-8)),
         padding: UiRect { left: px(28), right: px(28), top: px(18), bottom: px(14) },
         border_radius: BorderRadius::bottom(px(20)),
@@ -161,7 +166,8 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
                 amount(p, v);
             }
         });
-        let job = if guide.job.is_empty() { &step.task } else { &guide.job };
+        // Signs beside the work tell the movement, so the quick paper has no sentence for it.
+        let job = if guide.job.is_empty() && !quick { &step.task } else { &guide.job };
         match &guide.wrong {
             Some(wrong) => {
                 let mark = theme.palette.mark;
@@ -345,13 +351,18 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((node, Covers::Right, Pickable::IGNORE)).with_children(|p| {
         let normal = ButtonLook::Normal;
         if v.stages.levels {
+            if v.guide.can_finish {
+                button(p, theme, ButtonLook::Main, "Finish (F)")
+                    .insert((Do::Send(UiAction::QuickFinish), FocusKey("Finish".into())));
+            }
             // Only one button is red: the step is complete, or the player can need help.
-            let look = if step.can_go_next { normal } else { ButtonLook::Main };
+            let is_quiet = step.can_go_next || v.stages.quick;
+            let look = if is_quiet { normal } else { ButtonLook::Main };
             let name = if v.guide.example { "Stop" } else { "Show me" };
             button(p, theme, look, name)
                 .insert((Do::Send(UiAction::ShowMe), FocusKey("Show me".into())));
         }
-        if step.can_finish_row {
+        if step.can_finish_row && !v.guide.can_finish {
             button(p, theme, normal, "Finish row").insert(Do::Send(UiAction::FinishRow));
         }
         if step.can_skip {
@@ -362,7 +373,10 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
         }
         let help = if v.screens.is_open(Panel::Help) { "Close help" } else { "Help" };
         button(p, theme, normal, help).insert((Do::Toggle(Panel::Help), FocusKey("Help".into())));
-        button(p, theme, normal, "Tool book").insert(Do::Open(Panel::ToolBook));
+        // The menu also has it.
+        if !v.stages.quick {
+            button(p, theme, normal, "Tool book").insert(Do::Open(Panel::ToolBook));
+        }
         button(p, theme, normal, "Menu").insert(Do::Open(Panel::Menu));
     });
 }
@@ -588,7 +602,7 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
 /// The help that opens by itself in the first play. `follow` puts it in its place.
 fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    let Some(bubble) = v.guide.bubble.as_ref().filter(|b| !b.text.is_empty()) else { return };
+    let Some(bubble) = v.guide.bubble.as_ref().filter(|b| b.tool.is_some()) else { return };
     // It stands above the tool to take. Without a tool, the paper of the job has the text.
     let tools = &v.guide.tools;
     let index = tools.iter().position(|tool| Some(&tool.id) == bubble.tool.as_ref());
@@ -596,19 +610,23 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views) {
     let count = tools.len() + v.guide.ruler.iter().len();
     let from_middle = index as f32 - (count - 1) as f32 * 0.5;
     let tool = v.canvas.0.x * 0.5 + from_middle * pocket_width(v);
-    let left = (tool - BUBBLE * 0.5).clamp(EDGE, (v.canvas.0.x - BUBBLE - EDGE).max(EDGE));
+    let width = if bubble.text.is_empty() { SMALL_BUBBLE * v.grow().min(1.5) } else { BUBBLE };
+    let left = (tool - width * 0.5).clamp(EDGE, (v.canvas.0.x - width - EDGE).max(EDGE));
     let node = Node {
         position_type: PositionType::Absolute,
         // Not visible before `follow` knows the size.
         left: percent(200),
-        width: px(BUBBLE),
+        width: px(width),
+        align_items: if bubble.text.is_empty() { AlignItems::Center } else { AlignItems::Start },
         padding: UiRect::axes(px(20), px(16)),
         ..column(6.0)
     };
     p.spawn((paper_sheet(node), BubblePlace { left }, (MouseGoesThrough, Pickable::IGNORE)))
         .with_children(|p| {
             p.spawn(theme.text(TextStyle::Heading, bubble.title.clone()));
-            p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
+            if !bubble.text.is_empty() {
+                p.spawn(theme.text(TextStyle::Body, bubble.text.clone()));
+            }
             let node = Node {
                 position_type: PositionType::Absolute,
                 left: px(tool - left - TOOL_ARROW * 0.5),
@@ -691,7 +709,7 @@ const KEYS: [(&str, &str); 15] = [
     ("L", "Lay the ruler on a straight line, or put it away"),
     ("Q and E", "Turn the tool"),
     ("R", "Turn a pattern"),
-    ("F", "Finish the row"),
+    ("F", "Finish the row, or a step that you know"),
     ("Enter", "Next step"),
     ("H", "Show me"),
 ];

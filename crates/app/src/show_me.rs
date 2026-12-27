@@ -5,14 +5,16 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
-use craft::ecs::{Bench, CraftInput};
+use craft::ecs::{Bench, CraftInput, Picked};
 use craft::{Gesture, ItemWork, Target};
 use game_ui::view::Stages;
-use game_ui::{Screens, UiAction};
+use game_ui::{Screens, Settings, UiAction};
 use leather_core::ecs::{BenchSet, Example, ToolPose, to_world};
 use leather_core::{Point, angle_along, path_length, point_along};
 
 use crate::flow::FlowSet;
+use crate::levels::Progress;
+use crate::quick::Rest;
 
 /// The movement plays this many times.
 const TIMES: f32 = 3.0;
@@ -35,7 +37,10 @@ impl Plugin for ShowMePlugin {
         app.init_resource::<ShowMe>().add_systems(
             Update,
             (
-                start.after(FlowSet::Act).before(BenchSet::Input),
+                (start, start_by_itself.run_if(|stages: Res<Stages>| stages.quick))
+                    .chain()
+                    .after(FlowSet::Act)
+                    .before(BenchSet::Input),
                 (play, draw.run_if(resource_exists::<GizmoConfigStore>))
                     .chain()
                     .after(BenchSet::Record)
@@ -51,6 +56,8 @@ impl Plugin for ShowMePlugin {
 pub struct ShowMe(Option<Playing>);
 
 struct Playing {
+    /// The game shows a new kind of step. The buttons do not change for it.
+    by_itself: bool,
     movement: Movement,
     tool: Option<String>,
     seconds: f32,
@@ -58,7 +65,7 @@ struct Playing {
 
 impl ShowMe {
     pub fn is_on(&self) -> bool {
-        self.0.is_some()
+        self.0.as_ref().is_some_and(|playing| !playing.by_itself)
     }
 }
 
@@ -195,28 +202,71 @@ fn start(
     let movement = || {
         let work = &bench.as_ref()?.0;
         let movement = Movement::new(work).filter(|_| !work.can_go_next())?;
-        Some(Playing { movement, tool: work.tool().map(Into::into), seconds: 0.0 })
+        let tool = work.tool().map(Into::into);
+        Some(Playing { by_itself: false, movement, tool, seconds: 0.0 })
     };
     show.0 = if show.is_on() { None } else { movement() };
 }
 
+/// In a new kind of step, the see-through tool shows the movement one time, as soon as the correct
+/// tool is in the hand. A press on the leather stops it.
+fn start_by_itself(
+    settings: Res<Settings>,
+    progress: Res<Progress>,
+    screens: Res<Screens>,
+    picked: Res<Picked>,
+    bench: Option<Res<Bench>>,
+    mut show: ResMut<ShowMe>,
+    // The work, the step and the part that had its example.
+    mut shown: Local<Option<(String, String, usize)>>,
+) {
+    let Some(work) = bench.as_ref().map(|b| &b.0).filter(|_| screens.bench_is_active()) else {
+        if bench.is_none() {
+            *shown = None;
+        }
+        return;
+    };
+    let (Some(step), Some(part)) = (work.step(), work.part()) else { return };
+    let at = (work.item().to_string(), step.id.clone(), part.index);
+    let is_new = settings.first_help && progress.is_learning(step.action.kind());
+    let has_tool = picked.in_hand(work.tool()) == work.tool();
+    if !is_new || !has_tool || shown.as_ref() == Some(&at) || work.progress() > 0.0 {
+        return;
+    }
+    *shown = Some(at);
+    if show.0.is_none()
+        && let Some(movement) = Movement::new(work)
+    {
+        let tool = work.tool().map(Into::into);
+        show.0 = Some(Playing { by_itself: true, movement, tool, seconds: 0.0 });
+    }
+}
+
+#[expect(clippy::too_many_arguments, reason = "the example stops for many reasons")]
 fn play(
     time: Res<Time>,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
     mut inputs: MessageReader<CraftInput>,
+    rest: Res<Rest>,
     mut show: ResMut<ShowMe>,
     mut example: ResMut<Example>,
 ) {
     let works = inputs.read().count() > 0 || bench.is_none() || !screens.bench_is_active();
     let next = show.0.as_ref().map(|playing| playing.seconds + time.delta_secs());
     let Some(seconds) = next else {
-        example.set_if_neq(Example::default());
+        // The tool that finishes a step for the player.
+        let works = rest.tool().map(|(tool, at)| Example {
+            tool,
+            pose: ToolPose { visible: true, at, effort: 1.0, ..default() },
+        });
+        example.set_if_neq(works.unwrap_or_default());
         return;
     };
     let Some(playing) = &mut show.bypass_change_detection().0 else { return };
     let once = playing.movement.seconds();
-    if works || seconds > TIMES * once {
+    let times = if playing.by_itself { 1.0 } else { TIMES };
+    if works || seconds > times * once {
         show.0 = None;
         example.set_if_neq(Example::default());
         return;

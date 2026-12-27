@@ -212,6 +212,64 @@ fn a_click_on_a_level_opens_its_leathers() {
 }
 
 #[test]
+fn with_quick_steps_one_click_starts_a_level() {
+    let mut app = game();
+    let mut stages = app.world_mut().resource_mut::<Stages>();
+    (stages.levels, stages.quick) = (true, true);
+    let level = guide::LevelView { id: "fob".into(), name: "Key fob".into(), ..default() };
+    app.world_mut().resource_mut::<guide::Levels>().groups =
+        vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }];
+    settle(&mut app);
+    rest_on(&mut app, "Key fob");
+    click(&mut app, "Change the leather");
+    assert_eq!(screens(&app).place(), Place::Leather);
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    click(&mut app, "Key fob");
+    assert_eq!(screens(&app).place(), Place::Bench);
+    let start = UiAction::Start { item: "fob".into(), leather: "veg".into() };
+    assert_eq!(app.world().resource::<Sent>().0, [start]);
+}
+
+#[test]
+fn with_quick_steps_a_sale_leads_to_the_levels() {
+    for (quick, place) in [(false, Place::Shop), (true, Place::Choose)] {
+        let mut app = game();
+        let mut stages = app.world_mut().resource_mut::<Stages>();
+        (stages.shop, stages.quick) = (true, quick);
+        app.world_mut().resource_mut::<ResultView>().price = Some(24);
+        app.world_mut().resource_mut::<Screens>().go(Place::Result);
+        settle(&mut app);
+        click(&mut app, "Sell");
+        assert_eq!(screens(&app).place(), place);
+        assert_eq!(app.world().resource::<Notice>().0.as_deref(), Some("Sold. You get 24 coins."));
+    }
+}
+
+#[test]
+fn a_sign_shows_the_movement_until_the_player_works() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<Stages>().quick = true;
+    fill_roll(&mut app);
+    let place = guide::ScreenPlace { at: Vec2::new(560.0, 380.0), in_view: true };
+    app.world_mut().resource_mut::<guide::NextPlace>().0 = Some(place);
+    let mut view = app.world_mut().resource_mut::<guide::GuideView>();
+    view.sign = Some(guide::Sign::Pull);
+    let shows = |app: &mut App, words: &str| {
+        settle(app);
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).any(|text| text.0 == words)
+    };
+    assert!(!shows(&mut app, "Hold and pull"), "the tool comes first");
+    app.world_mut().resource_mut::<guide::GuideView>().tools[0].state = guide::ToolState::InHand;
+    assert!(shows(&mut app, "Hold and pull"));
+    app.world_mut().resource_mut::<guide::GuideView>().sign = Some(guide::Sign::Finish);
+    assert!(shows(&mut app, "Finish it") && !shows(&mut app, "Hold and pull"));
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+    assert!(!shows(&mut app, "Finish it"), "it does not hide the work");
+}
+
+#[test]
 fn with_the_shop_a_level_opens_with_a_leather_that_the_player_has() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;

@@ -28,6 +28,8 @@ use crate::views::{ITEMS, LEATHERS};
 pub const STARS: usize = 3;
 const GOOD_QUALITY: u8 = 75;
 const GOOD_PART: u8 = 85;
+/// A step with this score makes the player faster in this kind of step.
+const GOOD_STEP: u8 = 75;
 
 pub struct LevelsPlugin;
 
@@ -52,6 +54,8 @@ pub struct Progress {
     wrong: BTreeMap<String, BTreeSet<String>>,
     /// The kinds of step that the player completed. The first time, help opens by itself.
     learned: BTreeSet<StepKind>,
+    /// How often the player did each kind of step well. `craft::MOST_SKILL` or less.
+    skill: BTreeMap<StepKind, u8>,
     /// The player finished an item in the other mode. See `Stages::free`.
     #[serde(skip)]
     has_other_items: bool,
@@ -106,12 +110,35 @@ impl Progress {
     /// `other` is the progress in the other mode. Stars and quality do not go across.
     pub fn learn_from(&mut self, other: &Self) {
         self.learned.extend(&other.learned);
+        for (kind, skill) in &other.skill {
+            let own = self.skill.entry(*kind).or_default();
+            *own = (*own).max(*skill);
+        }
         self.has_other_items = !other.items.is_empty();
     }
 
     /// `true`: this kind of step is new.
     pub fn learn(&mut self, kind: StepKind) -> bool {
         self.learned.insert(kind)
+    }
+
+    /// `true`: nothing is in the save, not even one complete step.
+    pub fn is_new_player(&self) -> bool {
+        self.is_first_item() && self.learned.is_empty()
+    }
+
+    /// The player completed this kind of step with this score.
+    pub fn train(&mut self, kind: StepKind, score: u8) {
+        if score >= GOOD_STEP {
+            let skill = self.skill.entry(kind).or_default();
+            *skill = (*skill + 1).min(craft::MOST_SKILL);
+        }
+    }
+
+    /// 0: this kind of step is new. The player of an old save already did some steps.
+    pub fn skill(&self, kind: StepKind) -> u8 {
+        let skill = self.skill.get(&kind).copied().unwrap_or(0);
+        skill.max(u8::from(self.learned.contains(&kind)))
     }
 
     /// All stars of the player.

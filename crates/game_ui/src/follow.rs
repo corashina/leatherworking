@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::enter::{Enter, Way};
-use crate::guide::{GuideView, Levels, NextPlace, StepResult};
+use crate::guide::{GuideView, Levels, NextPlace, Sign, StepResult};
 use crate::nav::GoalsOf;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
@@ -48,7 +48,7 @@ const RING: f32 = 64.0;
 const ARROW: Vec2 = Vec2::new(54.0, 40.0);
 /// The score of a step goes away after this many seconds.
 const SCORE_SECONDS: f32 = 6.0;
-const GOALS_SECONDS: f32 = 9.0;
+const GOALS_SECONDS: f32 = 5.0;
 /// The space for the arrow between the help paper and its tool.
 const ABOVE_TOOLS: f32 = 40.0;
 const EDGE: f32 = 16.0;
@@ -155,6 +155,125 @@ pub(crate) fn let_mouse_through(
 }
 
 type IsMark = (With<NextMark>, Without<BubblePlace>);
+
+/// The small mouse beside the ring. It shows what the hand does.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HandSign(Sign);
+
+const SIGN_HEIGHT: f32 = 46.0;
+/// The size of the picture of the mouse.
+const MOUSE: Vec2 = Vec2::new(22.0, 32.0);
+
+fn sign_size(sign: Sign) -> Vec2 {
+    Vec2::new(sign.words().len() as f32 * 9.0 + 74.0, SIGN_HEIGHT)
+}
+
+/// The sign is on the outer side of the ring, so it does not cover the line to follow. A line near
+/// the lower edge of the work has the sign below it, all others above.
+fn sign_at(ring: Vec2, size: Vec2, space: Rect) -> Vec2 {
+    let beside = RING * 0.5 + 8.0;
+    let (above, below) = (ring.y - beside - size.y, ring.y + beside);
+    let is_below = ring.y > space.center().y && below + size.y <= space.max.y;
+    let top = if is_below || above < space.min.y { below } else { above };
+    let last = (space.max.x - size.x).max(space.min.x);
+    Vec2::new((ring.x - RING * 0.5).clamp(space.min.x, last), top).round()
+}
+
+/// Shows the sign of the guide at the next place. It goes away while the player works.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the sign follows the camera, the work and the guide"
+)]
+pub(crate) fn show_sign(
+    mut commands: Commands,
+    theme: Res<Theme>,
+    screens: Res<Screens>,
+    guide: Res<GuideView>,
+    next: Res<NextPlace>,
+    free: Res<FreeSpace>,
+    scale: Res<UiScale>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    mut signs: Query<(Entity, &HandSign, &mut Node)>,
+) {
+    let space = on_canvas(&free, &scale);
+    let is_working = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Left));
+    let is_free = screens.bench_is_active() && guide.has_tool() && guide.wrong.is_none();
+    let place = next.0.map(|place| (place.at / scale.0, place.in_view));
+    let place = place.filter(|(at, in_view)| *in_view && space.contains(*at));
+    let sign = guide.sign.filter(|_| is_free && !is_working);
+    let wanted = sign.zip(place).map(|(sign, (at, _))| (sign, sign_at(at, sign_size(sign), space)));
+    let mut is_there = false;
+    for (entity, old, mut node) in &mut signs {
+        match wanted {
+            Some((sign, at)) if old.0 == sign && !is_there => {
+                is_there = true;
+                if node.left != px(at.x) || node.top != px(at.y) {
+                    (node.left, node.top) = (px(at.x), px(at.y));
+                }
+            }
+            _ => commands.entity(entity).despawn(),
+        }
+    }
+    let Some((sign, at)) = wanted.filter(|_| !is_there) else { return };
+    let node = Node {
+        position_type: PositionType::Absolute,
+        left: px(at.x),
+        top: px(at.y),
+        min_width: px(sign_size(sign).x),
+        height: px(SIGN_HEIGHT),
+        padding: UiRect::horizontal(px(20)),
+        border_radius: BorderRadius::MAX,
+        ..row(10.0)
+    };
+    let place = (GlobalZIndex(-1), MouseGoesThrough, Pickable::IGNORE);
+    commands
+        .spawn((dark_panel(node), HandSign(sign), place, Enter::new(Way::Pop, 0.0)))
+        .with_children(|p| {
+            if sign == Sign::Finish {
+                key_picture(p, &theme, "F");
+            } else {
+                mouse_picture(p, &theme);
+            }
+            p.spawn(theme.light_text(TextStyle::Name, sign.words()));
+        });
+}
+
+/// A mouse with a red left button.
+fn mouse_picture(p: &mut ChildSpawnerCommands, theme: &Theme) {
+    let body = Node {
+        width: px(MOUSE.x),
+        height: px(MOUSE.y),
+        flex_shrink: 0.0,
+        border: UiRect::all(px(2)),
+        border_radius: BorderRadius::all(px(10)),
+        overflow: Overflow::clip(),
+        ..default()
+    };
+    let cream = theme.palette.cream;
+    p.spawn((body, BorderColor::all(cream))).with_child((
+        Node {
+            width: percent(50),
+            height: percent(44),
+            border_radius: BorderRadius::top_left(px(8)),
+            ..default()
+        },
+        BackgroundColor(theme.palette.gold),
+    ));
+}
+
+fn key_picture(p: &mut ChildSpawnerCommands, theme: &Theme, key: &str) {
+    let node = Node {
+        width: px(30),
+        height: px(30),
+        flex_shrink: 0.0,
+        border_radius: BorderRadius::all(px(7)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    p.spawn((node, BackgroundColor(theme.palette.gold)))
+        .with_child(theme.text(TextStyle::Name, key));
+}
 
 /// The next place moves with the camera, so this does not build the screen again.
 #[expect(clippy::too_many_arguments, reason = "the mark follows the camera, the work and the help")]
@@ -360,6 +479,17 @@ mod tests {
         let (at, way) = mark_at(Vec2::new(550.0, 700.0), true, SPACE);
         assert_eq!(at.y, 560.0 - BORDER);
         assert!((way.unwrap() - std::f32::consts::FRAC_PI_2).abs() < 1e-3, "it points down");
+    }
+
+    #[test]
+    fn a_sign_stays_beside_its_ring_and_in_the_free_space() {
+        for (x, y) in [(400.0, 300.0), (1080.0, 160.0), (20.0, 550.0)] {
+            let size = sign_size(Sign::Scar);
+            let at = sign_at(Vec2::new(x, y), size, SPACE);
+            let sign = Rect::from_corners(at, at + size);
+            assert!(SPACE.union(sign) == SPACE, "{sign:?}");
+            assert!((sign.center().y - y).abs() > (RING + size.y) * 0.5, "it covers the ring");
+        }
     }
 
     #[test]

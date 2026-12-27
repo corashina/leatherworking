@@ -5,8 +5,9 @@
 
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, CraftOutput};
+use craft::robot::{self, Player};
 use craft::{Change, Gesture, ItemWork, Refused};
-use game_ui::view::{Choice, Notice};
+use game_ui::view::{Choice, Notice, Stages};
 use game_ui::{Panel, Place, Screens, Settings, UiAction};
 use leather_core::ecs::BenchSet;
 use leather_data::{Step, StepKind};
@@ -15,6 +16,7 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
+use crate::levels::Progress;
 use crate::save::{self, Made};
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
@@ -64,6 +66,8 @@ struct Game<'w, 's> {
     trade: Trade<'w>,
     settings: Res<'w, Settings>,
     choice: ResMut<'w, Choice>,
+    stages: Res<'w, Stages>,
+    progress: Res<'w, Progress>,
 }
 
 impl Game<'_, '_> {
@@ -78,13 +82,32 @@ impl Game<'_, '_> {
         }
         let saved = save::read_work(&mut self.save.0, item, leather, &mut self.notice);
         match saved.map_or_else(|| ItemWork::start(item, leather, self.initials()), Ok) {
-            Ok(work) => {
+            Ok(mut work) => {
+                self.go_to_first_cut(&mut work);
                 save::open_work(&mut self.save.0, &save::old_work_name(&work), &work);
                 self.commands.insert_resource(Bench(work));
             }
             Err(reason) => {
                 self.notice.0 = Some(reason);
                 self.screens.go(Place::Leather);
+            }
+        }
+    }
+
+    /// The very first item starts with the knife on the line. The game does the steps before it.
+    fn go_to_first_cut(&mut self, work: &mut ItemWork) {
+        let is_cut = |step: &Step| step.action.kind() == StepKind::Cut;
+        if !self.stages.quick
+            || !self.progress.is_new_player()
+            || work.own_steps().first().map(|step| &step.id) != work.step().map(|step| &step.id)
+            || !work.own_steps().into_iter().any(is_cut)
+        {
+            return;
+        }
+        while work.step().is_some_and(|step| !is_cut(step)) {
+            robot::play_step(work, &Player::PERFECT);
+            if self.apply(work, &Gesture::NextStep).is_err() {
+                return;
             }
         }
     }
@@ -136,7 +159,9 @@ impl Game<'_, '_> {
                 .map(|work| on_sheet(work.clone()).unwrap_or(work)),
         };
         match work {
-            Ok(work) => {
+            Ok(mut work) => {
+                self.go_to_first_cut(&mut work);
+                let save = &mut self.save.0;
                 if mode == Mode::Shop {
                     save::store_grade(save, self.trade.on_bench.grade);
                 }
@@ -306,6 +331,8 @@ fn act(
             }
             // `guide` does these.
             UiAction::TakeTool(_) | UiAction::ShowMe | UiAction::UseRuler => {}
+            // `quick` does this.
+            UiAction::QuickFinish => {}
             UiAction::GiveOrder { order, made } => {
                 let result = game.trade.give_order(&mut game.save.0, order, made);
                 game.show_error(result);

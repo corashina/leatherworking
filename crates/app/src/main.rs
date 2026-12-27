@@ -16,6 +16,7 @@ mod photos;
 mod pictures;
 mod plan;
 mod probe;
+mod quick;
 mod save;
 mod screen;
 mod shop_views;
@@ -69,6 +70,8 @@ fn open_stages(mut stages: ResMut<Stages>) {
     // The browser tests make all items without coins. `?shop=1` opens the shop for them.
     let is_set = |name| probe::read_body_attribute(name).is_some();
     stages.shop = !is_set("data-test") || is_set("data-shop");
+    // The browser tests go to each step themselves. `?quick=1` plays like the game of the player.
+    stages.quick = !is_set("data-test") || is_set("data-quick");
 }
 
 /// The full game. It needs `DefaultPlugins`.
@@ -98,7 +101,7 @@ impl Plugin for GamePlugin {
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
                 guide::GuidePlugin,
-                show_me::ShowMePlugin,
+                (show_me::ShowMePlugin, quick::QuickPlugin),
                 (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin),
                 model::ModelPlugin,
                 probe::ProbePlugin,

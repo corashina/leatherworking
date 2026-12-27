@@ -32,6 +32,9 @@ pub struct Settings {
     pub simple_room: bool,
     /// The units of all sizes on the screens.
     pub units: Units,
+    /// A complete step goes to the next one by itself. Patterns that the player knows go to their
+    /// places by themselves. Only with `Stages::quick`.
+    pub quick_steps: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +49,7 @@ impl Default for Settings {
             first_help: true,
             simple_room: false,
             units: Units::Centimetres,
+            quick_steps: true,
         }
     }
 }

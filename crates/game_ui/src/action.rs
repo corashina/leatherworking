@@ -83,6 +83,9 @@ pub enum UiAction {
     StartOver,
     /// Lay the ruler on the straight lines, or put it away.
     UseRuler,
+    /// The game does the rest of this step, at the quality of the player. See
+    /// `GuideView::can_finish`.
+    QuickFinish,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

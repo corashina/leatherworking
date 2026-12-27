@@ -429,8 +429,11 @@ fn about(p: &mut ChildSpawnerCommands, v: &Views, item: &ItemView, level: Option
                 );
             }
         });
-        let line = format!("{} minutes, {} steps, {} tools", item.minutes, item.steps, item.tools);
-        p.spawn(theme.text(TextStyle::Body, line));
+        if !v.stages.quick {
+            let line =
+                format!("{} minutes, {} steps, {} tools", item.minutes, item.steps, item.tools);
+            p.spawn(theme.text(TextStyle::Body, line));
+        }
     });
     if item.picture.is_some() {
         p.spawn(picture(theme, item.picture.as_ref(), percent(100), px(112)))
@@ -482,7 +485,8 @@ pub(super) fn goal(p: &mut ChildSpawnerCommands, one: &Star, on: Ground, text: i
     });
 }
 
-/// Opens the leathers for this level, or continues the work on it.
+/// Starts this level, or opens its leathers when the player must select or buy one. Unfinished work
+/// continues.
 fn open(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let item = v.choice.item.as_deref().and_then(|id| v.catalog.item(id));
@@ -497,7 +501,21 @@ fn open(p: &mut ChildSpawnerCommands, v: &Views) {
         if let Some((_, line)) = order {
             p.spawn(theme.text(TextStyle::Body, line.clone()));
         }
-        let label = if on_bench.is_some() { "Continue work" } else { "Choose the leather" };
+        let ready = v.choice.check(&v.catalog).ok().filter(|_| v.stages.quick);
+        let leather = ready.as_ref().and_then(|(_, leather)| v.catalog.leather(leather));
+        if let Some(leather) = leather.filter(|_| on_bench.is_none()) {
+            let line = format!("In {}.", leather.name.to_lowercase());
+            p.spawn(theme.soft_text(TextStyle::Body, line));
+            let mut other = button(p, theme, ButtonLook::Normal, "Change the leather");
+            if let Some(item) = item {
+                other.insert(Do::ChooseLeather(item.id.clone()));
+            }
+        }
+        let label = match (on_bench, leather) {
+            (Some(_), _) => "Continue work",
+            (None, Some(_)) => "Make it",
+            (None, None) => "Choose the leather",
+        };
         let mut open = button(p, theme, ButtonLook::Main, label);
         open.entry::<Node>().and_modify(|mut node| node.min_height = px(56));
         match item {

@@ -51,13 +51,21 @@ impl Picked {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrongTool;
 
-/// Adds the messages, `HeldTool` and `Picked`.
+/// The game does the rest of a step quickly, at the quality of the player. `app` writes it. The
+/// gestures go through `CraftInput` as always, many in each frame.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QuickFinish {
+    pub on: bool,
+}
+
+/// Adds the messages, `HeldTool`, `Picked` and `QuickFinish`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HeldTool>()
             .init_resource::<Picked>()
+            .init_resource::<QuickFinish>()
             .add_message::<CraftInput>()
             .add_message::<CraftOutput>()
             .add_message::<WrongTool>();
