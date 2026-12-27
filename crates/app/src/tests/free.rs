@@ -29,7 +29,7 @@ fn choice(app: &App) -> Choice {
     app.world().resource::<Choice>().clone()
 }
 
-fn open(app: &mut App, item: &str, leather: &str) {
+pub fn open(app: &mut App, item: &str, leather: &str) {
     click(app, Do::SelectLeather(leather.into()));
     click(app, Do::PickLevel(item.into()));
     if place(app) == Place::Leather {

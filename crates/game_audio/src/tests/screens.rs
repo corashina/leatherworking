@@ -84,9 +84,23 @@ fn the_shop_sounds_tell_the_result() {
     let poor = ShopError::NotEnoughCoins { cost: 5, coins: 1 };
     assert_eq!(desk.shop(Err(poor)), [Sound::CoinsNone]);
     assert_eq!(desk.shop(Ok(ShopEvent::Started { mode: Mode::Shop })), []);
-    let done = |opened_tier| ShopEvent::Finished { made: 1, quality: 80, price: 20, opened_tier };
-    assert_eq!(desk.shop(Ok(done(None))), []);
-    assert_eq!(desk.shop(Ok(done(Some(2)))), [Sound::TierOpen]);
+    let done = ShopEvent::Finished { made: 1, quality: 80, price: 20, opened_tier: Some(2) };
+    assert_eq!(desk.shop(Ok(done)), [], "the reveal has the sound");
+}
+
+#[test]
+fn each_star_has_a_higher_tone() {
+    let mut desk = Desk::new();
+    let mut tones = Vec::new();
+    for number in 0..3 {
+        desk.app.world_mut().write_message(RevealCue::Star { number, last: number == 2 });
+        desk.app.update();
+        let plays = desk.app.world().resource::<Messages<PlaySound>>();
+        let mut cursor = plays.get_cursor();
+        let stars = cursor.read(plays).filter(|play| play.sound == Sound::StarLand);
+        tones.push(stars.map(|play| play.speed).fold(0.0, f32::max));
+    }
+    assert!(tones[0] > 0.0 && tones.is_sorted_by(|a, b| a < b), "{tones:?}");
 }
 
 #[test]

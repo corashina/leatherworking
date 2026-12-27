@@ -16,7 +16,8 @@ impl Plugin for GuidePlugin {
             .init_resource::<GuideView>()
             .init_resource::<NextPlace>()
             .init_resource::<StepResult>()
-            .init_resource::<LevelResult>();
+            .init_resource::<LevelResult>()
+            .init_resource::<CollectionView>();
     }
 }
 
@@ -198,7 +199,7 @@ pub struct StepResult {
 }
 
 /// The rewards of the finished item. `ResultView` has the quality and the parts.
-#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct LevelResult {
     /// The level, or `None` for an exercise and for an item from the shelf.
     pub id: Option<Id>,
@@ -216,6 +217,132 @@ pub struct LevelResult {
     pub new_things: Vec<String>,
     /// The next level on the path.
     pub next: Option<Id>,
+    /// It becomes larger with each finished item. A new number starts the reveal.
+    pub number: u32,
+    /// The quality is higher than `best_before`.
+    pub is_best: bool,
+    /// The ids of `opened`.
+    pub opened_items: Vec<Id>,
+    /// The name of the group that is open now.
+    pub opened_group: Option<String>,
+    /// The first item in this leather.
+    pub swatch: Option<NewSwatch>,
+    /// The surprises. They are extra: the player already has the stars and the item.
+    pub finds: Vec<FindView>,
+    /// What is near now. The nearest is first.
+    pub goals: Vec<NearGoal>,
+}
+
+impl LevelResult {
+    /// The player was better than before. The first time is not a new best.
+    pub fn is_new_best(&self) -> bool {
+        self.is_best && self.best_before.is_some()
+    }
+
+    /// The number of lines about new things.
+    pub fn news_lines(&self) -> usize {
+        usize::from(!self.new_things.is_empty()) + usize::from(self.swatch.is_some())
+    }
+}
+
+/// A new leather in the collection.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewSwatch {
+    pub leather: String,
+    pub picture: Option<Handle<Image>>,
+    /// The name of its set, and how many leathers of the set the player has.
+    pub set: String,
+    pub done: usize,
+    pub all: usize,
+}
+
+/// A surprise after a finished item.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FindView {
+    pub title: String,
+    pub text: String,
+    pub picture: FindPicture,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum FindPicture {
+    #[default]
+    Coins,
+    /// A free sheet of this leather.
+    Leather(Option<Handle<Image>>),
+    /// A look for the tools.
+    Finish(FinishView),
+}
+
+/// A goal that the player can reach soon.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NearGoal {
+    /// For example `1 more good item opens Pouches and cases.`
+    pub text: String,
+    /// The value before this item, the value now and the value of the goal.
+    pub before: usize,
+    pub done: usize,
+    pub all: usize,
+}
+
+/// A colour for the metal and the handles of all tools.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FinishView {
+    pub id: Id,
+    pub name: String,
+    pub metal: Color,
+    pub handle: Color,
+    pub owned: bool,
+    /// How the player gets it.
+    pub how: String,
+    /// The tools have it now.
+    pub chosen: bool,
+}
+
+/// What the player collects. See `Panel::Collection`.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct CollectionView {
+    pub sets: Vec<SwatchSet>,
+    pub finishes: Vec<FinishView>,
+}
+
+/// Leathers that belong together. A full set gives a finish.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SwatchSet {
+    pub name: String,
+    pub swatches: Vec<LeatherSwatch>,
+    /// The name of the finish.
+    pub reward: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LeatherSwatch {
+    pub name: String,
+    pub picture: Option<Handle<Image>>,
+    pub owned: bool,
+}
+
+impl CollectionView {
+    /// What the player has, and all that there is.
+    pub fn count(&self) -> (usize, usize) {
+        let swatches = self.sets.iter().flat_map(|set| &set.swatches).map(|swatch| swatch.owned);
+        let all = swatches.chain(self.finishes.iter().map(|finish| finish.owned));
+        all.fold((0, 0), |(have, all), owned| (have + usize::from(owned), all + 1))
+    }
+}
+
+/// The name of a group of levels.
+pub fn group_name(number: usize) -> String {
+    match number {
+        1 => "First pieces",
+        2 => "Pouches and cases",
+        3 => "Everyday things",
+        4 => "Bags and sheaths",
+        5 => "Large bags",
+        6 => "Leather to wear",
+        _ => return format!("Group {number}"),
+    }
+    .into()
 }
 
 /// A picture without a background, and its size in pixels.

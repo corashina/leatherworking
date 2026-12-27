@@ -321,9 +321,7 @@ pub(crate) fn on_activate(
                 UiAction::MakeAgain | UiAction::StartExercise(_) => Some(Place::Bench),
                 // `app` goes to the result.
                 UiAction::ShowItem(_) => None,
-                _ => {
-                    return send(action, &scene.result, &mut screens, &mut notice, &mut actions);
-                }
+                _ => return send(action, &mut screens, &mut actions),
             };
             scene.start(&mut screens, &mut actions, place, Some(action));
         }
@@ -331,22 +329,13 @@ pub(crate) fn on_activate(
 }
 
 /// Sends an action that does not change the 3D scene.
-fn send(
-    action: UiAction,
-    result: &ResultView,
-    screens: &mut Screens,
-    notice: &mut Notice,
-    actions: &mut MessageWriter<UiAction>,
-) {
+fn send(action: UiAction, screens: &mut Screens, actions: &mut MessageWriter<UiAction>) {
     match action {
-        UiAction::Sell => {
-            if let Some(price) = result.price {
-                notice.0 = Some(format!("Sold. You get {price} coins."));
-            }
-            screens.go(Place::Shop);
-        }
         UiAction::MakeOrder(_) => screens.go(Place::Leather),
-        UiAction::GiveOrder { .. } => screens.go(Place::Orders),
+        // The coins fly to the purse on the result, so the player stays there.
+        UiAction::GiveOrder { .. } if screens.place() != Place::Result => {
+            screens.go(Place::Orders);
+        }
         _ => {}
     }
     actions.write(action);

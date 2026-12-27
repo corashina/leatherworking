@@ -79,6 +79,11 @@ const FILES: [(&str, &[u8]); 64] = [
 pub struct Pictures(HashMap<&'static str, Handle<Image>>);
 
 impl Pictures {
+    #[cfg(test)]
+    pub fn none() -> Self {
+        Self(HashMap::new())
+    }
+
     pub fn get(&self, id: &str) -> Option<Handle<Image>> {
         self.0.get(id).cloned()
     }

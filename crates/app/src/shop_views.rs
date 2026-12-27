@@ -6,11 +6,11 @@ use craft::ecs::Bench;
 use game_ui::view::*;
 use game_ui::{Settings, Units};
 use leather_data::catalog as data;
-use shop::ecs::{Save, ShopCatalog};
-use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel, customers};
+use shop::ecs::{Save, ShopCatalog, ShopOutput};
+use shop::{Grade, Job, Mode, Shop, ShopError, ShopEvent, ToolLevel, customers};
 
 use crate::flow::FlowSet;
-use crate::orders::{order_line, show_order_offer, show_orders};
+use crate::orders::{order_line, show_order_offer, show_orders, thanks_line};
 use crate::photos::Photos;
 use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
@@ -485,9 +485,23 @@ fn show_price(
     known: Res<Known>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
+    mut outputs: MessageReader<ShopOutput>,
     mut view: ResMut<ResultView>,
 ) {
     let made = on_bench.made.zip(known.0.as_ref());
+    let mut thanks = view.sale.as_ref().and_then(|sale| sale.thanks.clone());
+    for ShopOutput(result) in outputs.read() {
+        if let (Ok(ShopEvent::Delivered { made, price, all_met, .. }), Some(shop)) =
+            (result, &known.0)
+        {
+            thanks = thanks_line(shop, *made, *price, *all_met);
+        }
+    }
+    let sold = made.and_then(|(id, shop)| shop.made().iter().find(|made| made.id == id)?.sold_for);
+    let sale = sold.map(|price| Sale { price, thanks });
+    if view.sale != sale {
+        view.sale = sale;
+    }
     let price = made.and_then(|(made, shop)| shop.offer(&catalog.0, made).ok());
     let practice = on_bench.mode == Mode::Practice;
     if (view.price, view.practice) != (price, practice) {

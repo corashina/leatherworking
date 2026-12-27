@@ -2,6 +2,7 @@
 
 mod bench;
 mod choose;
+mod collection;
 mod exercises;
 mod leather;
 mod menu;
@@ -20,8 +21,9 @@ use bevy::ecs::system::EntityCommands;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 
-use crate::guide::{Cutout, Cutouts, GuideView, LevelResult, Levels};
+use crate::guide::{CollectionView, Cutout, Cutouts, GuideView, LevelResult, Levels};
 use crate::nav::Do;
+use crate::reveal::{Purse, Reveal};
 use crate::screen::{Panel, Place, Screens};
 use crate::scroll::scroll_column;
 use crate::settings::Settings;
@@ -86,6 +88,18 @@ pub(crate) struct Views<'w> {
     pub cutouts: Res<'w, Cutouts>,
     pub canvas: Res<'w, crate::Canvas>,
     pub shown_step: Res<'w, ShownStep>,
+    pub collection: Res<'w, CollectionView>,
+    pub reveal: Res<'w, Reveal>,
+    pub purse: Res<'w, Purse>,
+    pub revealed: Res<'w, Revealed>,
+}
+
+/// `true` when the result screen was built without its buttons, because the parts still came.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Revealed(bool);
+
+pub(crate) fn remember_reveal(reveal: Res<Reveal>, mut last: ResMut<Revealed>) {
+    last.set_if_neq(Revealed(reveal.is_running()));
 }
 
 /// The step that the bench screen showed last, and its item.
@@ -124,6 +138,7 @@ impl Views<'_> {
                     || self.choice.is_changed()
                     || self.stages.is_changed()
                     || self.levels.is_changed()
+                    || self.collection.is_changed()
                     // Large text and wide windows have a different layout.
                     || self.settings.is_changed()
                     || self.canvas.is_changed()
@@ -150,6 +165,9 @@ impl Views<'_> {
                     || self.level_result.is_changed()
                     || self.settings.is_changed()
                     || self.stages.is_changed()
+                    || self.collection.is_changed()
+                    // The buttons come at the end.
+                    || self.revealed.0 != self.reveal.is_running()
             }
             ScreenRoot::Place(Place::Shelf) => {
                 !self.stages.shelf_scene && self.shelf.is_changed() || self.stages.is_changed()
@@ -171,6 +189,7 @@ impl Views<'_> {
             ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
             ScreenRoot::Panel(Panel::Sold) => self.shelf.is_changed(),
+            ScreenRoot::Panel(Panel::Collection) => self.collection.is_changed(),
             ScreenRoot::Panel(Panel::ToolBook) => {
                 self.book.is_changed() || self.open_page.is_changed()
             }
@@ -235,6 +254,7 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Panel(Panel::Menu) => menu::build(p, &v),
             ScreenRoot::Panel(Panel::Settings) => settings::build(p, &v),
             ScreenRoot::Panel(Panel::Sold) => sold::build(p, &v),
+            ScreenRoot::Panel(Panel::Collection) => collection::build(p, &v),
         });
     }
 }

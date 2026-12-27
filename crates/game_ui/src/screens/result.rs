@@ -1,26 +1,30 @@
-//! The finished item: its stars, its quality and one thing to practise.
+//! The finished item: its stars, its quality, what is new and what is near.
+//! After a level, the parts come one after the other. See `reveal`.
 
 use super::*;
 use crate::action::UiAction;
 use crate::enter::{Enter, Way};
 use crate::follow::praise;
-use crate::guide::Star;
-use crate::widgets::{bar, number, picture, rivet, star};
+use crate::guide::{FindPicture, FindView, NearGoal, NewSwatch, Star};
+use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show};
+use crate::widgets::{bar, coin, coins, number, picture, rivet, star};
 
 /// The width of the side with the numbers. The 3D item is in the middle of the space at its left.
 pub const SIDE: f32 = 452.0;
 /// The height of the row with the buttons.
 const BUTTONS: f32 = 92.0;
-/// The stars start after this many seconds, one after the other.
-const FIRST_STAR: f32 = 0.35;
-const NEXT_STAR: f32 = 0.28;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let result = &v.result;
+    let plan = &v.reveal.plan;
     // Without a picture, the left side is open and shows the 3D item.
     if result.picture.is_some() {
         p.spawn((full_screen(), Skin::Wood));
+    }
+    if v.reveal.is_running() {
+        let color = BackgroundColor(theme.palette.shade.with_alpha(1.0));
+        p.spawn((full_screen(), color, Show::new(Act::Veil, 0.3), Pickable::IGNORE));
     }
     p.spawn((
         Node {
@@ -41,8 +45,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        // The new thing grows from its own middle, and not from the middle of the row.
-        let title = Node { align_items: AlignItems::FlexStart, ..column(4.0) };
+        // A new thing grows from its own middle, and not from the middle of the row.
+        let title = Node { align_items: AlignItems::FlexStart, ..column(6.0) };
         p.spawn((title, Pickable::IGNORE)).with_children(|p| {
             let title = match &result.exercise {
                 Some(_) => result.item.clone(),
@@ -52,8 +56,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let (text, mut font, color) = text;
             // Large text needs the space for the item.
             font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
-            p.spawn((text, font, color, shadow, Pickable::IGNORE));
-            things(p, v);
+            p.spawn((text, font, color, shadow, Show::new(Act::Pop, 0.1), Pickable::IGNORE));
+            news(p, v);
             if let Some(line) = &v.leather_used.0 {
                 p.spawn((theme.light_text(TextStyle::Body, line.clone()), Pickable::IGNORE));
             }
@@ -71,6 +75,18 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             notes(p, v);
         }
     });
+    if v.stages.shop && result.exercise.is_none() && !result.practice {
+        let strap = Node {
+            position_type: PositionType::Absolute,
+            right: px(SIDE + 14.0),
+            top: px(-8),
+            padding: UiRect { left: px(6), right: px(20), top: px(22), bottom: px(12) },
+            border_radius: BorderRadius::bottom(px(16)),
+            ..default()
+        };
+        p.spawn((strap, Skin::sewn(Hide::Dark, 5), shadow(5.0), Pickable::IGNORE))
+            .with_children(|p| coins(p, theme, &v.purse));
+    }
     let side = Node {
         position_type: PositionType::Absolute,
         right: px(EDGE),
@@ -80,10 +96,10 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         padding: UiRect::axes(px(34), px(28)),
         ..column(theme.gap)
     };
-    p.spawn(dark_panel(side)).with_children(|p| {
+    p.spawn((dark_panel(side), Show::new(Act::FromRight, plan.panel))).with_children(|p| {
         scroll_column(p, theme, "result", 14.0, |p| {
             if !v.level_result.stars.is_empty() && result.exercise.is_none() {
-                stars(p, &v.level_result.stars);
+                stars(p, &v.level_result.stars, &plan.stars);
             }
             quality(p, v);
             match &result.exercise {
@@ -102,11 +118,22 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             }
         });
     });
-    buttons(p, v);
+    if v.reveal.is_running() {
+        let place = Node {
+            position_type: PositionType::Absolute,
+            right: px(EDGE + 12.0),
+            bottom: px(EDGE + 14.0),
+            ..default()
+        };
+        p.spawn((place, Pickable::IGNORE))
+            .with_child(theme.soft_light_text(TextStyle::Body, "Click to see all"));
+    } else {
+        buttons(p, v);
+    }
 }
 
-/// Three large stars. The one in the middle is larger.
-fn stars(p: &mut ChildSpawnerCommands, all: &[Star]) {
+/// Three large stars. The one in the middle is larger. `times`: when each earned star lands.
+fn stars(p: &mut ChildSpawnerCommands, all: &[Star], times: &[f32]) {
     // The earned stars are first, so the row fills from the left.
     let earned = all.iter().filter(|star| star.earned).count();
     let node = Node {
@@ -130,14 +157,39 @@ fn stars(p: &mut ChildSpawnerCommands, all: &[Star]) {
             p.spawn((place, turn)).with_children(|p| {
                 p.spawn(star(size, false, Ground::Dark));
                 if i < earned {
+                    let at = times.get(i).copied().unwrap_or(0.0);
+                    sparks(p, size, at + 0.14, if i == 2 { 22 } else { 11 });
                     let mut gold = p.spawn(star(size, true, Ground::Dark));
-                    gold.insert(Enter::new(Way::Pop, FIRST_STAR + NEXT_STAR * i as f32));
+                    gold.insert(Show::new(Act::Land, at));
                     gold.entry::<Node>()
                         .and_modify(|mut node| node.position_type = PositionType::Absolute);
                 }
             });
         }
     });
+}
+
+/// Small lights that fly away from the middle of a square with this size.
+fn sparks(p: &mut ChildSpawnerCommands, size: f32, at: f32, count: usize) {
+    for i in 0..count {
+        let turn = i as f32 / count as f32 * std::f32::consts::TAU + 0.3;
+        // Different ways and sizes, but the same each time.
+        let far = size * (0.62 + 0.38 * ((i * 7 % 5) as f32 / 4.0));
+        let width = 5.0 + (i * 3 % 4) as f32 * 2.0;
+        let node = Node {
+            position_type: PositionType::Absolute,
+            left: px((size - width) * 0.5),
+            top: px((size - width) * 0.5),
+            width: px(width),
+            height: px(width),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        };
+        let way = Vec2::from_angle(turn) * far;
+        let place = UiTransform { scale: Vec2::ZERO, ..default() };
+        let color = BackgroundColor(crate::theme::GOLD);
+        p.spawn((node, place, color, Show::new(Act::Spark(way), at), Pickable::IGNORE));
+    }
 }
 
 fn quality(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -147,7 +199,12 @@ fn quality(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn(node).with_children(|p| {
         let gold = theme.palette.gold;
         let text = theme.light_text_in(TextStyle::Figure, Weight::Bold, gold, "0");
-        p.spawn((text, Enter::new(Way::Count(result.quality.into()), 0.1)));
+        let mut text = p.spawn(text);
+        if result.exercise.is_some() {
+            text.insert(Enter::new(Way::Count(result.quality.into()), 0.1));
+        } else {
+            text.insert(Show::new(Act::Count(result.quality.into()), v.reveal.plan.quality));
+        }
         p.spawn(Node { flex_shrink: 1.0, ..column(0.0) }).with_children(|p| {
             p.spawn(theme.light_text(TextStyle::Body, "Quality"));
             p.spawn(theme.light_text(TextStyle::Heading, praise(result.quality)));
@@ -161,7 +218,23 @@ fn quality(p: &mut ChildSpawnerCommands, v: &Views) {
                 p.spawn(theme.light_text(TextStyle::Small, line));
             }
         });
+        if let Some(at) = v.reveal.plan.best.filter(|_| v.level_result.is_new_best()) {
+            badge(p, theme, "New best", at);
+        }
     });
+}
+
+/// A small red label that hits the leather a little turned.
+fn badge(p: &mut ChildSpawnerCommands, theme: &Theme, text: &str, at: f32) {
+    let node = Node {
+        padding: UiRect::axes(px(12), px(6)),
+        border_radius: BorderRadius::all(px(8)),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let turn = UiTransform::from_rotation(Rot2::degrees(-7.0));
+    p.spawn((node, turn, Skin::sewn(Hide::Red, 3), shadow(4.0), Show::new(Act::Land, at)))
+        .with_child(theme.light_text(TextStyle::Name, text));
 }
 
 fn compared(quality: u8, before: Option<u8>) -> String {
@@ -215,88 +288,285 @@ fn goals(p: &mut ChildSpawnerCommands, theme: &Theme, stars: &[Star]) {
     });
 }
 
-/// The new things of the workshop, or how many stars the next one needs.
-fn things(p: &mut ChildSpawnerCommands, v: &Views) {
+/// What is new, and the goals that are near.
+fn news(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    if v.level_result.id.is_none() {
+    let result = &v.level_result;
+    if result.id.is_none() {
         return;
     }
-    let new = &v.level_result.new_things;
-    if !new.is_empty() {
-        let line = format!("New in your workshop: {}", names(new));
+    let plan = &v.reveal.plan;
+    let mut times = plan.news.iter().copied();
+    let mut next = || times.next().unwrap_or(0.0);
+    let line = || (row(10.0), Pickable::IGNORE);
+    if !result.new_things.is_empty() {
+        let text = format!("New in your workshop: {}", names(&result.new_things));
         let gold = theme.palette.gold;
-        p.spawn((
-            theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, line),
-            Pickable::IGNORE,
-            Enter::new(Way::Pop, FIRST_STAR + NEXT_STAR * 3.0),
-        ));
-    } else if let Some(thing) = v.levels.next_thing() {
-        let line = super::choose::missing_stars(thing, v.levels.earned());
-        p.spawn((theme.light_text(TextStyle::Body, line), Pickable::IGNORE));
+        p.spawn((line(), Show::new(Act::Pop, next()))).with_children(|p| {
+            p.spawn(star(28.0, true, Ground::Dark));
+            p.spawn(theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, text));
+        });
+    }
+    if let Some(swatch) = &result.swatch {
+        p.spawn((line(), Show::new(Act::Pop, next()))).with_children(|p| {
+            p.spawn(round_picture(swatch.picture.as_ref(), 40.0));
+            p.spawn(column(0.0)).with_children(|p| {
+                let name = format!("New leather: {}", swatch.leather);
+                p.spawn(theme.light_text(TextStyle::Name, name));
+                p.spawn(theme.light_text(TextStyle::Small, set_line(swatch)));
+            });
+        });
+    }
+    for goal in &result.goals {
+        p.spawn((line(), Show::new(Act::Appear, plan.goals)))
+            .with_children(|p| near_goal(p, theme, goal, plan.goals + 0.2));
     }
 }
 
-/// Papers below the item: what to practise, and what the player gets.
+fn set_line(swatch: &NewSwatch) -> String {
+    let NewSwatch { set, done, all, .. } = swatch;
+    if done == all { format!("{set}: complete") } else { format!("{set}: {done} of {all}") }
+}
+
+/// A row of stitches that grows by the part of this item.
+fn near_goal(p: &mut ChildSpawnerCommands, theme: &Theme, goal: &NearGoal, at: f32) {
+    const STITCHES: usize = 10;
+    let bar = Node { width: px(118), height: px(18), flex_shrink: 0.0, ..default() };
+    let row = |done| Skin::row(done, goal.all, STITCHES, Ground::Dark);
+    let mut entity = p.spawn((bar, row(goal.done)));
+    if let (Skin::Row { done: from, .. }, Skin::Row { done: to, .. }) =
+        (row(goal.before), row(goal.done))
+    {
+        entity.insert(Show::new(Act::Sew(from, to), at));
+    }
+    p.spawn(Node { flex_shrink: 1.0, ..default() })
+        .with_child(theme.light_text(TextStyle::Body, goal.text.clone()));
+}
+
+/// The square middle of the picture of a leather.
+pub(super) const LEATHER_MIDDLE: Rect =
+    Rect { min: Vec2::new(160.0, 0.0), max: Vec2::new(352.0, 192.0) };
+
+/// The middle of a picture in a round brass frame.
+fn round_picture(image: Option<&Handle<Image>>, size: f32) -> impl Bundle {
+    let node = Node {
+        width: px(size),
+        height: px(size),
+        border: UiRect::all(px(2)),
+        border_radius: BorderRadius::MAX,
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let color = if image.is_some() { Color::WHITE } else { crate::theme::TAN };
+    let image = ImageNode { image: image.cloned().unwrap_or_default(), color, ..default() };
+    let image = image.with_rect(LEATHER_MIDDLE);
+    (node, image, BorderColor::all(crate::theme::GOLD), Pickable::IGNORE)
+}
+
+/// A paper card below the item.
+fn note<'a>(
+    p: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    width: f32,
+    title: String,
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) -> EntityCommands<'a> {
+    let node = Node {
+        width: px(width),
+        padding: UiRect { left: px(20), right: px(24), top: px(14), bottom: px(14) },
+        border_radius: BorderRadius::new(px(6), px(24), px(6), px(6)),
+        ..column(4.0)
+    };
+    let mut card = p.spawn(paper_sheet(node));
+    card.with_children(|p| {
+        p.spawn(rivet(auto(), px(10), px(10), auto()));
+        p.spawn(theme.text(TextStyle::Heading, title));
+        content(p);
+    });
+    card
+}
+
+/// Papers below the item: the surprises, what is open now, and what the item is worth.
 fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
+    let level = &v.level_result;
+    let plan = &v.reveal.plan;
+    let node = Node { align_items: AlignItems::FlexEnd, flex_shrink: 0.0, ..wrapped_row(14.0) };
+    p.spawn((node, Pickable::IGNORE)).with_children(|p| {
+        for (i, find) in level.finds.iter().enumerate() {
+            self::find(p, v, find, plan.finds.get(i).copied().unwrap_or(0.0));
+        }
+        if !level.opened.is_empty() {
+            opened(p, v, plan.opened.unwrap_or(0.0));
+        }
+        if level.finds.is_empty() && level.opened.is_empty() {
+            practise(p, v);
+        }
+        worth(p, v);
+    });
+}
+
+fn practise(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let (title, text) = match v.result.feedback() {
+        (_, Some(part)) => {
+            (format!("Practise next: {}", part.name.to_lowercase()), part.practise.clone())
+        }
+        (Some(part), None) => ("You did this well".into(), part.good.clone()),
+        (None, None) => return,
+    };
+    note(p, theme, 352.0, title, |p| {
+        p.spawn(theme.text(TextStyle::Body, text));
+    })
+    .insert(Show::new(Act::Appear, v.reveal.plan.price));
+}
+
+/// The price, and after the sale the thanks. The coins fly from here.
+fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let result = &v.result;
-    let (good, practise) = result.feedback();
-    let node =
-        Node { align_items: AlignItems::FlexEnd, flex_shrink: 0.0, ..wrapped_row(theme.gap) };
-    p.spawn((node, Pickable::IGNORE)).with_children(|p| {
-        let mut note = |title: String, content: &dyn Fn(&mut ChildSpawnerCommands)| {
-            let node = Node {
-                width: px(352),
-                padding: UiRect { left: px(22), right: px(34), top: px(16), bottom: px(16) },
-                border_radius: BorderRadius::new(px(6), px(24), px(6), px(6)),
-                ..column(4.0)
-            };
-            p.spawn(paper_sheet(node)).with_children(|p| {
-                p.spawn(rivet(auto(), px(12), px(12), auto()));
-                p.spawn(theme.text(TextStyle::Heading, title));
-                content(p);
-            });
-        };
-        let body = |text: &str| theme.text(TextStyle::Body, text);
-        match (good, practise) {
-            (_, Some(part)) => note(format!("Practise next: {}", part.name.to_lowercase()), &|p| {
-                p.spawn(body(&part.practise));
-            }),
-            (Some(part), None) => note("You did this well".into(), &|p| {
-                p.spawn(body(&part.good));
-            }),
-            (None, None) => {}
-        }
-        if let Some(order) = &result.order {
-            note(format!("{} pays {} coins", order.customer, order.price), &|p| {
-                super::orders::wish_list(p, theme, &order.wishes);
-                if let Some(price) = result.price {
-                    p.spawn(body(&format!("The shop pays {price} coins.")));
-                }
-            });
-            return;
-        }
-        let opened = &v.level_result.opened;
-        let title = match (opened.is_empty(), result.price) {
-            (_, Some(price)) => format!("It is worth {price} coins"),
-            (false, None) => "New levels are open".into(),
-            (true, None) => "You did this well".into(),
-        };
-        let good = good.filter(|_| practise.is_some());
-        if opened.is_empty() && good.is_none() && result.price.is_none() {
-            return;
-        }
-        note(title, &|p| {
-            if !opened.is_empty() {
-                p.spawn(body(&format!("You can now make: {}.", names(opened))));
-                if let Some(news) = &v.level_result.news {
-                    p.spawn(theme.text(TextStyle::Name, news.clone()));
-                }
-            } else if let Some(good) = good {
-                p.spawn(body(&good.good));
+    let price_row = |p: &mut ChildSpawnerCommands, price: u32| {
+        p.spawn(row(9.0)).with_children(|p| {
+            p.spawn(coin(30.0));
+            let text = theme.text(TextStyle::Title, "0 coins");
+            p.spawn((text, Show::new(Act::Count(price), v.reveal.plan.price + 0.1)));
+        });
+    };
+    let mut card = if let Some(sale) = &result.sale {
+        let width = if sale.thanks.is_some() { 300.0 } else { 200.0 };
+        note(p, theme, width, "Sold".into(), |p| {
+            price_row(p, sale.price);
+            if let Some(thanks) = &sale.thanks {
+                p.spawn(theme.text(TextStyle::Body, thanks.clone()));
+            }
+        })
+    } else if let Some(order) = &result.order {
+        note(p, theme, 300.0, format!("{} pays", order.customer), |p| {
+            price_row(p, order.price);
+            super::orders::wish_list(p, theme, &order.wishes);
+            if let Some(price) = result.price {
+                p.spawn(theme.text(TextStyle::Body, format!("The shop pays {price} coins.")));
+            }
+        })
+    } else if let Some(price) = result.price {
+        note(p, theme, 200.0, "It is worth".into(), |p| price_row(p, price))
+    } else {
+        return;
+    };
+    card.insert((CoinSource, Show::new(Act::Appear, v.reveal.plan.price)));
+}
+
+/// The new levels, as patches that come one after the other.
+fn opened(p: &mut ChildSpawnerCommands, v: &Views, at: f32) {
+    const PATCH: f32 = 58.0;
+    const MOST: usize = 8;
+    let theme = &v.theme;
+    let level = &v.level_result;
+    let title = level.opened_group.as_ref().map_or_else(
+        || "New levels are open".into(),
+        |group| format!("Open now: {}", group.to_lowercase()),
+    );
+    note(p, theme, 270.0, title, |p| {
+        p.spawn(Node { padding: UiRect::vertical(px(4)), ..wrapped_row(8.0) }).with_children(|p| {
+            for (i, id) in level.opened_items.iter().take(MOST).enumerate() {
+                let node = Node {
+                    width: px(PATCH),
+                    height: px(PATCH),
+                    border_radius: BorderRadius::MAX,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    flex_shrink: 0.0,
+                    ..default()
+                };
+                let show = Show::new(Act::Land, at + 0.2 + 0.07 * i as f32);
+                p.spawn((node, Skin::sewn(Hide::Tan, 4), shadow(3.0), show)).with_children(|p| {
+                    if let Some(cutout) = v.cutouts.items.get(id) {
+                        p.spawn(cutout_in(cutout, Vec2::splat(PATCH * 1.1)));
+                    }
+                });
             }
         });
+        if level.opened_items.is_empty() {
+            p.spawn(theme.text(TextStyle::Body, format!("{}.", names(&level.opened))));
+        }
+        if let Some(news) = &level.news {
+            p.spawn(theme.text(TextStyle::Name, news.clone()));
+        }
+    })
+    .insert(Show::new(Act::Appear, at));
+}
+
+/// A surprise. First it is a closed parcel.
+fn find(p: &mut ChildSpawnerCommands, v: &Views, find: &FindView, at: f32) {
+    let theme = &v.theme;
+    const WIDTH: f32 = 240.0;
+    let open = at + PARCEL_SECONDS;
+    p.spawn((Node { width: px(WIDTH), ..default() }, Pickable::IGNORE)).with_children(|p| {
+        note(p, theme, WIDTH, find.title.clone(), |p| {
+            p.spawn(row(12.0)).with_children(|p| {
+                match &find.picture {
+                    FindPicture::Coins => _ = p.spawn(coin(52.0)),
+                    FindPicture::Leather(image) => {
+                        p.spawn(round_picture(image.as_ref(), 62.0));
+                    }
+                    FindPicture::Finish(finish) => super::collection::small_tool(p, finish, 62.0),
+                }
+                p.spawn(Node { flex_shrink: 1.0, ..default() })
+                    .with_child(theme.text(TextStyle::Body, find.text.clone()));
+            });
+            if let FindPicture::Finish(finish) = &find.picture {
+                if v.collection.finishes.iter().any(|one| one.id == finish.id && one.chosen) {
+                    p.spawn(theme.soft_text(TextStyle::Body, "Your tools have it now."));
+                } else {
+                    let action = UiAction::UseFinish(Some(finish.id.clone()));
+                    button(p, theme, ButtonLook::Normal, "Use it").insert(Do::Send(action));
+                }
+            }
+        })
+        .insert(Show::new(Act::Pop, open));
+        let middle = Node {
+            position_type: PositionType::Absolute,
+            left: px(WIDTH * 0.5 - 55.0),
+            bottom: px(4),
+            width: px(110),
+            height: px(110),
+            ..default()
+        };
+        p.spawn((middle, Pickable::IGNORE)).with_children(|p| {
+            sparks(p, 110.0, open, 18);
+            parcel(p, at);
+        });
     });
+}
+
+/// Brown paper with a red strap.
+fn parcel(p: &mut ChildSpawnerCommands, at: f32) {
+    let node = Node {
+        width: percent(100),
+        height: percent(88),
+        margin: UiRect::top(auto()),
+        border_radius: BorderRadius::all(px(12)),
+        ..default()
+    };
+    let hidden = UiTransform { scale: Vec2::ZERO, ..default() };
+    p.spawn((node, hidden, Skin::sewn(Hide::Tan, 6), shadow(8.0), Show::new(Act::Parcel, at)))
+        .with_children(|p| {
+            let strap = |left, top, width, height| Node {
+                position_type: PositionType::Absolute,
+                left,
+                top,
+                width,
+                height,
+                ..default()
+            };
+            let red = Skin::leather(Hide::Red);
+            p.spawn((strap(px(46), px(0), px(18), percent(100)), red));
+            p.spawn((strap(px(0), px(40), percent(100), px(18)), red));
+            let mut buckle = p.spawn(coin(30.0));
+            buckle.entry::<Node>().and_modify(|mut node| {
+                node.position_type = PositionType::Absolute;
+                (node.left, node.top) = (px(40), px(34));
+            });
+        });
 }
 
 /// The first names of a long list.
@@ -336,11 +606,14 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
                 normal("Leave", Do::Go(Place::Choose));
                 return main.push(("Again".into(), again));
             }
-            normal("See your shelf", Do::Send(UiAction::PutOnShelf));
-            if result.price.is_some() && v.stages.shop {
-                normal("Sell", Do::Send(UiAction::Sell));
+            // A sold item is not on the shelf.
+            if result.sale.is_none() {
+                normal("See your shelf", Do::Send(UiAction::PutOnShelf));
+                if let Some(price) = result.price.filter(|_| v.stages.shop) {
+                    normal(&format!("Sell for {price} coins"), Do::Send(UiAction::Sell));
+                }
+                normal("Photo", Do::Send(UiAction::SavePhoto));
             }
-            normal("Photo", Do::Send(UiAction::SavePhoto));
             normal("Make again", again);
             let next = v.level_result.next.as_deref().and_then(|id| v.catalog.item(id));
             let next = match next {
