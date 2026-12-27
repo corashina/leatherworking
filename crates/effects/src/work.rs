@@ -94,6 +94,13 @@ impl Out<'_, '_> {
         }
     }
 
+    /// The reward for a full hit: a light, and sparks to all sides.
+    fn full_hit(&mut self, at: Vec3, size: f32) {
+        self.flash(at, size, WARM);
+        let sparks = Spray { at, colors: bits::GOLD, life: 0.45, ..Spray::new(Kind::Spark) };
+        self.spray(Spray { count: 9.0, up: 48.0, fan: 62.0, ..sparks });
+    }
+
     fn impact(&mut self, tier: Tier, at: Vec3, burst: Burst) {
         self.impacts.write(Impact::new(tier).at(at).burst(burst));
     }
@@ -262,20 +269,20 @@ fn hit(out: &mut Out, step: &Step, tool: &str, at: Vec3, angle_rad: f32, force: 
             // The slit throws its crumbs to its two sides.
             let side = Quat::from_rotation_y(angle_rad) * Vec3::Z * 26.0 * power;
             for way in [side, -side] {
-                out.leather(Spray { count: 8.0 * power, way, ..crumbs });
+                out.leather(Spray { count: 10.0 * power, way, ..crumbs });
             }
             out.dust(at, 3.0 * power, 18.0);
             if full {
-                out.flash(at, 0.55, WARM);
+                out.full_hit(at, 0.55);
             }
         }
         StepKind::PunchRound => {
             if full {
                 let up = 95.0;
                 out.leather(Spray { at, up, fan: 24.0, life: 0.8, ..Spray::new(Kind::Plug) });
-                out.flash(at, 0.75, WARM);
+                out.full_hit(at, 0.75);
             }
-            out.leather(Spray { count: 12.0 * power, ..crumbs });
+            out.leather(Spray { count: 17.0 * power, ..crumbs });
             out.dust(at, 4.0 * power, 22.0);
         }
         StepKind::Stamp | StepKind::Decorate => {

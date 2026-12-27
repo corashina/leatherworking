@@ -131,7 +131,7 @@ impl Bit {
 
 /// How much larger bits are in a far view. Without it, the player does not see them on a bag.
 pub fn scale(picture_height: f32) -> f32 {
-    const NEAR_CM: f32 = 8.0;
+    const NEAR_CM: f32 = 6.0;
     (picture_height / NEAR_CM).clamp(0.7, 4.0)
 }
 
