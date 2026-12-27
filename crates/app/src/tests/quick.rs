@@ -133,6 +133,7 @@ fn one_click_buys_the_leather_and_starts() {
     let before = coins(&app);
     click(&mut app, Do::NextLevel("bookmark".into()));
     assert_eq!(place(&app), Place::Leather);
+    assert_eq!(notice(&app), "", "the button says it");
     let buy = app.world().resource::<Catalog>().to_buy.clone().unwrap();
     assert!(buy.can_pay && buy.needs_leather);
     let (item, leather) = ("bookmark".into(), "veg_tan".into());

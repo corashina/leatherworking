@@ -277,7 +277,12 @@ pub(crate) fn on_activate(
                 // The leather of the item on the bench is already cut.
                 let ready = choice.check(&scene.catalog).ok();
                 let on_bench = ready.is_some() && ready == scene.catalog.on_bench;
-                let starts = on_bench || scene.stages.quick && ready.is_some();
+                // The locks of the leathers are still for the level before, so they do not count.
+                let has_leather = ready.as_ref().is_some_and(|(item, leather)| {
+                    let item = scene.catalog.item(item);
+                    !scene.stages.shop || item.is_some_and(|item| item.ready.contains(leather))
+                });
+                let starts = on_bench || scene.stages.quick && has_leather;
                 if wants_leathers || !starts {
                     *list = LeatherList::default();
                     (model.side, model.clicks) = (ModelSide::Full, model.clicks.wrapping_add(1));

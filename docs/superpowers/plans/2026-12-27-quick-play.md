@@ -5,7 +5,7 @@ Goal: the player works in the first seconds, and learns in play. The flag is `St
 ## Rules
 
 1. A new player starts on the bench with a key fob. The pattern and the line are ready. The first work is a cut.
-2. One click on a level starts it in the leather that is ready. "Change the leather" opens the leather screen.
+2. One click on a level starts it in the leather that is ready. "Change the leather" opens the leather screen. When leather or a tool is missing, one button buys the cheapest set and starts the work.
 3. A complete step goes on by itself. The setting "Fast steps" stops this. A carved design always waits.
 4. Known patterns go to their places by themselves. A pattern on a scar waits when a better place is near.
 5. The key F does the rest of a step that the player knows. It works with the error of the player, so the quality stays the same. It does not work in exercises.
