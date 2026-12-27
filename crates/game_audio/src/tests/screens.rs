@@ -112,7 +112,7 @@ fn the_music_is_low_during_a_guitar_sign() {
             desk.app.update();
         }
     };
-    let sign = PlaySound { sound: Sound::ItemDone, file: 0, speed: 1.0, delay_s: 1.5 };
+    let sign = PlaySound { sound: Sound::ItemDone, file: 0, speed: 1.0, delay_s: 1.5, volume: 1.0 };
     desk.app.world_mut().write_message(sign);
     wait(&mut desk, 0.5);
     assert_eq!(part(&desk), 1.0);

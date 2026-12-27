@@ -224,6 +224,7 @@ dependencies = [
  "bevy",
  "character",
  "craft",
+ "effects",
  "game_audio",
  "game_ui",
  "leather_core",
@@ -2425,6 +2426,18 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "effects"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "craft",
+ "game_ui",
+ "leather_core",
+ "leather_data",
+ "leather_render",
+]
 
 [[package]]
 name = "either"

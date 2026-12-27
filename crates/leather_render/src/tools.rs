@@ -8,7 +8,9 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, HeldTool};
 use craft::{ItemWork, Target};
 use leather_core::Point;
-use leather_core::ecs::{BenchSet, Example, Ruler, RulerPlace, ToolPose, to_world, world_rotation};
+use leather_core::ecs::{
+    BenchSet, Example, Ruler, RulerPlace, ToolKick, ToolPose, to_world, world_rotation,
+};
 use leather_data::shape::bounds;
 use tool_models::{
     CHISEL_3MM_PITCH_CM, CHISEL_3MM_TEETH, CHISEL_5MM_PITCH_CM, CHISEL_5MM_TEETH, Model,
@@ -213,16 +215,19 @@ fn take_tool(
 fn draw_tool(
     drawings: Res<Drawings>,
     pose: Res<ToolPose>,
+    kick: Res<ToolKick>,
     mut hand: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InHand>>,
 ) {
+    let pose = kick.stop.as_ref().filter(|_| pose.visible).unwrap_or(&pose);
     for (model, size, place, visibility) in &mut hand {
-        put((*model, *size), &pose, &drawings, place, visibility);
+        put((*model, *size), pose, &kick, &drawings, place, visibility);
     }
 }
 
 fn put(
     (model, size): (Model, Fit),
     pose: &ToolPose,
+    kick: &ToolKick,
     drawings: &Drawings,
     mut place: Mut<Transform>,
     mut visibility: Mut<Visibility>,
@@ -232,9 +237,11 @@ fn put(
     visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
     if show {
         // `craft` gives the place on the active piece, but another piece can lie on it.
-        let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm);
-        let turned = Transform::from_translation(at).with_rotation(world_rotation(pose.angle_rad));
-        *place = turned.with_scale(Vec3::splat(size.0)) * hold(model);
+        let at = to_world(pose.at, drawings.top_mm(pose.at) + pose.lift_mm + kick.lift_mm);
+        let turn = world_rotation(pose.angle_rad) * Quat::from_rotation_z(kick.lean_rad);
+        let wide = 1.0 + (1.0 - kick.length) / 2.0;
+        let turned = Transform::from_translation(at).with_rotation(turn);
+        *place = turned.with_scale(size.0 * Vec3::new(wide, kick.length, wide)) * hold(model);
     }
 }
 
@@ -386,7 +393,7 @@ fn draw_example(
     mut tool: Query<(&Model, &Fit, &mut Transform, &mut Visibility), With<InExample>>,
 ) {
     for (model, size, place, visibility) in &mut tool {
-        put((*model, *size), &example.pose, &drawings, place, visibility);
+        put((*model, *size), &example.pose, &ToolKick::default(), &drawings, place, visibility);
     }
 }
 

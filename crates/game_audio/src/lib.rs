@@ -8,6 +8,7 @@
 //! two frames, so a slow frame would make a gap in the sound. A desktop build has no sound.
 
 mod files;
+mod impacts;
 mod music;
 mod pick;
 mod play;
@@ -21,7 +22,7 @@ use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use craft::ecs::CraftPlugin;
 use game_ui::{RevealCue, UiAction};
-use leather_core::ecs::BenchSet;
+use leather_core::ecs::{BenchSet, ImpactSet};
 use shop::ecs::ShopOutput;
 
 pub use files::Sound;
@@ -55,6 +56,7 @@ impl Plugin for GameAudioPlugin {
                     start,
                     tools::item_sounds,
                     tools::ruler_sounds,
+                    impacts::impact_sounds,
                     screens::screen_sounds,
                     screens::shop_sounds,
                     screens::reveal_sounds,
@@ -63,7 +65,8 @@ impl Plugin for GameAudioPlugin {
                 )
                     .chain()
                     .in_set(AudioSystems)
-                    .after(BenchSet::Record),
+                    .after(BenchSet::Record)
+                    .after(ImpactSet),
             );
         #[cfg(target_arch = "wasm32")]
         app.add_plugins(web::WebAudioPlugin);
@@ -112,6 +115,8 @@ pub struct PlaySound {
     /// 1.0 is normal. This changes the pitch too.
     pub speed: f32,
     pub delay_s: f32,
+    /// 1.0 is the level of the file.
+    pub volume: f32,
 }
 
 /// True after the first click or key. A browser permits no sound before that.
