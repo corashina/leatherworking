@@ -114,6 +114,11 @@ fn mouse_button(app: &mut App, state: ButtonState) {
 
 fn click(app: &mut App, key: &str) {
     rest(app);
+    click_now(app, key);
+}
+
+/// The new screen can still move.
+fn click_now(app: &mut App, key: &str) {
     let entity = control(app, key).unwrap_or_else(|| panic!("no control {key}"));
     let position = middle(app, entity);
     move_mouse(app, position);
@@ -1152,7 +1157,7 @@ fn rounds(app: &App) -> usize {
 #[test]
 fn a_round_starts_with_one_click_but_not_by_mistake() {
     let mut app = at_rush();
-    click(&mut app, "rush start");
+    click_now(&mut app, "rush start");
     assert_eq!((rounds(&app), screens(&app).place()), (0, Place::Rush), "too early");
     wait_after_round(&mut app);
     click(&mut app, "rush start");
