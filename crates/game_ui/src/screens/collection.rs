@@ -21,7 +21,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     panel(p, v, "Collection", Panel::Collection, (1080.0, percent(92)), |p| {
         scroll_column(p, theme, "collection", 16.0, |p| {
             let text = "Make an item in a new leather to get its swatch. \
-                        A full row gives a new look for your tools.";
+                        A full set gives a new look for your tools.";
             p.spawn(theme.text(TextStyle::Body, text));
             p.spawn(Node { flex_shrink: 0.0, row_gap: px(14), ..wrapped_row(26.0) })
                 .with_children(|p| view.sets.iter().for_each(|set| swatches(p, theme, set)));
