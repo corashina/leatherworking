@@ -85,6 +85,8 @@ pub enum UiAction {
     UseRuler,
     /// Give all tools this look. This is the `id` of a `FinishView`. `None`: their own look.
     UseFinish(Option<Id>),
+    /// Start a new round of rush mode. The bench is open now.
+    StartRush,
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

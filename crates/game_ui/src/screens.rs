@@ -10,6 +10,7 @@ mod orders;
 mod plan;
 mod question;
 mod result;
+mod rush;
 mod settings;
 mod shelf;
 mod shop;
@@ -94,6 +95,9 @@ pub(crate) struct Views<'w> {
     pub reveal: Res<'w, Reveal>,
     pub purse: Res<'w, Purse>,
     pub revealed: Res<'w, Revealed>,
+    pub rush: Res<'w, crate::rush::RushView>,
+    pub rush_clock: Res<'w, crate::rush::RushClock>,
+    pub shown_piece: Res<'w, crate::rush::ShownPiece>,
 }
 
 /// `true` when the result screen was built without its buttons, because the parts still came.
@@ -153,9 +157,14 @@ impl Views<'_> {
                     || self.settings.is_changed()
                     || self.canvas.is_changed()
             }
+            ScreenRoot::Place(Place::Bench) if self.rush.on => {
+                self.rush.is_changed() || self.settings.is_changed()
+            }
+            ScreenRoot::Place(Place::Rush) => self.rush.is_changed() || self.stages.is_changed(),
             // The Help button changes when help opens.
             ScreenRoot::Place(Place::Bench) => {
                 self.step.is_changed()
+                    || self.rush.is_changed()
                     || self.guide.is_changed()
                     || self.settings.is_changed()
                     || self.screens.is_changed()
@@ -239,7 +248,9 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
         }
         entity.with_children(|p| match root {
             ScreenRoot::Place(Place::Choose) => choose::build(p, &v),
+            ScreenRoot::Place(Place::Bench) if v.rush.on => rush::build_bar(p, &v),
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
+            ScreenRoot::Place(Place::Rush) => rush::build(p, &v),
             ScreenRoot::Place(Place::Leather) => leather::build(p, &v),
             ScreenRoot::Place(Place::Result) => result::build(p, &v),
             ScreenRoot::Place(Place::Shelf) if v.stages.shelf_scene => {}
@@ -266,7 +277,12 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
 fn has_wood(root: ScreenRoot, stages: &Stages) -> bool {
     match root {
         ScreenRoot::Place(
-            Place::Choose | Place::Exercises | Place::Orders | Place::Shop | Place::Plan,
+            Place::Choose
+            | Place::Exercises
+            | Place::Orders
+            | Place::Shop
+            | Place::Plan
+            | Place::Rush,
         ) => !stages.room_scene,
         ScreenRoot::Place(Place::Shelf) => !stages.shelf_scene,
         _ => false,
@@ -365,6 +381,7 @@ const TAB_SECONDS: f32 = 0.035;
 pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
     let places = [
         ("Levels", Place::Choose, true),
+        ("Rush", Place::Rush, true),
         ("Exercises", Place::Exercises, true),
         ("Shelf", Place::Shelf, true),
         ("Shop", Place::Shop, stages.shop),

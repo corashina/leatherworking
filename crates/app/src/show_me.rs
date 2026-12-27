@@ -7,12 +7,12 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput};
 use craft::{Gesture, ItemWork, Target};
-use game_ui::view::Stages;
 use game_ui::{Screens, UiAction};
 use leather_core::ecs::{BenchSet, Example, ToolPose, to_world};
 use leather_core::{Point, angle_along, path_length, point_along};
 
 use crate::flow::FlowSet;
+use crate::guide;
 
 /// The movement plays this many times.
 const TIMES: f32 = 3.0;
@@ -41,7 +41,7 @@ impl Plugin for ShowMePlugin {
                     .after(BenchSet::Record)
                     .before(BenchSet::Draw),
             )
-                .run_if(|stages: Res<Stages>| stages.levels),
+                .run_if(guide::is_on),
         );
     }
 }

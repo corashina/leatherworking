@@ -7,6 +7,8 @@ use bevy::prelude::*;
 pub const DARK: Color = Color::srgb(0.330, 0.172, 0.098);
 pub const TAN: Color = Color::srgb(0.800, 0.552, 0.318);
 pub const RED: Color = Color::srgb(0.690, 0.165, 0.080);
+/// The clock with little time, on dark leather. `RED` is too dark there.
+const CLOCK_RED: Color = Color::srgb(1.0, 0.45, 0.32);
 pub const PAPER: Color = Color::srgb(0.937, 0.871, 0.725);
 pub const INK: Color = Color::srgb(0.165, 0.094, 0.055);
 pub const CREAM: Color = Color::srgb(0.965, 0.914, 0.808);
@@ -134,6 +136,11 @@ impl Theme {
             Weight::Strong => self.strong.clone(),
             Weight::Bold => self.bold.clone(),
         }
+    }
+
+    /// The figures of the clock in rush mode. `is_last`: there is little time.
+    pub(crate) fn clock_color(&self, is_last: bool) -> Color {
+        if is_last { CLOCK_RED } else { self.palette.cream }
     }
 
     /// Text in the normal colour.

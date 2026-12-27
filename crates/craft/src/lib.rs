@@ -6,6 +6,7 @@
 //! - Scores and views are calculated from the records. Call them after a change, not in each frame.
 //! - `robot` is a test player. It works from the public targets only. It also does the steps before an
 //!   exercise.
+//! - `rush` has the rules of the mode with the clock.
 //! - `Run` is the live score: combos, multiplier and points. It does not change the quality.
 //! - `Feedback` tells what was good and what to change, in words and with the places.
 //!
@@ -30,6 +31,7 @@ mod parts;
 mod plan;
 mod progress;
 pub mod robot;
+pub mod rush;
 mod score;
 mod seam;
 mod straight;

@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
-use craft::ecs::{Bench, CraftInput, HeldTool, Picked, WrongTool};
+use craft::ecs::{Bench, CraftInput, HeldTool, Picked, Quick, WrongTool};
 use craft::{Change, Gesture, ItemWork, Target};
 use leather_core::Point;
 use leather_core::ecs::{BenchCamera, Ruler, ToolPose, from_world};
@@ -16,7 +16,7 @@ use crate::camera::wheel_lines;
 use crate::easy::steady;
 use crate::follow::{self, Stroke, on_line};
 use crate::goal::{CurrentGoal, Goal};
-use crate::hit::{HitPlace, REACH_MM, force, hit_place};
+use crate::hit::{FULL_FORCE_S, HitPlace, REACH_MM, force, hit_place};
 use crate::place::{DesignDrag, Drag, put_others_aside};
 use crate::pull::{Pull, needle_place};
 use crate::rub::{Rub, can_start, edge_angle, is_near};
@@ -228,6 +228,21 @@ impl Hand {
         self.stop(desk);
     }
 
+    /// In rush mode, a hit is complete at the press, and a stitch when the thread is long enough.
+    fn finish_fast(&mut self, desk: &mut Desk) {
+        let is_done = match &mut self.action {
+            Some(Action::Hit { held_s, .. }) => {
+                *held_s = FULL_FORCE_S;
+                true
+            }
+            Some(Action::Pull(pull)) => pull.stop_at_correct(),
+            _ => false,
+        };
+        if is_done {
+            self.release(desk);
+        }
+    }
+
     /// Lifts the tool without a hit or a stitch. All other work stays.
     fn stop(&mut self, desk: &mut Desk) {
         match &mut self.action {
@@ -357,7 +372,7 @@ pub fn use_tool(
     mut pose: ResMut<ToolPose>,
     mut held: ResMut<HeldTool>,
     mut out: MessageWriter<CraftInput>,
-    picked: Res<Picked>,
+    (picked, quick): (Res<Picked>, Res<Quick>),
     mut wrong: MessageWriter<WrongTool>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
@@ -439,6 +454,9 @@ pub fn use_tool(
                 } else {
                     hand.move_to(pointer, &mut desk);
                 }
+                if quick.0 {
+                    hand.finish_fast(&mut desk);
+                }
             }
             WindowEvent::CursorLeft(_) if hand.action.is_none() => hand.cursor = None,
             WindowEvent::MouseWheel(wheel) => match &mut hand.action {
@@ -465,6 +483,9 @@ pub fn use_tool(
                                 pointer = raw.and_then(|p| hand.guide.on_line(p, goal)).or(pointer);
                             }
                             hand.press(pointer, &mut desk);
+                            if quick.0 {
+                                hand.finish_fast(&mut desk);
+                            }
                         } else {
                             (hand.away, hand.grabs) = (false, !hand.camera_turns);
                         }
@@ -507,7 +528,10 @@ pub fn use_tool(
 
     // Enter on a button of the interface is for that button.
     let on_button = focus.and_then(|f| f.get()).is_some_and(|entity| !windows.contains(entity));
-    if active && !on_button && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+    if quick.0 {
+        // `app` opens the next piece by itself.
+    } else if active && !on_button && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+    {
         hand.stop(&mut desk);
         desk.ask(Gesture::NextStep);
     } else if active && keys.just_pressed(KeyCode::KeyF) && desk.work.can_finish_row() {

@@ -53,6 +53,7 @@ pub use scene::{LampLight, LampPlace, Table, WindowLight};
 pub use still::StillItem;
 pub use thread::stitch_mesh;
 pub use tint::{MetalTint, Tint};
+pub use tools::models_for;
 
 /// Draws `craft::ecs::Bench`. Without it, only the table is there.
 /// Needs `leather_core::ecs::ContractPlugin`, `craft::ecs::CraftPlugin` and `DefaultPlugins`.

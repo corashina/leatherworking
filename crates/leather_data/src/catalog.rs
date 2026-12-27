@@ -82,6 +82,15 @@ exercise_files![
     "letters",
 ];
 
+macro_rules! rush_files {
+    ($($id:literal),* $(,)?) => {
+        const RUSH_FILES: &[(&str, &str)] =
+            &[$(($id, include_str!(concat!("../data/rush/", $id, ".json")))),*];
+    };
+}
+
+rush_files!["disc", "heart", "tag", "zigzag", "ring", "row", "seam", "letters", "dye"];
+
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))
 }
@@ -134,6 +143,10 @@ impl Catalog {
                 .iter()
                 .map(|(id, text)| read(&format!("exercises/{id}.json"), text))
                 .collect::<Result<_, _>>()?,
+            rush: RUSH_FILES
+                .iter()
+                .map(|(id, text)| read(&format!("rush/{id}.json"), text))
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -160,15 +173,15 @@ impl Catalog {
         id.and_then(|id| colors.iter().find(|c| c.id == id)).or(colors.first())
     }
 
-    /// An item, or the scrap of an exercise.
+    /// An item, or the scrap of an exercise or of rush mode.
     pub fn item(&self, id: &str) -> Option<&Item> {
         let exercise = || self.exercise(id).map(|x| &x.item);
         self.items.iter().find(|x| x.id == id).or_else(exercise)
     }
 
-    /// `id` is the id of its item, for example `practice_holes`.
+    /// `id` is the id of its item, for example `practice_holes`. It also finds a piece of rush mode.
     pub fn exercise(&self, id: &str) -> Option<&Exercise> {
-        self.exercises.iter().find(|x| x.item.id == id)
+        self.exercises.iter().chain(&self.rush).find(|x| x.item.id == id)
     }
 
     /// An item in one leather: only the pieces, seams and steps that this leather needs.

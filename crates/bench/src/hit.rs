@@ -10,7 +10,7 @@ use crate::goal::Goal;
 const KEPT_ERROR_MM: f32 = 1.0;
 /// The pointer must be this near to the exact place of a hit.
 pub const REACH_MM: f32 = 6.0;
-const FULL_FORCE_S: f32 = 0.6;
+pub const FULL_FORCE_S: f32 = 0.6;
 /// A very short hold still makes a small mark.
 const LEAST_FORCE: f32 = 0.2;
 

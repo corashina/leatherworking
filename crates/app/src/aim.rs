@@ -55,7 +55,17 @@ fn strokes(work: &ItemWork) -> Vec<Vec<Point>> {
         };
         let found = all.iter().enumerate().find_map(|(i, stroke)| Some((i, nearest(stroke)?.0)));
         if let Some((line, start)) = found {
-            let stroke = all[line].split_off(start);
+            let mut stroke = all.swap_remove(line);
+            let ahead = stroke[start + 1];
+            let (sin, cos) = next.angle_rad.sin_cos();
+            let goes_back = (ahead.x - next.at.x) * cos + (ahead.y - next.at.y) * sin < 0.0;
+            if goes_back && start > 0 {
+                // The line after the ring is already complete.
+                stroke.truncate(start + 1);
+                stroke.reverse();
+            } else {
+                stroke.drain(..start);
+            }
             return vec![stroke];
         }
     }
@@ -83,4 +93,30 @@ pub fn aim(
     let strokes: Vec<Vec<_>> =
         strokes.iter().map(|stroke| stroke.iter().filter_map(on_page).collect()).collect();
     serde_json::to_string(&strokes).expect("the places are numbers")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_strokes_complete_a_line_that_starts_in_the_middle() {
+        let mut work = ItemWork::start("rush_tag", "veg_tan", "AB").unwrap();
+        let follow = |work: &mut ItemWork, stroke: &[Point]| {
+            for at in stroke {
+                work.apply(Gesture::Follow { at: *at }).unwrap();
+            }
+            work.apply(Gesture::Lift).unwrap();
+        };
+        let first = strokes(&work).remove(0);
+        follow(&mut work, &first[first.len() / 3..]);
+        for _ in 0..8 {
+            if work.progress() >= 1.0 {
+                return;
+            }
+            let next = strokes(&work).remove(0);
+            follow(&mut work, &next);
+        }
+        panic!("the line is not complete: {}", work.progress());
+    }
 }

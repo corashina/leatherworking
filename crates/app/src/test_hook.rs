@@ -19,6 +19,7 @@
 //! | `pick <item> <leather>` | Selects them on the first screen. Then `go plan` shows their sheets |
 //! | `sheet <size>` | Selects a sheet on the page `plan` |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
+//! | `rush` | Starts a round of rush mode. `go rush` opens its screen |
 //! | `aim` | Writes the places for the mouse to `data-aim`. See `aim.rs` |
 //! | `screen` | Writes the buttons and the texts of the screen to `data-screen`. See `screen.rs` |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
@@ -167,6 +168,8 @@ fn parse(text: &str) -> Option<Command> {
         ["color", id] => Command::Do(UiAction::SelectColor(id.into())),
         ["tool", id] => Command::Do(UiAction::TakeTool(id.into())),
         ["design", id] => Command::Do(UiAction::SelectDesign(id.into())),
+        ["rush"] => Command::Do(UiAction::StartRush),
+        ["go", "rush"] => Command::Go(Place::Rush),
         ["ruler"] => Command::Do(UiAction::UseRuler),
         ["back"] => Command::Do(UiAction::StepBack),
         ["finish_row"] => Command::Do(UiAction::FinishRow),

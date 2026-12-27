@@ -30,6 +30,7 @@ pub mod lively;
 mod measure;
 pub mod nav;
 pub mod reveal;
+pub mod rush;
 pub mod screen;
 pub mod screens;
 pub mod scroll;
@@ -119,6 +120,10 @@ impl Plugin for GameUiPlugin {
             .init_resource::<amount::SheetPick>()
             .init_resource::<amount::LeatherUsed>()
             .init_resource::<amount::Measures>()
+            .init_resource::<rush::RushView>()
+            .init_resource::<rush::RushClock>()
+            .init_resource::<rush::ShownPiece>()
+            .init_resource::<rush::OpenFor>()
             .init_resource::<screens::Revealed>()
             .add_plugins((guide::GuidePlugin, skin::SkinPlugin, reveal::RevealPlugin))
             .add_message::<UiAction>()
@@ -133,7 +138,11 @@ impl Plugin for GameUiPlugin {
             .add_systems(
                 Update,
                 (
-                    (cover::play, nav::keys.run_if(cover::is_away)).chain(),
+                    (
+                        cover::play,
+                        (nav::keys, rush::start_with_keys).chain().run_if(cover::is_away),
+                    )
+                        .chain(),
                     (nav::close_old_notice, nav::look_at_level).chain(),
                     set_sizes,
                     reveal::run,
@@ -144,7 +153,8 @@ impl Plugin for GameUiPlugin {
                         enter::arrive,
                     )
                         .chain(),
-                    (screens::remember_step, screens::remember_reveal),
+                    (screens::remember_step, screens::remember_reveal, rush::remember_piece),
+                    (rush::move_clock, rush::show_words, rush::fade).chain(),
                     focus::keep_focus,
                     follow::find_free_space,
                     follow::place_help,

@@ -1,0 +1,16 @@
+[package]
+name = "effects"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy.workspace = true
+craft = { workspace = true, features = ["bevy"] }
+# Only for `Settings`.
+game_ui.workspace = true
+leather_core = { workspace = true, features = ["bevy"] }
+leather_data.workspace = true
+# The height, the colour and the tint of the leather on the bench.
+leather_render.workspace = true

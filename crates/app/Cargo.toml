@@ -11,6 +11,7 @@ bench.workspace = true
 bevy.workspace = true
 character.workspace = true
 craft = { workspace = true, features = ["bevy"] }
+effects.workspace = true
 game_audio.workspace = true
 tool_models.workspace = true
 game_ui.workspace = true

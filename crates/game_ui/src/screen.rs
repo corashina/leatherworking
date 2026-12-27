@@ -25,6 +25,8 @@ pub enum Place {
     Leather,
     /// The player selects a sheet of leather that holds all pieces. See `amount::PlanView`.
     Plan,
+    /// The start and the result of rush mode. See `rush::RushView`.
+    Rush,
 }
 
 /// A panel above a full screen.

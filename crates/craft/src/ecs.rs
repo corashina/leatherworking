@@ -51,6 +51,11 @@ impl Picked {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrongTool;
 
+/// Rush mode: a press is a full hit immediately, and a thread that is long enough is a stitch. The
+/// keys for the next step and for a full row do nothing. `app` writes it, `bench` reads it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Quick(pub bool);
+
 /// The combo and the points of the work on the bench. `app` writes it in `BenchSet::Record`.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct LiveScore {
@@ -76,13 +81,14 @@ impl LiveScore {
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Gained(pub Gain);
 
-/// Adds the messages, `HeldTool`, `Picked` and `LiveScore`.
+/// Adds the messages, `HeldTool`, `Picked`, `Quick` and `LiveScore`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HeldTool>()
             .init_resource::<Picked>()
+            .init_resource::<Quick>()
             .init_resource::<LiveScore>()
             .add_message::<Gained>()
             .add_message::<CraftInput>()

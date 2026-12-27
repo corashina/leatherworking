@@ -183,6 +183,12 @@ sounds! {
     UiClose: "ui_close_1.ogg" "ui_close_2.ogg" "ui_close_3.ogg";
     Photo: "photo_1.ogg" "photo_2.ogg";
     ShelfPlace: "shelf_place_1.ogg" "shelf_place_2.ogg" "shelf_place_3.ogg" "shelf_place_4.ogg";
+    /// The bench below a hard hit. It comes with the sound of the tool. See `impacts.rs`.
+    Thump: "thump_1.ogg" "thump_2.ogg" "thump_3.ogg";
+    /// Brass and high strings: a gold moment.
+    Shine: "shine_1.ogg" "shine_2.ogg";
+    /// The strings for `Impact::note`. Each file is for three tones.
+    Pluck: "pluck_1.ogg" "pluck_2.ogg" "pluck_3.ogg" "pluck_4.ogg" "pluck_5.ogg";
 }
 
 #[cfg(test)]

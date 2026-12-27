@@ -1,0 +1,43 @@
+{
+  "practise": ["cut_disc"],
+  "goal": "Cut around the line.",
+  "item": {
+    "id": "rush_disc",
+    "name": "Disc",
+    "tier": 6,
+    "stage": 3,
+    "about": "Cut a small disc.",
+    "new_skill": "Cut fast on a curve.",
+    "minutes": 1,
+    "size_mm": [42, 42, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "patent", "edge": "paint", "outer_mm": 1.4, "inner_mm": 1.4},
+      {"leather": "carpincho", "edge": "paint", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "pebbled_cowhide", "edge": "paint", "outer_mm": 1.6, "inner_mm": 1.6}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"circle": 42},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut_disc",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      }
+    ]
+  }
+}

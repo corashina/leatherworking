@@ -11,7 +11,7 @@ use craft::{Beat, Change, Gain, Gesture, Grade, ItemWork, MULTIPLIERS, Run, next
 use game_ui::guide::{Praise, ScorePop, ScoreResult, ScoreView};
 use game_ui::view::Stages;
 use leather_core::ecs::{
-    BenchCamera, BenchSet, Burst, HIGHEST_NOTE, Impact, Tier, ToolPose, to_world,
+    BenchCamera, BenchSet, Burst, HIGHEST_NOTE, Impact, ImpactSet, Tier, ToolPose, to_world,
 };
 use shop::ecs::Save;
 
@@ -28,7 +28,7 @@ impl Plugin for ScorePlugin {
             Update,
             (
                 open.after(FlowSet::Act).before(BenchSet::Record),
-                (store.before(FlowSet::Leave), show_view, show_gains.in_set(BenchSet::Draw))
+                (store.before(FlowSet::Leave), show_view, show_gains.in_set(ImpactSet))
                     .after(BenchSet::Record),
                 finish.after(levels::finish).after(BenchSet::Record),
             ),

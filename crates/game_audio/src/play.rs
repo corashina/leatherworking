@@ -80,10 +80,22 @@ impl Play<'_> {
         self.tone(sound, speed, delay_s);
     }
 
+    /// A layer below or above the sound of a tool.
+    pub fn layer(&mut self, sound: Sound, speed: f32, volume: f32) {
+        let file = self.pick.file(sound);
+        let speed = speed * self.pick.between(0.97, 1.03);
+        self.out.write(PlaySound { sound, file, speed, delay_s: 0.0, volume });
+    }
+
+    /// One file at an exact speed.
+    pub fn exact(&mut self, sound: Sound, file: usize, speed: f32) {
+        self.out.write(PlaySound { sound, file, speed, delay_s: 0.0, volume: 1.0 });
+    }
+
     /// With an exact speed, for a sound that is a note.
     pub fn tone(&mut self, sound: Sound, speed: f32, delay_s: f32) {
         let file = self.pick.file(sound);
-        self.out.write(PlaySound { sound, file, speed, delay_s });
+        self.out.write(PlaySound { sound, file, speed, delay_s, volume: 1.0 });
     }
 }
 
