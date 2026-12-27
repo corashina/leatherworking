@@ -16,7 +16,10 @@ impl Plugin for GuidePlugin {
             .init_resource::<GuideView>()
             .init_resource::<NextPlace>()
             .init_resource::<StepResult>()
-            .init_resource::<LevelResult>();
+            .init_resource::<LevelResult>()
+            .init_resource::<ScoreView>()
+            .init_resource::<ScoreResult>()
+            .add_message::<ScorePop>();
     }
 }
 
@@ -195,6 +198,79 @@ pub struct StepResult {
     pub line: String,
     /// A star that is not possible now, because of this step. The text of its goal.
     pub lost_star: Option<String>,
+    /// The points of the live score for this step. 0: it was paid before.
+    pub points: u32,
+    /// All work of the step was great or perfect, so `points` are doubled.
+    pub clean: bool,
+}
+
+/// The live score of the work on the bench. The rules are in `craft::Run`.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScoreView {
+    /// `false`: there is no work on the bench.
+    pub on: bool,
+    pub points: u32,
+    /// `false`: a different part of the screen shows the points, for example in rush mode.
+    pub shows_points: bool,
+    /// The good work in a row, and the longest row.
+    pub combo: u32,
+    pub best_combo: u32,
+    pub multiplier: u32,
+    /// The combo that started this multiplier, and the one that starts the next.
+    pub from: u32,
+    pub next: Option<u32>,
+}
+
+/// A short word at the tool, for example `Perfect +300`.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct ScorePop {
+    /// In logical pixels from the top left of the window.
+    pub at: Vec2,
+    pub praise: Praise,
+    pub points: u32,
+    /// The multiplier that starts now.
+    pub new_multiplier: Option<u32>,
+    /// The length of the combo that ended now. 0: no combo ended.
+    pub ended: u32,
+    /// More of these follow quickly, so the screen joins them.
+    pub flows: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Praise {
+    /// Only the points.
+    #[default]
+    None,
+    Off,
+    Good,
+    Great,
+    Perfect,
+}
+
+impl Praise {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Off => "Off",
+            Self::Good => "Good",
+            Self::Great => "Great",
+            Self::Perfect => "Perfect",
+        }
+    }
+}
+
+/// The live score of the finished item, for the result screen.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScoreResult {
+    pub points: u32,
+    /// The best points of this level before. `None` for the first time, and for practice.
+    pub best_before: Option<u32>,
+    pub best_combo: u32,
+    /// The perfect parts of the work, and all parts.
+    pub perfect: u32,
+    pub beats: u32,
+    /// The part of the best possible points, 0..=100. It is fair for small and large items.
+    pub share: u8,
 }
 
 /// The rewards of the finished item. `ResultView` has the quality and the parts.

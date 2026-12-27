@@ -6,6 +6,7 @@
 //! - Scores and views are calculated from the records. Call them after a change, not in each frame.
 //! - `robot` is a test player. It works from the public targets only. It also does the steps before an
 //!   exercise.
+//! - `Run` is the live score: combos, multiplier and points. It does not change the quality.
 //! - `Feedback` tells what was good and what to change, in words and with the places.
 //!
 //! All lengths are in mm. Gestures and targets are in the space of `ItemWork::active_piece`:
@@ -14,6 +15,7 @@
 mod beside;
 mod carve;
 mod check;
+mod combo;
 mod corner;
 mod cover;
 mod feedback;
@@ -37,6 +39,7 @@ mod work;
 
 pub use beside::MAX_LINE_ERROR_MM;
 pub use carve::{Carving, GROUND_REACH_MM};
+pub use combo::{Beat, Clear, Gain, Grade, MULTIPLIERS, Run, multiplier, next_multiplier};
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use follow::LINE_REACH_MM;
 pub use gesture::*;
