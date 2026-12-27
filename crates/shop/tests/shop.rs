@@ -351,3 +351,25 @@ fn old_items_can_be_sold_and_open_tiers() {
     save.act(&c, ShopAction::Sell { made: id }).unwrap();
     assert!(save.shop().coins() > 50 && save.part(&item_part(id)).is_none());
 }
+
+#[test]
+fn a_gift_costs_nothing_and_holds_an_open_item() {
+    let (c, mut shop) = new_shop();
+    let coins = Gift::Coins(8);
+    assert_eq!(shop.act(&c, ShopAction::TakeGift(coins.clone())), Ok(ShopEvent::GiftTaken(coins)));
+    assert_eq!(shop.coins(), 58);
+    let size = shop.gift_size(&c, "veg_tan").unwrap().to_string();
+    let open = c.facts().items.iter().filter(|(_, item)| item.tier == 1);
+    let mut open = open.map(|(id, _)| id);
+    assert!(open.any(|item| c.sheets_needed(item, "veg_tan", &size) == Some(1)));
+    let sheet = |leather: &str, size: &str| {
+        ShopAction::TakeGift(Gift::Sheet { leather: leather.into(), size: size.into() })
+    };
+    let before = shop.sheets().len();
+    shop.act(&c, sheet("veg_tan", &size)).unwrap();
+    assert_eq!((shop.sheets().len(), shop.coins()), (before + 1, 58));
+    assert_eq!(shop.sheets().last().unwrap().grade, Grade::Prime);
+    // A leather of a later group cannot be a gift.
+    assert_eq!(shop.gift_size(&c, "shell_cordovan"), None);
+    refuses(&mut shop, &c, sheet("shell_cordovan", &size), ShopError::TierClosed { tier: 5 });
+}

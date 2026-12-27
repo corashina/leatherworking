@@ -8,6 +8,8 @@ mod orders;
 mod plan;
 mod progress;
 mod quick;
+mod rewards;
+mod score;
 mod trade;
 mod wear;
 

@@ -46,12 +46,12 @@ impl Enter {
 }
 
 /// Fast at the start, slow at the end.
-fn slow_down(t: f32) -> f32 {
+pub(crate) fn slow_down(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
 /// 0 at the start, a little more than 1 near the end, then 1.
-fn pop(t: f32) -> f32 {
+pub(crate) fn pop(t: f32) -> f32 {
     let u = t - 1.0;
     1.0 + 2.7 * u.powi(3) + 1.7 * u.powi(2)
 }

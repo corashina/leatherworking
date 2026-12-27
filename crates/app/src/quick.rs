@@ -174,11 +174,13 @@ fn do_rest(
         let is_done = |work: &ItemWork| running.gestures.is_empty() && work.progress() >= 1.0;
         work.is_some_and(|work| !is_done(work)) && running.passes < MOST_PASSES
     };
+    let was_on = rest.0.is_some();
     if rest.0.as_ref().is_some_and(|running| !goes_on(running)) {
         rest.0 = None;
         inputs.write(CraftInput(Gesture::Lift));
     }
-    quick.set_if_neq(QuickFinish { on: rest.0.is_some() });
+    // The last gesture is also not the work of the player.
+    quick.set_if_neq(QuickFinish { on: was_on });
     let (Some(running), Some(work)) = (&mut rest.0, work) else { return };
     if running.gestures.is_empty() {
         running.gestures = robot::gestures(work, &running.player).into();

@@ -4,13 +4,14 @@
 use bevy::prelude::*;
 use bevy::ui::Val2;
 
+use crate::combo::{ScorePlate, with_spaces};
 use crate::enter::{Enter, Way};
 use crate::guide::{GuideView, Levels, NextPlace, Sign, StepResult};
 use crate::nav::GoalsOf;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
-use crate::theme::{TextStyle, Theme};
+use crate::theme::{TextStyle, Theme, Weight};
 use crate::widgets::{column, dark_panel, row, star};
 use crate::{Canvas, FreeSpace, MouseOnUi};
 
@@ -51,9 +52,9 @@ const SCORE_SECONDS: f32 = 6.0;
 const GOALS_SECONDS: f32 = 5.0;
 /// The space for the arrow between the help paper and its tool.
 const ABOVE_TOOLS: f32 = 40.0;
-const EDGE: f32 = 16.0;
-const PATCH: f32 = 262.0;
-const PATCH_LEFT: f32 = 20.0;
+pub(crate) const EDGE: f32 = 16.0;
+pub(crate) const PATCH: f32 = 262.0;
+pub(crate) const PATCH_LEFT: f32 = 20.0;
 
 type Part<'a> = (&'a Covers, &'a ComputedNode, &'a UiGlobalTransform);
 
@@ -87,7 +88,7 @@ pub(crate) fn find_free_space(
 }
 
 /// The space in the pixels of the screens.
-fn on_canvas(free: &FreeSpace, scale: &UiScale) -> Rect {
+pub(crate) fn on_canvas(free: &FreeSpace, scale: &UiScale) -> Rect {
     Rect { min: free.0.min / scale.0, max: free.0.max / scale.0 }
 }
 
@@ -353,11 +354,14 @@ fn patch(seconds: f32) -> impl Bundle {
     (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
 }
 
-/// The patch is in the top left corner, beside the job. It stays below the colours and the designs,
-/// and in a small window below the job.
+type IsPatch = (With<ScorePatch>, Without<ScorePlate>);
+
+/// The score is in the top left corner, beside the job, and the patch is below it. They stay below
+/// the colours and the designs, and in a small window below the job.
 pub(crate) fn place_patch(
-    parts: Query<Part, Without<ScorePatch>>,
-    mut patches: Query<&mut Node, With<ScorePatch>>,
+    parts: Query<Part, (Without<ScorePatch>, Without<ScorePlate>)>,
+    mut plates: Query<(&ComputedNode, &mut Node), With<ScorePlate>>,
+    mut patches: Query<&mut Node, IsPatch>,
 ) {
     let mut low = 0.0_f32;
     for (side, node, place) in &parts {
@@ -372,10 +376,18 @@ pub(crate) fn place_patch(
             low = low.max(middle.y + half.y);
         }
     }
-    let top = px(low + EDGE);
+    let mut top = low + EDGE;
+    for (size, mut plate) in &mut plates {
+        if plate.top != px(top) {
+            plate.top = px(top);
+        }
+        if plate.display != Display::None {
+            top += size.size().y * size.inverse_scale_factor + EDGE;
+        }
+    }
     for mut patch in &mut patches {
-        if patch.top != top {
-            patch.top = top;
+        if patch.top != px(top) {
+            patch.top = px(top);
         }
     }
 }
@@ -437,6 +449,12 @@ pub(crate) fn show_score(
             p.spawn(Node { flex_shrink: 1.0, ..default() })
                 .with_child(theme.light_text(TextStyle::Small, praise(result.score)));
         });
+        if result.points > 0 {
+            let word = if result.clean { "Clean step! " } else { "" };
+            let line = format!("{word}+{}", with_spaces(result.points));
+            let gold = theme.palette.gold;
+            p.spawn(theme.light_text_in(TextStyle::Name, Weight::Bold, gold, line));
+        }
         if !result.line.is_empty() {
             p.spawn(theme.light_text(TextStyle::Small, result.line.clone()));
         }

@@ -252,6 +252,16 @@ pub struct ResultView {
     pub picture: Option<Handle<Image>>,
     /// Only after an exercise. Then the screen shows this and not the parts.
     pub exercise: Option<ExerciseResult>,
+    /// The player sold it from this screen.
+    pub sale: Option<Sale>,
+}
+
+/// A sale from the result screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sale {
+    pub price: u32,
+    /// What the customer says. `None` for the shop.
+    pub thanks: Option<String>,
 }
 
 /// What an exercise shows. The marks on the leather have the numbers of `changes`.

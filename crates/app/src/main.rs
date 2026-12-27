@@ -5,6 +5,7 @@ mod cover;
 mod cutouts;
 mod designs;
 mod exercises;
+mod finds;
 mod flow;
 mod guide;
 mod levels;
@@ -18,6 +19,7 @@ mod plan;
 mod probe;
 mod quick;
 mod save;
+mod score;
 mod screen;
 mod shop_views;
 mod show_me;
@@ -100,9 +102,14 @@ impl Plugin for GamePlugin {
                 trade::TradePlugin,
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
-                guide::GuidePlugin,
+                (guide::GuidePlugin, score::ScorePlugin),
                 (show_me::ShowMePlugin, quick::QuickPlugin),
-                (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin),
+                (
+                    levels::LevelsPlugin,
+                    finds::FindsPlugin,
+                    plan::PlanPlugin,
+                    measure::MeasurePlugin,
+                ),
                 model::ModelPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,

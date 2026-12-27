@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::time::TimeUpdateStrategy;
-use craft::ecs::{Picked, QuickFinish};
+use craft::ecs::{LiveScore, Picked, QuickFinish};
 use game_ui::Do;
 use game_ui::guide::{GuideView, Sign, StepResult};
 use leather_core::ecs::Example;
@@ -178,12 +178,19 @@ fn the_game_finishes_a_known_step_at_the_quality_of_the_player() {
     settle(&mut app);
     assert_eq!((view(&app).can_finish, view(&app).sign), (true, Some(Sign::Finish)));
     let score = work(&app).score_now().unwrap();
+    let combo = |app: &App| {
+        let run = &app.world().resource::<LiveScore>().run;
+        (run.combo, run.best_combo)
+    };
+    let (points, by_hand) = (app.world().resource::<LiveScore>().run.points, combo(&app));
     act(&mut app, UiAction::QuickFinish);
     assert!(app.world().resource::<QuickFinish>().on);
     assert!(app.world().resource::<Example>().pose.visible, "the tool shows");
     wait(&mut app, 2.0);
     assert!(work(&app).can_go_next() && !app.world().resource::<QuickFinish>().on);
     assert!(!view(&app).can_finish);
+    assert_eq!(combo(&app), by_hand, "only the player makes a combo");
+    assert!(app.world().resource::<LiveScore>().run.points > points);
     // The tools of the player help a little.
     let new = work(&app).score_now().unwrap();
     assert!(new + 5 >= score && new <= score + 15, "{new}, not {score}");

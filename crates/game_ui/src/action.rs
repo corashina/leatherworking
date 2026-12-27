@@ -83,6 +83,8 @@ pub enum UiAction {
     StartOver,
     /// Lay the ruler on the straight lines, or put it away.
     UseRuler,
+    /// Give all tools this look. This is the `id` of a `FinishView`. `None`: their own look.
+    UseFinish(Option<Id>),
     /// The game does the rest of this step, at the quality of the player. See
     /// `GuideView::can_finish`.
     QuickFinish,

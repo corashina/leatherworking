@@ -9,6 +9,7 @@
 //! World space: 1 unit = 1 cm, as in `leather_core::ecs`. See `ToolModel` for the space of a tool.
 
 mod bake;
+pub mod finish;
 pub mod iso;
 pub mod model;
 pub mod noise;
@@ -30,6 +31,7 @@ use bevy::transform::TransformSystems;
 use crate::bake::WoodMaps;
 use crate::tools::bench;
 
+pub use finish::{FINISHES, Finish, ToolFinish};
 /// World units in one mm, as in the other crates.
 pub use leather_core::ecs::MM_TO_WORLD;
 pub use model::{Joint, Model, Motion, Part, ToolKind, ToolModel, View};
@@ -47,15 +49,22 @@ pub struct ToolModelsPlugin;
 impl Plugin for ToolModelsPlugin {
     fn build(&self, app: &mut App) {
         surface::add_surface(app);
-        app.init_resource::<ToolLibrary>().add_systems(PreUpdate, add_parts).add_systems(
-            PostUpdate,
-            (
-                move_joints.before(TransformSystems::Propagate),
-                hide_below_top
-                    .after(TransformSystems::Propagate)
-                    .before(VisibilitySystems::VisibilityPropagate),
-            ),
-        );
+        app.init_resource::<ToolLibrary>()
+            .init_resource::<ToolFinish>()
+            .add_systems(
+                PreUpdate,
+                (add_parts, change_finish.run_if(resource_exists_and_changed::<ToolFinish>))
+                    .chain(),
+            )
+            .add_systems(
+                PostUpdate,
+                (
+                    move_joints.before(TransformSystems::Propagate),
+                    hide_below_top
+                        .after(TransformSystems::Propagate)
+                        .before(VisibilitySystems::VisibilityPropagate),
+                ),
+            );
     }
 }
 
@@ -117,6 +126,9 @@ struct Drawn {
     material: Handle<ToolMaterial>,
     /// The material for a tool that is `SeeThrough`.
     clear: Handle<ToolMaterial>,
+    surface: Surface,
+    /// The point of the tool in the space of the part.
+    point: Vec3,
 }
 
 #[derive(Component)]
@@ -133,11 +145,13 @@ fn add_parts(
     mut materials: ResMut<Assets<ToolMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut wood: ResMut<WoodMaps>,
+    finish: Res<ToolFinish>,
     models: Query<Asked, ToBuild>,
 ) {
     let library = library.bypass_change_detection();
     let mut make = |model: Model| {
         let add = |surface: Surface, point: Vec3| {
+            let surface = finish.of(model, surface);
             let mut material = surface.to_material();
             if surface.baked {
                 wood.put_into(&mut material.extension, &mut images);
@@ -187,6 +201,29 @@ fn add_parts(
     }
 }
 
+/// The finished models get the colours of the new finish. Only numbers of the materials change, so
+/// the graphics card needs no new program.
+fn change_finish(
+    finish: Res<ToolFinish>,
+    library: Res<ToolLibrary>,
+    mut materials: ResMut<Assets<ToolMaterial>>,
+) {
+    for (&model, ready) in library.ready.iter().filter(|(model, _)| finish::can_change(**model)) {
+        for part in ready.parts.iter().chain(ready.joints.iter().flat_map(|(_, parts)| parts)) {
+            let surface = finish.of(model, part.surface);
+            let new = [
+                (&part.material, surface.to_material()),
+                (&part.clear, surface.to_clear_material(part.point)),
+            ];
+            for (handle, new) in new {
+                if let Some(mut material) = materials.get_mut(handle) {
+                    *material = new;
+                }
+            }
+        }
+    }
+}
+
 fn bundle(part: &Drawn, clear: bool) -> impl Bundle {
     let material = if clear { &part.clear } else { &part.material };
     (ToolPart(part.name), Mesh3d(part.mesh.clone()), MeshMaterial3d(material.clone()))
@@ -213,7 +250,7 @@ fn prepare(
             .map(|(shape, surface)| {
                 let mesh = meshes.add(shape.to_mesh());
                 let [material, clear] = material(surface, offset);
-                Drawn { name: part.name, mesh, material, clear }
+                Drawn { name: part.name, mesh, material, clear, surface, point: offset }
             })
             .collect()
     };
