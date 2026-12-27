@@ -39,6 +39,8 @@ pub enum Panel {
     Question,
     /// The list of the sold items. The shelf opens it.
     Sold,
+    /// The leathers and the looks of the tools that the player collects.
+    Collection,
 }
 
 /// The open screens. Change it only with its functions.

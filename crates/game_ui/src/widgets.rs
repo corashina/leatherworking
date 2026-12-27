@@ -14,6 +14,7 @@ use bevy::ui_widgets::{
 };
 use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 
+use crate::reveal::{Purse, PurseCoin, PurseText, coins_text};
 use crate::skin::{Ground, Hide, Light, Skin};
 use crate::theme::{BLACK, TextStyle, Theme, Weight};
 
@@ -105,20 +106,26 @@ pub fn star(size: f32, earned: bool, on: Ground) -> impl Bundle {
     (node, Skin::Star { earned, on }, Pickable::IGNORE)
 }
 
-/// A coin and the number of coins, on dark leather.
-pub fn coins(parent: &mut ChildSpawnerCommands, theme: &Theme, number: u32) {
+/// The purse on dark leather: a coin and the number of coins. The number follows the coins of the
+/// player by itself, and coins fly to it. See `reveal::Purse`.
+pub fn coins(parent: &mut ChildSpawnerCommands, theme: &Theme, purse: &Purse) {
     let node = Node { flex_shrink: 0.0, margin: UiRect::left(px(14)), ..row(9.0) };
     parent.spawn(node).with_children(|p| {
-        let coin = Node {
-            width: px(26),
-            height: px(26),
-            border_radius: BorderRadius::MAX,
-            flex_shrink: 0.0,
-            ..default()
-        };
-        p.spawn((coin, Skin::Coin, shadow(2.0)));
-        p.spawn(theme.light_text(TextStyle::Heading, format!("{number} coins")));
+        p.spawn((coin(26.0), PurseCoin));
+        let text = theme.light_text(TextStyle::Heading, coins_text(purse.shown()));
+        p.spawn((text, PurseText));
     });
+}
+
+pub fn coin(size: f32) -> impl Bundle {
+    let node = Node {
+        width: px(size),
+        height: px(size),
+        border_radius: BorderRadius::MAX,
+        flex_shrink: 0.0,
+        ..default()
+    };
+    (node, Skin::Coin, shadow(2.0), Pickable::IGNORE)
 }
 
 pub fn column(gap: f32) -> Node {

@@ -1,7 +1,7 @@
 //! Sounds of the tools, the shop and the screens, and quiet guitar music.
 //!
 //! This crate only listens. It reads the messages and resources of `craft::ecs` and `ToolPose`
-//! after `app` made the record. It also reads `ShopOutput`, `UiAction`, `Screens` and each button. To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
+//! after `app` made the record. It also reads `ShopOutput`, `UiAction`, `RevealCue`, `Screens` and each button. To use it, add `GameAudioPlugin` after `ContractPlugin`. To change the volume, write to `Volumes`.
 //! Another crate can play a tool sound with a `PlaySound` message.
 //!
 //! The browser plays the files itself, not `bevy_audio`. `bevy_audio` fills its sound buffer between
@@ -21,7 +21,7 @@ use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use craft::ecs::CraftPlugin;
-use game_ui::UiAction;
+use game_ui::{RevealCue, UiAction};
 use leather_core::ecs::{BenchSet, ImpactSet};
 use shop::ecs::ShopOutput;
 
@@ -37,10 +37,11 @@ impl Plugin for GameAudioPlugin {
         if !app.is_plugin_added::<CraftPlugin>() {
             app.add_plugins(CraftPlugin);
         }
-        // The game has these three, but a test with `MinimalPlugins` does not.
+        // The game has these four, but a test with `MinimalPlugins` does not.
         app.add_message::<WindowEvent>()
             .add_message::<UiAction>()
             .add_message::<ShopOutput>()
+            .add_message::<RevealCue>()
             .add_message::<PlaySound>()
             .add_message::<PlayMusic>()
             .init_resource::<Volumes>()
@@ -58,6 +59,7 @@ impl Plugin for GameAudioPlugin {
                     impacts::impact_sounds,
                     screens::screen_sounds,
                     screens::shop_sounds,
+                    screens::reveal_sounds,
                     music::next_piece,
                     music::be_quiet,
                 )

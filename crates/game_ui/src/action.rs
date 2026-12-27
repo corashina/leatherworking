@@ -83,6 +83,8 @@ pub enum UiAction {
     StartOver,
     /// Lay the ruler on the straight lines, or put it away.
     UseRuler,
+    /// Give all tools this look. This is the `id` of a `FinishView`. `None`: their own look.
+    UseFinish(Option<Id>),
 }
 
 /// A change of the design on the leather. The player moves it with the mouse.

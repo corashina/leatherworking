@@ -16,7 +16,11 @@ impl Plugin for GuidePlugin {
             .init_resource::<GuideView>()
             .init_resource::<NextPlace>()
             .init_resource::<StepResult>()
-            .init_resource::<LevelResult>();
+            .init_resource::<LevelResult>()
+            .init_resource::<CollectionView>()
+            .init_resource::<ScoreView>()
+            .init_resource::<ScoreResult>()
+            .add_message::<ScorePop>();
     }
 }
 
@@ -195,10 +199,83 @@ pub struct StepResult {
     pub line: String,
     /// A star that is not possible now, because of this step. The text of its goal.
     pub lost_star: Option<String>,
+    /// The points of the live score for this step. 0: it was paid before.
+    pub points: u32,
+    /// All work of the step was great or perfect, so `points` are doubled.
+    pub clean: bool,
+}
+
+/// The live score of the work on the bench. The rules are in `craft::Run`.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScoreView {
+    /// `false`: there is no work on the bench.
+    pub on: bool,
+    pub points: u32,
+    /// `false`: a different part of the screen shows the points, for example in rush mode.
+    pub shows_points: bool,
+    /// The good work in a row, and the longest row.
+    pub combo: u32,
+    pub best_combo: u32,
+    pub multiplier: u32,
+    /// The combo that started this multiplier, and the one that starts the next.
+    pub from: u32,
+    pub next: Option<u32>,
+}
+
+/// A short word at the tool, for example `Perfect +300`.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct ScorePop {
+    /// In logical pixels from the top left of the window.
+    pub at: Vec2,
+    pub praise: Praise,
+    pub points: u32,
+    /// The multiplier that starts now.
+    pub new_multiplier: Option<u32>,
+    /// The length of the combo that ended now. 0: no combo ended.
+    pub ended: u32,
+    /// More of these follow quickly, so the screen joins them.
+    pub flows: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Praise {
+    /// Only the points.
+    #[default]
+    None,
+    Off,
+    Good,
+    Great,
+    Perfect,
+}
+
+impl Praise {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Off => "Off",
+            Self::Good => "Good",
+            Self::Great => "Great",
+            Self::Perfect => "Perfect",
+        }
+    }
+}
+
+/// The live score of the finished item, for the result screen.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScoreResult {
+    pub points: u32,
+    /// The best points of this level before. `None` for the first time, and for practice.
+    pub best_before: Option<u32>,
+    pub best_combo: u32,
+    /// The perfect parts of the work, and all parts.
+    pub perfect: u32,
+    pub beats: u32,
+    /// The part of the best possible points, 0..=100. It is fair for small and large items.
+    pub share: u8,
 }
 
 /// The rewards of the finished item. `ResultView` has the quality and the parts.
-#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct LevelResult {
     /// The level, or `None` for an exercise and for an item from the shelf.
     pub id: Option<Id>,
@@ -216,6 +293,132 @@ pub struct LevelResult {
     pub new_things: Vec<String>,
     /// The next level on the path.
     pub next: Option<Id>,
+    /// It becomes larger with each finished item. A new number starts the reveal.
+    pub number: u32,
+    /// The quality is higher than `best_before`.
+    pub is_best: bool,
+    /// The ids of `opened`.
+    pub opened_items: Vec<Id>,
+    /// The name of the group that is open now.
+    pub opened_group: Option<String>,
+    /// The first item in this leather.
+    pub swatch: Option<NewSwatch>,
+    /// The surprises. They are extra: the player already has the stars and the item.
+    pub finds: Vec<FindView>,
+    /// What is near now. The nearest is first.
+    pub goals: Vec<NearGoal>,
+}
+
+impl LevelResult {
+    /// The player was better than before. The first time is not a new best.
+    pub fn is_new_best(&self) -> bool {
+        self.is_best && self.best_before.is_some()
+    }
+
+    /// The number of lines about new things.
+    pub fn news_lines(&self) -> usize {
+        usize::from(!self.new_things.is_empty()) + usize::from(self.swatch.is_some())
+    }
+}
+
+/// A new leather in the collection.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewSwatch {
+    pub leather: String,
+    pub picture: Option<Handle<Image>>,
+    /// The name of its set, and how many leathers of the set the player has.
+    pub set: String,
+    pub done: usize,
+    pub all: usize,
+}
+
+/// A surprise after a finished item.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FindView {
+    pub title: String,
+    pub text: String,
+    pub picture: FindPicture,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum FindPicture {
+    #[default]
+    Coins,
+    /// A free sheet of this leather.
+    Leather(Option<Handle<Image>>),
+    /// A look for the tools.
+    Finish(FinishView),
+}
+
+/// A goal that the player can reach soon.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NearGoal {
+    /// For example `1 more good item opens Pouches and cases.`
+    pub text: String,
+    /// The value before this item, the value now and the value of the goal.
+    pub before: usize,
+    pub done: usize,
+    pub all: usize,
+}
+
+/// A colour for the metal and the handles of all tools.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FinishView {
+    pub id: Id,
+    pub name: String,
+    pub metal: Color,
+    pub handle: Color,
+    pub owned: bool,
+    /// How the player gets it.
+    pub how: String,
+    /// The tools have it now.
+    pub chosen: bool,
+}
+
+/// What the player collects. See `Panel::Collection`.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct CollectionView {
+    pub sets: Vec<SwatchSet>,
+    pub finishes: Vec<FinishView>,
+}
+
+/// Leathers that belong together. A full set gives a finish.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SwatchSet {
+    pub name: String,
+    pub swatches: Vec<LeatherSwatch>,
+    /// The name of the finish.
+    pub reward: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LeatherSwatch {
+    pub name: String,
+    pub picture: Option<Handle<Image>>,
+    pub owned: bool,
+}
+
+impl CollectionView {
+    /// What the player has, and all that there is.
+    pub fn count(&self) -> (usize, usize) {
+        let swatches = self.sets.iter().flat_map(|set| &set.swatches).map(|swatch| swatch.owned);
+        let all = swatches.chain(self.finishes.iter().map(|finish| finish.owned));
+        all.fold((0, 0), |(have, all), owned| (have + usize::from(owned), all + 1))
+    }
+}
+
+/// The name of a group of levels.
+pub fn group_name(number: usize) -> String {
+    match number {
+        1 => "First pieces",
+        2 => "Pouches and cases",
+        3 => "Everyday things",
+        4 => "Bags and sheaths",
+        5 => "Large bags",
+        6 => "Leather to wear",
+        _ => return format!("Group {number}"),
+    }
+    .into()
 }
 
 /// A picture without a background, and its size in pixels.

@@ -4,11 +4,13 @@
 //! |---|---|
 //! | `bench` | The name of the part with the open work. It does not exist when the bench is closed |
 //! | `bench/<item>/<leather>` | Work that is not finished |
+//! | `score/<name>` | The combo and the points of the open work in the part `<name>`. See `score` |
 //! | `shelf` | The list of finished items |
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
 //! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
 //! | `levels` | The stars and the best quality of each level. See `levels` |
+//! | `finds` | The surprises, and the look of the tools. See `finds` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
 //! | `mode` | `free` while the player is in free mode. If not, it does not exist |
 //! | `free_shelf`, `free_shelf/<id>`, `free_levels`, `free_worn` | The same as `shelf`, `shelf/<id>`, `levels` and the worn items of `character`, but for free mode |
@@ -31,6 +33,7 @@ use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
 use shop::{Grade, Mode, SaveGame, work_part};
 
 use crate::exercises::{Results, is_exercise};
+use crate::finds::Finds;
 use crate::flow::FlowSet;
 use crate::levels::{Progress, old_items};
 use crate::trade::Trade;
@@ -46,6 +49,7 @@ const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 const EXERCISES: &str = "exercises";
 const LEVELS: &str = "levels";
+const FINDS: &str = "finds";
 const FREE_LEVELS: &str = "free_levels";
 const FREE_WORN: &str = "free_worn";
 
@@ -126,6 +130,11 @@ fn work_name(item: &str, leather: &str) -> String {
     format!("{OPEN}/{item}/{leather}")
 }
 
+/// The part for the score of the work in the part `name`.
+pub fn score_name(name: &str) -> String {
+    format!("score/{name}")
+}
+
 fn to_json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("the saved types have only simple values")
 }
@@ -174,6 +183,10 @@ pub fn store_exercises(save: &mut SaveGame, results: &Results) {
 
 pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
     save.set_part(levels_name(is_free(save)), to_json(progress));
+}
+
+pub fn store_finds(save: &mut SaveGame, finds: &Finds) {
+    save.set_part(FINDS, to_json(finds));
 }
 
 /// All work that the player can continue. The shop has one item on the bench. This does not change
@@ -267,6 +280,7 @@ fn load(
     mut look: ResMut<PlayerLook>,
     mut exercises: ResMut<Results>,
     mut progress: ResMut<Progress>,
+    mut finds: ResMut<Finds>,
     mut choice: ResMut<Choice>,
     mut trade: Trade,
 ) {
@@ -299,6 +313,7 @@ fn load(
     }
     look.set_if_neq(PlayerLook(saved));
     *made = read_part(save, shelf_name(save), &mut notice, from_json).unwrap_or_default();
+    *finds = read_part(save, FINDS, &mut notice, from_json).unwrap_or_default();
     *exercises = read_part(save, EXERCISES, &mut notice, from_json).unwrap_or_default();
 
     if trade.is_open() && !made.0.is_empty() {

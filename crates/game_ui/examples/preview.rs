@@ -6,6 +6,7 @@
 //! pictures of the game. `ONLY=bench,choose` saves only these screens. `FREE=1` shows free mode.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::asset::RenderAssetUsages;
@@ -14,6 +15,7 @@ use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::time::TimeUpdateStrategy;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
@@ -26,6 +28,8 @@ use game_ui::*;
 
 /// The frames between the change of screen and the picture. Fonts and pictures load in this time.
 const WAIT: u32 = 60;
+const FRAME: Duration = Duration::from_millis(25);
+const REVEAL_FRAMES: u32 = 300;
 
 #[derive(Resource)]
 struct Capture {
@@ -34,6 +38,8 @@ struct Capture {
     text_size: u16,
     target: Handle<Image>,
     frame: u32,
+    /// The frames of the reveal.
+    reveal: u32,
 }
 
 fn main() {
@@ -64,7 +70,10 @@ fn main() {
             text_size: number(3, 100) as u16,
             target: default(),
             frame: 0,
+            reveal: 0,
         })
+        // The computer can be slow. The movements must still be equal in all pictures.
+        .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
         .add_systems(Startup, make_target)
         .add_systems(First, capture);
     } else {
@@ -78,6 +87,16 @@ fn main() {
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
         .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels, fill_plan))
+        .insert_resource(ScoreView {
+            on: true,
+            points: 12_450,
+            shows_points: true,
+            combo: 23,
+            best_combo: 23,
+            multiplier: 3,
+            from: 15,
+            next: Some(30),
+        })
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -189,6 +208,14 @@ fn fill_plan(
         .into(),
         ..default()
     };
+    commands.insert_resource(ScoreResult {
+        points: 48_210,
+        best_before: Some(39_400),
+        best_combo: 64,
+        perfect: 301,
+        beats: 483,
+        share: 71,
+    });
     commands.insert_resource(LeatherUsed(Some(
         "At home you need 2.4 dm² of smooth veg-tan, 1 mm to 1.2 mm thick. Buy a sheet of \
          30 x 20 cm."
@@ -215,6 +242,16 @@ fn fill_plan(
     }
 }
 
+const BAG: [&str; 6] =
+    ["veg_tan", "pull_up", "pebbled_cowhide", "embossed_cowhide", "suede_split", "nubuck"];
+const SOFT: [&str; 6] =
+    ["carpincho", "goatskin", "calfskin", "deerskin", "lambskin_nappa", "garment_cowhide"];
+const STRAP: [&str; 6] =
+    ["bridle", "harness", "latigo", "water_buffalo", "rawhide", "sole_leather"];
+const RARE: [&str; 6] =
+    ["kangaroo", "hair_on_cowhide", "shearling", "patent", "ostrich", "shell_cordovan"];
+
+#[expect(clippy::too_many_arguments, reason = "it fills each resource once")]
 fn fill_levels(
     mut images: ResMut<Assets<Image>>,
     mut levels: ResMut<Levels>,
@@ -222,7 +259,26 @@ fn fill_levels(
     mut result: ResMut<LevelResult>,
     mut cutouts: ResMut<Cutouts>,
     mut next: ResMut<NextPlace>,
+    mut collection: ResMut<CollectionView>,
+    files: Res<AssetServer>,
 ) {
+    let has_pictures = std::env::var("PICTURES").is_ok();
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
+    let look = |i: usize, name: &str, metal: [u8; 3], handle: [u8; 3]| FinishView {
+        id: name.into(),
+        name: name.into(),
+        metal: Color::srgb_u8(metal[0], metal[1], metal[2]),
+        handle: Color::srgb_u8(handle[0], handle[1], handle[2]),
+        owned: i < 3,
+        how: "Find it after a finished item.".into(),
+        chosen: i == 0,
+    };
+    let looks = [
+        look(0, "Brass and walnut", [226, 178, 88], [116, 74, 46]),
+        look(1, "Copper and oak", [222, 128, 88], [190, 146, 96]),
+        look(2, "Blue steel", [74, 112, 186], [206, 172, 128]),
+        look(3, "Pure gold", [255, 204, 92], [44, 30, 26]),
+    ];
     let mut number = 0;
     for (i, group) in LEVELS.into_iter().enumerate() {
         let mut level = |&(id, earned): &(&str, usize)| {
@@ -257,6 +313,50 @@ fn fill_levels(
         news: Some("Customers now order items from you.".into()),
         new_things: vec!["a brass lamp".into()],
         next: Some("folding_wallet".into()),
+        number: 0,
+        is_best: true,
+        opened_items: vec!["folding_wallet".into(), "belt".into()],
+        opened_group: Some(group_name(3)),
+        swatch: Some(NewSwatch {
+            leather: "Goatskin".into(),
+            picture: picture("goatskin"),
+            set: "Soft skins".into(),
+            done: 3,
+            all: 6,
+        }),
+        finds: vec![
+            FindView {
+                title: "A free prime sheet".into(),
+                text: "Goatskin. It is in your stock.".into(),
+                picture: FindPicture::Leather(picture("goatskin")),
+            },
+            FindView {
+                title: "Blue steel".into(),
+                text: "A new look for all your tools.".into(),
+                picture: FindPicture::Finish(looks[2].clone()),
+            },
+        ],
+        goals: vec![NearGoal { text: "2 more stars for a mug".into(), before: 2, done: 4, all: 6 }],
+    };
+    let set = |(name, reward, leathers): (&str, &str, [&str; 6])| SwatchSet {
+        name: name.into(),
+        reward: reward.into(),
+        swatches: leathers
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| LeatherSwatch { name: title(id), picture: picture(id), owned: i < 4 })
+            .collect(),
+    };
+    *collection = CollectionView {
+        sets: [
+            ("Bag leathers", "Copper and oak", BAG),
+            ("Soft skins", "Rose gold", SOFT),
+            ("Strap leathers", "Night black", STRAP),
+            ("Rare leathers", "Pure gold", RARE),
+        ]
+        .map(set)
+        .into(),
+        finishes: looks.into(),
     };
     let tools = [
         ("steel_ruler", "Steel ruler"),
@@ -305,10 +405,10 @@ fn fill_levels(
     next.0 = Some(ScreenPlace { at: Vec2::new(560.0, 380.0), in_view: true });
     let Ok(folder) = std::env::var("PICTURES") else { return };
     let mut read = |path: String| {
-        let bytes = std::fs::read(format!("{folder}/{path}.png")).ok()?;
+        let bytes = std::fs::read(format!("{folder}/{path}.webp")).ok()?;
         let image = Image::from_buffer(
             &bytes,
-            ImageType::Extension("png"),
+            ImageType::Extension("webp"),
             CompressedImageFormats::NONE,
             true,
             ImageSampler::linear(),
@@ -350,7 +450,7 @@ fn example_offer() -> OrderOffer {
 
 fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
     let has_pictures = std::env::var("PICTURES").is_ok();
-    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
     let order = |id: &str, item: &str, image: &str, customer: &str, reason: &str| OrderView {
         id: id.into(),
         item: item.into(),
@@ -409,7 +509,7 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
 
 fn fill_shop(files: Res<AssetServer>, mut shop: ResMut<ShopView>, mut question: ResMut<Question>) {
     let has_pictures = std::env::var("PICTURES").is_ok();
-    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
     let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let tool = |group: &str, name: &str, price: u32, owned: usize| Goods {
         id: name.into(),
@@ -571,48 +671,69 @@ fn make_target(
     settings.text_size = capture.text_size;
 }
 
-type Setup = fn(&mut Screens, &mut OpenPage, &mut ResultView, &mut StepView, &mut ShopPage);
+type Setup = fn(
+    &mut Screens,
+    &mut OpenPage,
+    &mut ResultView,
+    &mut StepView,
+    &mut ShopPage,
+    &mut LevelResult,
+);
 
 const SCREENS: &[(&str, Setup)] = &[
-    ("choose", |_, _, _, _, _| {}),
-    ("leather", |s, _, _, _, _| s.go(Place::Leather)),
-    ("bench", |s, _, _, _, _| s.go(Place::Bench)),
-    ("bench_done", |_, _, _, step, _| step.can_go_next = true),
-    ("help", |s, _, _, step, _| {
+    ("choose", |_, _, _, _, _, _| {}),
+    ("leather", |s, _, _, _, _, _| s.go(Place::Leather)),
+    ("bench", |s, _, _, _, _, _| s.go(Place::Bench)),
+    ("bench_done", |_, _, _, step, _, _| step.can_go_next = true),
+    ("help", |s, _, _, step, _, _| {
         step.can_go_next = false;
         s.open(Panel::Help);
     }),
-    ("notice", |_, _, _, _, _| {}),
-    ("menu", |s, _, _, _, _| s.open(Panel::Menu)),
-    ("settings", |s, _, _, _, _| s.open(Panel::Settings)),
-    ("tool_book", |s, _, _, _, _| {
+    ("notice", |_, _, _, _, _, _| {}),
+    ("menu", |s, _, _, _, _, _| s.open(Panel::Menu)),
+    ("settings", |s, _, _, _, _, _| s.open(Panel::Settings)),
+    ("tool_book", |s, _, _, _, _, _| {
         s.go(Place::Bench);
         s.open(Panel::ToolBook);
     }),
-    ("leather_book", |_, page, _, _, _| page.leathers = true),
-    ("result", |s, _, _, _, _| s.go(Place::Result)),
-    ("result_price", |_, _, r, _, _| r.price = Some(34)),
-    ("result_order", |_, _, r, _, _| {
+    ("leather_book", |_, page, _, _, _, _| page.leathers = true),
+    ("result", |s, _, _, _, _, _| s.go(Place::Result)),
+    ("result_price", |_, _, r, _, _, _| r.price = Some(34)),
+    ("result_order", |_, _, r, _, _, _| {
         r.order = Some(OrderOffer { customer: "Rosa".into(), price: 41, ..example_offer() });
     }),
-    ("orders", |s, _, _, _, _| s.go(Place::Orders)),
-    ("shelf", |s, _, _, _, _| s.go(Place::Shelf)),
-    ("sold", |s, _, _, _, _| s.open(Panel::Sold)),
-    ("shop_tools", |s, _, _, _, _| s.go(Place::Shop)),
-    ("shop_leathers", |_, _, _, _, page| page.tab = ShopTab::Leathers),
-    ("plan", |s, _, _, _, _| s.go(Place::Plan)),
-    ("shop_sell", |_, _, _, _, page| page.tab = ShopTab::Sell),
-    ("question", |s, _, _, _, _| s.open(Panel::Question)),
-    ("controls", |s, _, _, _, _| s.go(Place::Character)),
-    ("long_item", |s, _, _, step, _| {
+    ("result_sold", |_, _, r, _, _, _| {
+        (r.price, r.order) = (None, None);
+        let thanks = "Rosa pays 41 coins: \"It is exactly what I want. Thank you!\"";
+        r.sale = Some(Sale { price: 41, thanks: Some(thanks.into()) });
+    }),
+    // The parts come one after the other. This gives many pictures.
+    ("reveal", |_, _, r, _, _, level| {
+        (r.price, r.sale, r.picture) = (Some(34), None, None);
+        level.number += 1;
+    }),
+    ("collection", |s, _, _, _, _, _| {
+        s.go(Place::Choose);
+        s.open(Panel::Collection);
+    }),
+    ("orders", |s, _, _, _, _, _| s.go(Place::Orders)),
+    ("shelf", |s, _, _, _, _, _| s.go(Place::Shelf)),
+    ("sold", |s, _, _, _, _, _| s.open(Panel::Sold)),
+    ("shop_tools", |s, _, _, _, _, _| s.go(Place::Shop)),
+    ("shop_leathers", |_, _, _, _, page, _| page.tab = ShopTab::Leathers),
+    ("plan", |s, _, _, _, _, _| s.go(Place::Plan)),
+    ("shop_sell", |_, _, _, _, page, _| page.tab = ShopTab::Sell),
+    ("question", |s, _, _, _, _, _| s.open(Panel::Question)),
+    ("controls", |s, _, _, _, _, _| s.go(Place::Character)),
+    ("long_item", |s, _, _, step, _, _| {
         s.go(Place::Bench);
         (step.item, step.number, step.count) = ("Bag".into(), 47, 96);
         step.groups = [("Cut", 22), ("Glue", 12), ("Punch", 18), ("Stitch", 26), ("Edges", 18)]
             .map(|(name, count)| StepGroup { name: name.into(), count })
             .into();
     }),
-    ("exercises", |s, _, _, _, _| s.go(Place::Exercises)),
-    ("exercise_result", |s, _, r, _, _| {
+    ("exercises", |s, _, _, _, _, _| s.go(Place::Exercises)),
+    ("exercise_result", |s, _, r, _, _, _| {
         s.go(Place::Result);
         let change =
             |text: &str, change: &str| ChangeView { text: text.into(), change: change.into() };
@@ -635,10 +756,11 @@ fn capture(
     mut capture: ResMut<Capture>,
     mut screens: ResMut<Screens>,
     mut page: ResMut<OpenPage>,
-    mut result: ResMut<ResultView>,
+    (mut result, mut level): (ResMut<ResultView>, ResMut<LevelResult>),
     mut step: ResMut<StepView>,
     mut shop: ResMut<ShopPage>,
     mut notice: ResMut<Notice>,
+    mut pops: MessageWriter<ScorePop>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -652,7 +774,7 @@ fn capture(
     let only = std::env::var("ONLY").unwrap_or_default();
     let wanted = only.is_empty() || only.split(',').any(|one| one == *name);
     if part == 0 {
-        setup(&mut screens, &mut page, &mut result, &mut step, &mut shop);
+        setup(&mut screens, &mut page, &mut result, &mut step, &mut shop, &mut level);
         let text = "The last change is not saved. The browser has no more space.";
         notice.0 = (*name == "notice").then(|| text.into());
     }
@@ -660,10 +782,38 @@ fn capture(
         // The next screen starts at once.
         capture.frame = (index as u32 + 1) * WAIT;
     }
-    if wanted && part == WAIT - 2 {
+    // A word stays less than one second, so it comes just before the picture.
+    if wanted && part == WAIT - 8 {
+        let word = |x: f32, praise, points, new_multiplier| ScorePop {
+            at: capture.size.as_vec2() * Vec2::new(x, 0.62),
+            praise,
+            points,
+            new_multiplier,
+            ended: 0,
+            flows: false,
+        };
+        pops.write(word(0.38, Praise::Great, 180, None));
+        pops.write(word(0.52, Praise::Perfect, 300, None));
+        pops.write(word(0.66, Praise::Perfect, 400, Some(4)));
+    }
+    let (target, folder) = (capture.target.clone(), capture.folder.clone());
+    let mut save = |name: String| {
         commands
-            .spawn(Screenshot::image(capture.target.clone()))
-            .observe(save_to_disk(capture.folder.join(format!("{name}.png"))));
+            .spawn(Screenshot::image(target.clone()))
+            .observe(save_to_disk(folder.join(format!("{name}.png"))));
+    };
+    if wanted && *name == "reveal" {
+        // It needs more time than the other screens, so the clock of the pictures waits.
+        let now = capture.reveal;
+        capture.reveal += 1;
+        if now % 6 == 0 {
+            save(format!("reveal_{:02}", now / 6));
+        }
+        if now < REVEAL_FRAMES {
+            capture.frame = index as u32 * WAIT + 1;
+        }
+    } else if wanted && part == WAIT - 2 {
+        save((*name).into());
     }
 }
 
@@ -681,7 +831,7 @@ fn fill(
     mut exercises: ResMut<Exercises>,
 ) {
     let has_pictures = std::env::var("PICTURES").is_ok();
-    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.png")));
+    let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
     let exercise = |(i, name): (usize, &str)| ExerciseView {
         id: name.into(),
         name: name.into(),
@@ -854,6 +1004,7 @@ fn fill(
         order: None,
         picture: picture("card_holder"),
         exercise: None,
+        sale: None,
     };
     shelf.items = items
         .iter()

@@ -15,7 +15,9 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
+use crate::finds::Finds;
 use crate::save::{self, Made};
+use crate::score::Score;
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
 
@@ -64,6 +66,7 @@ struct Game<'w, 's> {
     trade: Trade<'w>,
     settings: Res<'w, Settings>,
     choice: ResMut<'w, Choice>,
+    finds: ResMut<'w, Finds>,
 }
 
 impl Game<'_, '_> {
@@ -304,6 +307,7 @@ fn act(
                 let result = game.trade.refuse_order(&mut game.save.0, id);
                 game.show_error(result);
             }
+            UiAction::UseFinish(id) => game.finds.choose(&mut game.save.0, id.as_deref()),
             // `guide` does these.
             UiAction::TakeTool(_) | UiAction::ShowMe | UiAction::UseRuler => {}
             UiAction::GiveOrder { order, made } => {
@@ -353,6 +357,7 @@ fn record(
     mut made: ResMut<Made>,
     mut results: ResMut<Results>,
     mut game: Game,
+    mut score: Score,
 ) {
     if inputs.is_empty() {
         return;
@@ -373,6 +378,9 @@ fn record(
             Gesture::Follow { .. } | Gesture::Cover { .. } | Gesture::Press { .. }
         );
         let result = game.apply(work, gesture);
+        if let Ok(change) = result {
+            score.follow(work, gesture, change);
+        }
         finished |= result == Ok(Change::ItemDone);
         outputs.write(CraftOutput(result));
     }

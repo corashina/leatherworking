@@ -187,6 +187,15 @@ fn many_impacts_become_small_and_large_ones_are_rare() {
 }
 
 #[test]
+fn a_hit_and_its_combo_are_one_moment() {
+    let mut pace = Pace { now: 3.0, ..default() };
+    assert_eq!(pace.limit(Tier::Medium), Tier::Medium);
+    assert_eq!(pace.limit(Tier::Medium), Tier::Medium);
+    pace.now += FRAME_S;
+    assert_eq!(pace.limit(Tier::Medium), Tier::Small);
+}
+
+#[test]
 fn the_number_of_bits_has_a_limit() {
     let mut bits = Bits::default();
     for kind in [Kind::Crumb, Kind::Puff] {

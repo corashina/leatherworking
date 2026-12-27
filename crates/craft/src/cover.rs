@@ -9,7 +9,7 @@ use crate::log::{CoverLog, Dab, exact, exact_point};
 use crate::plan::{CoverTarget, Shape, surface_reach_mm};
 
 /// A coat is complete when this part is covered.
-const FULL: f32 = 0.95;
+pub const FULL: f32 = 0.95;
 /// The player can go to the next step when this part of the last coat is covered.
 const SUFFICIENT: f32 = 0.8;
 /// Less pressure does not cover.
@@ -183,9 +183,47 @@ impl CoverTarget {
 
     /// The score of one coat, 0..=100: the covered part, the evenness and the distance from the line.
     pub fn score(&self, log: &CoverLog) -> f32 {
-        let Quality { covered, uneven, off_mm, firm, air } = self.quality(log);
+        let quality = self.quality(log);
+        quality.covered * self.care_of(quality)
+    }
+
+    /// How careful a part of a coat is, 0..=100. It has the rules of `score`, but it uses only
+    /// these dabs.
+    pub fn care(&self, dabs: &[Dab]) -> f32 {
+        let mean =
+            |of: &dyn Fn(&Dab) -> f32| dabs.iter().map(of).sum::<f32>() / dabs.len().max(1) as f32;
+        let pressure = mean(&|d| d.pressure);
+        let uneven = mean(&|d| (d.pressure - pressure).abs());
+        let off_mm = mean(&|d| (self.distance(d.at) - self.free_mm()).max(0.0));
+        let firm = (pressure / GOOD_PRESSURE).min(1.0);
+        self.care_of(Quality { uneven, off_mm, firm, ..Quality::default() })
+    }
+
+    fn care_of(&self, Quality { uneven, off_mm, firm, air, .. }: Quality) -> f32 {
         let near = 1.0 - off_mm / self.reach_mm();
-        100.0 * covered * (1.0 - 2.0 * uneven).max(0.0) * near.max(0.0) * firm * (1.0 - air)
+        100.0 * (1.0 - 2.0 * uneven).max(0.0) * near.max(0.0) * firm * (1.0 - air)
+    }
+
+    /// A brush goes a little over the edge of a surface. That is not an error.
+    fn free_mm(&self) -> f32 {
+        if self.shape.is_surface() { self.reach_mm() / 2.0 } else { 0.0 }
+    }
+
+    /// The tested places that these dabs cover. `covered` has one value for each place. Gives the
+    /// number of new places.
+    pub fn cover_places(&self, dabs: &[Dab], covered: &mut Vec<bool>) -> usize {
+        let (samples, reach) = (self.samples(), self.reach_mm());
+        covered.resize(samples.len(), false);
+        let mut new = 0;
+        for dab in dabs.iter().filter(|d| d.pressure >= MIN_PRESSURE) {
+            for (place, covered) in samples.iter().zip(covered.iter_mut()) {
+                if !*covered && dab.at.is_within(reach, *place) {
+                    *covered = true;
+                    new += 1;
+                }
+            }
+        }
+        new
     }
 
     /// What the score of one coat uses.
@@ -197,8 +235,7 @@ impl CoverTarget {
         }
         let mean = good.iter().sum::<f32>() / good.len() as f32;
         let uneven = good.iter().map(|p| (p - mean).abs()).sum::<f32>() / good.len() as f32;
-        // A brush goes a little over the edge of a surface. That is not an error.
-        let free = if self.shape.is_surface() { self.reach_mm() / 2.0 } else { 0.0 };
+        let free = self.free_mm();
         let off: f32 = log.dabs.0.iter().map(|d| (self.distance(d.at) - free).max(0.0)).sum();
         let bubbles = self.bubbles(log).len() as f32 / pressures.len() as f32;
         Quality {

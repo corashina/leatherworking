@@ -80,7 +80,9 @@ impl Pace {
             Tier::Large if self.now - self.large < LARGE_S => Tier::Medium,
             tier => tier,
         };
-        let is_soon = self.now - self.medium.max(self.large) < MEDIUM_S;
+        // Two impacts of one frame are one moment: the hit, and the gold for its combo.
+        let last = self.medium.max(self.large);
+        let is_soon = last != self.now && self.now - last < MEDIUM_S;
         match tier {
             Tier::Large => self.large = self.now,
             Tier::Medium if is_soon => return Tier::Small,

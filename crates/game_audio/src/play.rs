@@ -76,8 +76,13 @@ impl Play<'_> {
     }
 
     pub fn after(&mut self, sound: Sound, delay_s: f32) {
-        let file = self.pick.file(sound);
         let speed = self.pick.between(0.96, 1.04);
+        self.tone(sound, speed, delay_s);
+    }
+
+    /// With an exact speed, for a sound that is a note.
+    pub fn tone(&mut self, sound: Sound, speed: f32, delay_s: f32) {
+        let file = self.pick.file(sound);
         self.out.write(PlaySound { sound, file, speed, delay_s, volume: 1.0 });
     }
 
