@@ -104,6 +104,15 @@ fn a_round_gives_points_and_the_best_one_stays_after_a_restart() {
 }
 
 #[test]
+fn a_piece_that_is_complete_before_the_start_does_not_stop_the_round() {
+    let mut app = timed(game());
+    act(&mut app, StartRush);
+    command(&mut app, Command::Play { until: None, player: Player::PERFECT });
+    assert_eq!((work(&app).progress(), view(&app).pieces), (1.0, 0));
+    wait_for(&mut app, |app| view(app).pieces == 1);
+}
+
+#[test]
 fn a_round_does_not_change_other_work() {
     let mut app = timed(game());
     start(&mut app, "card_holder", "pull_up");

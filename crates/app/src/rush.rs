@@ -332,11 +332,14 @@ fn complete(
     bench: Option<ResMut<Bench>>,
     mut impacts: MessageWriter<Impact>,
     mut sounds: MessageWriter<PlaySound>,
+    mut did_run: Local<bool>,
 ) {
-    if rush.phase != Phase::Go {
+    let runs = rush.phase == Phase::Go;
+    let is_start = !std::mem::replace(&mut *did_run, runs);
+    if !runs {
         return;
     }
-    let Some(mut bench) = bench.filter(|bench| bench.is_changed()) else { return };
+    let Some(mut bench) = bench.filter(|bench| is_start || bench.is_changed()) else { return };
     let is_complete = |work: &ItemWork| work.can_go_next() || work.step().is_none();
     if !is_complete(&bench.0) {
         return;
