@@ -39,11 +39,7 @@ fn dark_border() -> Vignette {
 /// Warm light, a little violet in the shadows, and more colour in all parts.
 fn colors() -> ColorGrading {
     ColorGrading {
-        global: ColorGradingGlobal {
-            exposure: 0.1,
-            post_saturation: 1.12,
-            ..default()
-        },
+        global: ColorGradingGlobal { exposure: 0.1, post_saturation: 1.12, ..default() },
         shadows: ColorGradingSection { saturation: 1.05, ..default() },
         midtones: ColorGradingSection { saturation: 1.05, ..default() },
         highlights: ColorGradingSection::default(),

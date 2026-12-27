@@ -30,8 +30,8 @@ mod stand;
 mod things;
 
 use bevy::prelude::*;
-use game_ui::{GameUiSet, Settings};
 use game_ui::view::Stages;
+use game_ui::{GameUiSet, Settings};
 use leather_core::ecs::BenchSet;
 use tool_models::shape::Shape;
 

@@ -3,8 +3,8 @@
 //! its measures are on the right, and all leathers are below.
 
 use super::*;
-use crate::lively::Calls;
 use crate::UiAction;
+use crate::lively::Calls;
 use crate::nav::{LeatherList, ModelSide, ModelView};
 use crate::view::CannotStart;
 use crate::widgets::{Selected, card, picture, rivet};

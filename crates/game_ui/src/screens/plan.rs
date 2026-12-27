@@ -2,9 +2,9 @@
 //! middle, and the selected sheet with all pieces to scale at the right.
 
 use super::*;
-use crate::lively::Calls;
 use crate::UiAction;
 use crate::amount::{PlanView, SheetCheck, SheetView};
+use crate::lively::Calls;
 use crate::widgets::{card, coins, number};
 
 const LIST: f32 = 340.0;
