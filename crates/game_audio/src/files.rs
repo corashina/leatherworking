@@ -168,6 +168,14 @@ sounds! {
     ItemDone: "item_done_1.ogg" "item_done_2.ogg";
     /// The guitar. A new group of items is open.
     TierOpen: "tier_open_1.ogg";
+    /// A star lands on the result. Play it faster for each next star.
+    StarLand: "star_land_1.ogg" "star_land_2.ogg";
+    /// The parcel shakes.
+    ParcelShake: "parcel_shake_1.ogg" "parcel_shake_2.ogg";
+    /// The parcel opens: paper and high bells.
+    ParcelOpen: "parcel_open_1.ogg" "parcel_open_2.ogg";
+    /// A small new thing.
+    NewThing: "new_thing_1.ogg" "new_thing_2.ogg";
     UiPress: "ui_press_1.ogg" "ui_press_2.ogg" "ui_press_3.ogg" "ui_press_4.ogg" "ui_press_5.ogg";
     /// A different full screen.
     UiPage: "ui_page_1.ogg" "ui_page_2.ogg" "ui_page_3.ogg" "ui_page_4.ogg";

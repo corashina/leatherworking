@@ -14,7 +14,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let beside = |p: &mut ChildSpawnerCommands| {
         p.spawn(row(theme.gap)).with_children(|p| {
             p.spawn(theme.soft_light_text(TextStyle::Body, done));
-            coins(p, theme, v.orders.coins);
+            coins(p, theme, &v.purse);
         });
     };
     page(p, v, Place::Orders, "Orders", beside, |p| {

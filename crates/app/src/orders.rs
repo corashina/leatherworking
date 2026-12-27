@@ -279,7 +279,8 @@ pub fn show_orders(
     }
 }
 
-fn thanks_line(shop: &Shop, made: u32, price: u32, all_met: bool) -> Option<String> {
+/// What the customer says about the item `made`.
+pub fn thanks_line(shop: &Shop, made: u32, price: u32, all_met: bool) -> Option<String> {
     let made = shop.made().iter().find(|m| m.id == made)?;
     let name = &customers().get(made.customer.as_ref()?)?.name;
     let words = match made.quality {

@@ -2,7 +2,7 @@
 //! number of stars gives it. In free mode the workshop has all things.
 
 use bevy::prelude::*;
-use game_ui::guide::Thing;
+use game_ui::guide::{NearGoal, Thing};
 use game_ui::view::Stages;
 use leather_core::ecs::RoomThings;
 
@@ -32,6 +32,24 @@ pub fn new(before: usize, now: usize) -> Vec<String> {
     THINGS.iter().filter(is_new).map(|(_, _, name)| (*name).into()).collect()
 }
 
+/// The nearest thing that is not in the workshop. `before` and `now` are numbers of stars.
+pub fn near(before: usize, now: usize) -> Option<NearGoal> {
+    let i = THINGS.iter().position(|(stars, ..)| *stars > now)?;
+    let (all, _, name) = THINGS[i];
+    // The row of stitches starts at the thing before.
+    let start = i.checked_sub(1).map_or(0, |i| THINGS[i].0);
+    let more = match all - now {
+        1 => "1 more star".into(),
+        n => format!("{n} more stars"),
+    };
+    Some(NearGoal {
+        text: format!("{more} for {name}"),
+        before: before.saturating_sub(start),
+        done: now - start,
+        all: all - start,
+    })
+}
+
 pub fn show(progress: Res<Progress>, stages: Res<Stages>, mut room: ResMut<RoomThings>) {
     if progress.is_changed() || stages.is_changed() {
         let stars = match (stages.things, stages.free) {
@@ -59,6 +77,14 @@ mod tests {
     #[test]
     fn the_workshop_has_each_thing() {
         assert!(THINGS.iter().map(|(_, id, _)| *id).eq(workshop::thing_ids()));
+    }
+
+    #[test]
+    fn the_next_thing_is_near() {
+        let goal = near(3, 6).unwrap();
+        assert_eq!(goal.text, "2 more stars for a mug");
+        assert_eq!((goal.before, goal.done, goal.all), (0, 3, 5));
+        assert_eq!(near(119, 120), None);
     }
 
     #[test]

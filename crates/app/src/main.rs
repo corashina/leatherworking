@@ -5,6 +5,7 @@ mod cover;
 mod cutouts;
 mod designs;
 mod exercises;
+mod finds;
 mod flow;
 mod guide;
 mod levels;
@@ -102,7 +103,13 @@ impl Plugin for GamePlugin {
                 photos::PhotosPlugin,
                 (guide::GuidePlugin, score::ScorePlugin),
                 show_me::ShowMePlugin,
-                (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin, rush::RushPlugin),
+                (
+                    levels::LevelsPlugin,
+                    finds::FindsPlugin,
+                    plan::PlanPlugin,
+                    measure::MeasurePlugin,
+                    rush::RushPlugin,
+                ),
                 model::ModelPlugin,
                 probe::ProbePlugin,
                 test_hook::TestHookPlugin,

@@ -15,6 +15,7 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
+use crate::finds::Finds;
 use crate::rush::Rush;
 use crate::save::{self, Made};
 use crate::score::Score;
@@ -66,6 +67,7 @@ struct Game<'w, 's> {
     trade: Trade<'w>,
     settings: Res<'w, Settings>,
     choice: ResMut<'w, Choice>,
+    finds: ResMut<'w, Finds>,
 }
 
 impl Game<'_, '_> {
@@ -306,6 +308,7 @@ fn act(
                 let result = game.trade.refuse_order(&mut game.save.0, id);
                 game.show_error(result);
             }
+            UiAction::UseFinish(id) => game.finds.choose(&mut game.save.0, id.as_deref()),
             // `guide` does these.
             UiAction::TakeTool(_) | UiAction::ShowMe | UiAction::UseRuler => {}
             // `rush` does this.
