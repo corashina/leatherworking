@@ -22,7 +22,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let plan = &*v.plan;
     let beside = |p: &mut ChildSpawnerCommands| {
         if v.stages.shop {
-            coins(p, theme, plan.coins);
+            coins(p, theme, &v.purse);
         }
     };
     page(p, v, Place::Plan, "Plan the leather", beside, |p| {

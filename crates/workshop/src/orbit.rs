@@ -9,7 +9,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseSc
 use bevy::prelude::*;
 use game_ui::nav::{ModelSide, ModelView};
 use game_ui::screens::model_space;
-use game_ui::{Canvas, MouseOnUi, Place, Screens, Settings};
+use game_ui::{Canvas, MouseOnUi, Place, Reveal, Screens, Settings};
 use leather_core::ecs::BenchCamera;
 use leather_render::Drawings;
 
@@ -23,6 +23,8 @@ const ZOOM_PER_LINE: f32 = 0.12;
 const ZOOM: (f32, f32) = (0.32, 2.4);
 const NEAREST_CM: f32 = 3.5;
 const RATE: f32 = 9.0;
+/// A finished item turns to the player slowly.
+const REVEAL_RATE: f32 = 2.4;
 /// A press that moves less than this is a click.
 const CLICK_PX: f32 = 4.0;
 
@@ -51,6 +53,9 @@ fn side_view(side: ModelSide) -> View {
     }
 }
 
+/// The camera starts this far from its place: yaw, pitch and a part of the distance.
+const REVEAL_FROM: Vec3 = Vec3::new(2.7, 0.35, 0.6);
+
 #[derive(Resource)]
 pub(crate) struct Orbit {
     wanted: View,
@@ -66,6 +71,10 @@ pub(crate) struct Orbit {
     spins: bool,
     /// The last click on a side of the item, as in `ModelView`.
     side: Option<u32>,
+    /// The reveal that the camera already showed. See `Reveal::number`.
+    revealed: u32,
+    /// The camera moves to a new item. It ends when the player turns the view.
+    reveals: bool,
 }
 
 impl Default for Orbit {
@@ -79,6 +88,8 @@ impl Default for Orbit {
             clicked: None,
             spins: false,
             side: None,
+            revealed: 0,
+            reveals: false,
         }
     }
 }
@@ -119,7 +130,7 @@ pub(crate) fn turn(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     windows: Query<&Window>,
-    (on_stand, model, canvas): (Res<OnStand>, Res<ModelView>, Res<Canvas>),
+    (on_stand, model, canvas, reveal): (Res<OnStand>, Res<ModelView>, Res<Canvas>, Res<Reveal>),
     mut orbit: ResMut<Orbit>,
     camera: Single<(&mut Camera, &Projection, &mut Transform), With<BenchCamera>>,
 ) {
@@ -127,7 +138,7 @@ pub(crate) fn turn(
     let is_stand = screens.place() == Place::Leather;
     if !is_stand && !matches!(screens.place(), Place::Result | Place::Photo) {
         if orbit.now.is_some() {
-            *orbit = Orbit::default();
+            *orbit = Orbit { revealed: orbit.revealed, ..default() };
             camera.sub_camera_view = None;
         }
         return;
@@ -166,6 +177,7 @@ pub(crate) fn turn(
             if *dragged > CLICK_PX {
                 orbit.wanted.turn(motion.delta);
                 orbit.spins = false;
+                orbit.reveals = false;
             }
             if !buttons.any_pressed(either) {
                 if *dragged <= CLICK_PX && buttons.just_released(MouseButton::Left) {
@@ -209,7 +221,16 @@ pub(crate) fn turn(
 
     let (mut now, mut at) = orbit.now.unwrap_or_else(|| start(&transform, orbit.centre));
     let still = settings.is_some_and(|s| s.less_motion);
-    let share = if still { 1.0 } else { 1.0 - (-RATE * time.delta_secs()).exp() };
+    if reveal.number() != orbit.revealed && screens.place() == Place::Result {
+        orbit.revealed = reveal.number();
+        orbit.reveals = true;
+        let far = wanted.z * REVEAL_FROM.z;
+        now = wanted + Vec3::new(REVEAL_FROM.x, REVEAL_FROM.y, far);
+        at = orbit.centre;
+    }
+    orbit.reveals &= reveal.is_running();
+    let rate = if orbit.reveals { REVEAL_RATE } else { RATE };
+    let share = if still { 1.0 } else { 1.0 - (-rate * time.delta_secs()).exp() };
     // The short way around.
     now.x = wanted.x + wrap(now.x - wanted.x);
     now = now.lerp(wanted, share);

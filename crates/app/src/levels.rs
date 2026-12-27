@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftOutput};
 use craft::{Change, ItemWork, PartScores};
-use game_ui::guide::{LevelGroup, LevelResult, LevelView, Levels, Star};
+use game_ui::guide::{LevelGroup, LevelResult, LevelView, Levels, NearGoal, Star, group_name};
 use game_ui::view::{Catalog, Stages};
 use game_ui::{Place, Screens};
 use leather_core::ecs::RoomThings;
@@ -18,7 +18,9 @@ use shop::ecs::{Save, ShopCatalog};
 use shop::{Mode, SaveGame};
 
 use crate::exercises::is_exercise;
+use crate::finds::{self, Finds};
 use crate::flow::FlowSet;
+use crate::pictures::Pictures;
 use crate::save::{self, Made};
 use crate::things;
 use crate::trade::{OnBench, orders_line};
@@ -318,6 +320,16 @@ pub fn is_level(work: &ItemWork, stages: &Stages, on_bench: &OnBench) -> bool {
     !is_exercise(work) && !(stages.shop && on_bench.mode == Mode::Practice)
 }
 
+/// The saved parts that a finished item changes, and what the finds need.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Saved<'w> {
+    save: ResMut<'w, Save>,
+    progress: ResMut<'w, Progress>,
+    finds: ResMut<'w, Finds>,
+    made: Res<'w, Made>,
+    pictures: Res<'w, Pictures>,
+}
+
 /// Gives the stars after the last step.
 #[expect(clippy::too_many_arguments, reason = "the result needs the work, the save and the rules")]
 pub fn finish(
@@ -327,10 +339,11 @@ pub fn finish(
     stages: Res<Stages>,
     on_bench: Res<OnBench>,
     screens: Res<Screens>,
-    mut save: ResMut<Save>,
-    mut progress: ResMut<Progress>,
+    saved: Saved,
     mut result: ResMut<LevelResult>,
+    mut number: Local<u32>,
 ) {
+    let Saved { mut save, mut progress, mut finds, made, pictures } = saved;
     let finished = outputs.read().any(|output| matches!(output.0, Ok(Change::ItemDone)));
     let is_level = |work: &&ItemWork| finished && is_level(work, &stages, &on_bench);
     let Some(work) = bench.as_ref().map(|b| &b.0).filter(is_level) else {
@@ -353,6 +366,7 @@ pub fn finish(
     let now = [true, quality >= GOOD_QUALITY, special];
 
     let before = open_tier(&progress, unlock);
+    let good_before = good_items(&progress, before, unlock.quality);
     let old = progress.items.get(item).copied();
     let stars_before = progress.stars();
     let record = progress.items.entry(item.into()).or_default();
@@ -373,20 +387,87 @@ pub fn finish(
     };
     let is_new = |id: &&&str| (before + 1..=open).contains(&tier(id));
     let name = |id: &&str| catalog().item(id).map(|item| item.name.clone());
+    let opened_items: Vec<&str> = ITEMS.iter().filter(is_new).copied().collect();
+
+    // The item is already in the list, so the leathers without it need a count.
+    let used = finds::used_leathers(&save.0, &made);
+    let leather = work.leather();
+    let mut used_before = used.clone();
+    if finds::times_used(&save.0, &made, leather) <= 1 {
+        used_before.remove(leather);
+    }
+    let mut found = Vec::new();
+    if !stages.free {
+        let price = on_bench.made.filter(|_| stages.shop);
+        let done = finds::Done {
+            tier: tier(item),
+            stars: now.iter().filter(|earned| **earned).count(),
+            price: price.and_then(|made| save.0.shop().offer(&shop.0, made).ok()),
+            records: &work.to_text(),
+        };
+        found.extend(finds.add(&mut save.0, &shop.0, &done, &used, &pictures));
+    }
+    let swatch = finds::new_swatch(leather, &used_before, &pictures);
+    let (swatch, reward) = swatch.map_or((None, None), |(swatch, reward)| (Some(swatch), reward));
+    // In free mode the player has all finishes.
+    found.extend(reward.filter(|_| !stages.free));
+
+    let things_on = stages.things && !stages.free;
+    let group = if stages.free || open > before {
+        None
+    } else if stages.shop {
+        let done = save.0.shop().unlock_progress(&shop.0);
+        let was = usize::from(tier(item) == open && quality >= unlock.quality);
+        done.map(|(done, all)| (done.saturating_sub(was), done.min(all), all))
+    } else {
+        let done = good_items(&progress, open, unlock.quality);
+        (open < last_tier()).then_some((good_before, done.min(unlock.items), unlock.items))
+    };
+    let group = group.and_then(|(before, done, all)| near_group(open, before, done, all));
+    let mut goals: Vec<NearGoal> = group
+        .into_iter()
+        .chain(things_on.then(|| things::near(stars_before, progress.stars())).flatten())
+        .chain(finds::near_set(&used_before, &used).filter(|_| !stages.free))
+        .collect();
+    // The nearest goals are first. The row with more stitches is nearer.
+    goals.sort_by_key(|goal| std::cmp::Reverse(goal.done * 100 / goal.all.max(1)));
+    goals.truncate(2);
+
+    *number += 1;
     *result = LevelResult {
         id: Some(item.into()),
         stars: stars(item, now),
         new_stars,
         best_before: old.map(|old| old.best),
-        opened: ITEMS.iter().filter(is_new).filter_map(name).collect(),
+        opened: opened_items.iter().filter_map(name).collect(),
         news: on_bench.opened.and_then(orders_line).map(String::from),
-        new_things: if stages.things && !stages.free {
+        new_things: if things_on {
             things::new(stars_before, progress.stars())
         } else {
             Vec::new()
         },
         next: next_level(&progress, open, stages.free, Some(item)),
+        number: *number,
+        is_best: old.is_none_or(|old| quality > old.best),
+        opened_group: (!opened_items.is_empty()).then(|| group_name(open.into())),
+        opened_items: opened_items.into_iter().map(String::from).collect(),
+        swatch,
+        finds: found,
+        goals,
     };
+}
+
+/// The way to the next group. `None` when it is the last one.
+fn near_group(open: u8, before: usize, done: usize, all: usize) -> Option<NearGoal> {
+    if open >= last_tier() || done >= all {
+        return None;
+    }
+    let more = match all - done {
+        1 => "1 more good item opens".into(),
+        n => format!("{n} more good items open"),
+    };
+    let text = format!("{more} {}", group_name(usize::from(open) + 1));
+    Some(NearGoal { text, before, done, all })
 }
 
 /// The list changes only when the player can see it, because it reads all unfinished work.

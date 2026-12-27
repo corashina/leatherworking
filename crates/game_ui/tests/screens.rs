@@ -106,6 +106,8 @@ fn move_mouse(app: &mut App, position: Vec2) {
 fn mouse_button(app: &mut App, state: ButtonState) {
     let window = window(app);
     let input = MouseButtonInput { button: MouseButton::Left, state, window };
+    // The window sends both.
+    app.world_mut().write_message(input);
     app.world_mut().write_message(WindowEvent::MouseButtonInput(input));
     settle(app);
 }
@@ -671,7 +673,101 @@ fn an_order_can_be_made_refused_or_given() {
     app.world_mut().resource_mut::<Screens>().go(Place::Result);
     settle(&mut app);
     click(&mut app, "Give to ");
-    assert_eq!(screens(&app).place(), Place::Orders);
+    assert_eq!(screens(&app).place(), Place::Result, "the coins and the thanks show here");
+}
+
+/// The result of a level with a surprise. `number`: a new number starts the reveal.
+fn show_reveal(app: &mut App, number: u32) {
+    let star = guide::Star { goal: "Finish the item".into(), earned: true };
+    app.insert_resource(guide::LevelResult {
+        id: Some("fob".into()),
+        stars: vec![star; 3],
+        next: Some("fob".into()),
+        finds: vec![guide::FindView { title: "You found 8 coins".into(), ..default() }],
+        number,
+        ..default()
+    });
+    app.insert_resource(ResultView { price: Some(34), quality: 82, ..default() });
+    let mut stages = app.world_mut().resource_mut::<Stages>();
+    (stages.levels, stages.shop) = (true, true);
+    app.world_mut().resource_mut::<Screens>().go(Place::Result);
+    settle(app);
+}
+
+fn has_text(app: &mut App, line: &str) -> bool {
+    app.world_mut().query::<&Text>().iter(app.world()).any(|text| text.0 == line)
+}
+
+#[test]
+fn one_click_shows_the_full_result() {
+    let mut app = game();
+    show_reveal(&mut app, 1);
+    assert!(app.world().resource::<Reveal>().is_running());
+    assert!(control(&mut app, "Sell for 34 coins").is_none(), "the buttons come at the end");
+    assert!(!has_text(&mut app, "82"), "the number counts up");
+    // A click in the first moment belongs to the last step.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while app.world().resource::<Reveal>().age() < 0.3 {
+        assert!(std::time::Instant::now() < end, "the reveal does not go on");
+        app.update();
+    }
+    move_mouse(&mut app, Vec2::new(300.0, 300.0));
+    mouse_button(&mut app, ButtonState::Pressed);
+    mouse_button(&mut app, ButtonState::Released);
+    assert!(!app.world().resource::<Reveal>().is_running());
+    assert!(has_text(&mut app, "82") && has_text(&mut app, "You found 8 coins"));
+    assert_eq!(app.world().resource::<Sent>().0, [], "the click does nothing else");
+    click(&mut app, "Sell for 34 coins");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::Sell]);
+    assert_eq!(screens(&app).place(), Place::Result);
+}
+
+#[test]
+fn a_sold_item_has_no_shelf_and_no_second_sale() {
+    let mut app = game();
+    show_reveal(&mut app, 0);
+    let sale = Sale { price: 34, thanks: Some("Rosa is happy.".into()) };
+    app.insert_resource(ResultView { sale: Some(sale), ..default() });
+    settle(&mut app);
+    assert!(has_text(&mut app, "Rosa is happy.") && has_text(&mut app, "34 coins"));
+    for gone in ["Sell for 34 coins", "See your shelf", "Photo"] {
+        assert!(control(&mut app, gone).is_none(), "{gone}");
+    }
+    assert!(control(&mut app, "Next: Key fob").is_some());
+}
+
+#[test]
+fn less_movement_shows_the_result_at_once() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Settings>().less_motion = true;
+    show_reveal(&mut app, 1);
+    assert!(!app.world().resource::<Reveal>().is_running());
+    assert!(has_text(&mut app, "82") && control(&mut app, "Next: Key fob").is_some());
+}
+
+#[test]
+fn the_player_selects_a_look_for_the_tools() {
+    let mut app = game();
+    let look = |id: &str, owned, chosen| guide::FinishView {
+        id: id.into(),
+        name: id.into(),
+        owned,
+        chosen,
+        ..default()
+    };
+    let finishes =
+        vec![look("gold", true, false), look("blue", true, true), look("red", false, false)];
+    app.insert_resource(guide::CollectionView { finishes, ..default() });
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
+    settle(&mut app);
+    click(&mut app, "Collection");
+    assert!(screens(&app).is_open(Panel::Collection));
+    assert!(control(&mut app, "red").is_none(), "the player does not have it");
+    click(&mut app, "gold");
+    click(&mut app, "blue");
+    let sent = [UiAction::UseFinish(Some("gold".into())), UiAction::UseFinish(None)];
+    assert_eq!(app.world().resource::<Sent>().0, sent);
 }
 
 #[test]

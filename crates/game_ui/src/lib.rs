@@ -29,6 +29,7 @@ pub mod guide;
 pub mod lively;
 mod measure;
 pub mod nav;
+pub mod reveal;
 pub mod screen;
 pub mod screens;
 pub mod scroll;
@@ -47,6 +48,7 @@ use bevy::window::PrimaryWindow;
 pub use action::UiAction;
 pub use cover::Cover;
 pub use nav::Do;
+pub use reveal::{Reveal, RevealCue};
 pub use screen::{Panel, Place, Screens};
 pub use screens::ScreenRoot;
 pub use settings::Settings;
@@ -117,7 +119,8 @@ impl Plugin for GameUiPlugin {
             .init_resource::<amount::SheetPick>()
             .init_resource::<amount::LeatherUsed>()
             .init_resource::<amount::Measures>()
-            .add_plugins((guide::GuidePlugin, skin::SkinPlugin))
+            .init_resource::<screens::Revealed>()
+            .add_plugins((guide::GuidePlugin, skin::SkinPlugin, reveal::RevealPlugin))
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
             .add_systems(PreUpdate, find_mouse.after(bevy::picking::PickingSystems::Hover))
@@ -131,9 +134,9 @@ impl Plugin for GameUiPlugin {
                 Update,
                 (
                     (cover::play, nav::keys.run_if(cover::is_away)).chain(),
-                    nav::close_old_notice,
-                    nav::look_at_level,
+                    (nav::close_old_notice, nav::look_at_level).chain(),
                     set_sizes,
+                    reveal::run,
                     (
                         enter::count_open,
                         screens::build_screens,
@@ -141,7 +144,7 @@ impl Plugin for GameUiPlugin {
                         enter::arrive,
                     )
                         .chain(),
-                    screens::remember_step,
+                    (screens::remember_step, screens::remember_reveal),
                     focus::keep_focus,
                     follow::find_free_space,
                     follow::place_help,
@@ -156,14 +159,13 @@ impl Plugin for GameUiPlugin {
                         follow::let_mouse_through,
                     )
                         .chain(),
-                    scroll::keep_scroll,
-                    scroll::show_scroll_bars,
-                    scroll::follow_focus,
-                    scroll::show_first,
+                    (scroll::keep_scroll, scroll::show_scroll_bars).chain(),
+                    (scroll::follow_focus, scroll::show_first).chain(),
                     widgets::move_slider_parts,
                     (widgets::paint_buttons, widgets::show_on_mouse, lively::move_buttons),
                     (widgets::paint_focus, widgets::show_hand).chain(),
                     enter::play.run_if(cover::is_away),
+                    (reveal::play, reveal::count_purse, reveal::fly).chain(),
                     (skin::keep_still, skin::dress).chain(),
                 )
                     .chain()

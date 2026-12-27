@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::UiAction;
-use crate::guide::{LevelGroup, LevelView, Star, Thing};
+use crate::guide::{LevelGroup, LevelView, Star, Thing, group_name};
 use crate::lively::Calls;
 use crate::widgets::{picture, star};
 
@@ -81,19 +81,6 @@ fn groups(v: &Views) -> Vec<LevelGroup> {
     };
     let levels = v.catalog.items.iter().enumerate().map(level).collect();
     vec![LevelGroup { number: 1, levels, ..default() }]
-}
-
-fn group_name(number: usize) -> String {
-    match number {
-        1 => "First pieces",
-        2 => "Pouches and cases",
-        3 => "Everyday things",
-        4 => "Bags and sheaths",
-        5 => "Large bags",
-        6 => "Leather to wear",
-        _ => return format!("Group {number}"),
-    }
-    .into()
 }
 
 /// The sizes of the path. Text can be large, and the window can be wide.
@@ -198,8 +185,9 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
             next_thing(p, v);
         }
         let label = if v.stages.free { "Back to my game" } else { "Free mode" };
-        p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..default() })
+        p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..row(10.0) })
             .with_children(|p| {
+                super::collection::open_button(p, v);
                 button(p, theme, ButtonLook::Normal, label)
                     .insert(Do::Send(UiAction::SetFreeMode(!v.stages.free)));
             });
