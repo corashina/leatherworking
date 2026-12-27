@@ -3,6 +3,7 @@
 //! its measures are on the right, and all leathers are below.
 
 use super::*;
+use crate::lively::Calls;
 use crate::UiAction;
 use crate::nav::{LeatherList, ModelSide, ModelView};
 use crate::view::CannotStart;
@@ -77,12 +78,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 padding: UiRect { left: px(24), right: px(24), top: px(22), bottom: px(18) },
                 ..column(10.0)
             };
-            p.spawn(paper_sheet(paper(LEFT))).with_children(|p| {
+            let slide = |from| Arrive::new(Way::Slide(Vec2::new(from, 0.0)), 0.04);
+            p.spawn((paper_sheet(paper(LEFT)), slide(-LEFT - EDGE))).with_children(|p| {
                 pins(p);
                 character(p, v, leather);
             });
             turn_buttons(p, v, item);
-            p.spawn(paper_sheet(paper(RIGHT))).with_children(|p| {
+            p.spawn((paper_sheet(paper(RIGHT)), slide(RIGHT + EDGE))).with_children(|p| {
                 pins(p);
                 measures(p, v, item, leather);
             });
@@ -534,7 +536,7 @@ fn start(
                 None => "Start work".into(),
             };
             let mut start = button(p, theme, ButtonLook::Main, &label);
-            start.insert(match to_buy {
+            start.insert(Calls).insert(match to_buy {
                 Some(buy) if buy.needs_leather => Do::Go(Place::Plan),
                 Some(buy) => Do::Send(UiAction::BuyAll(buy.offers.clone())),
                 None => Do::Start,

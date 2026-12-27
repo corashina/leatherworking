@@ -30,6 +30,8 @@ pub struct Settings {
     pub first_help: bool,
     /// The room needs less time from the graphics card. `workshop` uses this.
     pub simple_room: bool,
+    /// Bright things shine, and the picture has stronger colours. `workshop` uses this.
+    pub glow: bool,
     /// The units of all sizes on the screens.
     pub units: Units,
 }
@@ -45,6 +47,7 @@ impl Default for Settings {
             initials: "AB".into(),
             first_help: true,
             simple_room: false,
+            glow: true,
             units: Units::Centimetres,
         }
     }

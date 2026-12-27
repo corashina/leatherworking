@@ -25,6 +25,7 @@ pub mod enter;
 mod focus;
 pub mod follow;
 pub mod guide;
+pub mod lively;
 mod measure;
 pub mod nav;
 pub mod screen;
@@ -91,6 +92,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<Canvas>()
             .init_resource::<cover::Cover>()
             .init_resource::<screens::ShownStep>()
+            .init_resource::<enter::OpenFor>()
             .init_resource::<nav::Liked>()
             .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
@@ -131,7 +133,13 @@ impl Plugin for GameUiPlugin {
                     nav::close_old_notice,
                     nav::look_at_level,
                     set_sizes,
-                    (screens::build_screens, screens::show_model_wait).chain(),
+                    (
+                        enter::count_open,
+                        screens::build_screens,
+                        screens::show_model_wait,
+                        enter::arrive,
+                    )
+                        .chain(),
                     screens::remember_step,
                     focus::keep_focus,
                     follow::find_free_space,
@@ -149,10 +157,10 @@ impl Plugin for GameUiPlugin {
                     scroll::follow_focus,
                     scroll::show_first,
                     widgets::move_slider_parts,
-                    (widgets::paint_buttons, widgets::show_on_mouse),
+                    (widgets::paint_buttons, widgets::show_on_mouse, lively::move_buttons),
                     (widgets::paint_focus, widgets::show_hand).chain(),
                     enter::play.run_if(cover::is_away),
-                    skin::dress,
+                    (skin::keep_still, skin::dress).chain(),
                 )
                     .chain()
                     .in_set(GameUiSet),

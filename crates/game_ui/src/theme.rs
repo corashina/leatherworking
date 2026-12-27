@@ -4,13 +4,13 @@
 use bevy::prelude::*;
 
 /// The colours of the materials. `Skin` uses them.
-pub const DARK: Color = Color::srgb(0.310, 0.176, 0.110);
-pub const TAN: Color = Color::srgb(0.800, 0.565, 0.345);
-pub const RED: Color = Color::srgb(0.580, 0.176, 0.098);
+pub const DARK: Color = Color::srgb(0.330, 0.172, 0.098);
+pub const TAN: Color = Color::srgb(0.800, 0.552, 0.318);
+pub const RED: Color = Color::srgb(0.690, 0.165, 0.080);
 pub const PAPER: Color = Color::srgb(0.937, 0.871, 0.725);
 pub const INK: Color = Color::srgb(0.165, 0.094, 0.055);
 pub const CREAM: Color = Color::srgb(0.965, 0.914, 0.808);
-pub const GOLD: Color = Color::srgb(1.0, 0.851, 0.541);
+pub const GOLD: Color = Color::srgb(1.0, 0.820, 0.400);
 pub const WOOD: Color = Color::srgb(0.420, 0.290, 0.205);
 pub const BLACK: Color = Color::srgb(0.055, 0.027, 0.016);
 

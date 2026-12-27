@@ -12,6 +12,8 @@ struct Skin {
     size: vec4<f32>,
     // The kind, and three numbers for it.
     kind: vec4<u32>,
+    // x is 1 when nothing must move.
+    more: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -140,14 +142,58 @@ fn material_color(p: vec2<f32>, color: vec3<f32>, strength: f32) -> vec3<f32> {
     return color * clamp(1.0 + fine * strength * 1.1 + spots * strength * 0.9, 0.2, 2.0);
 }
 
+const LAMP: vec3<f32> = vec3<f32>(1.0, 0.72, 0.42);
+
+// The relief of the grain at `p`: a slope to the right and down.
+fn relief(p: vec2<f32>) -> vec2<f32> {
+    let step = 1.1;
+    let here = textureSampleLevel(grain_texture, grain_sampler, p / 330.0, 0.0).r;
+    let right = textureSampleLevel(grain_texture, grain_sampler, (p + vec2<f32>(step, 0.0)) / 330.0, 0.0).r;
+    let down = textureSampleLevel(grain_texture, grain_sampler, (p + vec2<f32>(0.0, step)) / 330.0, 0.0).r;
+    return vec2<f32>(right - here, down - here);
+}
+
+// A band of light that goes across a thing from the left to the right, then waits. `along` is in
+// logical pixels, `wide` is the width of the band. 0 to 1.
+fn sweep(along: f32, length: f32, wide: f32, wait: f32, start: f32) -> f32 {
+    if skin.more.x > 0.5 {
+        return 0.0;
+    }
+    let t = fract(globals.time / wait + start) * wait / 0.85;
+    let at = mix(-wide * 2.0, length + wide * 2.0, t);
+    let d = (along - at) / wide;
+    return exp(-d * d) * step(t, 1.0);
+}
+
+// The lamp at the top left shines on waxed leather. The grain breaks the light.
+fn wax(place: vec2<f32>, size: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
+    let slope = relief(place) * skin.size.w;
+    // Light from the top left: a side that looks there is bright.
+    var out = color * clamp(1.0 + (slope.x + slope.y) * 0.75, 0.75, 1.35);
+    let wide = max(size, vec2<f32>(260.0, 120.0));
+    let to = (place - vec2<f32>(size.x * 0.24, -0.04 * size.y)) / wide;
+    let near = exp(-dot(to, to) * 3.2);
+    let grain = clamp(0.75 + (slope.x + slope.y) * 2.4, 0.2, 1.7);
+    out += LAMP * (color * 0.55 + 0.018) * near * grain;
+    return out;
+}
+
 fn leather(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> vec4<f32> {
     let d = rounded_box(p, half, radii);
     // The edge is round: light comes from above.
     let up = rounded_box(p - vec2<f32>(0.0, 1.0), half, radii) - d;
-    var color = material_color(p + half, skin.color.rgb, skin.size.w);
+    var color = wax(p + half, half * 2.0, material_color(p + half, skin.color.rgb, skin.size.w));
+    // A hot iron made the border darker. It has more colour than the middle.
+    let burnt = exp(min(d, 0.0) / 9.0);
+    color *= mix(vec3<f32>(1.0), vec3<f32>(0.80, 0.68, 0.60), burnt * 0.75);
     let edge = exp(min(d, 0.0) / 2.2);
     color *= 1.0 + edge * select(up * 0.85, up * 0.45, up > 0.0);
-    color += vec3<f32>(0.10, 0.08, 0.05) * exp(min(d, 0.0) * 1.3) * max(up, 0.0);
+    color += vec3<f32>(0.16, 0.115, 0.06) * exp(min(d, 0.0) * 1.1) * max(up, 0.0);
+    if skin.kind.z > 0u {
+        let place = p + half;
+        let band = sweep(place.x + place.y * 0.6, half.x * 2.0 + half.y, 26.0, 5.5, 0.0);
+        color += LAMP * (color * 1.1 + 0.05) * band;
+    }
     // A little more light at the top of a large piece.
     color *= mix(1.08, 0.90, clamp(p.y / (half.y * 2.0) + 0.5, 0.0, 1.0));
     var out = vec4<f32>(color, 1.0);
@@ -202,6 +248,9 @@ fn dome(p: vec2<f32>, half: vec2<f32>) -> vec4<f32> {
         let rim = smoothstep(0.10, 0.0, abs(length(q) - 0.74));
         color = mix(color, vec3<f32>(0.30, 0.15, 0.03), rim * 0.7);
     }
+    // The light of the lamp moves over the brass. A coin and a rivet have different times.
+    let band = sweep(q.x + q.y + 1.6, 3.2, 0.32, 4.7, half.x * 0.137);
+    color += vec3<f32>(1.0, 0.80, 0.42) * band * 0.55;
     return vec4<f32>(color, cover(d));
 }
 
@@ -241,6 +290,8 @@ fn star(p: vec2<f32>, half: vec2<f32>) -> vec4<f32> {
     var color = mix(vec3<f32>(0.26, 0.12, 0.016), vec3<f32>(0.80, 0.47, 0.10), smoothstep(0.1, 0.6, light));
     color = mix(color, vec3<f32>(1.0, 0.83, 0.44), smoothstep(0.55, 1.0, light));
     color = mix(vec3<f32>(0.10, 0.045, 0.008), color, 1.0 - cover(-(d + line)));
+    let band = sweep(q.x + q.y * 0.5 + r * 1.3, r * 2.6, r * 0.22, 6.1, 0.35);
+    color += vec3<f32>(1.0, 0.84, 0.50) * band * 0.8;
     return over(out, color, cover(d));
 }
 

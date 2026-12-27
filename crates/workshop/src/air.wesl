@@ -1,4 +1,5 @@
-// The air of the room: sun rays, dust and the glow of the lamps. It only adds light.
+// The air of the room: sun rays, dust, the glow of the lamps, and small things that live. Leaves and
+// butterflies cover what is behind them. All other things only add light.
 // `air.rs` gives the data.
 import bevy_pbr::render::{
     mesh_view_bindings::{view, globals},
@@ -30,6 +31,12 @@ const HIGH = vec3<f32>(260.0, 195.0, 310.0);
 const SUNLIGHT = vec3<f32>(1.0, 0.63, 0.3);
 const STEPS = 14;
 const PANES = 4.0;
+
+// The kinds of `Alive` in `air.rs`.
+const STEAM = 0.0;
+const LEAF = 1.0;
+const BUTTERFLY = 2.0;
+const GOLD = 3.0;
 
 struct Point {
     @location(0) position: vec3<f32>,
@@ -117,8 +124,99 @@ fn vertex(in: Point) -> Pixel {
         out.data = vec4<f32>(in.data.rgb * (1.0 + 0.1 * beat * step(in.data.w, 60.0)), in.data.w);
         out.world = facing(in.position + normalize(eye) * min(in.data.w * 0.5, 0.4 * length(eye)), in.corner, in.data.w, 0.0);
     }
+    @if(LIFE) {
+        let at = living(in);
+        out.data = vec4<f32>(in.data.xyz, at.w);
+        out.world = at.xyz;
+    }
     out.position = position_world_to_clip(out.world);
     return out;
+}
+
+// The place of a corner of a living thing. w is its light.
+fn living(in: Point) -> vec4<f32> {
+    let t = globals.time;
+    let kind = in.data.x;
+    let size = in.data.w;
+    let a = in.data.y * 6.28318;
+    let b = in.data.z * 6.28318;
+    let right = view.world_from_view[0].xyz;
+    let up = view.world_from_view[1].xyz;
+    if kind < STEAM + 0.5 {
+        // It stands, and it turns only to the side.
+        let side = normalize(vec3<f32>(right.x, 0.0, right.z));
+        return vec4<f32>(in.position + side * in.corner.x * size + vec3<f32>(0.0, (in.corner.y + 1.0) * size * 1.9, 0.0), 1.0);
+    }
+    if kind < LEAF + 0.5 {
+        let part = fract(in.data.y + t * (0.035 + 0.03 * in.data.z));
+        var at = in.position;
+        at.y = mix(205.0, -20.0, part);
+        at.x += 16.0 * sin(t * 0.7 + a) + 34.0 * part;
+        at.z += 9.0 * sin(t * 0.53 + b);
+        // It turns, and it shows its thin side from time to time.
+        let turn = t * (0.5 + in.data.z) + a;
+        let flat = in.corner * vec2<f32>(0.25 + 0.75 * abs(sin(t * 1.3 + b)), 1.0);
+        let q = vec2<f32>(flat.x * cos(turn) - flat.y * sin(turn), flat.x * sin(turn) + flat.y * cos(turn));
+        return vec4<f32>(at + (right * q.x + up * q.y) * size, 0.65 + 0.35 * sin(turn * 2.0));
+    }
+    if kind < BUTTERFLY + 0.5 {
+        let s = t * 0.42 + a;
+        let way = vec3<f32>(sin(s) + 0.5 * sin(s * 2.3 + 1.0), 0.55 * sin(s * 1.7) + 0.16 * sin(t * 5.3), 0.4 * cos(s * 1.3));
+        // The wings beat fast, then the butterfly glides.
+        let glide = smoothstep(0.35, 0.8, sin(t * 0.9 + a));
+        let wing = mix(0.25 + 0.75 * abs(sin(t * 8.5 + a)), 0.92, glide);
+        let lean = 0.5 * cos(s);
+        let flat = in.corner * vec2<f32>(wing, 1.0);
+        let q = vec2<f32>(flat.x * cos(lean) - flat.y * sin(lean), flat.x * sin(lean) + flat.y * cos(lean));
+        return vec4<f32>(in.position + way * vec3<f32>(34.0, 22.0, 12.0) + (right * q.x + up * q.y) * size, 0.7 + 0.5 * wing);
+    }
+    // Gold dust. It becomes bright and goes out again, each piece at its own time.
+    let way = vec3<f32>(sin(t * 0.17 + a) + 0.3 * sin(t * 0.61 + b), sin(t * 0.13 + b), sin(t * 0.19 + a * 2.0));
+    let at = in.position + way * 3.5;
+    let glint = pow(0.5 + 0.5 * sin(t * (0.6 + in.data.z) + a * 3.0), 3.0);
+    // A piece in front of the lens would be a large disc.
+    let near = smoothstep(7.0, 14.0, distance(at, view.world_position));
+    return vec4<f32>(facing(at, in.corner, size, 1.3), (0.10 + 0.90 * glint) * near);
+}
+
+@if(LIFE)
+fn living_color(in: Pixel) -> vec4<f32> {
+    let kind = in.data.x;
+    let q = in.corner;
+    if kind < STEAM + 0.5 {
+        let t = globals.time;
+        let h = q.y * 0.5 + 0.5;
+        // It leaves the spout as a thin line, then it opens and curls.
+        let x = q.x - 0.34 * h * sin(h * 6.0 - t * 1.5) - 0.12 * h * sin(h * 13.0 - t * 2.3 + 1.0);
+        let wide = 0.07 + 0.42 * h;
+        let body = exp(-x * x / (wide * wide));
+        let puffs = 0.62 + 0.38 * sin(h * 10.0 - t * 2.6 + 1.7 * sin(x * 4.0 + t * 0.8));
+        let ends = smoothstep(0.0, 0.10, h) * pow(1.0 - h, 1.4);
+        return vec4<f32>(vec3<f32>(0.95, 0.80, 0.62) * body * puffs * ends * 0.34, 0.0);
+    }
+    if kind < LEAF + 0.5 {
+        // Two arcs make a leaf with sharp ends.
+        let side = abs(q.x) - 0.52 * (1.0 - q.y * q.y);
+        let soft = fwidth(side) + 1e-4;
+        let inside = saturate(0.5 - side / soft);
+        let line = 1.0 - 0.3 * exp(-q.x * q.x * 160.0);
+        let gold = mix(vec3<f32>(2.6, 0.95, 0.16), vec3<f32>(3.2, 1.9, 0.35), in.data.z);
+        return vec4<f32>(gold * in.data.w * line, 1.0) * inside;
+    }
+    if kind < BUTTERFLY + 0.5 {
+        let p = vec2<f32>(abs(q.x), q.y);
+        let upper = length((p - vec2<f32>(0.50, 0.34)) / vec2<f32>(0.46, 0.50)) - 1.0;
+        let lower = length((p - vec2<f32>(0.36, -0.42)) / vec2<f32>(0.33, 0.40)) - 1.0;
+        let body = length(p / vec2<f32>(0.07, 0.55)) - 1.0;
+        let wings = min(upper, lower);
+        let d = min(wings, body);
+        let inside = saturate(0.5 - d / (fwidth(d) + 1e-4));
+        let dark = max(smoothstep(-0.28, -0.12, wings), 1.0 - smoothstep(-0.2, 0.0, body));
+        let paint = mix(vec3<f32>(3.0, 1.15, 0.12), vec3<f32>(0.75, 1.25, 2.3), in.data.z);
+        return vec4<f32>(mix(paint, vec3<f32>(0.05, 0.03, 0.02), dark) * in.data.w, 1.0) * inside;
+    }
+    let far = saturate(1.0 - length(q));
+    return vec4<f32>(vec3<f32>(1.0, 0.62, 0.22) * far * far * in.data.w * 1.5, 0.0);
 }
 
 // A square that looks at the camera, with a least size in pixels.
@@ -173,6 +271,12 @@ fn rays(world: vec3<f32>, frag_coord: vec2<f32>, number: u32) -> vec3<f32> {
 
 @fragment
 fn fragment(in: Pixel) -> @location(0) vec4<f32> {
+    @if(LIFE) {
+        var light = pbr_input_new();
+        light.frag_coord = in.position;
+        let living = living_color(in);
+        return main_pass_post_lighting_processing(light, vec4<f32>(living.rgb * air.sun.w, living.a));
+    }
     var color = in.data.rgb;
     @if(RAYS) {
         color = rays(in.world, in.position.xy, u32(in.data.w));

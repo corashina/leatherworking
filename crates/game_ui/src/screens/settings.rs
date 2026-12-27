@@ -54,8 +54,11 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let less = on_off(now.less_motion, SetTo::LessMotion);
             choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
             let simple = on_off(now.simple_room, SetTo::SimpleRoom);
-            let about = "The game is faster, but the room has no sun rays.";
+            let about = "The game is faster, but nothing in the room moves.";
             choices(p, v, "Simple room", about, &simple);
+            let glow = on_off(now.glow, SetTo::Glow);
+            let about = "Lamps, metal and the sun shine. Without it, the game is a little faster.";
+            choices(p, v, "Glow", about, &glow);
             setting(p, v, "Save file", "Keep a copy, or continue from a copy.", |p| {
                 p.spawn(row(8.0)).with_children(|p| {
                     let normal = ButtonLook::Normal;

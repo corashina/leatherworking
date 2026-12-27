@@ -20,6 +20,7 @@ use bevy::ecs::system::EntityCommands;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 
+use crate::enter::{Arrive, Way};
 use crate::guide::{Cutout, Cutouts, GuideView, LevelResult, Levels};
 use crate::nav::Do;
 use crate::screen::{Panel, Place, Screens};
@@ -272,7 +273,7 @@ fn panel(
         padding: UiRect::all(px(26)),
         ..column(14.0)
     };
-    p.spawn(dark_panel(node)).with_children(|p| {
+    p.spawn((dark_panel(node), Arrive::new(Way::Grow, 0.0))).with_children(|p| {
         p.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
@@ -317,7 +318,8 @@ fn page(
                 padding: UiRect::axes(px(38), px(26)),
                 ..column(theme.gap)
             };
-            p.spawn(dark_panel(node)).with_children(|p| {
+            let rise = Arrive::from_below(90.0, 0.0);
+            p.spawn((dark_panel(node), rise)).with_children(|p| {
                 p.spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
                     flex_shrink: 0.0,
@@ -332,6 +334,9 @@ fn page(
         },
     );
 }
+
+/// The time between two tabs that fall.
+const TAB_SECONDS: f32 = 0.035;
 
 /// The tabs that go to the other full screens. Each full screen shows them at the top edge.
 /// The parent must start at the top of the window.
@@ -357,14 +362,20 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
         ..default()
     };
     p.spawn((node, Pickable::IGNORE)).with_children(|p| {
+        // They fall one after the other, like straps from a bar.
+        let mut count = 0;
+        let mut fall = || {
+            count += 1;
+            Arrive::from_above(64.0, TAB_SECONDS * count as f32)
+        };
         for (name, place, exists) in places {
             if exists {
                 tab(p, theme, name, place == here || is_level && place == Place::Choose)
-                    .insert(Do::Go(place));
+                    .insert((Do::Go(place), fall()));
             }
         }
-        tab(p, theme, "Tool book", false).insert(Do::Open(Panel::ToolBook));
-        tab(p, theme, "Settings", false).insert(Do::Open(Panel::Settings));
+        tab(p, theme, "Tool book", false).insert((Do::Open(Panel::ToolBook), fall()));
+        tab(p, theme, "Settings", false).insert((Do::Open(Panel::Settings), fall()));
     });
 }
 

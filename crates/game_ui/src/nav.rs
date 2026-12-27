@@ -66,6 +66,7 @@ pub enum SetTo {
     EasyMouse(bool),
     LessMotion(bool),
     SimpleRoom(bool),
+    Glow(bool),
     FirstHelp(bool),
     Units(Units),
     /// Adds this letter to the initials.
@@ -308,6 +309,7 @@ pub(crate) fn on_activate(
                 SetTo::EasyMouse(on) => settings.easy_mouse = on,
                 SetTo::LessMotion(on) => settings.less_motion = on,
                 SetTo::SimpleRoom(on) => settings.simple_room = on,
+                SetTo::Glow(on) => settings.glow = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
                 SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),

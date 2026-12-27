@@ -4,6 +4,7 @@
 use super::*;
 use crate::UiAction;
 use crate::guide::{LevelGroup, LevelView, Star, Thing};
+use crate::lively::Calls;
 use crate::widgets::{picture, star};
 
 const TAG: f32 = 348.0;
@@ -48,7 +49,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 node.height = px(Path::new(v).low_panel() + line);
                 node.margin.top = auto();
             }
-            p.spawn(dark_panel(node)).with_children(|p| {
+            let rise = Arrive::from_below(120.0, 0.0);
+            p.spawn((dark_panel(node), rise)).with_children(|p| {
                 if v.stages.levels {
                     top_line(p, v);
                 }
@@ -341,6 +343,11 @@ fn patch(
     if selected || is_next && v.choice.item.is_none() {
         button.insert(crate::scroll::ShowFirst);
     }
+    if is_next && !locked {
+        button.insert(Calls);
+    }
+    // The patches of the first rows appear one after the other. The others are not visible yet.
+    button.insert(Arrive::new(Way::Pop, 0.10 + 0.035 * (level.number.min(12) as f32)));
     let below = Node {
         position_type: PositionType::Absolute,
         left: px(at.x + (PATCH - path.cell) * 0.5),
@@ -390,9 +397,11 @@ fn tag(p: &mut ChildSpawnerCommands, v: &Views) {
         },
         BackgroundColor(theme.palette.cream),
         ZIndex(1),
+        Arrive::from_right(TAG + EDGE, 0.05),
     ));
+    let swing = Arrive::from_right(TAG + EDGE, 0.05);
     let Some(item) = v.choice.item.as_deref().and_then(|id| v.catalog.item(id)) else {
-        p.spawn((node, Skin::Tag)).with_children(|p| {
+        p.spawn((node, Skin::Tag, swing)).with_children(|p| {
             p.spawn(theme.text(TextStyle::Title, "Select a level"));
             p.spawn(theme.text(TextStyle::Body, "Each patch is one item to make."));
             p.spawn(Node { flex_grow: 1.0, ..default() });
@@ -402,7 +411,7 @@ fn tag(p: &mut ChildSpawnerCommands, v: &Views) {
     };
     let groups = groups(v);
     let level = groups.iter().flat_map(|g| &g.levels).find(|level| level.id == item.id);
-    p.spawn((node, Skin::Tag)).with_children(|p| {
+    p.spawn((node, Skin::Tag, swing)).with_children(|p| {
         // Large text needs more height than the tag has, so all but the button scrolls.
         scroll_column(p, theme, &format!("tag {}", item.id), 10.0, |p| {
             about(p, v, item, level);
@@ -501,7 +510,7 @@ fn open(p: &mut ChildSpawnerCommands, v: &Views) {
         let mut open = button(p, theme, ButtonLook::Main, label);
         open.entry::<Node>().and_modify(|mut node| node.min_height = px(56));
         match item {
-            Some(item) => open.insert(Do::PickLevel(item.id.clone())),
+            Some(item) => open.insert((Do::PickLevel(item.id.clone()), Calls)),
             None => open.insert(bevy::ui::InteractionDisabled),
         };
     });

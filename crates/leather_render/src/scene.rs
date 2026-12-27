@@ -98,7 +98,7 @@ fn spawn_light(mut commands: Commands) {
         WindowLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.93, 0.82),
-            illuminance: 4_600.0,
+            illuminance: 4_200.0,
             shadow_maps_enabled: true,
             shadow_depth_bias: 0.01,
             shadow_normal_bias: 0.8,
@@ -112,7 +112,7 @@ fn spawn_light(mut commands: Commands) {
         LampLight,
         SpotLight {
             color: Color::srgb(1.0, 0.74, 0.47),
-            intensity: 5_500_000.0,
+            intensity: 8_000_000.0,
             range: 90.0,
             radius: 1.5,
             shadow_maps_enabled: true,

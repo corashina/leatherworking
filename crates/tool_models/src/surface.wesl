@@ -55,6 +55,52 @@ fn baked_wood(p: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, pixel: f32
     return BakedWood(wood_finish(wood, pore, mark), normal);
 }
 
+// The green cutting mat that lies on the bench. Leather is brown like the wood, and the mat makes it
+// easy to see. It is only a colour, so all heights on the bench stay the same.
+const MAT_HALF = vec2<f32>(36.0, 23.0);
+const MAT_ROUND = 1.6;
+const MAT_GREEN = vec3<f32>(0.0105, 0.040, 0.0265);
+const MAT_LINE = vec3<f32>(0.36, 0.31, 0.16);
+
+// 1 on the lines of a grid with this distance.
+@if(BAKED_WOOD)
+fn grid(p: vec2<f32>, space: f32, wide: f32, pixel: f32) -> f32 {
+    let away = abs(fract(p / space + 0.5) - 0.5) * space;
+    let half = max(wide, pixel) * 0.5;
+    let line = 1.0 - smoothstep(half, half + pixel, min(away.x, away.y));
+    return line * min(wide / max(pixel, 0.0001), 1.0);
+}
+
+@if(BAKED_WOOD)
+fn on_mat(wood: BakedWood, p: vec3<f32>, pixel: f32) -> BakedWood {
+    let q = abs(p.xz) - MAT_HALF + MAT_ROUND;
+    let edge = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - MAT_ROUND;
+    if edge > 1.2 {
+        return wood;
+    }
+    var out = wood;
+    if edge > pixel {
+        // The mat makes a small shadow on the wood.
+        out.look.dark *= 1.0 - 0.55 * exp(-edge * 4.0);
+        out.look.color *= 1.0 - 0.35 * exp(-edge * 4.0);
+        return out;
+    }
+    // Small spots.
+    let spots = textureSampleLevel(fine_wood, wood_sampler, p.zx / vec2(9.0, 7.0), 0.0).w - 0.5;
+    var color = MAT_GREEN * (1.0 + 0.16 * spots);
+    let inner = edge + 1.5;
+    let lines = max(0.085 * grid(p.xz, 1.0, 0.028, pixel), 0.19 * grid(p.xz, 5.0, 0.05, pixel)) * step(inner, 0.0);
+    let frame = 0.6 * (1.0 - smoothstep(0.045, 0.045 + pixel, abs(inner)));
+    color = mix(color, MAT_LINE, max(lines, frame) * (1.0 + spots * 0.6));
+    out.look = Look(color, 0.56 + 0.12 * spots, 0.0, 0.0, 1.0);
+    // The border is round.
+    let side = sign(p.xz) * select(vec2(0.0, 1.0), vec2(1.0, 0.0), q.x > q.y);
+    let lean = smoothstep(-0.16, 0.0, edge);
+    // The mat also covers the narrow gaps between the boards.
+    out.normal = normalize(vec3(side.x * lean * 0.7, 1.0, side.y * lean * 0.7));
+    return out;
+}
+
 @if(!BAKED_WOOD)
 fn bumpy_normal(p: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, pixel: f32, mark: vec4<f32>) -> vec3<f32> {
     let step = max(pixel * 0.6, 0.0004);
@@ -101,7 +147,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let t = grain_direction(p, n);
     let b = cross(n, t);
 @if(BAKED_WOOD)
-    let wood = baked_wood(p, n, t, b, pixel, mark);
+    let wood = on_mat(baked_wood(p, n, t, b, pixel, mark), p, pixel);
 @if(BAKED_WOOD)
     let bent = wood.normal;
 @if(BAKED_WOOD)

@@ -254,12 +254,18 @@ pub(crate) fn tour_view(seconds: f32) -> Transform {
     Transform::from_translation(eye).looking_at(to, Vec3::Y)
 }
 
+/// The camera moves this far when the mouse goes from the middle to the border of the window. Near
+/// things move more than far things, so the room looks deep.
+const PARALLAX: Vec2 = Vec2::new(11.0, 5.0);
+
 pub(crate) fn tour(
     tour: Res<RoomTour>,
     time: Res<Time>,
+    windows: Query<&Window>,
     screens: Res<Screens>,
     settings: Option<Res<Settings>>,
     mut camera: Single<&mut Transform, With<BenchCamera>>,
+    mut mouse: Local<Vec2>,
 ) {
     let has_view = matches!(
         screens.place(),
@@ -272,8 +278,26 @@ pub(crate) fn tour(
     );
     if tour.0 && !has_view {
         let still = settings.is_some_and(|s| s.less_motion);
-        camera.set_if_neq(tour_view(if still { 0.0 } else { time.elapsed_secs() }));
+        if still {
+            camera.set_if_neq(tour_view(0.0));
+            return;
+        }
+        let wanted = windows.iter().find_map(|window| {
+            let at = window.cursor_position()? / window.size() * 2.0 - 1.0;
+            Some(at.clamp(Vec2::NEG_ONE, Vec2::ONE))
+        });
+        let share = 1.0 - (-3.0 * time.delta_secs()).exp();
+        *mouse = mouse.lerp(wanted.unwrap_or_default(), share);
+        camera.set_if_neq(shifted(tour_view(time.elapsed_secs()), *mouse));
     }
+}
+
+/// The view when the mouse is at this place. It looks at the same thing in the room.
+fn shifted(view: Transform, mouse: Vec2) -> Transform {
+    const FAR: f32 = 300.0;
+    let at = view.translation + view.forward() * FAR;
+    let eye = view.translation + Vec3::new(mouse.x * PARALLAX.x, -mouse.y * PARALLAX.y, 0.0);
+    Transform::from_translation(eye).looking_at(at, Vec3::Y)
 }
 
 /// The view that the camera has now, so the picture does not jump.
@@ -318,8 +342,10 @@ mod tests {
         // `SEES` in `tools/room3d/unwrap.py`, in cm.
         let (low, high) = (Vec3::new(-170.0, 3.0, -115.0), Vec3::new(170.0, 125.0, 175.0));
         for i in 0..500 {
-            let at = tour_view(i as f32).translation;
-            assert_eq!(at, at.clamp(low, high));
+            for mouse in [Vec2::NEG_ONE, Vec2::ZERO, Vec2::ONE] {
+                let at = shifted(tour_view(i as f32), mouse).translation;
+                assert_eq!(at, at.clamp(low, high));
+            }
         }
     }
 
