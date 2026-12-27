@@ -242,7 +242,6 @@ fn start_by_itself(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "the example stops for many reasons")]
 fn play(
     time: Res<Time>,
     screens: Res<Screens>,

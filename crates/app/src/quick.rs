@@ -218,6 +218,7 @@ fn wait_s(work: &ItemWork) -> Option<f32> {
 }
 
 /// Goes to the next step when the player does nothing for a short time.
+#[expect(clippy::too_many_arguments, reason = "many things stop the step from going on")]
 fn go_on(
     time: Res<Time>,
     settings: Res<Settings>,
