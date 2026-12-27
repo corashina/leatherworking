@@ -20,6 +20,7 @@ bench = { path = "crates/bench" }
 game_audio = { path = "crates/game_audio" }
 tool_models = { path = "crates/tool_models" }
 character = { path = "crates/character" }
+effects = { path = "crates/effects" }
 shop = { path = "crates/shop" }
 game_ui = { path = "crates/game_ui" }
 workshop = { path = "crates/workshop" }

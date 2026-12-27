@@ -80,6 +80,7 @@ impl Plugin for GamePlugin {
             .add_plugins((
                 bench::BenchPlugin,
                 leather_render::LeatherRenderPlugin,
+                effects::EffectsPlugin,
                 game_audio::GameAudioPlugin,
                 game_ui::GameUiPlugin,
                 // This needs `GameUiPlugin`.

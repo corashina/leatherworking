@@ -170,6 +170,31 @@ impl Impact {
     }
 }
 
+/// The systems that send an `Impact` for the work of the player. They run after `BenchSet::Record`
+/// and before `BenchSet::Draw`. `game_audio` runs after them, so the sound comes in the same frame.
+#[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct ImpactSet;
+
+/// How the tool in the hand moves more than `ToolPose`, only in the picture. `effects` writes it,
+/// `leather_render` uses it. The record of the work does not know it.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct ToolKick {
+    /// More height above the leather.
+    pub lift_mm: f32,
+    /// The top of the tool leans back.
+    pub lean_rad: f32,
+    /// 1 is the usual length. A shorter tool is a little wider.
+    pub length: f32,
+    /// The tool stays here for the time of a stop.
+    pub stop: Option<ToolPose>,
+}
+
+impl Default for ToolKick {
+    fn default() -> Self {
+        Self { lift_mm: 0.0, lean_rad: 0.0, length: 1.0, stop: None }
+    }
+}
+
 /// The order of work in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum BenchSet {
@@ -189,8 +214,12 @@ impl Plugin for ContractPlugin {
             .init_resource::<RoomThings>()
             .init_resource::<SceneReady>()
             .init_resource::<Preparing>()
+            .init_resource::<ToolKick>()
             .add_message::<Impact>()
-            .configure_sets(Update, (BenchSet::Input, BenchSet::Record, BenchSet::Draw).chain());
+            .configure_sets(
+                Update,
+                (BenchSet::Input, BenchSet::Record, ImpactSet, BenchSet::Draw).chain(),
+            );
     }
 }
 
