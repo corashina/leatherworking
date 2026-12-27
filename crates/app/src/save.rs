@@ -28,7 +28,7 @@ use character::{Look, PlayerLook};
 use craft::ItemWork;
 use craft::ecs::Bench;
 use game_ui::view::{Choice, Notice, Stages};
-use game_ui::{Place, Screens, Settings};
+use game_ui::{Place, Screens, Settings, UiAction};
 use serde::{Deserialize, Serialize};
 use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
 use shop::{Grade, Mode, SaveGame, work_part};
@@ -41,6 +41,9 @@ use crate::rush;
 use crate::trade::Trade;
 use crate::views::{ITEMS, LEATHERS};
 
+/// The first item of a new player. Its leather is free.
+const FIRST_ITEM: &str = "key_fob";
+const FIRST_LEATHER: &str = "veg_tan";
 const OPEN: &str = "bench";
 const MODE: &str = "mode";
 const FREE: &str = "free";
@@ -290,6 +293,8 @@ fn load(
     mut finds: ResMut<Finds>,
     mut choice: ResMut<Choice>,
     mut trade: Trade,
+    stages: Res<Stages>,
+    mut actions: MessageWriter<UiAction>,
 ) {
     let mut loaded = false;
     for output in outputs.read() {
@@ -350,7 +355,13 @@ fn load(
             close_work(save);
             trade.close(save);
             commands.remove_resource::<Bench>();
-            screens.go(Place::Choose);
+            // A new player starts to cut at once, and sees the levels after the first item.
+            let is_new = stages.quick && progress.is_new_player() && save.shop().made().is_empty();
+            if is_new {
+                let (item, leather) = (FIRST_ITEM.into(), FIRST_LEATHER.into());
+                actions.write(UiAction::Start { item, leather });
+            }
+            screens.go(if is_new { Place::Bench } else { Place::Choose });
         }
     }
 }

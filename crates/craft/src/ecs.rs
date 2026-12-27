@@ -51,6 +51,13 @@ impl Picked {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrongTool;
 
+/// The game does the rest of a step quickly, at the quality of the player. `app` writes it. The
+/// gestures go through `CraftInput` as always, many in each frame.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QuickFinish {
+    pub on: bool,
+}
+
 /// Rush mode: a press is a full hit immediately, and a thread that is long enough is a stitch. The
 /// keys for the next step and for a full row do nothing. `app` writes it, `bench` reads it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,13 +88,14 @@ impl LiveScore {
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Gained(pub Gain);
 
-/// Adds the messages, `HeldTool`, `Picked`, `Quick` and `LiveScore`.
+/// Adds the messages, `HeldTool`, `Picked`, `Quick`, `LiveScore` and `QuickFinish`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HeldTool>()
             .init_resource::<Picked>()
+            .init_resource::<QuickFinish>()
             .init_resource::<Quick>()
             .init_resource::<LiveScore>()
             .add_message::<Gained>()

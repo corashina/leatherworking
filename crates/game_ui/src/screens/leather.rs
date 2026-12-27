@@ -529,7 +529,16 @@ fn start(
                     practice.insert(bevy::ui::InteractionDisabled);
                 }
             }
+            // The cheapest sheet that is large enough, without the plan.
+            let fast = to_buy.filter(|buy| v.stages.quick && buy.can_pay);
+            let fast = fast.zip(v.choice.item.clone().zip(v.choice.leather.clone()));
+            if fast.as_ref().is_some_and(|(buy, _)| buy.needs_leather) {
+                let mut plan = button(p, theme, ButtonLook::Normal, "Plan leather");
+                plan.insert(Do::Go(Place::Plan));
+                plan.entry::<Node>().and_modify(|mut node| node.flex_grow = 1.0);
+            }
             let label = match to_buy {
+                Some(buy) if fast.is_some() => format!("Buy for {} and make it", buy.price),
                 Some(buy) if buy.needs_leather => "Plan leather".into(),
                 Some(buy) => format!("Buy for {} coins", buy.price),
                 None if continues => "Continue work".into(),
@@ -537,6 +546,10 @@ fn start(
             };
             let mut start = button(p, theme, ButtonLook::Main, &label);
             start.insert(Calls).insert(match to_buy {
+                Some(buy) if let Some((_, (item, leather))) = fast => {
+                    let offers = buy.offers.clone();
+                    Do::Send(UiAction::BuyAndStart { item, leather, offers })
+                }
                 Some(buy) if buy.needs_leather => Do::Go(Place::Plan),
                 Some(buy) => Do::Send(UiAction::BuyAll(buy.offers.clone())),
                 None => Do::Start,
