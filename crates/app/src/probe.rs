@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use bevy::time::Real;
 use craft::ItemWork;
-use craft::ecs::Bench;
+use craft::ecs::{Bench, LiveScore};
 use game_ui::view::ShopView;
 use game_ui::{Place, Screens};
 use leather_core::ecs::SceneReady;
@@ -18,7 +18,7 @@ pub struct ProbePlugin;
 
 impl Plugin for ProbePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Last, (show_frame, show_work, show_order));
+        app.add_systems(Last, (show_frame, show_work, show_order, show_points));
     }
 }
 
@@ -48,6 +48,19 @@ fn show_work(bench: Option<Res<Bench>>, scores: Res<Scores>, mut was_open: Local
         set_body_attributes(&work_attributes(bench.as_ref().map(|b| &b.0), &scores));
     }
     *was_open = Some(open);
+}
+
+/// `data-points` and `data-combo` are the live score. `data-grades` has the number of beats of each
+/// grade, from off to perfect.
+fn show_points(live: Res<LiveScore>) {
+    if live.is_changed() {
+        let run = &live.run;
+        set_body_attributes(&[
+            ("data-points", run.points.to_string()),
+            ("data-combo", run.combo.to_string()),
+            ("data-grades", run.grades.map(|count| count.to_string()).join(",")),
+        ]);
+    }
 }
 
 /// `data-order` is the selected order as JSON. It is empty without an order.

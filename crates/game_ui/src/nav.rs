@@ -67,6 +67,7 @@ pub enum SetTo {
     LessMotion(bool),
     SimpleRoom(bool),
     Glow(bool),
+    FewerFlashes(bool),
     FirstHelp(bool),
     Units(Units),
     /// Adds this letter to the initials.
@@ -310,6 +311,7 @@ pub(crate) fn on_activate(
                 SetTo::LessMotion(on) => settings.less_motion = on,
                 SetTo::SimpleRoom(on) => settings.simple_room = on,
                 SetTo::Glow(on) => settings.glow = on,
+                SetTo::FewerFlashes(on) => settings.fewer_flashes = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
                 SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),
