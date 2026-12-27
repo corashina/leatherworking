@@ -120,7 +120,13 @@ impl Desk {
     fn play(&self, buffer: &AudioBuffer, play: &PlaySound) -> Result<(), JsValue> {
         let source = self.source(buffer)?;
         source.playback_rate().set_value(play.speed);
-        source.connect_with_audio_node(&self.sounds)?;
+        if play.volume == 1.0 {
+            source.connect_with_audio_node(&self.sounds)?;
+        } else {
+            let gain = self.context.create_gain()?;
+            gain.gain().set_value(play.volume);
+            source.connect_with_audio_node(&gain)?.connect_with_audio_node(&self.sounds)?;
+        }
         source.start_with_when(self.context.current_time() + f64::from(play.delay_s))
     }
 

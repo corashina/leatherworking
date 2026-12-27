@@ -103,3 +103,24 @@ fn volumes_are_safe() {
     assert_eq!(gains(7.0, -1.0), (1.0, 0.0));
     assert_eq!(gains(f32::NAN, f32::INFINITY), (0.0, 0.0));
 }
+
+#[test]
+fn a_strong_impact_has_a_deep_layer_and_a_note_has_a_string() {
+    use leather_core::ecs::{Burst, Impact, Tier};
+    let sounds = |impacts: &[Impact]| {
+        let mut app = Radio::new().app;
+        for impact in impacts {
+            app.world_mut().write_message(*impact);
+        }
+        app.update();
+        let mut cursor = MessageCursor::<PlaySound>::default();
+        let messages = app.world().resource::<Messages<PlaySound>>();
+        cursor.read(messages).map(|play| play.sound).collect::<Vec<_>>()
+    };
+    let new = Impact::new;
+    assert!(sounds(&[new(Tier::Small)]).is_empty(), "the tool has its own sound");
+    // Many in one frame are one sound.
+    assert_eq!(sounds(&[new(Tier::Medium); 5]), [Sound::Thump]);
+    assert_eq!(sounds(&[new(Tier::Large).burst(Burst::Gold)]), [Sound::Thump, Sound::Shine]);
+    assert_eq!(sounds(&[new(Tier::Small).note(3)]), [Sound::Pluck]);
+}
