@@ -8,6 +8,7 @@ mod orders;
 mod plan;
 mod progress;
 mod rush;
+mod score;
 mod trade;
 mod wear;
 

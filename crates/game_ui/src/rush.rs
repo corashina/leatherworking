@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::action::UiAction;
+use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::MouseGoesThrough;
 use crate::nav::SceneChange;
@@ -37,7 +38,6 @@ pub struct RushView {
     pub verb: String,
     /// How to do it.
     pub hint: String,
-    pub points: u32,
     pub level: u32,
     pub pieces: u32,
     /// The complete pieces of this level, and all of them.
@@ -74,6 +74,8 @@ pub struct RushResult {
     pub stars: u8,
     pub pieces: u32,
     pub perfect: u32,
+    /// The longest combo of the round.
+    pub best_combo: u32,
     pub level: u32,
     pub seconds: f32,
     /// The best points before this round. `None`: this was the first round.
@@ -87,11 +89,16 @@ impl RushResult {
     }
 }
 
-/// The clock. It changes in each frame.
+/// The clock and the points of the round. It changes in each frame.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct RushClock {
     pub left_s: f32,
+    pub points: u32,
 }
+
+/// The points of the round.
+#[derive(Component)]
+pub(crate) struct PointsFigure;
 
 /// The seconds in figures.
 #[derive(Component)]
@@ -123,19 +130,6 @@ impl OpenFor {
     }
 }
 
-/// `12500` is `12,500`.
-pub fn grouped(number: u32) -> String {
-    let digits = number.to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
 /// The seconds that the clock shows. It shows 0 only at the end.
 pub(crate) fn full_seconds(left_s: f32) -> u32 {
     left_s.max(0.0).ceil() as u32
@@ -156,6 +150,7 @@ pub(crate) fn move_clock(
     clock: Res<RushClock>,
     theme: Res<Theme>,
     mut figures: Query<(Entity, &mut Text, &mut TextColor), With<ClockFigure>>,
+    mut points: Query<&mut Text, (With<PointsFigure>, Without<ClockFigure>)>,
     mut rows: Query<&mut Skin, With<ClockRow>>,
 ) {
     let seconds = full_seconds(clock.left_s);
@@ -169,6 +164,12 @@ pub(crate) fn move_clock(
             }
         }
         color.set_if_neq(TextColor(theme.clock_color(is_last)));
+    }
+    for mut text in &mut points {
+        let new = with_spaces(clock.points);
+        if text.0 != new {
+            text.0 = new;
+        }
     }
     for mut row in &mut rows {
         row.set_if_neq(clock_row(clock.left_s));
@@ -241,7 +242,7 @@ pub(crate) fn show_words(
                 let gold = TextColor(theme.palette.gold);
                 p.spawn((text, font, gold, Enter::new(Way::Pop, 0.0)));
                 let fast = if gain.is_fast { "Fast  " } else { "" };
-                let line = format!("{fast}+{}", grouped(gain.points));
+                let line = format!("{fast}+{}", with_spaces(gain.points));
                 p.spawn(theme.light_text(TextStyle::Heading, line));
                 if gain.seconds >= 0.05 {
                     let line = format!("+{:.1} seconds", gain.seconds);
@@ -308,12 +309,6 @@ pub(crate) fn start_with_keys(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn large_numbers_have_groups() {
-        let shown = [0, 999, 1_000, 12_500, 1_234_567].map(grouped);
-        assert_eq!(shown, ["0", "999", "1,000", "12,500", "1,234,567"]);
-    }
 
     #[test]
     fn the_clock_shows_0_only_at_the_end() {

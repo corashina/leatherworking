@@ -17,6 +17,7 @@ use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
 use crate::rush::Rush;
 use crate::save::{self, Made};
+use crate::score::Score;
 use crate::tool_help;
 use crate::trade::{self, CannotStart, Trade};
 
@@ -357,6 +358,7 @@ fn record(
     mut results: ResMut<Results>,
     rush: Res<Rush>,
     mut game: Game,
+    mut score: Score,
 ) {
     if inputs.is_empty() {
         return;
@@ -379,6 +381,9 @@ fn record(
         // In rush mode, all players have the same tools.
         let result =
             if rush.is_on() { work.apply(gesture.clone()) } else { game.apply(work, gesture) };
+        if let Ok(change) = result {
+            score.follow(work, gesture, change);
+        }
         finished |= result == Ok(Change::ItemDone);
         outputs.write(CraftOutput(result));
     }

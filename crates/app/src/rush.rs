@@ -6,14 +6,14 @@
 //! The normal levels have no clock.
 
 use bevy::prelude::*;
-use craft::ecs::{Bench, Picked, Quick};
-use craft::rush::{PIECES_IN_LEVEL, Piece, Round, STARS, par_s, stars};
-use craft::{Gesture, ItemWork};
+use craft::ecs::{Bench, Gained, LiveScore, Picked, Quick};
+use craft::rush::{PIECES_IN_LEVEL, Piece, Round, STARS, par_s, stars, word};
+use craft::{Gain, Gesture, ItemWork};
 use game_audio::{PlaySound, Sound};
 use game_ui::guide::{GuideView, NextPlace};
 use game_ui::rush::{RushBest, RushClock, RushGain, RushResult, RushView};
 use game_ui::{Cover, Place, Screens, UiAction};
-use leather_core::ecs::{BenchSet, Burst, HIGHEST_NOTE, Impact, Tier};
+use leather_core::ecs::{BenchSet, Burst, Impact, Tier};
 use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
 use shop::ecs::Save;
@@ -28,8 +28,6 @@ const LOOK_S: f32 = 0.3;
 const TIME_UP_S: f32 = 1.1;
 /// The game knocks in each of the last seconds.
 const KNOCKS: f32 = 5.0;
-/// Without a combo.
-const MULTIPLIER: f32 = 1.0;
 
 pub struct RushPlugin;
 
@@ -46,7 +44,7 @@ impl Plugin for RushPlugin {
                         .chain()
                         .after(FlowSet::Act)
                         .before(BenchSet::Input),
-                    (complete, show)
+                    (count_beats, complete, show)
                         .chain()
                         .after(BenchSet::Record)
                         .before(FlowSet::Leave)
@@ -137,6 +135,7 @@ fn start(
     mut actions: MessageReader<UiAction>,
     time: Res<Time<Real>>,
     mut rush: ResMut<Rush>,
+    mut live: ResMut<LiveScore>,
     mut screens: ResMut<Screens>,
 ) {
     if !actions.read().any(|action| *action == UiAction::StartRush) {
@@ -159,6 +158,9 @@ fn start(
     rush.say("Ready?");
     match rush.next_piece() {
         Some(work) => {
+            live.chain = true;
+            live.reset();
+            live.run.go_on(&work);
             commands.insert_resource(Bench(work));
             // This also closes the menu of the round before.
             screens.go(Place::Bench);
@@ -177,6 +179,7 @@ fn stop(
     bench: Option<Res<Bench>>,
     mut view: ResMut<GuideView>,
     mut next: ResMut<NextPlace>,
+    mut live: ResMut<LiveScore>,
     mut was_on: Local<bool>,
 ) {
     let item = bench.as_ref().map(|bench| bench.0.item());
@@ -185,6 +188,8 @@ fn stop(
         rush.phase = Phase::Off;
     }
     if *was_on && !rush.is_on() {
+        live.chain = false;
+        live.reset();
         view.set_if_neq(GuideView::default());
         next.set_if_neq(NextPlace::default());
     }
@@ -209,7 +214,7 @@ fn run(
     (cover, library): (Res<Cover>, Res<ToolLibrary>),
     mut rush: ResMut<Rush>,
     mut screens: ResMut<Screens>,
-    bench: Option<ResMut<Bench>>,
+    (bench, mut live): (Option<ResMut<Bench>>, ResMut<LiveScore>),
     mut clock: ResMut<RushClock>,
     mut best: ResMut<Best>,
     mut last: ResMut<LastResult>,
@@ -240,6 +245,8 @@ fn run(
                 rush.phase = Phase::Go;
                 let work = rush.next_piece();
                 if let (Some(mut bench), Some(work)) = (bench, work) {
+                    // The combo goes on.
+                    live.run.go_on(&work);
                     bench.0 = work;
                 }
             }
@@ -255,12 +262,7 @@ fn run(
             if ends {
                 rush.phase = Phase::TimeUp(TIME_UP_S);
                 rush.say("Time!");
-                sounds.write(PlaySound {
-                    sound: Sound::BigPunchHit,
-                    file: 0,
-                    speed: 0.7,
-                    delay_s: 0.0,
-                });
+                sounds.write(sound(Sound::BigPunchHit, 0.7, 0.0));
             }
         }
         Phase::TimeUp(left) => {
@@ -270,23 +272,22 @@ fn run(
                 let Some(round) = rush.round.take() else { return };
                 last.0 = Some(best.add(&round));
                 save::store_rush(&mut save.0, &best);
-                sounds.write(PlaySound {
-                    sound: Sound::ItemDone,
-                    file: 0,
-                    speed: 1.0,
-                    delay_s: 0.2,
-                });
+                sounds.write(sound(Sound::ItemDone, 1.0, 0.2));
                 screens.go(Place::Rush);
             }
         }
     }
     if let Some(round) = &rush.round {
-        clock.set_if_neq(RushClock { left_s: round.left_s });
+        clock.set_if_neq(RushClock { left_s: round.left_s, points: round.points });
     }
 }
 
 fn knock(speed: f32) -> PlaySound {
-    PlaySound { sound: Sound::HammerTap, file: 0, speed, delay_s: 0.0 }
+    sound(Sound::HammerTap, speed, 0.0)
+}
+
+fn sound(sound: Sound, speed: f32, delay_s: f32) -> PlaySound {
+    PlaySound { sound, file: 0, speed, delay_s, volume: 1.0 }
 }
 
 impl Best {
@@ -296,6 +297,7 @@ impl Best {
             stars: stars(round.points),
             pieces: round.pieces,
             perfect: round.perfect,
+            best_combo: round.best_combo,
             level: round.level(),
             seconds: round.played_s,
             best_before: (self.rounds > 0).then_some(self.points),
@@ -326,9 +328,21 @@ fn give_tool(
     view.set_if_neq(GuideView { fingers: works, ..default() });
 }
 
+/// Each exact hit, pull or part of a line gives points immediately.
+fn count_beats(mut gained: MessageReader<Gained>, mut rush: ResMut<Rush>) {
+    // The points are in `RushClock`, so the screens do not change here.
+    let round = &mut rush.bypass_change_detection().round;
+    for Gained(gain) in gained.read() {
+        if let (Some(round), Gain::Beat(beat)) = (round.as_mut(), gain) {
+            round.beat(beat);
+        }
+    }
+}
+
 /// A complete piece gives points and time.
 fn complete(
     mut rush: ResMut<Rush>,
+    live: Res<LiveScore>,
     bench: Option<ResMut<Bench>>,
     mut impacts: MessageWriter<Impact>,
     mut sounds: MessageWriter<PlaySound>,
@@ -350,12 +364,12 @@ fn complete(
     let Some((_, quality)) = bench.0.step_scores().pop() else { return };
     let par_s = rush.par_s;
     let Some(round) = &mut rush.round else { return };
-    let gain = round.complete(quality, par_s, MULTIPLIER);
-    let note = (round.pieces % PIECES_IN_LEVEL + round.level()).min(HIGHEST_NOTE.into()) as u8;
+    let gain = round.complete(quality, par_s, live.multiplier());
+    let in_level = (round.pieces - 1) % PIECES_IN_LEVEL;
     rush.gain = (
         rush.gain.0 + 1,
         RushGain {
-            word: gain.grade.word().into(),
+            word: word(gain.grade).into(),
             points: gain.points,
             seconds: gain.seconds,
             is_fast: gain.is_fast,
@@ -365,11 +379,11 @@ fn complete(
         rush.say(format!("Level {level}"));
     }
     rush.phase = Phase::Look(LOOK_S);
-    // The bench sends its own impact for the piece. This one is for the points.
+    // The bench and the combo send their own impacts, with the notes. This one is for the piece.
     let tier = if gain.new_level.is_some() { Tier::Medium } else { Tier::Small };
-    impacts.write(Impact::new(tier).burst(Burst::Gold).note(note));
-    let speed = 1.0 + f32::from(note) * 0.05;
-    sounds.write(PlaySound { sound: Sound::SnapClose, file: 0, speed, delay_s: 0.0 });
+    impacts.write(Impact::new(tier).burst(Burst::Gold));
+    let speed = 1.0 + in_level as f32 * 0.1;
+    sounds.write(sound(Sound::SnapClose, speed, 0.0));
 }
 
 fn show(rush: Res<Rush>, best: Res<Best>, last: Res<LastResult>, mut view: ResMut<RushView>) {
@@ -382,7 +396,6 @@ fn show(rush: Res<Rush>, best: Res<Best>, last: Res<LastResult>, mut view: ResMu
         is_loaded: rush.is_loaded,
         verb: rush.verb.into(),
         hint: rush.hint.into(),
-        points: round.map_or(0, |round| round.points),
         level: round.map_or(1, Round::level),
         pieces,
         in_level,

@@ -18,6 +18,7 @@ mod plan;
 mod probe;
 mod rush;
 mod save;
+mod score;
 mod screen;
 mod shop_views;
 mod show_me;
@@ -99,7 +100,7 @@ impl Plugin for GamePlugin {
                 trade::TradePlugin,
                 shop_views::ShopViewsPlugin,
                 photos::PhotosPlugin,
-                guide::GuidePlugin,
+                (guide::GuidePlugin, score::ScorePlugin),
                 show_me::ShowMePlugin,
                 (levels::LevelsPlugin, plan::PlanPlugin, measure::MeasurePlugin, rush::RushPlugin),
                 model::ModelPlugin,

@@ -2,23 +2,24 @@
 //!
 //! - `Round` holds the clock, the level, the points and the sequence of the pieces.
 //! - Each complete piece gives points and more time. A higher level gives more points but less time.
+//! - The beats of the live score (`Run`) also give points. Its combo goes on from piece to piece.
 //! - The clock is the only end of a round. A bad piece gives few points, but the round goes on.
 //! - The rules know nothing about the screen. `app` moves the clock and puts the pieces on the bench.
 
 use leather_core::{path_length, signed_area};
 use leather_data::{ColorUse, catalog};
 
-use crate::{Gesture, ItemWork, Target};
+use crate::{Beat, Gesture, Grade, ItemWork, Target};
 
 /// The time at the start of a round.
-pub const START_S: f32 = 40.0;
+pub const START_S: f32 = 45.0;
 /// The clock never shows more than this.
 pub const MAX_S: f32 = 60.0;
 /// A level has this many pieces.
 pub const PIECES_IN_LEVEL: u32 = 4;
 pub const LAST_LEVEL: u32 = 9;
 /// The points for one, two and three stars.
-pub const STARS: [u32; 3] = [4_000, 20_000, 60_000];
+pub const STARS: [u32; 3] = [5_000, 40_000, 150_000];
 
 /// The extra time for a perfect piece in level 1, and its factor for each next level.
 const EXTRA_S: f32 = 5.5;
@@ -27,32 +28,13 @@ const EXTRA_FACTOR: f32 = 0.77;
 const FAST_FACTOR: f32 = 1.5;
 const LETTERS: [&str; 8] = ["YES", "WOW", "ACE", "TOP", "HEY", "FUN", "OK", "GO"];
 
-/// How good a piece is, for the player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Grade {
-    Done,
-    Good,
-    Great,
-    Perfect,
-}
-
-impl Grade {
-    pub fn of(quality: u8) -> Self {
-        match quality {
-            95.. => Self::Perfect,
-            85.. => Self::Great,
-            70.. => Self::Good,
-            _ => Self::Done,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Perfect => "Perfect!",
-            Self::Great => "Great!",
-            Self::Good => "Good",
-            Self::Done => "Done",
-        }
+/// The word for a complete piece. A bad piece is also complete, so it gets no bad word.
+pub fn word(grade: Grade) -> &'static str {
+    match grade {
+        Grade::Perfect => "Perfect!",
+        Grade::Great => "Great!",
+        Grade::Good => "Good",
+        Grade::Off => "Done",
     }
 }
 
@@ -104,6 +86,7 @@ pub struct Round {
     pub points: u32,
     pub pieces: u32,
     pub perfect: u32,
+    pub best_combo: u32,
     /// The time on the current piece.
     piece_s: f32,
     /// The pieces that still come before all pieces come again.
@@ -121,6 +104,7 @@ impl Round {
             points: 0,
             pieces: 0,
             perfect: 0,
+            best_combo: 0,
             piece_s: 0.0,
             bag: Vec::new(),
             last: None,
@@ -173,15 +157,21 @@ impl Round {
         Piece { item: &item.id, leather, letters, color: self.random(1 << 16) as u64 }
     }
 
+    /// Counts one beat of the live score.
+    pub fn beat(&mut self, beat: &Beat) {
+        self.points += beat.points;
+        self.best_combo = self.best_combo.max(beat.combo);
+    }
+
     /// Counts a complete piece. `par_s` is the time of a fast player, see `par_s`.
-    /// `multiplier` is 1.0 without a combo.
-    pub fn complete(&mut self, quality: u8, par_s: f32, multiplier: f32) -> Gain {
+    /// `multiplier` is 1 without a combo.
+    pub fn complete(&mut self, quality: u8, par_s: f32, multiplier: u32) -> Gain {
         let level = self.level();
         let is_fast = self.piece_s <= par_s;
-        let grade = Grade::of(quality);
+        let grade = Grade::of(quality.into());
         let more = 1.0 + 0.25 * (level - 1) as f32;
         let fast = if is_fast { FAST_FACTOR } else { 1.0 };
-        let points = (f32::from(quality) * more * fast * multiplier.max(1.0)).round() as u32 * 10;
+        let points = (f32::from(quality) * more * fast).round() as u32 * 10 * multiplier.max(1);
         let good = ((f32::from(quality) - 30.0) / 60.0).clamp(0.2, 1.0);
         let seconds = EXTRA_S * EXTRA_FACTOR.powi(level as i32 - 1) * good;
         let seconds = seconds.min(MAX_S - self.left_s).max(0.0);
@@ -242,21 +232,49 @@ pub fn par_s(work: &ItemWork) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
     use super::*;
-    use crate::robot::{Player, play_step};
+    use crate::Run;
+    use crate::robot::{Player, gestures, play_step};
 
-    /// Plays a full round. Each piece takes `seconds` times its par time and has this quality.
-    fn play(pars: &BTreeMap<&str, f32>, seed: u64, times_par: f32, quality: u8) -> Round {
+    /// A player of the test. Each piece takes `times_par` times its par time.
+    struct Kind {
+        name: &'static str,
+        times_par: f32,
+        error_mm: f32,
+        /// One piece of this many has an error that is four times larger.
+        slip_each: u32,
+    }
+
+    /// Plays a full round with the live score.
+    fn play(seed: u64, kind: &Kind) -> Round {
         let mut round = Round::new(seed);
-        while !round.is_over() {
-            let par = pars[round.next_piece().item];
-            if !round.tick(par * times_par) {
-                round.complete(quality, par, 1.0);
+        let mut run = Run::default();
+        loop {
+            let mut work = round.next_piece().start().unwrap();
+            run.go_on(&work);
+            let par = par_s(&work);
+            if round.tick(par * kind.times_par) {
+                return round;
             }
+            let slips = round.random(kind.slip_each as usize) == 0;
+            let error_mm = kind.error_mm * if slips { 4.0 } else { 1.0 };
+            let player = Player { error_mm, tension: 1.0 + error_mm * 0.3 };
+            while work.progress() < 1.0 {
+                for gesture in gestures(&work, &player) {
+                    let change = work.apply(gesture.clone()).unwrap();
+                    for gain in run.follow(&work, &gesture, change, true) {
+                        if let crate::Gain::Beat(beat) = gain {
+                            round.beat(&beat);
+                        }
+                    }
+                }
+            }
+            work.apply(Gesture::NextStep).unwrap();
+            let quality = work.step_scores().pop().unwrap().1;
+            round.complete(quality, par, run.multiplier());
         }
-        round
     }
 
     #[test]
@@ -328,7 +346,7 @@ mod tests {
             let mut round = Round::new(1);
             round.next_piece();
             round.tick(seconds);
-            round.complete(quality, 3.0, 1.0)
+            round.complete(quality, 3.0, 1)
         };
         let perfect = piece(100, 2.0);
         assert_eq!((perfect.points, perfect.grade), (1_500, Grade::Perfect));
@@ -340,9 +358,9 @@ mod tests {
     #[test]
     fn a_combo_multiplies_the_points_only() {
         let gain = |multiplier| Round::new(1).complete(80, 0.0, multiplier);
-        assert_eq!(gain(3.0).points, 3 * gain(1.0).points);
-        assert_eq!(gain(3.0).seconds, gain(1.0).seconds);
-        assert_eq!(gain(0.0).points, gain(1.0).points);
+        assert_eq!(gain(3).points, 3 * gain(1).points);
+        assert_eq!(gain(3).seconds, gain(1).seconds);
+        assert_eq!(gain(0).points, gain(1).points);
     }
 
     #[test]
@@ -351,7 +369,7 @@ mod tests {
         let mut gains = Vec::new();
         for _ in 0..PIECES_IN_LEVEL * (LAST_LEVEL + 2) {
             round.left_s = 10.0;
-            gains.push(round.complete(90, 0.0, 1.0));
+            gains.push(round.complete(90, 0.0, 1));
         }
         let levels: Vec<_> = gains.iter().filter_map(|gain| gain.new_level).collect();
         assert_eq!(levels, (2..=LAST_LEVEL).collect::<Vec<_>>());
@@ -365,7 +383,7 @@ mod tests {
     fn the_clock_has_a_limit() {
         let mut round = Round::new(1);
         for _ in 0..20 {
-            round.complete(100, 0.0, 1.0);
+            round.complete(100, 0.0, 1);
             assert!(round.left_s <= MAX_S);
         }
     }
@@ -373,27 +391,24 @@ mod tests {
     /// A round takes about one to two minutes, for a new player and for a fast player.
     #[test]
     fn a_round_is_short_and_a_better_player_gets_more() {
-        let pars = catalog().rush.iter().map(|rush| {
-            let (item, leather) = (rush.item.id.as_str(), &rush.item.leathers[0].leather);
-            (item, par_s(&ItemWork::start(item, leather, "WOW").unwrap()))
-        });
-        let pars = pars.collect();
-        println!("{pars:.1?}");
-        let mean = |times_par, quality| {
-            let rounds: Vec<_> =
-                (0..40).map(|seed| play(&pars, seed, times_par, quality)).collect();
-            let of = |f: fn(&Round) -> f32| rounds.iter().map(f).sum::<f32>() / 40.0;
-            let (time, points, pieces) =
-                (of(|r| r.played_s), of(|r| r.points as f32), of(|r| r.pieces as f32));
+        let mean = |name, times_par, error_mm, slip_each| {
+            let kind = Kind { name, times_par, error_mm, slip_each };
+            let rounds: Vec<_> = (0..20).map(|seed| play(seed, &kind)).collect();
+            let of = |f: fn(&Round) -> f32| rounds.iter().map(f).sum::<f32>() / 20.0;
+            let (time, points) = (of(|r| r.played_s), of(|r| r.points as f32));
             println!(
-                "{times_par} x par, quality {quality}: {time:.0} s, {pieces:.0} pieces, {points:.0} points"
+                "{}: {time:.0} s, {:.0} pieces, {:.0} perfect, combo {:.0}, {points:.0} points",
+                kind.name,
+                of(|r| r.pieces as f32),
+                of(|r| r.perfect as f32),
+                of(|r| r.best_combo as f32),
             );
             (time, points as u32)
         };
-        let new = mean(2.8, 70);
-        let usual = mean(1.6, 85);
-        let good = mean(1.1, 93);
-        let expert = mean(0.8, 98);
+        let new = mean("new", 2.8, 0.7, 2);
+        let usual = mean("usual", 1.6, 0.4, 3);
+        let good = mean("good", 1.1, 0.25, 5);
+        let expert = mean("expert", 0.8, 0.1, 20);
         for (time, _) in [new, usual, good, expert] {
             assert!((55.0..150.0).contains(&time), "{time}");
         }

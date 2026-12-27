@@ -79,6 +79,16 @@ fn main() {
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
         .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels, fill_plan))
+        .insert_resource(ScoreView {
+            on: true,
+            points: 12_450,
+            shows_points: true,
+            combo: 23,
+            best_combo: 23,
+            multiplier: 3,
+            from: 15,
+            next: Some(30),
+        })
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -646,6 +656,7 @@ fn capture(
     mut shop: ResMut<ShopPage>,
     mut notice: ResMut<Notice>,
     (mut rush, mut clock): (ResMut<RushView>, ResMut<RushClock>),
+    mut pops: MessageWriter<ScorePop>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -673,6 +684,20 @@ fn capture(
         // The next screen starts at once.
         capture.frame = (index as u32 + 1) * WAIT;
     }
+    // A word stays less than one second, so it comes just before the picture.
+    if wanted && part == WAIT - 8 {
+        let word = |x: f32, praise, points, new_multiplier| ScorePop {
+            at: capture.size.as_vec2() * Vec2::new(x, 0.62),
+            praise,
+            points,
+            new_multiplier,
+            ended: 0,
+            flows: false,
+        };
+        pops.write(word(0.38, Praise::Great, 180, None));
+        pops.write(word(0.52, Praise::Perfect, 300, None));
+        pops.write(word(0.66, Praise::Perfect, 400, Some(4)));
+    }
     if wanted && part == WAIT - 2 {
         commands
             .spawn(Screenshot::image(capture.target.clone()))
@@ -687,6 +712,7 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         stars: 2,
         pieces: 21,
         perfect: 9,
+        best_combo: 38,
         level: 6,
         seconds: 104.0,
         best_before: Some(23_600),
@@ -696,18 +722,17 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         on: matches!(name, "rush_bench" | "rush_last_seconds" | "rush_pause"),
         verb: "Punch!".into(),
         hint: "Click on each mark.".into(),
-        points: 12_480,
         level: 3,
         pieces: 10,
         in_level: (2, 4),
         word: (0, if is_last { String::new() } else { "Level 3".into() }),
         gain: (0, gain),
-        goals: [4_000, 20_000, 60_000],
+        goals: [5_000, 40_000, 150_000],
         best: (name != "rush").then_some(RushBest { points: 25_940, pieces: 21 }),
         result: (name == "rush_result").then_some(result),
         ..default()
     };
-    (view, RushClock { left_s: if is_last { 6.4 } else { 33.0 } })
+    (view, RushClock { left_s: if is_last { 6.4 } else { 33.0 }, points: 12_480 })
 }
 
 #[expect(clippy::too_many_arguments, reason = "it fills each resource once")]

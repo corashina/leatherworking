@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::time::TimeUpdateStrategy;
-use craft::ecs::{Picked, Quick};
+use craft::ecs::{LiveScore, Picked, Quick};
 use craft::rush::START_S;
 use game_ui::guide::{GuideView, NextPlace};
 use game_ui::rush::{RushClock, RushView};
@@ -26,6 +26,14 @@ fn view(app: &App) -> &RushView {
 
 fn left(app: &App) -> f32 {
     app.world().resource::<RushClock>().left_s
+}
+
+fn points(app: &App) -> u32 {
+    app.world().resource::<RushClock>().points
+}
+
+fn live(app: &App) -> &LiveScore {
+    app.world().resource::<LiveScore>()
 }
 
 fn wait(app: &mut App, seconds: f32) {
@@ -77,7 +85,8 @@ fn a_round_gives_points_and_the_best_one_stays_after_a_restart() {
     make_piece(&mut app, Player::PERFECT);
     let gain = view(&app).gain.1.clone();
     assert_eq!((gain.word.as_str(), gain.is_fast), ("Perfect!", true));
-    assert_eq!(view(&app).points, gain.points);
+    let run = live(&app).run.clone();
+    assert_eq!(points(&app), gain.points + run.points, "the beats also give points");
     assert_ne!(work(&app).item(), first, "a different piece");
     assert!(left(&app) > START_S - 2.0, "the piece gave time: {}", left(&app));
     for _ in 0..4 {
@@ -90,6 +99,8 @@ fn a_round_gives_points_and_the_best_one_stays_after_a_restart() {
     assert!(!app.world().contains_resource::<Bench>());
     let result = view(&app).result.clone().unwrap();
     assert!((result.pieces, result.perfect) == (5, 5) && result.stars >= 1, "{result:?}");
+    assert!(result.best_combo >= 5, "{result:?}");
+    assert!(!live(&app).chain && live(&app).run.combo == 0);
     assert!(!result.is_new_best() && result.seconds > START_S);
     let best = view(&app).best.unwrap();
     assert_eq!((best.points, best.pieces), (result.points, 5));
@@ -101,6 +112,23 @@ fn a_round_gives_points_and_the_best_one_stays_after_a_restart() {
     assert_eq!(notice(&app), "");
     let app = restart(app);
     assert_eq!((place(&app), view(&app).best), (Place::Choose, Some(best)));
+}
+
+#[test]
+fn the_combo_goes_on_from_piece_to_piece() {
+    let mut app = timed(game());
+    begin(&mut app);
+    assert!(live(&app).chain && live(&app).run.combo == 0);
+    let mut before = 0;
+    for _ in 0..4 {
+        make_piece(&mut app, Player::PERFECT);
+        let combo = live(&app).run.combo;
+        assert!(combo > before, "{combo}");
+        before = combo;
+    }
+    assert_eq!(live(&app).run.combo, live(&app).run.beats());
+    let save = app.world().resource::<Save>().0.export();
+    assert!(!save.contains("rush_"), "the save has no pieces: {save}");
 }
 
 #[test]
@@ -183,7 +211,7 @@ fn a_new_round_from_the_pause_starts_at_zero() {
     app.world_mut().resource_mut::<Screens>().open(Panel::Menu);
     act(&mut app, StartRush);
     assert!(app.world().resource::<Screens>().bench_is_active(), "the menu is closed");
-    assert_eq!((view(&app).points, view(&app).pieces, left(&app)), (0, 0, START_S));
+    assert_eq!((points(&app), view(&app).pieces, left(&app)), (0, 0, START_S));
 }
 
 #[test]

@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::action::UiAction;
+use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::{Covers, MouseGoesThrough};
 use crate::rush::{
-    ClockFigure, ClockRow, LAST_SECONDS, RushResult, clock_row, full_seconds, grouped,
+    ClockFigure, ClockRow, LAST_SECONDS, PointsFigure, RushResult, clock_row, full_seconds,
 };
 use crate::widgets::star;
 
@@ -45,8 +46,10 @@ pub(super) fn build_bar(p: &mut ChildSpawnerCommands, v: &Views) {
                     let side = Node { flex_basis: px(0), flex_grow: 1.0, ..column(0.0) };
                     p.spawn(side.clone()).with_children(|p| {
                         p.spawn(theme.soft_light_text(TextStyle::Small, "Points"));
-                        let (text, font, _) = theme.text(TextStyle::Title, grouped(rush.points));
-                        let mut points = p.spawn((text, font, TextColor(theme.palette.gold)));
+                        let (text, font, _) =
+                            theme.text(TextStyle::Title, with_spaces(v.rush_clock.points));
+                        let mut points =
+                            p.spawn((PointsFigure, text, font, TextColor(theme.palette.gold)));
                         if is_new && rush.pieces > 0 {
                             points.insert(Enter::new(Way::Pop, 0.0));
                         }
@@ -146,7 +149,8 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn(paper_sheet(paper)).with_children(|p| {
         for line in [
             "Each complete piece gives points and more time.",
-            "Exact work gives more. Fast work gives more.",
+            "Exact work in a row makes a combo, up to ×5.",
+            "Fast work gives more points.",
             "Each level gives more points, but less time.",
         ] {
             p.spawn(theme.text(TextStyle::Body, line));
@@ -158,21 +162,21 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
 }
 
 fn best_line(points: u32) -> String {
-    format!("Your best: {}", grouped(points))
+    format!("Your best: {}", with_spaces(points))
 }
 
 fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
     let theme = &v.theme;
     stars(p, v, result.stars);
     middle(p).with_children(|p| {
-        let (text, font, _) = theme.text(TextStyle::Figure, grouped(result.points));
+        let (text, font, _) = theme.text(TextStyle::Figure, with_spaces(result.points));
         p.spawn((text, font, TextColor(theme.palette.gold), Enter::new(Way::Pop, 0.1)));
         let best = v.rush.best.map_or(result.points, |best| best.points);
         let line = match result.best_before {
             _ if result.is_new_best() => "New best!".into(),
             None => "Your first round. Can you beat it?".into(),
             Some(_) if best > result.points => {
-                format!("{} to your best", grouped(best - result.points))
+                format!("{} to your best", with_spaces(best - result.points))
             }
             Some(_) => best_line(best),
         };
@@ -192,6 +196,7 @@ fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
         for (name, value) in [
             ("Pieces", result.pieces.to_string()),
             ("Perfect", result.perfect.to_string()),
+            ("Best combo", result.best_combo.to_string()),
             ("Level", result.level.to_string()),
             ("Time", time),
         ] {
@@ -229,7 +234,7 @@ fn stars(p: &mut ChildSpawnerCommands, v: &Views, earned: u8) {
                             .and_modify(|mut node| node.position_type = PositionType::Absolute);
                     }
                 });
-                p.spawn(theme.soft_light_text(TextStyle::Small, grouped(*goal)));
+                p.spawn(theme.soft_light_text(TextStyle::Small, with_spaces(*goal)));
             });
         }
     });

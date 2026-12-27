@@ -3,8 +3,8 @@
 //! The rules are in `craft::guide`. The screens show `game_ui::guide`.
 
 use bevy::prelude::*;
-use craft::ecs::{Bench, CraftOutput, Picked, WrongTool};
-use craft::{Amount, Change, Fit, Gesture, ItemWork, Unit};
+use craft::ecs::{Bench, CraftOutput, Gained, Picked, WrongTool};
+use craft::{Amount, Change, Fit, Gain, Gesture, ItemWork, Unit};
 use game_ui::guide::{
     Bubble, GuideView, NextPlace, ScreenPlace, StepLine, StepResult, StepState, ToolSlot, ToolState,
 };
@@ -206,6 +206,7 @@ fn say_wrong(
 /// The score of a step, immediately after the step.
 fn show_score(
     mut outputs: MessageReader<CraftOutput>,
+    mut gained: MessageReader<Gained>,
     bench: Option<Res<Bench>>,
     tries: Res<Tries>,
     mut result: ResMut<StepResult>,
@@ -214,9 +215,12 @@ fn show_score(
 ) {
     let Some(bench) = bench else {
         outputs.clear();
+        gained.clear();
         result.set_if_neq(StepResult::default());
         return;
     };
+    let clear = |gain: &Gained| if let Gain::Clear(clear) = gain.0 { Some(clear) } else { None };
+    let clear = gained.read().filter_map(clear).last();
     let is_done = |o: &CraftOutput| matches!(o.0, Ok(Change::StepDone(_) | Change::ItemDone));
     if !outputs.read().any(is_done) {
         return;
@@ -242,6 +246,8 @@ fn show_score(
         score,
         line: line.or_else(|| good.map(|f| f.text.clone())).unwrap_or_default(),
         lost_star: lost.then(|| Special::Tools.text()),
+        points: clear.map_or(0, |clear| clear.points),
+        clean: clear.is_some_and(|clear| clear.clean),
     };
 }
 
