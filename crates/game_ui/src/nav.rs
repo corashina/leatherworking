@@ -11,6 +11,7 @@ use crate::action::UiAction;
 use crate::amount::SheetPick;
 use crate::cover::Cover;
 use crate::guide::Levels;
+use crate::rush::{OpenFor, RushView};
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::units::Units;
@@ -150,6 +151,7 @@ pub(crate) struct SceneChange<'w> {
     exercises: Res<'w, Exercises>,
     shelf: Res<'w, Shelf>,
     result: Res<'w, ResultView>,
+    rush: Res<'w, RushView>,
 }
 
 impl SceneChange<'_> {
@@ -172,6 +174,17 @@ impl SceneChange<'_> {
         }
     }
 
+    /// A new round. The loading screen comes only before the first one, when the tools are not ready.
+    pub fn start_rush(&mut self, screens: &mut Screens, actions: &mut MessageWriter<UiAction>) {
+        let action = UiAction::StartRush;
+        if self.rush.is_loaded {
+            screens.go(Place::Bench);
+            actions.write(action);
+        } else {
+            self.start(screens, actions, Some(Place::Bench), Some(action));
+        }
+    }
+
     /// The name of the item, or the name of the place.
     fn title(&self, place: Option<Place>, action: Option<&UiAction>) -> String {
         let name = match action {
@@ -187,6 +200,7 @@ impl SceneChange<'_> {
                 self.shelf.items.iter().find(|item| item.id == *id).map(|item| &item.name)
             }
             Some(UiAction::MakeAgain) => Some(&self.result.item),
+            Some(UiAction::StartRush) => return "Rush".into(),
             _ => None,
         };
         let place = match place {
@@ -220,7 +234,7 @@ pub(crate) fn on_activate(
     step: Res<StepView>,
     mut scene: SceneChange,
     mut focus: ResMut<InputFocus>,
-    keyboard: Res<InputFocusVisible>,
+    (keyboard, open): (Res<InputFocusVisible>, Res<OpenFor>),
 ) {
     let Ok(control) = controls.get(activate.entity) else { return };
     if scene.cover.is_on() {
@@ -317,6 +331,9 @@ pub(crate) fn on_activate(
             }
             actions.write(UiAction::ChangeSettings(settings.clone()));
         }
+        // The player clicked for the piece, not for this button.
+        Do::Send(UiAction::StartRush) if screens.place() == Place::Rush && !open.is_ready() => {}
+        Do::Send(UiAction::StartRush) => scene.start_rush(&mut screens, &mut actions),
         Do::Send(action) => {
             let place = match action {
                 UiAction::PutOnShelf => Some(Place::Shelf),
@@ -454,6 +471,7 @@ pub(crate) fn close_old_notice(
 /// Escape closes the top panel. F1 opens and closes help.
 pub(crate) fn keys(
     keyboard: Res<ButtonInput<KeyCode>>,
+    rush: Res<RushView>,
     mut screens: ResMut<Screens>,
     mut focus: ResMut<InputFocus>,
 ) {
@@ -461,7 +479,7 @@ pub(crate) fn keys(
         focus.clear();
         screens.escape();
     }
-    if keyboard.just_pressed(KeyCode::F1) && screens.bench_is_active() {
+    if keyboard.just_pressed(KeyCode::F1) && screens.bench_is_active() && !rush.on {
         screens.toggle(Panel::Help);
     }
 }

@@ -21,6 +21,7 @@ use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
 use game_ui::guide::*;
 use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
+use game_ui::rush::{RushBest, RushClock, RushGain, RushResult, RushView};
 use game_ui::scroll::scroll_column;
 use game_ui::view::*;
 use game_ui::widgets::*;
@@ -732,6 +733,11 @@ const SCREENS: &[(&str, Setup)] = &[
             .map(|(name, count)| StepGroup { name: name.into(), count })
             .into();
     }),
+    ("rush", |s, _, _, _, _, _| s.go(Place::Rush)),
+    ("rush_bench", |s, _, _, _, _, _| s.go(Place::Bench)),
+    ("rush_last_seconds", |_, _, _, _, _, _| {}),
+    ("rush_pause", |s, _, _, _, _, _| s.open(Panel::Menu)),
+    ("rush_result", |s, _, _, _, _, _| s.go(Place::Rush)),
     ("exercises", |s, _, _, _, _, _| s.go(Place::Exercises)),
     ("exercise_result", |s, _, r, _, _, _| {
         s.go(Place::Result);
@@ -760,6 +766,7 @@ fn capture(
     mut step: ResMut<StepView>,
     mut shop: ResMut<ShopPage>,
     mut notice: ResMut<Notice>,
+    (mut rush, mut clock): (ResMut<RushView>, ResMut<RushClock>),
     mut pops: MessageWriter<ScorePop>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -777,6 +784,12 @@ fn capture(
         setup(&mut screens, &mut page, &mut result, &mut step, &mut shop, &mut level);
         let text = "The last change is not saved. The browser has no more space.";
         notice.0 = (*name == "notice").then(|| text.into());
+        (*rush, *clock) = example_rush(name);
+    }
+    // These go away fast, so they come just before the picture.
+    if name.starts_with("rush_") && part == WAIT - 12 {
+        rush.word.0 += 1;
+        rush.gain.0 += 1;
     }
     if !wanted {
         // The next screen starts at once.
@@ -815,6 +828,36 @@ fn capture(
     } else if wanted && part == WAIT - 2 {
         save((*name).into());
     }
+}
+
+fn example_rush(name: &str) -> (RushView, RushClock) {
+    let is_last = name == "rush_last_seconds";
+    let result = RushResult {
+        points: 25_940,
+        stars: 2,
+        pieces: 21,
+        perfect: 9,
+        best_combo: 38,
+        level: 6,
+        seconds: 104.0,
+        best_before: Some(23_600),
+    };
+    let gain = RushGain { word: "Perfect!".into(), points: 1_880, seconds: 4.2, is_fast: true };
+    let view = RushView {
+        on: matches!(name, "rush_bench" | "rush_last_seconds" | "rush_pause"),
+        verb: "Punch!".into(),
+        hint: "Click on each mark.".into(),
+        level: 3,
+        pieces: 10,
+        in_level: (2, 4),
+        word: (0, if is_last { String::new() } else { "Level 3".into() }),
+        gain: (0, gain),
+        goals: [5_000, 40_000, 150_000],
+        best: (name != "rush").then_some(RushBest { points: 25_940, pieces: 21 }),
+        result: (name == "rush_result").then_some(result),
+        ..default()
+    };
+    (view, RushClock { left_s: if is_last { 6.4 } else { 33.0 }, points: 12_480 })
 }
 
 #[expect(clippy::too_many_arguments, reason = "it fills each resource once")]

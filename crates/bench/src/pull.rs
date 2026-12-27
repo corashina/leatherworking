@@ -53,6 +53,20 @@ impl Pull {
         self.pointer = pointer;
     }
 
+    /// True when the thread is long enough. The rest of the movement does not make it tight.
+    pub fn stop_at_correct(&mut self) -> bool {
+        let times = self.pull_mm() / CORRECT_PULL_MM;
+        if times < 1.0 {
+            return false;
+        }
+        let correct = |from: f32, to: f32| from + (to - from) / times;
+        self.pointer = Point {
+            x: correct(self.start.x, self.pointer.x),
+            y: correct(self.start.y, self.pointer.y),
+        };
+        true
+    }
+
     /// The needle moves the same distance as the pointer.
     pub fn at(&self) -> Point {
         Point {
@@ -61,10 +75,14 @@ impl Pull {
         }
     }
 
-    /// Only the movement away from the line pulls the thread. For a stitch, both sides are correct.
     pub fn tension(&self) -> f32 {
+        stitch_tension(self.pull_mm())
+    }
+
+    /// Only the movement away from the line pulls the thread. For a stitch, both sides are correct.
+    fn pull_mm(&self) -> f32 {
         let (sin, cos) = self.needle.line_angle.sin_cos();
         let away = (self.pointer.y - self.start.y) * cos - (self.pointer.x - self.start.x) * sin;
-        stitch_tension(if self.one_side { away } else { away.abs() })
+        if self.one_side { away } else { away.abs() }
     }
 }

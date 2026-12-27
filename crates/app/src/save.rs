@@ -9,6 +9,7 @@
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
 //! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
+//! | `rush` | The best round of rush mode. A round that is open is not in the save |
 //! | `levels` | The stars and the best quality of each level. See `levels` |
 //! | `finds` | The surprises, and the look of the tools. See `finds` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
@@ -36,6 +37,7 @@ use crate::exercises::{Results, is_exercise};
 use crate::finds::Finds;
 use crate::flow::FlowSet;
 use crate::levels::{Progress, old_items};
+use crate::rush;
 use crate::trade::Trade;
 use crate::views::{ITEMS, LEATHERS};
 
@@ -48,6 +50,7 @@ const GRADE: &str = "bench_grade";
 const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 const EXERCISES: &str = "exercises";
+const RUSH: &str = "rush";
 const LEVELS: &str = "levels";
 const FINDS: &str = "finds";
 const FREE_LEVELS: &str = "free_levels";
@@ -181,6 +184,10 @@ pub fn store_exercises(save: &mut SaveGame, results: &Results) {
     save.set_part(EXERCISES, to_json(results));
 }
 
+pub fn store_rush(save: &mut SaveGame, best: &rush::Best) {
+    save.set_part(RUSH, to_json(best));
+}
+
 pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
     save.set_part(levels_name(is_free(save)), to_json(progress));
 }
@@ -278,7 +285,7 @@ fn load(
     mut made: ResMut<Made>,
     mut settings: ResMut<Settings>,
     mut look: ResMut<PlayerLook>,
-    mut exercises: ResMut<Results>,
+    (mut exercises, mut rush): (ResMut<Results>, ResMut<rush::Best>),
     mut progress: ResMut<Progress>,
     mut finds: ResMut<Finds>,
     mut choice: ResMut<Choice>,
@@ -315,6 +322,7 @@ fn load(
     *made = read_part(save, shelf_name(save), &mut notice, from_json).unwrap_or_default();
     *finds = read_part(save, FINDS, &mut notice, from_json).unwrap_or_default();
     *exercises = read_part(save, EXERCISES, &mut notice, from_json).unwrap_or_default();
+    *rush = read_part(save, RUSH, &mut notice, from_json).unwrap_or_default();
 
     if trade.is_open() && !made.0.is_empty() {
         trade.take_old_items(save, &mut made);

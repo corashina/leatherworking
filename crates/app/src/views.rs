@@ -19,6 +19,7 @@ use crate::designs::{self, DesignPictures};
 use crate::exercises::{self, Results, is_exercise};
 use crate::flow::FlowSet;
 use crate::pictures::Pictures;
+use crate::rush::Rush;
 use crate::save::{Made, has_work, read_made};
 use crate::shop_views::is_open;
 use crate::trade::{Trade, read_shop_item};
@@ -536,8 +537,12 @@ pub fn show_result(
     bench: Option<Res<Bench>>,
     scores: Res<Scores>,
     results: Res<Results>,
+    rush: Res<Rush>,
     mut view: ResMut<ResultView>,
 ) {
+    if rush.is_on() {
+        return;
+    }
     let Some(bench) = bench.filter(|b| scores.is_changed() && b.0.step().is_none()) else { return };
     let job = bench.0.job();
     *view = ResultView {

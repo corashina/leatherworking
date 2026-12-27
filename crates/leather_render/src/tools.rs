@@ -134,7 +134,7 @@ fn letter_model(letter: char) -> Option<char> {
 }
 
 /// The models of all tools that the player takes for this item, and the ruler.
-pub(crate) fn models_for(work: &ItemWork) -> Vec<Model> {
+pub fn models_for(work: &ItemWork) -> Vec<Model> {
     let mut models = vec![RULER];
     for id in work.all_tools() {
         if id == ToolKind::LetterStamps.id() {

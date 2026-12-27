@@ -924,6 +924,8 @@ pub struct Catalog {
     pub items: Vec<Item>,
     /// In the order of the practice screen.
     pub exercises: Vec<Exercise>,
+    /// The small pieces of rush mode. Each has one fast action. `goal` tells it to the player.
+    pub rush: Vec<Exercise>,
     /// For each use, the usual colour is first.
     pub colors: BTreeMap<ColorUse, Vec<Color>>,
 }

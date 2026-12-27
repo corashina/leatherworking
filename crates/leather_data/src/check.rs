@@ -22,7 +22,7 @@ pub fn problems(c: &Catalog) -> Vec<String> {
     ids("leather", c.leathers.iter().map(|x| &x.id), &mut out);
     ids("tool", c.tools.iter().map(|x| &x.id), &mut out);
     ids("hardware", c.hardware.iter().map(|x| &x.id), &mut out);
-    let exercises = || c.exercises.iter().map(|x| &x.item);
+    let exercises = || c.exercises.iter().chain(&c.rush).map(|x| &x.item);
     ids("item", c.items.iter().chain(exercises()).map(|x| &x.id), &mut out);
     for kind in StepKind::ALL {
         match c.help.get(&kind) {
