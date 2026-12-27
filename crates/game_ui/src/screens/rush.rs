@@ -1,0 +1,241 @@
+//! Rush mode: the clock and the points above the bench, and the screen between two rounds.
+
+use super::*;
+use crate::action::UiAction;
+use crate::combo::with_spaces;
+use crate::enter::{Enter, Way};
+use crate::follow::{Covers, MouseGoesThrough};
+use crate::rush::{
+    ClockFigure, ClockRow, LAST_SECONDS, PointsFigure, RushResult, clock_row, full_seconds,
+};
+use crate::widgets::star;
+
+const BAR: f32 = 620.0;
+/// The space for the figures of the clock. It does not change with the number.
+const CLOCK: f32 = 150.0;
+const CARD: f32 = 640.0;
+const FIRST_STAR: f32 = 0.45;
+const NEXT_STAR: f32 = 0.22;
+
+/// The bench in a round. The middle stays free for the work, and nothing here takes the mouse.
+pub(super) fn build_bar(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let rush = &v.rush;
+    let is_new = v.shown_piece.0 != rush.pieces + 1;
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(10),
+            align_items: AlignItems::Center,
+            ..column(0.0)
+        },
+        MouseGoesThrough,
+        Pickable::IGNORE,
+    ))
+    .with_children(|p| {
+        let bar = Node {
+            width: px(BAR * v.grow().min(1.5)),
+            padding: UiRect::axes(px(30), px(12)),
+            ..column(2.0)
+        };
+        p.spawn(dark_panel(bar)).with_children(|p| {
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) })
+                .with_children(|p| {
+                    let side = Node { flex_basis: px(0), flex_grow: 1.0, ..column(0.0) };
+                    p.spawn(side.clone()).with_children(|p| {
+                        p.spawn(theme.soft_light_text(TextStyle::Small, "Points"));
+                        let (text, font, _) =
+                            theme.text(TextStyle::Title, with_spaces(v.rush_clock.points));
+                        let mut points =
+                            p.spawn((PointsFigure, text, font, TextColor(theme.palette.gold)));
+                        if is_new && rush.pieces > 0 {
+                            points.insert(Enter::new(Way::Pop, 0.0));
+                        }
+                    });
+                    let seconds = v.rush_clock.left_s;
+                    let (text, mut font, _) =
+                        theme.text(TextStyle::Figure, full_seconds(seconds).to_string());
+                    font.font_size = FontSize::Rem(3.6);
+                    let color = TextColor(theme.clock_color(seconds <= LAST_SECONDS));
+                    let middle = TextLayout { justify: Justify::Center, ..default() };
+                    let node = Node { min_width: px(CLOCK), ..default() };
+                    p.spawn((ClockFigure, node, text, font, color, middle));
+                    p.spawn(Node { align_items: AlignItems::FlexEnd, ..side }).with_children(|p| {
+                        p.spawn(
+                            theme.light_text(TextStyle::Heading, format!("Level {}", rush.level)),
+                        );
+                        let (done, all) = rush.in_level;
+                        let node = Node { width: px(104), height: px(18), ..default() };
+                        p.spawn((node, Skin::Row { all, done, on: Ground::Dark, weak: false }));
+                    });
+                });
+            let node = Node { width: percent(100), height: px(18), ..default() };
+            p.spawn((ClockRow, node, clock_row(v.rush_clock.left_s)));
+        });
+        if rush.verb.is_empty() {
+            return;
+        }
+        let paper = Node {
+            margin: UiRect::top(px(-6)),
+            padding: UiRect { left: px(26), right: px(26), top: px(12), bottom: px(8) },
+            border_radius: BorderRadius::bottom(px(18)),
+            ..row(16.0)
+        };
+        let mut paper = p.spawn((paper_sheet(paper), Covers::Top, ZIndex(-1)));
+        if is_new {
+            paper.insert(Enter::new(Way::Drop, 0.0));
+        }
+        paper.with_children(|p| {
+            let mark = theme.palette.mark;
+            p.spawn(theme.text_in(TextStyle::Title, Weight::Bold, mark, rush.verb.clone()));
+            p.spawn(theme.text(TextStyle::Body, rush.hint.clone()));
+        });
+    });
+}
+
+/// The screen before the first round, and after each round.
+pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    p.spawn((Node { width: percent(100), height: percent(100), ..column(12.0) }, Pickable::IGNORE))
+        .with_children(|p| {
+            place_buttons(p, theme, &v.stages, Place::Rush);
+            let space = Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect { bottom: px(EDGE), ..default() },
+                ..column(0.0)
+            };
+            p.spawn((space, Pickable::IGNORE)).with_children(|p| {
+                let card = Node {
+                    width: px(CARD * v.grow().min(1.6)),
+                    max_width: percent(96),
+                    max_height: percent(100),
+                    padding: UiRect::axes(px(44), px(30)),
+                    ..column(theme.gap)
+                };
+                let mut card = p.spawn(dark_panel(card));
+                if v.rush.result.is_some() {
+                    card.insert(Enter::new(Way::Drop, 0.0));
+                }
+                card.with_children(|p| {
+                    scroll_column(p, theme, "rush", 14.0, |p| match &v.rush.result {
+                        Some(result) => show_result(p, v, result),
+                        None => rules(p, v),
+                    });
+                    let name = if v.rush.result.is_some() { "Again" } else { "Start" };
+                    button(p, theme, ButtonLook::Main, name)
+                        .insert((Do::Send(UiAction::StartRush), FocusKey("rush start".into())));
+                    p.spawn(Node { justify_content: JustifyContent::Center, ..default() })
+                        .with_child(theme.soft_light_text(TextStyle::Small, "or press Space"));
+                });
+            });
+        });
+}
+
+fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    middle(p).with_children(|p| {
+        p.spawn(theme.light_text(TextStyle::Title, "Rush"));
+        p.spawn(
+            theme.light_text(TextStyle::Heading, "Small pieces. One action each. Beat the clock."),
+        );
+    });
+    stars(p, v, 0);
+    let paper = Node { padding: UiRect::axes(px(24), px(16)), flex_shrink: 0.0, ..column(6.0) };
+    p.spawn(paper_sheet(paper)).with_children(|p| {
+        for line in [
+            "Each complete piece gives points and more time.",
+            "Exact work in a row makes a combo, up to ×5.",
+            "Fast work gives more points.",
+            "Each level gives more points, but less time.",
+        ] {
+            p.spawn(theme.text(TextStyle::Body, line));
+        }
+    });
+    if let Some(best) = v.rush.best {
+        middle(p).with_child(theme.light_text(TextStyle::Heading, best_line(best.points)));
+    }
+}
+
+fn best_line(points: u32) -> String {
+    format!("Your best: {}", with_spaces(points))
+}
+
+fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
+    let theme = &v.theme;
+    stars(p, v, result.stars);
+    middle(p).with_children(|p| {
+        let (text, font, _) = theme.text(TextStyle::Figure, with_spaces(result.points));
+        p.spawn((text, font, TextColor(theme.palette.gold), Enter::new(Way::Pop, 0.1)));
+        let best = v.rush.best.map_or(result.points, |best| best.points);
+        let line = match result.best_before {
+            _ if result.is_new_best() => "New best!".into(),
+            None => "Your first round. Can you beat it?".into(),
+            Some(_) if best > result.points => {
+                format!("{} to your best", with_spaces(best - result.points))
+            }
+            Some(_) => best_line(best),
+        };
+        let mut line = p.spawn(theme.light_text(TextStyle::Heading, line));
+        if result.is_new_best() {
+            line.insert(Enter::new(Way::Hop, 0.7));
+        }
+    });
+    let paper = Node {
+        padding: UiRect::axes(px(26), px(14)),
+        justify_content: JustifyContent::SpaceBetween,
+        flex_shrink: 0.0,
+        ..wrapped_row(18.0)
+    };
+    p.spawn(paper_sheet(paper)).with_children(|p| {
+        let time = format!("{} s", result.seconds.round() as u32);
+        for (name, value) in [
+            ("Pieces", result.pieces.to_string()),
+            ("Perfect", result.perfect.to_string()),
+            ("Best combo", result.best_combo.to_string()),
+            ("Level", result.level.to_string()),
+            ("Time", time),
+        ] {
+            p.spawn(Node { align_items: AlignItems::Center, ..column(0.0) }).with_children(|p| {
+                p.spawn(theme.text(TextStyle::Title, value));
+                p.spawn(theme.soft_text(TextStyle::Small, name));
+            });
+        }
+    });
+}
+
+fn middle<'a>(p: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
+    p.spawn(Node { align_items: AlignItems::Center, flex_shrink: 0.0, ..column(4.0) })
+}
+
+/// The three stars with their points. The earned stars come one after the other.
+fn stars(p: &mut ChildSpawnerCommands, v: &Views, earned: u8) {
+    let theme = &v.theme;
+    let node = Node {
+        justify_content: JustifyContent::Center,
+        column_gap: px(34),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    p.spawn(node).with_children(|p| {
+        for (i, goal) in v.rush.goals.iter().enumerate() {
+            p.spawn(Node { align_items: AlignItems::Center, ..column(4.0) }).with_children(|p| {
+                let place = Node { width: px(78), height: px(78), ..default() };
+                p.spawn(place).with_children(|p| {
+                    p.spawn(star(78.0, false, Ground::Dark));
+                    if i < usize::from(earned) {
+                        let mut gold = p.spawn(star(78.0, true, Ground::Dark));
+                        gold.insert(Enter::new(Way::Pop, FIRST_STAR + NEXT_STAR * i as f32));
+                        gold.entry::<Node>()
+                            .and_modify(|mut node| node.position_type = PositionType::Absolute);
+                    }
+                });
+                p.spawn(theme.soft_light_text(TextStyle::Small, with_spaces(*goal)));
+            });
+        }
+    });
+}

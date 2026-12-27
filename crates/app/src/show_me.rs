@@ -7,14 +7,14 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 use craft::ecs::{Bench, CraftInput, Picked};
 use craft::{Gesture, ItemWork, Target};
-use game_ui::view::Stages;
 use game_ui::{Screens, Settings, UiAction};
 use leather_core::ecs::{BenchSet, Example, ToolPose, to_world};
 use leather_core::{Point, angle_along, path_length, point_along};
 
 use crate::flow::FlowSet;
+use crate::guide;
 use crate::levels::Progress;
-use crate::quick::Rest;
+use crate::quick::{self, Rest};
 
 /// The movement plays this many times.
 const TIMES: f32 = 3.0;
@@ -37,7 +37,7 @@ impl Plugin for ShowMePlugin {
         app.init_resource::<ShowMe>().add_systems(
             Update,
             (
-                (start, start_by_itself.run_if(|stages: Res<Stages>| stages.quick))
+                (start, start_by_itself.run_if(quick::is_on))
                     .chain()
                     .after(FlowSet::Act)
                     .before(BenchSet::Input),
@@ -46,7 +46,7 @@ impl Plugin for ShowMePlugin {
                     .after(BenchSet::Record)
                     .before(BenchSet::Draw),
             )
-                .run_if(|stages: Res<Stages>| stages.levels),
+                .run_if(guide::is_on),
         );
     }
 }

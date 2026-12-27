@@ -18,6 +18,7 @@ mod pictures;
 mod plan;
 mod probe;
 mod quick;
+mod rush;
 mod save;
 mod score;
 mod screen;
@@ -85,6 +86,7 @@ impl Plugin for GamePlugin {
             .add_plugins((
                 bench::BenchPlugin,
                 leather_render::LeatherRenderPlugin,
+                effects::EffectsPlugin,
                 game_audio::GameAudioPlugin,
                 game_ui::GameUiPlugin,
                 // This needs `GameUiPlugin`.
@@ -109,6 +111,7 @@ impl Plugin for GamePlugin {
                     finds::FindsPlugin,
                     plan::PlanPlugin,
                     measure::MeasurePlugin,
+                    rush::RushPlugin,
                 ),
                 model::ModelPlugin,
                 probe::ProbePlugin,
@@ -150,7 +153,12 @@ fn hide_scene(
         _ if test.0 => RenderLayers::none(),
         Place::Shelf => RenderLayers::layer(workshop::SHELF_LAYER),
         Place::Character => RenderLayers::none(),
-        Place::Choose | Place::Shop | Place::Exercises | Place::Orders | Place::Plan
+        Place::Choose
+        | Place::Shop
+        | Place::Exercises
+        | Place::Orders
+        | Place::Plan
+        | Place::Rush
             if !stages.room_scene =>
         {
             RenderLayers::none()

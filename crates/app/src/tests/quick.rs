@@ -10,6 +10,8 @@ use leather_core::ecs::Example;
 
 use super::progress::click;
 use super::*;
+use crate::levels::Progress;
+use crate::rush::Rush;
 
 /// The game of a new player, with the shop. Each frame has the same time.
 fn quick_game() -> App {
@@ -224,4 +226,26 @@ fn an_exercise_trains_the_hand_without_the_quick_finish() {
     work_on(&mut app, 0.8, Player::PERFECT);
     settle(&mut app);
     assert!(work(&app).can_finish(1) && !view(&app).can_finish);
+}
+
+#[test]
+fn in_a_round_the_player_does_all_of_the_work() {
+    let mut app = quick_game();
+    act(&mut app, UiAction::StartRush);
+    app.world_mut().resource_mut::<Screens>().go(Place::Bench);
+    wait(&mut app, 2.0);
+    assert!(app.world().resource::<Rush>().is_on() && work(&app).item() != "key_fob");
+    let kind = work(&app).step().unwrap().action.kind();
+    for _ in 0..4 {
+        app.world_mut().resource_mut::<Progress>().train(kind, 100);
+    }
+    work_on(&mut app, 0.6, Player::PERFECT);
+    settle(&mut app);
+    assert!(work(&app).can_finish(craft::MOST_SKILL), "it is possible on the bench of a level");
+    let done = work(&app).progress();
+    act(&mut app, UiAction::QuickFinish);
+    wait(&mut app, 1.0);
+    assert!(!app.world().resource::<QuickFinish>().on);
+    assert_eq!(work(&app).progress(), done);
+    assert!(!app.world().resource::<Example>().pose.visible, "no example during the clock");
 }

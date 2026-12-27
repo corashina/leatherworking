@@ -19,6 +19,7 @@ use shop::ecs::Save;
 use crate::flow::FlowSet;
 use crate::levels::{Progress, Special, is_level, special, tier};
 use crate::quick;
+use crate::rush::Rush;
 use crate::show_me::ShowMe;
 use crate::trade::OnBench;
 use crate::views::task;
@@ -57,18 +58,23 @@ impl Plugin for GuidePlugin {
                     .after(BenchSet::Record)
                     .before(FlowSet::Leave)
                     .run_if(is_on),
-                show_next_place.in_set(BenchSet::Draw).run_if(is_on),
+                show_next_place.in_set(BenchSet::Draw).run_if(has_ring),
             ),
         );
     }
 }
 
-fn is_on(stages: Res<Stages>) -> bool {
-    stages.levels
+/// Rush mode gives the tools by itself and has its own texts.
+pub fn is_on(stages: Res<Stages>, rush: Res<Rush>) -> bool {
+    stages.levels && !rush.is_on()
 }
 
-fn switch(stages: Res<Stages>, mut picked: ResMut<Picked>) {
-    if picked.on != stages.levels {
+fn has_ring(stages: Res<Stages>, rush: Res<Rush>) -> bool {
+    stages.levels || rush.is_on()
+}
+
+fn switch(stages: Res<Stages>, rush: Res<Rush>, mut picked: ResMut<Picked>) {
+    if !rush.is_on() && picked.on != stages.levels {
         picked.on = stages.levels;
     }
 }

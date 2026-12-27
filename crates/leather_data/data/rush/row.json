@@ -1,0 +1,58 @@
+{
+  "practise": ["punch_row"],
+  "goal": "Click on each mark of the row.",
+  "item": {
+    "id": "rush_row",
+    "name": "Row of holes",
+    "tier": 6,
+    "stage": 3,
+    "about": "Punch a short row of stitch holes.",
+    "new_skill": "Hit fast and stay in the row.",
+    "minutes": 1,
+    "size_mm": [60, 36, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [60, 36, 6]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "seams": [
+      {
+        "id": "row",
+        "name": "Row",
+        "kind": "saddle",
+        "lines": [{"piece": "scrap", "path": [[-12, 0], [12, 0]]}],
+        "spacing_mm": 4,
+        "thread_mm": 0.8
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {"id": "line", "action": {"do": "mark_stitch_line", "seams": ["row"]}, "tools": ["wing_divider"]},
+      {
+        "id": "punch_row",
+        "action": {"do": "punch_seam", "seams": ["row"]},
+        "tools": ["stitching_chisel_4mm", "mallet", "punching_board", "stone_slab"]
+      }
+    ]
+  }
+}

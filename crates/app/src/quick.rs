@@ -20,6 +20,7 @@ use leather_data::StepKind;
 use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::levels::Progress;
+use crate::rush::Rush;
 
 /// The player sees the complete work for this time.
 const DONE_S: f32 = 0.5;
@@ -39,15 +40,31 @@ pub struct QuickPlugin;
 
 impl Plugin for QuickPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Rest>().init_resource::<Scar>().add_systems(
-            Update,
-            (start, lay_patterns, do_rest, go_on)
-                .chain()
-                .after(FlowSet::Act)
-                .before(BenchSet::Input)
-                .run_if(|stages: Res<Stages>| stages.quick),
-        );
+        app.init_resource::<Rest>()
+            .init_resource::<Scar>()
+            .add_systems(
+                Update,
+                (start, lay_patterns, do_rest, go_on)
+                    .chain()
+                    .after(FlowSet::Act)
+                    .before(BenchSet::Input)
+                    .run_if(is_on),
+            )
+            .add_systems(Update, stop.before(BenchSet::Input).run_if(not(is_on)));
     }
+}
+
+/// Rush mode has its own pieces, and the player does all of the work.
+pub fn is_on(stages: Res<Stages>, rush: Res<Rush>) -> bool {
+    stages.quick && !rush.is_on()
+}
+
+fn stop(mut rest: ResMut<Rest>, mut scar: ResMut<Scar>, mut quick: ResMut<QuickFinish>) {
+    if rest.0.is_some() {
+        rest.0 = None;
+    }
+    scar.set_if_neq(Scar(None));
+    quick.set_if_neq(QuickFinish::default());
 }
 
 /// The step that the game finishes now.

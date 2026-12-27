@@ -18,6 +18,7 @@ use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
 use crate::finds::Finds;
 use crate::levels::Progress;
+use crate::rush::Rush;
 use crate::save::{self, Made};
 use crate::score::Score;
 use crate::tool_help;
@@ -355,6 +356,8 @@ fn act(
             UiAction::TakeTool(_) | UiAction::ShowMe | UiAction::UseRuler => {}
             // `quick` does this.
             UiAction::QuickFinish => {}
+            // `rush` does this.
+            UiAction::StartRush => {}
             UiAction::GiveOrder { order, made } => {
                 let result = game.trade.give_order(&mut game.save.0, order, made);
                 game.show_error(result);
@@ -394,6 +397,7 @@ impl Game<'_, '_> {
 }
 
 /// Puts each gesture into the work, and saves it after each complete action.
+#[expect(clippy::too_many_arguments, reason = "each part keeps its own records")]
 fn record(
     mut inputs: MessageReader<CraftInput>,
     mut outputs: MessageWriter<CraftOutput>,
@@ -401,6 +405,7 @@ fn record(
     catalog: Res<ShopCatalog>,
     mut made: ResMut<Made>,
     mut results: ResMut<Results>,
+    rush: Res<Rush>,
     mut game: Game,
     mut score: Score,
 ) {
@@ -422,7 +427,9 @@ fn record(
             gesture,
             Gesture::Follow { .. } | Gesture::Cover { .. } | Gesture::Press { .. }
         );
-        let result = game.apply(work, gesture);
+        // In rush mode, all players have the same tools.
+        let result =
+            if rush.is_on() { work.apply(gesture.clone()) } else { game.apply(work, gesture) };
         if let Ok(change) = result {
             score.follow(work, gesture, change);
         }
@@ -433,6 +440,10 @@ fn record(
         return;
     }
     bench.set_changed();
+    // The save has only the result of a round.
+    if rush.is_on() {
+        return;
+    }
     let quality = || catalog.0.prices().part_weights.quality(&bench.0.part_scores());
     if finished && is_exercise(&bench.0) {
         results.add(&mut game.save.0, &bench.0, quality());

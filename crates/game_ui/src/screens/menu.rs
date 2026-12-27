@@ -1,10 +1,13 @@
-//! The menu above the bench.
+//! The menu above the bench. Rush mode has a shorter one.
 
 use super::*;
 use crate::UiAction;
 use crate::nav::Question;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
+    if v.rush.on {
+        return in_rush(p, v);
+    }
     panel(p, v, "Menu", Panel::Menu, (430.0, auto()), |p| {
         p.spawn(v.theme.text(TextStyle::Body, "Your work is saved after each action."));
         let mut entry = |name: &str, control: Do| {
@@ -26,5 +29,19 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             }),
         );
         entry("Leave the bench", Do::Go(Place::Choose));
+    });
+}
+
+/// The clock stands still while this is open.
+fn in_rush(p: &mut ChildSpawnerCommands, v: &Views) {
+    panel(p, v, "Pause", Panel::Menu, (430.0, auto()), |p| {
+        p.spawn(v.theme.text(TextStyle::Body, "The clock stands still."));
+        let mut entry = |look, name: &str, control: Do| {
+            button(p, &v.theme, look, name).insert(control);
+        };
+        entry(ButtonLook::Main, "Go on", Do::Close(Panel::Menu));
+        entry(ButtonLook::Normal, "New round", Do::Send(UiAction::StartRush));
+        entry(ButtonLook::Normal, "Settings", Do::Open(Panel::Settings));
+        entry(ButtonLook::Normal, "Leave the round", Do::Go(Place::Rush));
     });
 }

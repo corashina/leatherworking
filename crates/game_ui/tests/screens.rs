@@ -1167,3 +1167,86 @@ fn with_quick_steps_one_button_buys_the_leather_and_starts() {
     assert_eq!(app.world().resource::<Sent>().0, [start]);
     assert_eq!(screens(&app).place(), Place::Bench);
 }
+
+fn at_rush() -> App {
+    let mut app = game();
+    app.world_mut().resource_mut::<Screens>().go(Place::Rush);
+    settle(&mut app);
+    app
+}
+
+/// The first clicks after a round are for the bench.
+fn wait_after_round(app: &mut App) {
+    // One frame counts 0.1 s at most.
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_millis(101));
+        app.update();
+    }
+}
+
+fn rounds(app: &App) -> usize {
+    let sent = &app.world().resource::<Sent>().0;
+    sent.iter().filter(|action| **action == UiAction::StartRush).count()
+}
+
+#[test]
+fn a_round_starts_with_one_click_but_not_by_mistake() {
+    let mut app = at_rush();
+    click(&mut app, "rush start");
+    assert_eq!((rounds(&app), screens(&app).place()), (0, Place::Rush), "too early");
+    wait_after_round(&mut app);
+    click(&mut app, "rush start");
+    assert_eq!((rounds(&app), screens(&app).place()), (1, Place::Bench));
+}
+
+#[test]
+fn a_key_starts_a_round() {
+    for key in [KeyCode::Space, KeyCode::Enter, KeyCode::KeyR] {
+        let mut app = at_rush();
+        press_key(&mut app, key);
+        assert_eq!(rounds(&app), 0, "too early");
+        wait_after_round(&mut app);
+        press_key(&mut app, key);
+        assert_eq!((rounds(&app), screens(&app).place()), (1, Place::Bench), "{key:?}");
+    }
+}
+
+#[test]
+fn only_the_first_round_has_a_loading_screen() {
+    for is_loaded in [false, true] {
+        let mut app = at_rush();
+        app.world_mut().resource_mut::<Stages>().covers = true;
+        app.world_mut().resource_mut::<rush::RushView>().is_loaded = is_loaded;
+        wait_after_round(&mut app);
+        press_key(&mut app, KeyCode::KeyR);
+        assert_eq!(app.world().resource::<Cover>().is_on(), !is_loaded);
+    }
+}
+
+#[test]
+fn a_round_leaves_the_leather_free_for_the_mouse() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    let normal = app.world().resource::<FreeSpace>().0;
+    let mut view = app.world_mut().resource_mut::<rush::RushView>();
+    (view.on, view.verb, view.hint) = (true, "Cut!".into(), "Cut around the line.".into());
+    settle(&mut app);
+    let free = app.world().resource::<FreeSpace>().0;
+    assert!(free.height() > normal.height() && free.width() >= normal.width(), "{free:?}");
+    let size = app.world().resource::<Canvas>().0 * app.world().resource::<UiScale>().0;
+    for place in [vec2(0.5, 0.05), vec2(0.5, 0.2), vec2(0.5, 0.6), vec2(0.5, 0.95)] {
+        move_mouse(&mut app, size * place);
+        assert!(!app.world().resource::<MouseOnUi>().0, "{place}");
+    }
+}
+
+#[test]
+fn the_pause_of_a_round_has_its_own_buttons() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<rush::RushView>().on = true;
+    settle(&mut app);
+    press_key(&mut app, KeyCode::Escape);
+    assert!(screens(&app).is_open(Panel::Menu));
+    press_key(&mut app, KeyCode::Escape);
+    assert!(screens(&app).bench_is_active());
+}

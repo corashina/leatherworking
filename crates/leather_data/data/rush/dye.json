@@ -1,0 +1,41 @@
+{
+  "practise": ["dye_patch"],
+  "goal": "Hold, and rub the full piece.",
+  "item": {
+    "id": "rush_dye",
+    "name": "Splash of colour",
+    "tier": 6,
+    "stage": 3,
+    "about": "Colour a small piece.",
+    "new_skill": "Rub fast, and leave no gap.",
+    "minutes": 1,
+    "size_mm": [56, 34, 2],
+    "worn_at": "not_worn",
+    "leathers": [{"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [56, 34, 6]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "dye_patch",
+        "action": {"do": "dye", "pieces": ["scrap"], "coats": 1},
+        "tools": ["wool_dauber"]
+      }
+    ]
+  }
+}
