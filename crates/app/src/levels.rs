@@ -64,6 +64,8 @@ pub struct Progress {
 struct Record {
     best: u8,
     stars: [bool; STARS],
+    /// The most points of the live score. 0: the item is from an older version of the game.
+    points: u32,
 }
 
 impl Progress {
@@ -119,6 +121,14 @@ impl Progress {
     /// All stars of the player.
     pub fn stars(&self) -> usize {
         self.items.values().flat_map(|record| record.stars).filter(|earned| *earned).count()
+    }
+
+    /// Adds the points of a finished item. Gives the best points before.
+    pub fn add_points(&mut self, item: &str, points: u32) -> Option<u32> {
+        let record = self.items.entry(item.into()).or_default();
+        let before = record.points;
+        record.points = before.max(points);
+        (before > 0).then_some(before)
     }
 
     fn best(&self, item: &str) -> Option<u8> {

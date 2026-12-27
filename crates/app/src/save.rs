@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `bench` | The name of the part with the open work. It does not exist when the bench is closed |
 //! | `bench/<item>/<leather>` | Work that is not finished |
+//! | `score/<name>` | The combo and the points of the open work in the part `<name>`. See `score` |
 //! | `shelf` | The list of finished items |
 //! | `shelf/<id>` | The records of a finished item |
 //! | `settings`, `character` | Settings and the look of the character |
@@ -127,6 +128,11 @@ pub fn remove_made(save: &mut SaveGame, id: u32) {
 
 fn work_name(item: &str, leather: &str) -> String {
     format!("{OPEN}/{item}/{leather}")
+}
+
+/// The part for the score of the work in the part `name`.
+pub fn score_name(name: &str) -> String {
+    format!("score/{name}")
 }
 
 fn to_json(value: &impl Serialize) -> String {

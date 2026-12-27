@@ -102,6 +102,10 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 stars(p, &v.level_result.stars, &plan.stars);
             }
             quality(p, v);
+            // An item from the shelf has no points.
+            if v.level_result.id.is_some() && v.score_result.points > 0 {
+                points(p, v);
+            }
             match &result.exercise {
                 Some(exercise) => {
                     let node = Node {
@@ -221,6 +225,37 @@ fn quality(p: &mut ChildSpawnerCommands, v: &Views) {
         if let Some(at) = v.reveal.plan.best.filter(|_| v.level_result.is_new_best()) {
             badge(p, theme, "New best", at);
         }
+    });
+}
+
+/// The points of the combos, and the longest combo.
+fn points(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let score = &v.score_result;
+    let gold = theme.palette.gold;
+    let is_best = score.best_before.is_some_and(|best| best < score.points);
+    let line = match score.best_before {
+        _ if is_best => "Your new best score".into(),
+        Some(best) => format!("Your best: {best}"),
+        None => format!("{} of {} perfect", score.perfect, score.beats),
+    };
+    let node =
+        Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(16.0) };
+    p.spawn(node).with_children(|p| {
+        p.spawn(column(0.0)).with_children(|p| {
+            let text = theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, "0 points");
+            p.spawn((text, Show::new(Act::Count(score.points), v.reveal.plan.quality)));
+            p.spawn(if is_best {
+                theme.light_text_in(TextStyle::Small, Weight::Strong, gold, line)
+            } else {
+                theme.light_text(TextStyle::Small, line)
+            });
+        });
+        p.spawn(Node { align_items: AlignItems::FlexEnd, ..column(0.0) }).with_children(|p| {
+            let combo = format!("{} in a row", score.best_combo);
+            p.spawn(theme.light_text(TextStyle::Heading, combo));
+            p.spawn(theme.light_text(TextStyle::Small, "Longest combo"));
+        });
     });
 }
 

@@ -21,7 +21,7 @@ use bevy::ecs::system::EntityCommands;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 
-use crate::guide::{CollectionView, Cutout, Cutouts, GuideView, LevelResult, Levels};
+use crate::guide::{CollectionView, Cutout, Cutouts, GuideView, LevelResult, Levels, ScoreResult};
 use crate::nav::Do;
 use crate::reveal::{Purse, Reveal};
 use crate::screen::{Panel, Place, Screens};
@@ -84,6 +84,7 @@ pub(crate) struct Views<'w> {
     pub leather_used: Res<'w, crate::amount::LeatherUsed>,
     pub levels: Res<'w, Levels>,
     pub level_result: Res<'w, LevelResult>,
+    pub score_result: Res<'w, ScoreResult>,
     pub guide: Res<'w, GuideView>,
     pub cutouts: Res<'w, Cutouts>,
     pub canvas: Res<'w, crate::Canvas>,
@@ -163,6 +164,7 @@ impl Views<'_> {
                 self.result.is_changed()
                     || self.leather_used.is_changed()
                     || self.level_result.is_changed()
+                    || self.score_result.is_changed()
                     || self.settings.is_changed()
                     || self.stages.is_changed()
                     || self.collection.is_changed()

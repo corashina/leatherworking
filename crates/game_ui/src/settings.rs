@@ -32,6 +32,10 @@ pub struct Settings {
     pub simple_room: bool,
     /// The units of all sizes on the screens.
     pub units: Units,
+    /// How strong the picture shakes after a hit, 0..=1. `effects` uses this. Read `shake()`.
+    pub shake: f32,
+    /// No bright flashes. Each effect that makes a large part of the picture brighter reads this.
+    pub fewer_flashes: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +50,8 @@ impl Default for Settings {
             first_help: true,
             simple_room: false,
             units: Units::Centimetres,
+            shake: 0.7,
+            fewer_flashes: false,
         }
     }
 }
@@ -57,6 +63,11 @@ impl Settings {
             self.initials.clear();
         }
         self.initials.push(letter);
+    }
+
+    /// The shake that the player permits. `Less movement` stops it.
+    pub fn shake(&self) -> f32 {
+        if self.less_motion { 0.0 } else { self.shake }
     }
 
     /// Corrects values from an old or damaged save file.
@@ -71,6 +82,7 @@ impl Settings {
             text_size,
             sound: volume(self.sound, standard.sound),
             music: volume(self.music, standard.music),
+            shake: volume(self.shake, standard.shake),
             initials: self.initials.chars().filter(|c| LETTERS.contains(*c)).take(3).collect(),
             ..self
         }
@@ -95,6 +107,12 @@ mod tests {
     }
 
     #[test]
+    fn less_movement_stops_the_shake() {
+        assert!(Settings::default().shake() > 0.0);
+        assert_eq!(Settings { less_motion: true, ..default() }.shake(), 0.0);
+    }
+
+    #[test]
     fn the_fourth_letter_starts_new_initials() {
         let mut s = Settings { initials: "K".into(), ..default() };
         s.add_letter('L');
@@ -106,9 +124,15 @@ mod tests {
 
     #[test]
     fn bad_values_are_repaired() {
-        let bad = Settings { text_size: 5000, sound: f32::NAN, music: -3.0, ..default() };
+        let bad = Settings {
+            text_size: 5000,
+            sound: f32::NAN,
+            music: -3.0,
+            shake: f32::INFINITY,
+            ..default()
+        };
         let good = bad.repaired();
-        assert_eq!((good.text_size, good.sound, good.music), (200, 0.8, 0.0));
+        assert_eq!((good.text_size, good.sound, good.music, good.shake), (200, 0.8, 0.0, 0.7));
         let bad = Settings { initials: "a4KÑMX".into(), ..default() };
         assert_eq!(bad.repaired().initials, "KÑM");
         assert!(TEXT_SIZES.contains(&Settings::default().text_size));

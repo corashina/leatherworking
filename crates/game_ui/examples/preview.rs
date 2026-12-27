@@ -87,6 +87,16 @@ fn main() {
     app.add_plugins(GameUiPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
         .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels, fill_plan))
+        .insert_resource(ScoreView {
+            on: true,
+            points: 12_450,
+            shows_points: true,
+            combo: 23,
+            best_combo: 23,
+            multiplier: 3,
+            from: 15,
+            next: Some(30),
+        })
         .add_systems(Update, show_controls.after(GameUiSet))
         .add_systems(Update, |mut actions: MessageReader<UiAction>| {
             for action in actions.read() {
@@ -198,6 +208,14 @@ fn fill_plan(
         .into(),
         ..default()
     };
+    commands.insert_resource(ScoreResult {
+        points: 48_210,
+        best_before: Some(39_400),
+        best_combo: 64,
+        perfect: 301,
+        beats: 483,
+        share: 71,
+    });
     commands.insert_resource(LeatherUsed(Some(
         "At home you need 2.4 dm² of smooth veg-tan, 1 mm to 1.2 mm thick. Buy a sheet of \
          30 x 20 cm."
@@ -742,6 +760,7 @@ fn capture(
     mut step: ResMut<StepView>,
     mut shop: ResMut<ShopPage>,
     mut notice: ResMut<Notice>,
+    mut pops: MessageWriter<ScorePop>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -762,6 +781,20 @@ fn capture(
     if !wanted {
         // The next screen starts at once.
         capture.frame = (index as u32 + 1) * WAIT;
+    }
+    // A word stays less than one second, so it comes just before the picture.
+    if wanted && part == WAIT - 8 {
+        let word = |x: f32, praise, points, new_multiplier| ScorePop {
+            at: capture.size.as_vec2() * Vec2::new(x, 0.62),
+            praise,
+            points,
+            new_multiplier,
+            ended: 0,
+            flows: false,
+        };
+        pops.write(word(0.38, Praise::Great, 180, None));
+        pops.write(word(0.52, Praise::Perfect, 300, None));
+        pops.write(word(0.66, Praise::Perfect, 400, Some(4)));
     }
     let (target, folder) = (capture.target.clone(), capture.folder.clone());
     let mut save = |name: String| {

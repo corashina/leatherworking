@@ -11,7 +11,7 @@
 
 use bevy::prelude::*;
 
-use crate::{Change, Gesture, ItemWork, Refused};
+use crate::{Change, Gain, Gesture, ItemWork, Refused, Run};
 
 /// An action of the player. `bench` and `app` send it, `app` puts it into `Bench`.
 #[derive(Message, Clone, Debug)]
@@ -51,13 +51,40 @@ impl Picked {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrongTool;
 
-/// Adds the messages, `HeldTool` and `Picked`.
+/// The combo and the points of the work on the bench. `app` writes it in `BenchSet::Record`.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct LiveScore {
+    pub run: Run,
+    /// `true`: the next item on the bench continues the combo and the points, for example in rush
+    /// mode. Then the score box of the levels stays away.
+    pub chain: bool,
+}
+
+impl LiveScore {
+    /// 1 without a combo.
+    pub fn multiplier(&self) -> u32 {
+        self.run.multiplier()
+    }
+
+    /// No points and no combo, for example at the start of a round.
+    pub fn reset(&mut self) {
+        self.run.reset();
+    }
+}
+
+/// Points for exact work. `app` sends it in the same frame as `CraftOutput`.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Gained(pub Gain);
+
+/// Adds the messages, `HeldTool`, `Picked` and `LiveScore`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HeldTool>()
             .init_resource::<Picked>()
+            .init_resource::<LiveScore>()
+            .add_message::<Gained>()
             .add_message::<CraftInput>()
             .add_message::<CraftOutput>()
             .add_message::<WrongTool>();
