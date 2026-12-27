@@ -794,13 +794,15 @@ impl Finished {
         self.positions.len() as u32 - 1
     }
 
-    /// Divides the triangles: first those that look up, then all others.
+    /// Divides the triangles: first those that look up or are in a narrow gap of the top, then all
+    /// others.
     pub(crate) fn split_up(&self) -> [Self; 2] {
         let mut halves = [Self::default(), Self::default()];
         let mut new: [HashMap<u32, u32>; 2] = Default::default();
         for triangle in &self.triangles {
             let up: f32 = triangle.iter().map(|&i| self.normals[i as usize].y).sum();
-            let half = usize::from(up < 0.7 * 3.0);
+            let at_top = triangle.iter().all(|&i| self.positions[i as usize].y > -0.04);
+            let half = usize::from(up < 0.7 * 3.0 && !at_top);
             let moved = triangle.map(|i| {
                 *new[half].entry(i).or_insert_with(|| {
                     let k = i as usize;
