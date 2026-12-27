@@ -20,7 +20,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 list_choice(p, theme, "tab", name, v.shop_page.tab == tab)
                     .insert(Do::ShowGoods(ShopPage { tab, index: 0 }));
             }
-            coins(p, theme, v.shop.coins);
+            coins(p, theme, &v.purse);
         });
     };
     page(p, v, Place::Shop, "Shop", tabs, |p| {

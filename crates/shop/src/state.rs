@@ -145,6 +145,18 @@ pub enum ShopAction {
         order: u32,
         made: u32,
     },
+    /// Takes a surprise after a finished item. It costs nothing.
+    TakeGift(Gift),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Gift {
+    Coins(u32),
+    /// A prime sheet. See `Shop::gift_size`.
+    Sheet {
+        leather: String,
+        size: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -202,6 +214,7 @@ pub enum ShopEvent {
         /// The item met all wishes.
         all_met: bool,
     },
+    GiftTaken(Gift),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -464,6 +477,7 @@ impl Shop {
             ShopAction::ChooseOrder { order } => self.choose_order(order),
             ShopAction::RefuseOrder { order } => self.refuse_order(catalog, order),
             ShopAction::Deliver { order, made } => self.deliver(catalog, order, made),
+            ShopAction::TakeGift(gift) => self.take_gift(catalog, gift),
         }
     }
 
@@ -513,6 +527,38 @@ impl Shop {
         let id = sheet.id;
         self.sheets.push(sheet);
         Ok(ShopEvent::SheetBought { sheet: id, cost })
+    }
+
+    fn take_gift(&mut self, catalog: &Catalog, gift: Gift) -> Result<ShopEvent, ShopError> {
+        match &gift {
+            Gift::Coins(coins) => self.coins = self.coins.saturating_add(*coins),
+            Gift::Sheet { leather, size } => {
+                let tier = catalog.facts().leathers.get(leather);
+                self.check_tier(*tier.ok_or_else(|| ShopError::Unknown(leather.clone()))?)?;
+                let size = *catalog.prices().sheets.get(size).ok_or(ShopError::NotForSale)?;
+                let sheet = self.new_sheet(catalog, leather.clone(), Grade::Prime, size);
+                self.sheets.push(sheet);
+            }
+        }
+        Ok(ShopEvent::GiftTaken(gift))
+    }
+
+    /// The smallest sheet of this leather that holds an item that is open now. `None` when no open
+    /// item can use this leather.
+    pub fn gift_size<'a>(&self, catalog: &'a Catalog, leather: &str) -> Option<&'a str> {
+        let facts = catalog.facts();
+        if *facts.leathers.get(leather)? > self.open_tier {
+            return None;
+        }
+        let open = facts.items.iter().filter(|(_, item)| item.tier <= self.open_tier);
+        let open: Vec<&String> = open.map(|(id, _)| id).collect();
+        let area =
+            |size: &&String| catalog.prices().sheets.get(*size).map_or(f32::MAX, |[w, h]| w * h);
+        let sizes = catalog.prices().leathers.get(leather)?.sheets.iter();
+        let good = sizes.filter(|size| {
+            open.iter().any(|item| catalog.sheets_needed(item, leather, size) == Some(1))
+        });
+        good.min_by(|a, b| area(a).total_cmp(&area(b))).map(String::as_str)
     }
 
     fn new_free_sheet(&mut self, catalog: &Catalog, mode: Mode) -> Result<ShopEvent, ShopError> {

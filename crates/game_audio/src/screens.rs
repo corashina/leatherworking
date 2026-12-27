@@ -2,15 +2,15 @@
 
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
-use game_ui::{Panel, Place, Screens, UiAction};
+use game_ui::{Panel, Place, RevealCue, Screens, UiAction};
 use shop::ecs::ShopOutput;
 use shop::{ShopError, ShopEvent};
 
 use crate::Sound;
 use crate::play::Play;
 
-/// The guitar for a new tier comes after the guitar for the item.
-const TIER_OPEN_S: f32 = 3.6;
+/// The three stars are the notes of a chord: the first, a third and a fifth higher.
+const STAR_TONES: [f32; 3] = [1.0, 1.26, 1.498];
 /// The item goes on the shelf after the page turns.
 const SHELF_S: f32 = 0.35;
 
@@ -68,11 +68,28 @@ pub fn shop_sounds(mut outputs: MessageReader<ShopOutput>, mut play: Play) {
                 play.once(Sound::SheetAway);
             }
             Ok(ShopEvent::Sold { .. } | ShopEvent::Delivered { .. }) => play.once(Sound::CoinsIn),
-            Ok(ShopEvent::Finished { opened_tier: Some(_), .. }) => {
-                play.after(Sound::TierOpen, TIER_OPEN_S);
-            }
             Err(ShopError::NotEnoughCoins { .. }) => play.once(Sound::CoinsNone),
             _ => {}
+        }
+    }
+}
+
+/// The result of a level. When the player skips it, the sounds that did not start do not come.
+pub fn reveal_sounds(mut cues: MessageReader<RevealCue>, mut play: Play) {
+    for cue in cues.read() {
+        match cue {
+            RevealCue::Star { number, last } => {
+                play.tone(Sound::StarLand, STAR_TONES[(*number).min(2)], 0.0);
+                if *last {
+                    play.tone(Sound::NewThing, 1.0, 0.1);
+                }
+            }
+            RevealCue::NewBest => play.once(Sound::SnapSet),
+            RevealCue::New => play.tone(Sound::NewThing, 1.0, 0.0),
+            RevealCue::Opened => play.once(Sound::TierOpen),
+            RevealCue::Parcel => play.once(Sound::ParcelShake),
+            RevealCue::Find => play.tone(Sound::ParcelOpen, 1.0, 0.0),
+            RevealCue::Start | RevealCue::End { .. } => {}
         }
     }
 }

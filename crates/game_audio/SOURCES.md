@@ -37,10 +37,10 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 | [cardboard being cut.wav](https://freesound.org/s/334226/) | jradcoolness | CC0 1.0 | knife_cut, round_knife_cut, rotary_cut |
 | [coins - in cloth 07.wav](https://freesound.org/s/336577/) | Anthousai | CC0 1.0 | coins_none |
 | [hammer v3.wav](https://freesound.org/s/337814/) | blukotek | CC0 1.0 | pony_close, shelf_place |
-| [hammer v2.wav](https://freesound.org/s/337815/) | blukotek | CC0 1.0 | chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, stamp_hit, hole_punch_hit, rivet_hit, rivet_set, pricking_hit, big_punch_hit, carve_hit, snap_set |
+| [hammer v2.wav](https://freesound.org/s/337815/) | blukotek | CC0 1.0 | chisel_hit_soft, chisel_hit_medium, chisel_hit_hard, stamp_hit, hole_punch_hit, rivet_hit, rivet_set, pricking_hit, big_punch_hit, carve_hit, snap_set, parcel_shake, star_land |
 | [Camera shutter analogue film SLR 1/4 02](https://freesound.org/s/338219/) | cabled_mess | CC0 1.0 | photo |
 | [COINS IN A GLASS 24.wav](https://freesound.org/s/341408/) | a Freesound user (see the page) | CC0 1.0 | coins_in |
-| [Wrapping Paper Rustle](https://freesound.org/s/344433/) | Eipeiknip | CC0 1.0 | weight_place, ui_page |
+| [Wrapping Paper Rustle](https://freesound.org/s/344433/) | Eipeiknip | CC0 1.0 | weight_place, ui_page, parcel_shake, parcel_open |
 | [Coin on coins_05.wav](https://freesound.org/s/349281/) | Adam_N | CC0 1.0 | rivet_bent, coins_in, coins_out |
 | [Coin on coins_10.wav](https://freesound.org/s/349282/) | Adam_N | CC0 1.0 | rivet_bent, coins_in, coins_out |
 | [Coin on coins_09.wav](https://freesound.org/s/349283/) | Adam_N | CC0 1.0 | rivet_bent, coins_in, coins_out |
@@ -61,7 +61,7 @@ All files in `sfx/` and `music/` are free to use. They need no credit.
 
 ## Music
 
-The three pieces are original. We wrote them for this game. `item_done` and `tier_open` use the same guitar.
+The three pieces are original. We wrote them for this game. `item_done`, `tier_open`, `star_land`, `parcel_open` and `new_thing` use the same guitar.
 
 | Instrument | Author | Licence |
 |---|---|---|

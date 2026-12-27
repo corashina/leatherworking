@@ -266,7 +266,9 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
         Place::Result => {
             let result = world.resource::<ResultView>();
             controls.push(Do::Send(UiAction::MakeAgain));
-            controls.push(Do::Send(UiAction::PutOnShelf));
+            if result.sale.is_none() {
+                controls.push(Do::Send(UiAction::PutOnShelf));
+            }
             if result.price.is_some() {
                 controls.push(Do::Send(UiAction::Sell));
             }
