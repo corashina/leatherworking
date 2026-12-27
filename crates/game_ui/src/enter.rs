@@ -1,9 +1,12 @@
 //! Small movements when something appears, for example the stars at the end.
 //! With "Less movement" in the settings, everything is in its place at once.
 
+use bevy::ecs::system::SystemParam;
+use bevy::picking::pointer::PointerPressState;
 use bevy::prelude::*;
 use bevy::ui::Val2;
 
+use crate::MouseOnUi;
 use crate::cover::Cover;
 use crate::screen::Screens;
 use crate::screens::ScreenRoot;
@@ -27,6 +30,8 @@ pub enum Way {
     Slide(Vec2),
     /// It is a little smaller at the start.
     Grow,
+    /// It is smaller at the start, and goes too far like `Pop`. A click hits it from the start.
+    Swell,
 }
 
 /// Add it to a new node. It goes away when the movement ends.
@@ -45,7 +50,7 @@ impl Enter {
 
     fn seconds(self) -> f32 {
         match self.way {
-            Way::Pop => 0.42,
+            Way::Pop | Way::Swell => 0.42,
             Way::Drop => 0.24,
             Way::Hop | Way::Count(_) | Way::Sew(_) => 0.7,
             Way::Slide(_) => 0.5,
@@ -102,13 +107,26 @@ impl OpenFor {
     }
 }
 
-/// The first picture of a new screen can take long. The movement must still be visible.
-fn passed(time: &Time<Real>) -> f32 {
-    time.delta_secs().min(0.05)
+/// The time for the movements.
+#[derive(SystemParam)]
+pub(crate) struct Passed<'w, 's> {
+    time: Res<'w, Time<Real>>,
+    pointers: Query<'w, 's, &'static PointerPressState>,
+    on_ui: Option<Res<'w, MouseOnUi>>,
+}
+
+impl Passed<'_, '_> {
+    fn seconds(&self) -> f32 {
+        // A button must not move away from the mouse during a click.
+        let held = self.on_ui.as_ref().is_some_and(|on| on.0)
+            && self.pointers.iter().any(PointerPressState::is_primary_pressed);
+        // The first picture of a new screen can take long. The movement must still be visible.
+        if held { 0.0 } else { self.time.delta_secs().min(0.05) }
+    }
 }
 
 pub(crate) fn count_open(
-    time: Res<Time<Real>>,
+    passed: Passed,
     screens: Res<Screens>,
     cover: Res<Cover>,
     mut open: ResMut<OpenFor>,
@@ -116,7 +134,7 @@ pub(crate) fn count_open(
     let roots: Vec<ScreenRoot> = std::iter::once(ScreenRoot::Place(screens.place()))
         .chain(screens.panels().iter().map(|panel| ScreenRoot::Panel(*panel)))
         .collect();
-    open.count(&roots, if cover.is_on() { 0.0 } else { passed(&time) });
+    open.count(&roots, if cover.is_on() { 0.0 } else { passed.seconds() });
 }
 
 /// Starts the movement of the new parts. A screen that is built again continues it.
@@ -164,11 +182,11 @@ type Moving<'a> =
 
 pub(crate) fn play(
     mut commands: Commands,
-    time: Res<Time<Real>>,
+    passed: Passed,
     settings: Res<Settings>,
     mut moving: Query<Moving>,
 ) {
-    let passed = passed(&time);
+    let passed = passed.seconds();
     for (entity, mut enter, mut place, text, skin) in &mut moving {
         let t = if settings.less_motion { 1.0 } else { enter.age / enter.seconds() };
         let t = t.clamp(0.0, 1.0);
@@ -181,6 +199,7 @@ pub(crate) fn play(
                 place.translation = Val2::px(away.x, away.y);
             }
             Way::Grow => place.scale = Vec2::splat(0.84 + 0.16 * pop(t)),
+            Way::Swell => place.scale = Vec2::splat(0.55 + 0.45 * pop(t)),
             Way::Count(to) => {
                 if let Some(mut text) = text {
                     text.0 = ((to as f32 * slow_down(t)).round() as u32).to_string();

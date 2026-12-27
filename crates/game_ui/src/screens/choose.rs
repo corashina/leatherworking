@@ -347,7 +347,7 @@ fn patch(
         button.insert(Calls);
     }
     // The patches of the first rows appear one after the other. The others are not visible yet.
-    button.insert(Arrive::new(Way::Pop, 0.10 + 0.035 * (level.number.min(12) as f32)));
+    button.insert(Arrive::new(Way::Swell, 0.10 + 0.035 * (level.number.min(12) as f32)));
     let below = Node {
         position_type: PositionType::Absolute,
         left: px(at.x + (PATCH - path.cell) * 0.5),
