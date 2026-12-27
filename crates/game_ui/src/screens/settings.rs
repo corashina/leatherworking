@@ -30,8 +30,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let sizes = TEXT_SIZES
                 .map(|size| (format!("{size} %"), now.text_size == size, SetTo::TextSize(size)));
             choices(p, v, "Text size", "", &sizes);
-            volume(p, v, "Tool sounds", now.sound, |s, value| s.sound = value);
-            volume(p, v, "Music", now.music, |s, value| s.music = value);
+            slider_for(p, v, "Tool sounds", "", now.sound, |s, value| s.sound = value);
+            slider_for(p, v, "Music", "", now.music, |s, value| s.music = value);
             let units = Units::ALL
                 .map(|units| (units.name().into(), now.units == units, SetTo::Units(units)));
             choices(p, v, "Sizes", "The units of the leather and of its pieces.", &units);
@@ -52,7 +52,12 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 choices(p, v, "First-time help", about, &help);
             }
             let less = on_off(now.less_motion, SetTo::LessMotion);
-            choices(p, v, "Less movement", "The camera goes to each view immediately.", &less);
+            let about = "The camera goes to each view immediately. The picture does not shake.";
+            choices(p, v, "Less movement", about, &less);
+            let about = "How strong the picture shakes after a hit.";
+            slider_for(p, v, "Shake", about, now.shake, |s, value| s.shake = value);
+            let fewer = on_off(now.fewer_flashes, SetTo::FewerFlashes);
+            choices(p, v, "Fewer flashes", "Hits and rewards make no bright light.", &fewer);
             let simple = on_off(now.simple_room, SetTo::SimpleRoom);
             let about = "The game is faster, but the room has no sun rays.";
             choices(p, v, "Simple room", about, &simple);
@@ -111,14 +116,16 @@ fn choices(
     });
 }
 
-fn volume(
+/// A slider from 0 % to 100 %.
+fn slider_for(
     p: &mut ChildSpawnerCommands,
     v: &Views,
     name: &'static str,
+    about: &str,
     value: f32,
     set: fn(&mut Settings, f32),
 ) {
-    setting(p, v, name, "", |p| {
+    setting(p, v, name, about, |p| {
         slider(p, &v.theme, name, value * 100.0, (0.0, 100.0), 5.0).observe(
             move |change: On<ValueChange<f32>>,
                   mut commands: Commands,

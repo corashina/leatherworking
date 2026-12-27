@@ -107,6 +107,69 @@ pub struct Preparing(pub usize);
 #[require(Transform, Visibility::Hidden, NoFrustumCulling)]
 pub struct WarmUp;
 
+/// How strong a moment feels. Most moments are small, so that a large one stays special.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tier {
+    /// It comes many times in one minute: a stitch, a weak hit, a coin. No shake that a player sees.
+    Small,
+    /// A full hit, a finished row, a longer combo. A short shake, and the tool stops for a moment.
+    Medium,
+    /// A few times in one item: a piece is free, the item is ready, a rare find.
+    Large,
+}
+
+/// What comes out of the place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Burst {
+    /// Only the shake, the stop and the sound.
+    #[default]
+    None,
+    /// Dust and small pieces, in the colour of the leather on the bench.
+    Leather,
+    /// Warm sparks and a glow. For rewards, combos and metal.
+    Gold,
+}
+
+/// A moment that the player must feel. Each crate can send it. `effects` answers with a shake of
+/// the picture, a short stop of the tool, small pieces and light. `game_audio` adds the sound.
+///
+/// It changes only the picture and the sound: no record, no `ToolPose`, no `Time`. The settings of
+/// the player make it weaker, so the sender does not read them. Some impacts in one frame are safe:
+/// the strongest one wins.
+///
+/// `impacts.write(Impact::new(Tier::Medium).at(place).burst(Burst::Gold).note(combo));`
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Impact {
+    pub tier: Tier,
+    /// The place in world space, see `to_world`. `None`: the centre of the view.
+    pub at: Option<Vec3>,
+    pub burst: Burst,
+    /// A plucked string. 0 is the lowest tone and each number is one tone higher, so a row of
+    /// 0, 1, 2 goes up. Above `HIGHEST_NOTE` it stays on the highest tone.
+    pub note: Option<u8>,
+}
+
+/// The highest tone of `Impact::note`.
+pub const HIGHEST_NOTE: u8 = 14;
+
+impl Impact {
+    pub fn new(tier: Tier) -> Self {
+        Self { tier, at: None, burst: Burst::None, note: None }
+    }
+
+    pub fn at(self, place: Vec3) -> Self {
+        Self { at: Some(place), ..self }
+    }
+
+    pub fn burst(self, burst: Burst) -> Self {
+        Self { burst, ..self }
+    }
+
+    pub fn note(self, note: u8) -> Self {
+        Self { note: Some(note), ..self }
+    }
+}
+
 /// The order of work in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum BenchSet {
@@ -115,7 +178,7 @@ pub enum BenchSet {
     Draw,
 }
 
-/// Adds the shared resources and the order of the sets.
+/// Adds the shared resources, `Impact` and the order of the sets.
 pub struct ContractPlugin;
 
 impl Plugin for ContractPlugin {
@@ -126,6 +189,7 @@ impl Plugin for ContractPlugin {
             .init_resource::<RoomThings>()
             .init_resource::<SceneReady>()
             .init_resource::<Preparing>()
+            .add_message::<Impact>()
             .configure_sets(Update, (BenchSet::Input, BenchSet::Record, BenchSet::Draw).chain());
     }
 }
@@ -174,5 +238,6 @@ mod tests {
         assert_eq!(app.world().resource::<Order>().0, ["input", "record", "draw"]);
         assert!(!app.world().resource::<ToolPose>().visible);
         assert!(!app.world().resource::<SceneReady>().0);
+        assert!(app.world().contains_resource::<Messages<Impact>>());
     }
 }
