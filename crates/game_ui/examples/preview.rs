@@ -792,7 +792,7 @@ fn capture(
         (*rush, *clock) = example_rush(name);
     }
     // These go away fast, so they come just before the picture.
-    if name.starts_with("rush_") && part == WAIT - 12 {
+    if rush.on && part == WAIT - 12 {
         rush.word.0 += 1;
         rush.gain.0 += 1;
     }
@@ -838,14 +838,14 @@ fn capture(
 fn example_rush(name: &str) -> (RushView, RushClock) {
     let is_last = name == "rush_last_seconds";
     let result = RushResult {
-        points: 25_940,
-        stars: 2,
+        points: 159_920,
+        stars: 3,
         pieces: 21,
         perfect: 9,
         best_combo: 38,
         level: 6,
         seconds: 104.0,
-        best_before: Some(23_600),
+        best_before: Some(141_300),
     };
     let gain = RushGain { word: "Perfect!".into(), points: 1_880, seconds: 4.2, is_fast: true };
     let view = RushView {
@@ -858,7 +858,7 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         word: (0, if is_last { String::new() } else { "Level 3".into() }),
         gain: (0, gain),
         goals: [5_000, 40_000, 150_000],
-        best: (name != "rush").then_some(RushBest { points: 25_940, pieces: 21 }),
+        best: (name != "rush").then_some(RushBest { points: 159_920, pieces: 21 }),
         result: (name == "rush_result").then_some(result),
         ..default()
     };
