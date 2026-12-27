@@ -183,6 +183,8 @@ fn living(in: Point) -> vec4<f32> {
 fn living_color(in: Pixel) -> vec4<f32> {
     let kind = in.data.x;
     let q = in.corner;
+    // The size of a pixel. A browser permits `fwidth` only outside of `if`.
+    let pixel = 0.7 * length(fwidth(q)) + 1e-4;
     if kind < STEAM + 0.5 {
         let t = globals.time;
         let h = q.y * 0.5 + 0.5;
@@ -197,8 +199,7 @@ fn living_color(in: Pixel) -> vec4<f32> {
     if kind < LEAF + 0.5 {
         // Two arcs make a leaf with sharp ends.
         let side = abs(q.x) - 0.52 * (1.0 - q.y * q.y);
-        let soft = fwidth(side) + 1e-4;
-        let inside = saturate(0.5 - side / soft);
+        let inside = saturate(0.5 - side / (1.4 * pixel));
         let line = 1.0 - 0.3 * exp(-q.x * q.x * 160.0);
         let gold = mix(vec3<f32>(2.6, 0.95, 0.16), vec3<f32>(3.2, 1.9, 0.35), in.data.z);
         return vec4<f32>(gold * in.data.w * line, 1.0) * inside;
@@ -210,7 +211,7 @@ fn living_color(in: Pixel) -> vec4<f32> {
         let body = length(p / vec2<f32>(0.07, 0.55)) - 1.0;
         let wings = min(upper, lower);
         let d = min(wings, body);
-        let inside = saturate(0.5 - d / (fwidth(d) + 1e-4));
+        let inside = saturate(0.5 - d / (2.4 * pixel));
         let dark = max(smoothstep(-0.28, -0.12, wings), 1.0 - smoothstep(-0.2, 0.0, body));
         let paint = mix(vec3<f32>(3.0, 1.15, 0.12), vec3<f32>(0.75, 1.25, 2.3), in.data.z);
         return vec4<f32>(mix(paint, vec3<f32>(0.05, 0.03, 0.02), dark) * in.data.w, 1.0) * inside;
