@@ -53,7 +53,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             }
             if v.stages.quick {
                 let quick = on_off(now.quick_steps, SetTo::QuickSteps);
-                let about = "Complete steps go on. Known lines and second coats come by themselves.";
+                let about =
+                    "Complete steps go on. Known lines and second coats come by themselves.";
                 choices(p, v, "Fast steps", about, &quick);
             }
             let less = on_off(now.less_motion, SetTo::LessMotion);

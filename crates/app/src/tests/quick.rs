@@ -168,12 +168,14 @@ fn one_click_starts_a_level_and_the_known_patterns_go_to_their_places() {
     act(&mut app, UiAction::Sell);
     go(&mut app, Place::Choose);
 
+    let praised = app.world().resource::<StepResult>().count;
     // The line draws itself too, and it gives the combo a start.
     click(&mut app, Do::PickLevel("key_fob".into()));
     wait_for(&mut app, "mark");
     wait_for(&mut app, "cut");
     let combo = app.world().resource::<LiveScore>().run.combo;
     assert!((15..=20).contains(&combo), "{combo}");
+    assert_eq!(app.world().resource::<StepResult>().count, praised, "no praise for the game");
     // The player goes back to draw it by hand.
     act(&mut app, UiAction::StepBack);
     wait(&mut app, 3.0);

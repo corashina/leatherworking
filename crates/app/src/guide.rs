@@ -214,7 +214,7 @@ fn show_score(
     mut outputs: MessageReader<CraftOutput>,
     mut gained: MessageReader<Gained>,
     bench: Option<Res<Bench>>,
-    (tries, stages): (Res<Tries>, Res<Stages>),
+    (tries, stages, by_game): (Res<Tries>, Res<Stages>, Res<quick::ByGame>),
     mut result: ResMut<StepResult>,
     mut progress: ResMut<Progress>,
     mut save: ResMut<Save>,
@@ -240,6 +240,9 @@ fn show_score(
     learner.learn(kind);
     learner.train(kind, score);
     progress.store(&mut save.0);
+    if by_game.0.as_deref() == Some(id) {
+        return;
+    }
     let feedback = work.feedback();
     let change = feedback.change.iter().find(|f| f.step_id == id);
     let good = feedback.good.iter().find(|f| f.step_id == id);

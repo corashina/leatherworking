@@ -50,6 +50,7 @@ impl Plugin for QuickPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Rest>()
             .init_resource::<Scar>()
+            .init_resource::<ByGame>()
             .add_systems(
                 Update,
                 (start, start_known_step, start_next_coat, do_rest, go_on)
@@ -83,6 +84,10 @@ pub struct Rest(Option<Running>);
 /// pattern, or go on.
 #[derive(Resource, Default, PartialEq)]
 pub struct Scar(pub Option<Point>);
+
+/// The id of the open step, when the game does all of it. Its score is not a reward for the player.
+#[derive(Resource, Default, PartialEq)]
+pub struct ByGame(pub Option<String>);
 
 struct Running {
     player: Player,
@@ -170,6 +175,10 @@ fn start(
 
 /// After the first time, the patterns go to their good places one after the other, and the lines
 /// for the next tool draw themselves. The player can go back and do it by hand.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the start needs the step, the skill and the buttons"
+)]
 fn start_known_step(
     mut actions: MessageReader<UiAction>,
     screens: Res<Screens>,
@@ -177,6 +186,7 @@ fn start_known_step(
     progress: Res<Progress>,
     bench: Option<Res<Bench>>,
     mut rest: ResMut<Rest>,
+    mut by_game: ResMut<ByGame>,
     // The step that already had its start.
     mut last: Local<Option<PartOfStep>>,
     mut went_back: Local<bool>,
@@ -202,9 +212,12 @@ fn start_known_step(
     let guides =
         matches!(kind, StepKind::ChooseLeather | StepKind::Mark | StepKind::MarkStitchLine);
     let knows = progress.skill(kind) > 0 && settings.quick_steps;
-    if guides && knows && !by_hand && work.progress() == 0.0 && !is_exercise(work) {
+    let starts = guides && knows && !by_hand && work.progress() == 0.0 && !is_exercise(work);
+    if starts {
         rest.start_by_itself(work, Player::PERFECT, None);
     }
+    let step = work.step().filter(|_| starts);
+    by_game.set_if_neq(ByGame(step.map(|step| step.id.clone())));
 }
 
 /// The player does the first coat. The other coats of this piece are the same work again, so the
