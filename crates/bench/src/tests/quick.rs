@@ -108,3 +108,19 @@ fn the_mouse_makes_each_piece_and_a_good_player_gets_a_good_score() {
         assert!(score >= 90, "{id}: {score}");
     }
 }
+
+/// The player does not lift the knife at a sharp corner.
+#[test]
+fn one_stroke_goes_around_each_shape() {
+    for rush in catalog().rush.iter().filter(|rush| rush.practise[0].starts_with("cut_")) {
+        let id = rush.item.id.as_str();
+        let mut g = piece(id);
+        let outline = &rush.item.pieces[0].outline.0;
+        // It starts in the middle of a line, and goes a little over the start.
+        let start = outline[0].lerp(outline[1], 0.5);
+        let mut path = vec![start];
+        path.extend(outline[1..].iter().chain(&outline[..2]).copied());
+        g.drag(&path, 4.0);
+        assert!(g.work().can_go_next(), "{id}: {}", g.work().progress());
+    }
+}

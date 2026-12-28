@@ -262,15 +262,16 @@ fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
     };
     p.spawn(paper_sheet(paper)).with_children(|p| {
         let time = format!("{} s", result.seconds.round() as u32);
-        for (name, value) in [
+        let final_piece = result.did_final.then(|| ("Final piece", "Done".to_string()));
+        let values = [
             ("Pieces", result.pieces.to_string()),
             ("Perfect", result.perfect.to_string()),
             ("Special", result.specials.to_string()),
             ("Best combo", result.best_combo.to_string()),
             ("Level", result.level.to_string()),
             ("Time", time),
-            ("Final piece", if result.did_final { "Yes" } else { "No" }.into()),
-        ] {
+        ];
+        for (name, value) in values.into_iter().chain(final_piece) {
             p.spawn(Node { align_items: AlignItems::Center, ..column(0.0) }).with_children(|p| {
                 p.spawn(theme.text(TextStyle::Title, value));
                 p.spawn(theme.soft_text(TextStyle::Small, name));

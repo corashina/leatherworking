@@ -1,6 +1,6 @@
 {
   "practise": ["cut_bolt"],
-  "goal": "Hold, and trace the line.",
+  "goal": "Cut around the line.",
   "item": {
     "id": "rush_bolt",
     "name": "Lightning",
@@ -9,7 +9,7 @@
     "about": "Cut out a flash of lightning.",
     "new_skill": "Cut fast, and stay on the line.",
     "minutes": 1,
-    "size_mm": [30, 50, 2],
+    "size_mm": [32, 50, 2],
     "worn_at": "not_worn",
     "leathers": [
       {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
@@ -25,7 +25,7 @@
         "id": "scrap",
         "name": "Scrap",
         "material": {"main": "outer"},
-        "outline": [[-4, -25], [15, 5], [4, 5], [10, 25], [-9, 25], [-15, -3], [-3, -3]],
+        "outline": [[-8, -25], [-1, -25], [16, 4], [5, 4], [12, 25], [-9, 25], [-16, -3], [-4, -3]],
         "place": {"at": [0, 0], "layer": 0}
       }
     ],

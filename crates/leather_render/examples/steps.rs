@@ -5,6 +5,7 @@
 //! `leather+dye=black+thread=red` also selects colours. See `craft::robot::Style`.
 //! `view`: `all` (default), `near`, `low`, `corner`, `toe`, `side`, `back`, `bench` or `work`. `shelf` shows only the finished item.
 //! With `EXAMPLE=1`, the see-through tool of "show me" is at the next place.
+//! With `COAT=gold`, `blue` or `red`, the leather has the colour of a special piece of rush mode.
 //! With `RULER=1`, the ruler lies along the straight line that is nearest to the next place.
 
 use std::path::Path;
@@ -15,7 +16,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use craft::ecs::{Bench, CraftPlugin, HeldTool};
+use craft::ecs::{Bench, Coat, CraftPlugin, HeldTool};
 use craft::robot::{Player, Style, gestures, play_step};
 use craft::{Gesture, ItemWork};
 use leather_core::Point;
@@ -54,6 +55,12 @@ fn main() {
         .add_plugins((ContractPlugin, CraftPlugin, LeatherRenderPlugin))
         .init_resource::<Saved>()
         .add_observer(|_: On<ScreenshotCaptured>, mut saved: ResMut<Saved>| saved.0 += 1);
+    app.insert_resource(match std::env::var("COAT").as_deref() {
+        Ok("gold") => Coat::Gold,
+        Ok("blue") => Coat::Blue,
+        Ok("red") => Coat::Red,
+        _ => Coat::None,
+    });
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new_target_texture(
         width,
         width * 9 / 16,

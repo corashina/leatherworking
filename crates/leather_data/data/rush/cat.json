@@ -1,6 +1,6 @@
 {
   "practise": ["cut_cat"],
-  "goal": "Hold, and trace the line.",
+  "goal": "Cut around the line.",
   "item": {
     "id": "rush_cat",
     "name": "Cat",

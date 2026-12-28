@@ -363,6 +363,10 @@ fn target_color(drawings: &Drawings, strong: bool) -> Color {
     if pattern && strong {
         return Color::srgba(0.93, 0.90, 0.82, 0.85);
     }
+    // A blue line is easy to see on gold foil, and it is different from the black cut.
+    if drawings.pieces.first().is_some_and(|piece| piece.look.foil > 0.0) {
+        return Color::srgba(0.04, 0.12, 0.45, 0.95);
+    }
     if drawings.pieces.first().is_some_and(|piece| light_of(piece) > LIGHT) {
         Color::srgba(0.16, 0.09, 0.05, if strong || pattern { 0.8 } else { 0.5 })
     } else {
