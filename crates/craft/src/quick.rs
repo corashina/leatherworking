@@ -6,7 +6,7 @@
 use leather_core::{HOLE_ERROR_FOR_0_MM, Point, TENSION_ERROR_FOR_0, path_length};
 
 use crate::hide::overlap;
-use crate::plan::Plan;
+use crate::plan::{CoverTarget, Plan};
 use crate::robot::Player;
 use crate::score::{LINE_ERROR_FOR_0_MM, mean, step_score};
 use crate::work::ItemWork;
@@ -27,16 +27,19 @@ struct Enough {
     mm: f32,
     /// Holes, hits or stitches.
     count: f32,
+    /// The way of a brush or a stick.
+    rub_mm: f32,
 }
 
 /// `skill` is the number of times that the player did this kind of step well.
-fn enough(skill: u8) -> Option<Enough> {
-    let new = |part, mm, count| Some(Enough { part, mm, count });
+fn enough(skill: u8) -> Enough {
+    let new = |part, mm, count, rub_mm| Enough { part, mm, count, rub_mm };
     match skill {
-        0 => None,
-        1 => new(0.5, 600.0, 12.0),
-        2 => new(0.3, 400.0, 8.0),
-        _ => new(0.15, 250.0, 5.0),
+        // A long new step, such as a full seam. A short one is for the hand of the player.
+        0 => new(1.0, 900.0, 20.0, 1200.0),
+        1 => new(0.5, 600.0, 12.0, 900.0),
+        2 => new(0.3, 400.0, 8.0, 600.0),
+        _ => new(0.15, 250.0, 5.0, 400.0),
     }
 }
 
@@ -96,9 +99,22 @@ impl ItemWork {
         })
     }
 
+    /// The open piece, when each part of it has a good first coat and needs more coats.
+    pub fn piece_for_next_coat(&self) -> Option<String> {
+        let plan = self.plan()?;
+        let Plan::Cover { targets, coats } = &*plan else { return None };
+        let piece = self.active_piece()?;
+        let log = self.current();
+        let full =
+            |i: usize| log.covers.iter().filter(|coat| coat.target == i && coat.full).count();
+        let mut own = (0..targets.len()).filter(|i| targets[*i].piece == piece).map(full);
+        let has_first = *coats > 1 && own.all(|count| count > 0);
+        (has_first && self.score_now()? >= GOOD_SCORE).then(|| piece.into())
+    }
+
     /// True when the game can do the rest of this part of the step.
     pub fn can_finish(&self, skill: u8) -> bool {
-        let (Some(plan), Some(enough)) = (self.plan(), enough(skill)) else { return false };
+        let (Some(plan), enough) = (self.plan(), enough(skill)) else { return false };
         let done = self.progress();
         if done <= 0.0 || self.can_go_next() {
             return false;
@@ -114,7 +130,10 @@ impl ItemWork {
                 done >= enough.part || done * hits.len() as f32 >= enough.count
             }
             Plan::Pull(_) => done >= enough.part || done * plan.count() as f32 >= enough.count,
-            Plan::Cover { .. } => done >= enough.part,
+            Plan::Cover { targets, coats } => {
+                let all: f32 = targets.iter().map(CoverTarget::way_mm).sum();
+                done >= enough.part || done * all * *coats as f32 >= enough.rub_mm
+            }
         };
         is_enough && self.score_now().is_some_and(|score| score >= GOOD_SCORE)
     }

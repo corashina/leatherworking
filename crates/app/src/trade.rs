@@ -575,6 +575,25 @@ pub fn leathers_to_buy(shop: &Shop, catalog: &Catalog, item: &str) -> Vec<&'stat
     leathers.into_iter().map(|(_, leather)| leather).collect()
 }
 
+/// The coins that the player needs before this item can start in its cheapest leather. `None` when
+/// the item is locked.
+pub fn cost_to_start(shop: &Shop, catalog: &Catalog, item: &str) -> Option<u32> {
+    let cost = |leather: &&str| {
+        Basket::with_tools(shop, catalog, item, leather)?;
+        let has_leather = usable_grade(shop, catalog, item, leather, None).is_some();
+        match to_buy(shop, catalog, item, leather) {
+            Some(list) => Some(list.price),
+            // Nothing is missing, or no shop sells a sheet for it.
+            None => has_leather.then_some(0),
+        }
+    };
+    LEATHERS
+        .iter()
+        .filter(|leather| !pieces(catalog, item, leather).is_empty())
+        .filter_map(cost)
+        .min()
+}
+
 pub fn grade_id(grade: Grade) -> &'static str {
     match grade {
         Grade::Scrap => "scrap",

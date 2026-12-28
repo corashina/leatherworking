@@ -23,7 +23,7 @@ use crate::flow::FlowSet;
 use crate::pictures::Pictures;
 use crate::save::{self, Made};
 use crate::things;
-use crate::trade::{OnBench, orders_line};
+use crate::trade::{self, OnBench, orders_line};
 use crate::views::{ITEMS, LEATHERS};
 
 /// A level has this many stars.
@@ -143,6 +143,12 @@ impl Progress {
     pub fn skill(&self, kind: StepKind) -> u8 {
         let skill = self.skill.get(&kind).copied().unwrap_or(0);
         skill.max(u8::from(self.learned.contains(&kind)))
+    }
+
+    /// The skill for the key F. A line to mark is the same movement as a cut.
+    pub fn skill_to_finish(&self, kind: StepKind) -> u8 {
+        let same = if kind == StepKind::Mark { self.skill(StepKind::Cut).min(1) } else { 0 };
+        self.skill(kind).max(same)
     }
 
     /// All stars of the player.
@@ -290,7 +296,14 @@ fn view(
 }
 
 /// The next level on the path. `after` is the level that the player finished now.
-fn next_level(progress: &Progress, open: u8, free: bool, after: Option<&str>) -> Option<String> {
+/// `can_pay`: the player has the coins for the leather and the tools, so the way never stops there.
+fn next_level(
+    progress: &Progress,
+    open: u8,
+    free: bool,
+    after: Option<&str>,
+    can_pay: impl Fn(&str) -> bool,
+) -> Option<String> {
     let mut levels = path();
     if free {
         // All groups are open, so the player goes on from this level.
@@ -303,9 +316,18 @@ fn next_level(progress: &Progress, open: u8, free: bool, after: Option<&str>) ->
     }
     let stars = |id: &str| progress.items.get(id).map_or([false; STARS], |record| record.stars);
     // First a level that is not finished, then a level without all stars.
-    let new = levels.iter().find(|id| !stars(id)[0]);
-    let id = new.or_else(|| levels.iter().find(|id| stars(id).contains(&false)))?;
-    Some((*id).into())
+    let new: Vec<&str> = levels.iter().copied().filter(|id| !stars(id)[0]).collect();
+    let open: Vec<&str> = levels.into_iter().filter(|id| stars(id).contains(&false)).collect();
+    let all = || new.iter().chain(&open).copied();
+    all().find(|id| can_pay(id)).or_else(|| all().next()).map(String::from)
+}
+
+/// The player can start this item with these coins, or it is already on the bench.
+fn can_pay(shop: &ShopCatalog, stages: &Stages, save: &SaveGame, coins: u32, item: &str) -> bool {
+    let with_shop = stages.shop && !stages.free;
+    let is_open = || save.shop().job(Mode::Shop).is_some_and(|job| job.item == item);
+    let cost = || trade::cost_to_start(save.shop(), &shop.0, item);
+    !with_shop || is_open() || cost().is_some_and(|cost| cost <= coins)
 }
 
 /// The complete part of the unfinished items.
@@ -458,7 +480,20 @@ pub fn finish(
         .collect();
     // The nearest goals are first. The row with more stitches is nearer.
     goals.sort_by_key(|goal| std::cmp::Reverse(goal.done * 100 / goal.all.max(1)));
+    // A row that did not grow is only there when no other one is near.
+    if goals.iter().any(|goal| goal.done > goal.before) {
+        goals.retain(|goal| goal.done > goal.before);
+    } else {
+        goals.truncate(1);
+    }
     goals.truncate(2);
+
+    // The player can sell this item first.
+    let price = on_bench.made.filter(|_| stages.shop);
+    let price = price.and_then(|made| save.0.shop().offer(&shop.0, made).ok()).unwrap_or(0);
+    let coins = save.0.shop().coins() + price;
+    let pays = |id: &str| can_pay(&shop, &stages, &save.0, coins, id);
+    let next = next_level(&progress, open, stages.free, Some(item), pays);
 
     *number += 1;
     *result = LevelResult {
@@ -473,7 +508,7 @@ pub fn finish(
         } else {
             Vec::new()
         },
-        next: next_level(&progress, open, stages.free, Some(item)),
+        next,
         number: *number,
         is_best: old.is_none_or(|old| quality > old.best),
         opened_group: (!opened_items.is_empty()).then(|| group_name(open.into())),
@@ -520,7 +555,9 @@ fn show_levels(
         let started = started(&save.0, stages.shop);
         // In free mode the workshop has all things.
         let things = if stages.things && !stages.free { things::all() } else { Vec::new() };
-        let next = next_level(&progress, open, stages.free, None);
+        let coins = save.0.shop().coins();
+        let pays = |id: &str| can_pay(&shop, &stages, &save.0, coins, id);
+        let next = next_level(&progress, open, stages.free, None, pays);
         let view = view(&progress, (open, done), unlock, &started);
         levels.set_if_neq(Levels { things, next, ..view });
     }
