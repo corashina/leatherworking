@@ -1,0 +1,42 @@
+{
+  "practise": ["cut_bolt"],
+  "goal": "Hold, and trace the line.",
+  "item": {
+    "id": "rush_bolt",
+    "name": "Lightning",
+    "tier": 6,
+    "stage": 3,
+    "about": "Cut out a flash of lightning.",
+    "new_skill": "Cut fast, and stay on the line.",
+    "minutes": 1,
+    "size_mm": [30, 50, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": [[-4, -25], [15, 5], [4, 5], [10, 25], [-9, 25], [-15, -3], [-3, -3]],
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut_bolt",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      }
+    ]
+  }
+}

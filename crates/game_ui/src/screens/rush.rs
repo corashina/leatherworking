@@ -6,13 +6,17 @@ use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::{Covers, MouseGoesThrough};
 use crate::rush::{
-    ClockFigure, ClockRow, LAST_SECONDS, PointsFigure, RushResult, clock_row, full_seconds,
+    ClockFigure, ClockRow, LAST_SECONDS, PointsFigure, PowerRow, RushResult, RushSpecial,
+    SpecialColor, clock_row, full_seconds, power_row,
 };
 use crate::widgets::star;
 
 const BAR: f32 = 620.0;
 /// The space for the figures of the clock. It does not change with the number.
 const CLOCK: f32 = 150.0;
+/// The plate with the combo is above this place.
+const POWER_TOP: f32 = 146.0;
+const POWER_LEFT: f32 = 20.0;
 const CARD: f32 = 640.0;
 const FIRST_STAR: f32 = 0.45;
 const NEXT_STAR: f32 = 0.22;
@@ -21,7 +25,10 @@ const NEXT_STAR: f32 = 0.22;
 pub(super) fn build_bar(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let rush = &v.rush;
-    let is_new = v.shown_piece.0 != rush.pieces + 1;
+    let is_new = v.shown_piece.0 != rush.piece_number();
+    if let Some(power) = &rush.power {
+        show_power(p, v, power);
+    }
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -63,9 +70,12 @@ pub(super) fn build_bar(p: &mut ChildSpawnerCommands, v: &Views) {
                     let node = Node { min_width: px(CLOCK), ..default() };
                     p.spawn((ClockFigure, node, text, font, color, middle));
                     p.spawn(Node { align_items: AlignItems::FlexEnd, ..side }).with_children(|p| {
-                        p.spawn(
-                            theme.light_text(TextStyle::Heading, format!("Level {}", rush.level)),
-                        );
+                        let level = if rush.is_final {
+                            "Final piece".into()
+                        } else {
+                            format!("Level {}", rush.level)
+                        };
+                        p.spawn(theme.light_text(TextStyle::Heading, level));
                         let (done, all) = rush.in_level;
                         let node = Node { width: px(104), height: px(18), ..default() };
                         p.spawn((node, Skin::Row { all, done, on: Ground::Dark, weak: false }));
@@ -88,9 +98,55 @@ pub(super) fn build_bar(p: &mut ChildSpawnerCommands, v: &Views) {
             paper.insert(Enter::new(Way::Drop, 0.0));
         }
         paper.with_children(|p| {
+            if let Some(special) = &rush.special {
+                show_special(p, v, special);
+            }
             let mark = theme.palette.mark;
             p.spawn(theme.text_in(TextStyle::Title, Weight::Bold, mark, rush.verb.clone()));
             p.spawn(theme.text(TextStyle::Body, rush.hint.clone()));
+        });
+    });
+}
+
+/// A tag in the colour of the leather.
+fn show_special(p: &mut ChildSpawnerCommands, v: &Views, special: &RushSpecial) {
+    let theme = &v.theme;
+    let (back, ink) = match special.color {
+        SpecialColor::Gold => (theme.palette.gold, theme.palette.ink),
+        SpecialColor::Blue => (Color::srgb_u8(32, 74, 130), theme.palette.cream),
+        SpecialColor::Red => (theme.palette.mark, theme.palette.cream),
+    };
+    let node = Node {
+        padding: UiRect::axes(px(14), px(4)),
+        border_radius: BorderRadius::all(px(6)),
+        ..row(8.0)
+    };
+    p.spawn((node, BackgroundColor(back))).with_children(|p| {
+        p.spawn(theme.text_in(TextStyle::Heading, Weight::Bold, ink, special.name.clone()));
+        p.spawn(theme.text_in(TextStyle::Heading, Weight::Bold, ink, special.gives.clone()));
+    });
+}
+
+/// The open power, below the combo.
+fn show_power(p: &mut ChildSpawnerCommands, v: &Views, power: &str) {
+    let theme = &v.theme;
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: px(POWER_LEFT),
+        top: px(POWER_TOP),
+        ..default()
+    };
+    p.spawn((place, MouseGoesThrough, Pickable::IGNORE)).with_children(|p| {
+        let panel = Node {
+            padding: UiRect::axes(px(24), px(16)),
+            align_items: AlignItems::Center,
+            ..column(4.0)
+        };
+        p.spawn(dark_panel(panel)).with_children(|p| {
+            let gold = theme.palette.gold;
+            p.spawn(theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, power));
+            let node = Node { width: px(150), height: px(18), ..default() };
+            p.spawn((PowerRow, node, power_row(&v.rush_clock)));
         });
     });
 }
@@ -126,6 +182,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                         Some(result) => show_result(p, v, result),
                         None => rules(p, v),
                     });
+                    show_next(p, v);
                     let name = if v.rush.result.is_some() { "Again" } else { "Start" };
                     button(p, theme, ButtonLook::Main, name)
                         .insert((Do::Send(UiAction::StartRush), FocusKey("rush start".into())));
@@ -150,8 +207,8 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
         for line in [
             "Each complete piece gives points and more time.",
             "Exact work in a row makes a combo, up to ×5.",
-            "Fast work gives more points.",
-            "Each level gives more points, but less time.",
+            "Look for gold pieces, clock pieces and gifts.",
+            "A large final piece comes at the end.",
         ] {
             p.spawn(theme.text(TextStyle::Body, line));
         }
@@ -159,6 +216,18 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
     if let Some(best) = v.rush.best {
         middle(p).with_child(theme.light_text(TextStyle::Heading, best_line(best.points)));
     }
+}
+
+/// The rule of the next round, so the player knows before the round what is different.
+fn show_next(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let Some(next) = &v.rush.next else { return };
+    middle(p).with_children(|p| {
+        let line = format!("Next round: {}", next.name);
+        let gold = theme.palette.gold;
+        p.spawn(theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, line));
+        p.spawn(theme.light_text(TextStyle::Body, next.rule.clone()));
+    });
 }
 
 fn best_line(points: u32) -> String {
@@ -196,9 +265,11 @@ fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
         for (name, value) in [
             ("Pieces", result.pieces.to_string()),
             ("Perfect", result.perfect.to_string()),
+            ("Special", result.specials.to_string()),
             ("Best combo", result.best_combo.to_string()),
             ("Level", result.level.to_string()),
             ("Time", time),
+            ("Final piece", if result.did_final { "Yes" } else { "No" }.into()),
         ] {
             p.spawn(Node { align_items: AlignItems::Center, ..column(0.0) }).with_children(|p| {
                 p.spawn(theme.text(TextStyle::Title, value));

@@ -1,6 +1,7 @@
 //! The base look of each leather.
 
 use bevy::prelude::*;
+use craft::ecs::Coat;
 use leather_data::Leather;
 
 use crate::leathers::later_look;
@@ -83,6 +84,8 @@ pub struct LeatherLook {
     pub deep: Color,
     /// The colour of the cut edge and of the back. Only for the later leathers.
     pub core: Color,
+    /// How much gold foil covers the surface. 0 to 1.
+    pub foil: f32,
     pub hair: Option<Hair>,
 }
 
@@ -105,8 +108,23 @@ impl LeatherLook {
         loose: 1.0,
         deep: Color::BLACK,
         core: Color::BLACK,
+        foil: 0.0,
         hair: None,
     };
+
+    /// The same leather with a colour over it. The grain and all marks stay.
+    pub fn with_coat(self, coat: Coat) -> Self {
+        let color = match coat {
+            Coat::None => return self,
+            Coat::Gold => Color::srgb_u8(222, 176, 78),
+            Coat::Blue => Color::srgb_u8(44, 98, 168),
+            Coat::Red => Color::srgb_u8(172, 38, 36),
+        };
+        let deep = color.darker(0.12);
+        let foil = if coat == Coat::Gold { 0.9 } else { 0.0 };
+        // Wax makes light areas, and uneven colour looks like undyed leather.
+        Self { color, deep, foil, wax: 0.0, uneven: 0.2, ..self }
+    }
 
     /// The later leathers are in `leathers.rs`. An unknown leather looks like vegetable-tanned leather.
     pub fn for_leather(leather: &Leather) -> Self {
@@ -146,5 +164,16 @@ mod tests {
         assert_eq!(look("veg_tan"), LeatherLook::VEG_TAN);
         assert_ne!(look("pull_up").color, look("carpincho").color);
         assert_ne!(look("pull_up").color, LeatherLook::VEG_TAN.color);
+    }
+
+    #[test]
+    fn a_coat_changes_only_the_colour() {
+        let look = LeatherLook::VEG_TAN;
+        assert_eq!(look.with_coat(Coat::None), look);
+        for coat in [Coat::Gold, Coat::Blue, Coat::Red] {
+            let new = look.with_coat(coat);
+            assert!(new.color != look.color && new.grain_mm == look.grain_mm);
+            assert_eq!(new.foil > 0.0, coat == Coat::Gold);
+        }
     }
 }

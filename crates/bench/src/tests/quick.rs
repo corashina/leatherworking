@@ -1,7 +1,7 @@
 //! Rush mode: one press is one action.
 
 use craft::ecs::Quick;
-use craft::rush::Piece;
+use craft::rush::all_pieces;
 use leather_data::catalog;
 
 use super::*;
@@ -15,9 +15,7 @@ fn piece(id: &str) -> Game {
 }
 
 fn work(id: &str) -> ItemWork {
-    let mut round = craft::rush::Round::new(1);
-    let pieces = std::iter::repeat_with(|| round.next_piece());
-    let piece: Piece = pieces.take(100).find(|piece| piece.item == id).unwrap();
+    let piece = all_pieces().into_iter().find(|piece| piece.item == id).unwrap();
     piece.start().unwrap()
 }
 

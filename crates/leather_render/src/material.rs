@@ -58,6 +58,8 @@ pub struct LeatherParams {
     /// The dye takes this part of the light from undyed leather.
     pub dye_tint: LinearRgba,
     pub edge_paint: LinearRgba,
+    /// How much gold foil covers the surface. 0 to 1.
+    pub foil: f32,
 }
 
 /// The colours of the data are the colours of dye on this leather.
@@ -106,6 +108,7 @@ impl LeatherParams {
             core: look.core.to_linear(),
             dye_tint: dye_tint(tint.dye),
             edge_paint: srgb(tint.edge).to_linear(),
+            foil: look.foil,
         }
     }
 }

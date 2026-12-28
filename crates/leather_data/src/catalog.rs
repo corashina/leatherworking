@@ -89,7 +89,30 @@ macro_rules! rush_files {
     };
 }
 
-rush_files!["disc", "heart", "tag", "zigzag", "ring", "row", "seam", "letters", "dye"];
+rush_files![
+    "disc",
+    "heart",
+    "tag",
+    "zigzag",
+    "ring",
+    "row",
+    "seam",
+    "letters",
+    "dye",
+    "star",
+    "cat",
+    "bolt",
+    "smile",
+    "paw",
+    "rivets",
+    "curve",
+    "wave",
+    "polish",
+    "colour_heart",
+    "final_heart",
+    "final_star",
+    "final_spiral",
+];
 
 fn read<T: DeserializeOwned>(name: &str, text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))

@@ -1,0 +1,57 @@
+{
+  "practise": ["draw_wave"],
+  "goal": "Hold, and trace the wave.",
+  "item": {
+    "id": "rush_wave",
+    "name": "Wave",
+    "tier": 6,
+    "stage": 3,
+    "about": "Draw a wave on the leather.",
+    "new_skill": "Draw fast, and stay on the line.",
+    "minutes": 1,
+    "size_mm": [84, 44, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [84, 44, 8]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "seams": [
+      {
+        "id": "wave",
+        "name": "Wave",
+        "kind": "saddle",
+        "lines": [{"piece": "scrap", "path": [[-33, 0], [-26, 16, -18, 16, -11, 0], [-4, -16, 4, -16, 11, 0], [18, 16, 26, 16, 33, 0]]}],
+        "spacing_mm": 4,
+        "thread_mm": 0.8
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "draw_wave",
+        "action": {"do": "mark_stitch_line", "seams": ["wave"]},
+        "tools": ["wing_divider"]
+      }
+    ]
+  }
+}

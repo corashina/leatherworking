@@ -63,6 +63,18 @@ pub struct QuickFinish {
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Quick(pub bool);
 
+/// A colour over the leather of the piece on the bench, so the player knows a special piece of rush
+/// mode immediately. Only the picture changes. `app` writes it, `leather_render` reads it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Coat {
+    #[default]
+    None,
+    /// Gold foil.
+    Gold,
+    Blue,
+    Red,
+}
+
 /// The combo and the points of the work on the bench. `app` writes it in `BenchSet::Record`.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct LiveScore {
@@ -88,7 +100,7 @@ impl LiveScore {
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Gained(pub Gain);
 
-/// Adds the messages, `HeldTool`, `Picked`, `Quick`, `LiveScore` and `QuickFinish`.
+/// Adds the messages, `HeldTool`, `Picked`, `Quick`, `Coat`, `LiveScore` and `QuickFinish`.
 pub struct CraftPlugin;
 
 impl Plugin for CraftPlugin {
@@ -97,6 +109,7 @@ impl Plugin for CraftPlugin {
             .init_resource::<Picked>()
             .init_resource::<QuickFinish>()
             .init_resource::<Quick>()
+            .init_resource::<Coat>()
             .init_resource::<LiveScore>()
             .add_message::<Gained>()
             .add_message::<CraftInput>()

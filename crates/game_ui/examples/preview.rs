@@ -22,7 +22,9 @@ use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
 use game_ui::guide::*;
 use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
-use game_ui::rush::{RushBest, RushClock, RushGain, RushResult, RushView};
+use game_ui::rush::{
+    RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist, RushView, SpecialColor,
+};
 use game_ui::scroll::scroll_column;
 use game_ui::view::*;
 use game_ui::widgets::*;
@@ -741,6 +743,9 @@ const SCREENS: &[(&str, Setup)] = &[
     ("rush", |s, _, _, _, _, _| s.go(Place::Rush)),
     ("rush_bench", |s, _, _, _, _, _| s.go(Place::Bench)),
     ("rush_last_seconds", |_, _, _, _, _, _| {}),
+    ("rush_gold", |_, _, _, _, _, _| {}),
+    ("rush_gift", |_, _, _, _, _, _| {}),
+    ("rush_final", |_, _, _, _, _, _| {}),
     ("rush_pause", |s, _, _, _, _, _| s.open(Panel::Menu)),
     ("rush_result", |s, _, _, _, _, _| s.go(Place::Rush)),
     ("exercises", |s, _, _, _, _, _| s.go(Place::Exercises)),
@@ -842,27 +847,61 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         stars: 3,
         pieces: 21,
         perfect: 9,
+        specials: 4,
+        did_final: true,
         best_combo: 38,
         level: 6,
         seconds: 104.0,
         best_before: Some(141_300),
     };
-    let gain = RushGain { word: "Perfect!".into(), points: 1_880, seconds: 4.2, is_fast: true };
+    let gain = RushGain {
+        word: "Perfect!".into(),
+        points: 1_880,
+        seconds: 4.2,
+        is_fast: true,
+        extra: String::new(),
+    };
+    let special = |color, name: &str, gives: &str| {
+        Some(RushSpecial { color, name: name.into(), gives: gives.into() })
+    };
+    let (gain, special, power, word, note) = match name {
+        "rush_gold" => {
+            let gold = special(SpecialColor::Gold, "Gold piece", "×5 points");
+            (gain, gold, Some("Double points".into()), String::new(), String::new())
+        }
+        "rush_gift" => {
+            let gain = RushGain { points: 18_800, extra: "Gold ×5".into(), ..gain };
+            let gift = special(SpecialColor::Red, "Gift", "Open it!");
+            (gain, gift, None, "Slow clock!".into(), String::new())
+        }
+        "rush_final" => (gain, None, None, "Final piece!".into(), "×5 points. 15 seconds.".into()),
+        "rush_last_seconds" => (gain, None, None, String::new(), String::new()),
+        _ => (gain, None, None, "Level 3".into(), String::new()),
+    };
     let view = RushView {
-        on: matches!(name, "rush_bench" | "rush_last_seconds" | "rush_pause"),
+        on: name.starts_with("rush_") && name != "rush_result",
+        special,
+        power,
+        note,
+        is_final: name == "rush_final",
+        next: Some(RushTwist {
+            name: "Hammer party".into(),
+            rule: "Only pieces that need the hammer.".into(),
+        }),
         verb: "Punch!".into(),
         hint: "Click on each mark.".into(),
         level: 3,
         pieces: 10,
         in_level: (2, 4),
-        word: (0, if is_last { String::new() } else { "Level 3".into() }),
+        word: (0, word),
         gain: (0, gain),
-        goals: [5_000, 40_000, 150_000],
+        goals: [5_000, 50_000, 300_000],
         best: (name != "rush").then_some(RushBest { points: 159_920, pieces: 21 }),
         result: (name == "rush_result").then_some(result),
         ..default()
     };
-    (view, RushClock { left_s: if is_last { 6.4 } else { 33.0 }, points: 12_480 })
+    let left_s = if is_last { 6.4 } else { 33.0 };
+    (view, RushClock { left_s, points: 12_480, power_s: 6.0, power_full_s: 10.0 })
 }
 
 #[expect(clippy::too_many_arguments, reason = "it fills each resource once")]
