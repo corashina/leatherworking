@@ -2,16 +2,22 @@
 //! `game_ui::rush`.
 //!
 //! The pieces of a round are on the bench like an exercise, but the save never has them. The game
-//! gives the correct tool and opens the next piece by itself. The save part `rush` has the best round.
+//! gives the correct tool and opens the next piece by itself. Special pieces have a coat in their
+//! colour. When the time ends, the final piece comes. The save part `rush` has the best round.
 //! The normal levels have no clock.
 
 use bevy::prelude::*;
-use craft::ecs::{Bench, Gained, LiveScore, Picked, Quick};
-use craft::rush::{PIECES_IN_LEVEL, Piece, Round, STARS, par_s, stars, word};
+use craft::ecs::{Bench, Coat, Gained, LiveScore, Picked, Quick};
+use craft::rush::{
+    FINAL_S, GOLD_FACTOR, PIECES_IN_LEVEL, Piece, Power, Round, STARS, Special, Twist, par_s,
+    stars, word,
+};
 use craft::{Gain, Gesture, ItemWork};
 use game_audio::{PlaySound, Sound};
 use game_ui::guide::{GuideView, NextPlace};
-use game_ui::rush::{RushBest, RushClock, RushGain, RushResult, RushView};
+use game_ui::rush::{
+    RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist, RushView, SpecialColor,
+};
 use game_ui::{Cover, Place, Screens, UiAction};
 use leather_core::ecs::{BenchSet, Burst, Impact, Tier};
 use leather_data::{StepKind, catalog};
@@ -23,9 +29,14 @@ use crate::flow::FlowSet;
 use crate::save;
 
 const READY_S: f32 = 1.0;
+/// The player also reads the rule of the round.
+const READY_TWIST_S: f32 = 1.9;
+/// The player looks at the final piece. The clock stands still.
+const FINAL_LOOK_S: f32 = 1.5;
 /// The complete piece stays on the bench for this time. The clock stands still.
 const LOOK_S: f32 = 0.3;
 const TIME_UP_S: f32 = 1.1;
+const BIG_FINISH_S: f32 = 1.6;
 /// The game knocks in each of the last seconds.
 const KNOCKS: f32 = 5.0;
 
@@ -76,6 +87,8 @@ enum Phase {
     Go,
     /// The piece is complete.
     Look(f32),
+    /// The player looks at the final piece.
+    Final(f32),
     TimeUp(f32),
 }
 
@@ -88,7 +101,11 @@ pub struct Rush {
     verb: &'static str,
     hint: &'static str,
     word: (u32, String),
+    note: String,
     gain: (u32, RushGain),
+    special: Option<Special>,
+    /// The full time of the open power.
+    power_full_s: f32,
     /// In this many frames, the game asks for the models of all tools.
     tools_in: Option<u8>,
     is_loaded: bool,
@@ -100,13 +117,30 @@ impl Rush {
     }
 
     fn say(&mut self, word: impl Into<String>) {
-        self.word = (self.word.0 + 1, word.into());
+        self.say_more(word, "");
     }
 
-    /// Puts the next piece on the bench.
+    /// A large word with one line below it.
+    fn say_more(&mut self, word: impl Into<String>, note: impl Into<String>) {
+        self.word = (self.word.0 + 1, word.into());
+        self.note = note.into();
+    }
+
+    /// The next small piece for the bench.
     fn next_piece(&mut self) -> Option<ItemWork> {
         let piece = self.round.as_mut()?.next_piece();
-        let work = start_piece(&piece)?;
+        self.start_piece(&piece)
+    }
+
+    /// The large piece at the end of the round.
+    fn final_piece(&mut self) -> Option<ItemWork> {
+        let piece = self.round.as_mut()?.final_piece();
+        self.start_piece(&piece)
+    }
+
+    fn start_piece(&mut self, piece: &Piece) -> Option<ItemWork> {
+        let work = start_piece(piece)?;
+        self.special = piece.special;
         self.par_s = par_s(&work);
         let step = work.step()?;
         self.verb = verb(step.action.kind());
@@ -126,14 +160,55 @@ fn verb(kind: StepKind) -> &'static str {
         StepKind::Stitch => "Sew!",
         StepKind::Stamp => "Stamp!",
         StepKind::Dye => "Colour!",
+        StepKind::SetHardware => "Hammer!",
+        StepKind::MarkStitchLine => "Draw!",
+        StepKind::FinishEdge => "Polish!",
         _ => "Go!",
     }
+}
+
+fn special_view(special: Special) -> RushSpecial {
+    let (color, name, gives) = match special {
+        Special::Gold => (SpecialColor::Gold, "Gold piece", format!("×{GOLD_FACTOR} points")),
+        Special::Clock => (SpecialColor::Blue, "Clock piece", "More time".into()),
+        Special::Gift => (SpecialColor::Red, "Gift", "Open it!".into()),
+    };
+    RushSpecial { color, name: name.into(), gives }
+}
+
+fn coat(special: Option<Special>) -> Coat {
+    match special {
+        None => Coat::None,
+        Some(Special::Gold) => Coat::Gold,
+        Some(Special::Clock) => Coat::Blue,
+        Some(Special::Gift) => Coat::Red,
+    }
+}
+
+fn power_name(power: Power) -> &'static str {
+    match power {
+        Power::SlowClock => "Slow clock",
+        Power::DoublePoints => "Double points",
+    }
+}
+
+fn twist_view(twist: Twist) -> Option<RushTwist> {
+    let (name, rule) = match twist {
+        Twist::None => return None,
+        Twist::GoldRush => ("Gold rush", "Many gold pieces come."),
+        Twist::HammerParty => ("Hammer party", "Only pieces that need the hammer."),
+        Twist::GiftDay => ("Gift day", "Many gifts come."),
+        Twist::FastHands => ("Fast hands", "A fast piece gives ×3 points."),
+        Twist::SteadyHands => ("Steady hands", "A perfect piece gives ×2 points."),
+    };
+    Some(RushTwist { name: name.into(), rule: rule.into() })
 }
 
 fn start(
     mut commands: Commands,
     mut actions: MessageReader<UiAction>,
     time: Res<Time<Real>>,
+    best: Res<Best>,
     mut rush: ResMut<Rush>,
     mut live: ResMut<LiveScore>,
     mut screens: ResMut<Screens>,
@@ -143,9 +218,11 @@ fn start(
     }
     let is_loaded = rush.is_loaded;
     // The time of the click is different in each round.
-    let round = Round::new(time.elapsed().as_nanos() as u64);
+    let twist = Twist::after(best.rounds);
+    let round = Round::new(time.elapsed().as_nanos() as u64, twist);
+    let ready_s = if twist == Twist::None { READY_S } else { READY_TWIST_S };
     *rush = Rush {
-        phase: Phase::Ready(READY_S),
+        phase: Phase::Ready(ready_s),
         round: Some(round),
         // The bench asks for the tools of the first piece before this.
         tools_in: (!is_loaded).then_some(1),
@@ -155,7 +232,10 @@ fn start(
         gain: rush.gain.clone(),
         ..default()
     };
-    rush.say("Ready?");
+    match twist_view(twist) {
+        Some(twist) => rush.say_more(format!("{}!", twist.name), twist.rule),
+        None => rush.say("Ready?"),
+    }
     match rush.next_piece() {
         Some(work) => {
             live.chain = true;
@@ -214,7 +294,7 @@ fn run(
     (cover, library): (Res<Cover>, Res<ToolLibrary>),
     mut rush: ResMut<Rush>,
     mut screens: ResMut<Screens>,
-    (bench, mut live): (Option<ResMut<Bench>>, ResMut<LiveScore>),
+    (mut bench, mut live): (Option<ResMut<Bench>>, ResMut<LiveScore>),
     mut clock: ResMut<RushClock>,
     mut best: ResMut<Best>,
     mut last: ResMut<LastResult>,
@@ -227,6 +307,13 @@ fn run(
     // The phase changes in each frame, but the screens change only with the words.
     let rush = &mut *rush.bypass_change_detection();
     let seconds = time.delta_secs();
+    let mut put_on_bench = |work: Option<ItemWork>| {
+        if let (Some(bench), Some(work)) = (&mut bench, work) {
+            // The combo goes on.
+            live.run.go_on(&work);
+            bench.0 = work;
+        }
+    };
     match &mut rush.phase {
         Phase::Off => {}
         Phase::Ready(_) if library.waiting() > 0 || rush.tools_in.is_some() => {}
@@ -243,12 +330,18 @@ fn run(
             *left -= seconds;
             if *left <= 0.0 {
                 rush.phase = Phase::Go;
-                let work = rush.next_piece();
-                if let (Some(mut bench), Some(work)) = (bench, work) {
-                    // The combo goes on.
-                    live.run.go_on(&work);
-                    bench.0 = work;
+                put_on_bench(rush.next_piece());
+                if rush.special.is_some() {
+                    sounds.write(sound(Sound::Shine, 1.0, 0.0));
                 }
+            }
+        }
+        Phase::Final(left) => {
+            *left -= seconds;
+            if *left <= 0.0 {
+                rush.phase = Phase::Go;
+                rush.say("Go!");
+                sounds.write(knock(1.4));
             }
         }
         Phase::Go => {
@@ -260,9 +353,16 @@ fn run(
                 sounds.write(knock(1.0 + (KNOCKS - now) * 0.08));
             }
             if ends {
-                rush.phase = Phase::TimeUp(TIME_UP_S);
-                rush.say("Time!");
                 sounds.write(sound(Sound::BigPunchHit, 0.7, 0.0));
+                if round.is_final() {
+                    rush.phase = Phase::TimeUp(TIME_UP_S);
+                    rush.say("Time!");
+                } else {
+                    rush.phase = Phase::Final(FINAL_LOOK_S);
+                    put_on_bench(rush.final_piece());
+                    rush.say_more("Final piece!", format!("×5 points. {FINAL_S:.0} seconds."));
+                    sounds.write(sound(Sound::Shine, 0.8, 0.3));
+                }
             }
         }
         Phase::TimeUp(left) => {
@@ -278,7 +378,12 @@ fn run(
         }
     }
     if let Some(round) = &rush.round {
-        clock.set_if_neq(RushClock { left_s: round.left_s, points: round.points });
+        clock.set_if_neq(RushClock {
+            left_s: round.left_s,
+            points: round.points,
+            power_s: round.power().map_or(0.0, |(_, left)| left),
+            power_full_s: rush.power_full_s,
+        });
     }
 }
 
@@ -297,6 +402,8 @@ impl Best {
             stars: stars(round.points),
             pieces: round.pieces,
             perfect: round.perfect,
+            specials: round.specials,
+            did_final: round.did_final,
             best_combo: round.best_combo,
             level: round.level(),
             seconds: round.played_s,
@@ -310,13 +417,16 @@ impl Best {
     }
 }
 
-/// The tool of each piece comes by itself. It works only while the clock runs.
+/// The tool of each piece comes by itself. It works only while the clock runs. A special piece has
+/// its colour from the first frame.
 fn give_tool(
     rush: Res<Rush>,
     mut picked: ResMut<Picked>,
     mut quick: ResMut<Quick>,
+    mut coat_now: ResMut<Coat>,
     mut view: ResMut<GuideView>,
 ) {
+    coat_now.set_if_neq(if rush.is_on() { coat(rush.special) } else { Coat::None });
     quick.set_if_neq(Quick(rush.is_on()));
     if !rush.is_on() {
         return;
@@ -366,6 +476,7 @@ fn complete(
     let Some(round) = &mut rush.round else { return };
     let gain = round.complete(quality, par_s, live.multiplier());
     let in_level = (round.pieces - 1) % PIECES_IN_LEVEL;
+    let power_full_s = round.power().map_or(0.0, |(_, left)| left);
     rush.gain = (
         rush.gain.0 + 1,
         RushGain {
@@ -373,14 +484,35 @@ fn complete(
             points: gain.points,
             seconds: gain.seconds,
             is_fast: gain.is_fast,
+            extra: match gain.special {
+                Some(Special::Gold) => format!("Gold ×{GOLD_FACTOR}"),
+                Some(Special::Clock) => "Clock piece".into(),
+                _ => String::new(),
+            },
         },
     );
-    if let Some(level) = gain.new_level {
+    rush.phase = Phase::Look(LOOK_S);
+    if gain.is_final {
+        rush.say("Big finish!");
+        rush.phase = Phase::TimeUp(BIG_FINISH_S);
+        sounds.write(sound(Sound::CoinsIn, 1.0, 0.1));
+    } else if let Some(power) = gain.power {
+        rush.power_full_s = power_full_s;
+        // No more words here, because the next piece comes at once.
+        rush.say(format!("{}!", power_name(power)));
+        sounds.write(sound(Sound::Shine, 1.2, 0.0));
+    } else if let Some(level) = gain.new_level {
         rush.say(format!("Level {level}"));
     }
-    rush.phase = Phase::Look(LOOK_S);
+    if gain.special == Some(Special::Gold) {
+        sounds.write(sound(Sound::CoinsIn, 1.2, 0.0));
+    }
     // The bench and the combo send their own impacts, with the notes. This one is for the piece.
-    let tier = if gain.new_level.is_some() { Tier::Medium } else { Tier::Small };
+    let tier = match gain {
+        _ if gain.is_final => Tier::Large,
+        _ if gain.new_level.is_some() || gain.special.is_some() => Tier::Medium,
+        _ => Tier::Small,
+    };
     impacts.write(Impact::new(tier).burst(Burst::Gold));
     let speed = 1.0 + in_level as f32 * 0.1;
     sounds.write(sound(Sound::SnapClose, speed, 0.0));
@@ -400,6 +532,11 @@ fn show(rush: Res<Rush>, best: Res<Best>, last: Res<LastResult>, mut view: ResMu
         pieces,
         in_level,
         word: rush.word.clone(),
+        note: rush.note.clone(),
+        special: rush.special.map(special_view),
+        power: round.and_then(Round::power).map(|(power, _)| power_name(power).into()),
+        is_final: round.is_some_and(Round::is_final),
+        next: twist_view(Twist::after(best.rounds)),
         gain: rush.gain.clone(),
         goals: STARS,
         best: (best.rounds > 0).then_some(RushBest { points: best.points, pieces: best.pieces }),

@@ -618,6 +618,9 @@ pub struct Exercise {
     pub practise: Vec<String>,
     /// What good work looks like.
     pub goal: String,
+    /// Rush mode: a large piece that comes only at the end of a round.
+    #[serde(default)]
+    pub is_final: bool,
     /// It has the same format as a usual item, but it is not in `Catalog::items`.
     pub item: Item,
 }

@@ -14,7 +14,7 @@ use crate::screen::{Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
 use crate::theme::{TextStyle, Theme};
-use crate::widgets::column;
+use crate::widgets::{column, dark_panel};
 
 /// The clock becomes red when it has this many seconds, and each of them has a small jump.
 pub const LAST_SECONDS: f32 = 10.0;
@@ -44,6 +44,16 @@ pub struct RushView {
     pub in_level: (u32, u32),
     /// The large word in the middle, for example `Go!`. A new number shows it.
     pub word: (u32, String),
+    /// One line below the large word.
+    pub note: String,
+    /// The piece on the bench gives more than usual.
+    pub special: Option<RushSpecial>,
+    /// The name of the open power. `RushClock` has its time.
+    pub power: Option<String>,
+    /// The large piece at the end of the round is on the bench.
+    pub is_final: bool,
+    /// The special rule of the next round.
+    pub next: Option<RushTwist>,
     /// What the last piece gave. A new number shows it.
     pub gain: (u32, RushGain),
     /// The points for one, two and three stars.
@@ -53,6 +63,30 @@ pub struct RushView {
     pub result: Option<RushResult>,
 }
 
+/// The colour of a special piece. It is also the colour of its leather.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialColor {
+    Gold,
+    Blue,
+    Red,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RushSpecial {
+    pub color: SpecialColor,
+    /// For example `Gold piece`.
+    pub name: String,
+    /// For example `×5 points`.
+    pub gives: String,
+}
+
+/// One rule that makes a round different.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RushTwist {
+    pub name: String,
+    pub rule: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RushGain {
     /// For example `Perfect!`.
@@ -60,6 +94,8 @@ pub struct RushGain {
     pub points: u32,
     pub seconds: f32,
     pub is_fast: bool,
+    /// Why the points are higher than usual, for example `Gold ×5`.
+    pub extra: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,6 +110,10 @@ pub struct RushResult {
     pub stars: u8,
     pub pieces: u32,
     pub perfect: u32,
+    /// The gold pieces, clock pieces and gifts.
+    pub specials: u32,
+    /// The player completed the final piece in its time.
+    pub did_final: bool,
     /// The longest combo of the round.
     pub best_combo: u32,
     pub level: u32,
@@ -89,11 +129,22 @@ impl RushResult {
     }
 }
 
+impl RushView {
+    /// Different for each piece on the bench. 1 is the first piece. The time can end in the middle of
+    /// a piece, so the final piece has its own number.
+    pub(crate) fn piece_number(&self) -> u32 {
+        self.pieces + 1 + u32::from(self.is_final) * 10_000
+    }
+}
+
 /// The clock and the points of the round. It changes in each frame.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct RushClock {
     pub left_s: f32,
     pub points: u32,
+    /// The time of the open power, and its full time.
+    pub power_s: f32,
+    pub power_full_s: f32,
 }
 
 /// The points of the round.
@@ -107,6 +158,10 @@ pub(crate) struct ClockFigure;
 /// The row of stitches that becomes shorter.
 #[derive(Component)]
 pub(crate) struct ClockRow;
+
+/// The row of stitches that shows the time of a power.
+#[derive(Component)]
+pub(crate) struct PowerRow;
 
 /// It goes away after some seconds.
 #[derive(Component)]
@@ -140,8 +195,15 @@ pub(crate) fn clock_row(left_s: f32) -> Skin {
     Skin::Row { all: CLOCK_STITCHES, done, on: Ground::Dark, weak: left_s <= LAST_SECONDS }
 }
 
+pub(crate) fn power_row(clock: &RushClock) -> Skin {
+    const STITCHES: u32 = 16;
+    let part = clock.power_s / clock.power_full_s.max(0.1);
+    let done = (part.clamp(0.0, 1.0) * STITCHES as f32).ceil() as u32;
+    Skin::Row { all: STITCHES, done, on: Ground::Dark, weak: false }
+}
+
 pub(crate) fn remember_piece(view: Res<RushView>, mut shown: ResMut<ShownPiece>) {
-    let now = ShownPiece(if view.on { view.pieces + 1 } else { 0 });
+    let now = ShownPiece(if view.on { view.piece_number() } else { 0 });
     shown.set_if_neq(now);
 }
 
@@ -152,6 +214,7 @@ pub(crate) fn move_clock(
     mut figures: Query<(Entity, &mut Text, &mut TextColor), With<ClockFigure>>,
     mut points: Query<&mut Text, (With<PointsFigure>, Without<ClockFigure>)>,
     mut rows: Query<&mut Skin, With<ClockRow>>,
+    mut powers: Query<&mut Skin, (With<PowerRow>, Without<ClockRow>)>,
 ) {
     let seconds = full_seconds(clock.left_s);
     let is_last = clock.left_s <= LAST_SECONDS;
@@ -173,6 +236,9 @@ pub(crate) fn move_clock(
     }
     for mut row in &mut rows {
         row.set_if_neq(clock_row(clock.left_s));
+    }
+    for mut row in &mut powers {
+        row.set_if_neq(power_row(&clock));
     }
 }
 
@@ -210,18 +276,21 @@ pub(crate) fn show_words(
             ..column(0.0)
         };
         let mouse = (MouseGoesThrough, Pickable::IGNORE);
+        // A line needs more time to read than a word.
+        let left_s = if view.note.is_empty() { 1.0 } else { 1.7 };
         commands
-            .spawn((
-                IsGain(false),
-                Fleeting { left_s: 1.0, way: 0.0 },
-                place,
-                GlobalZIndex(2),
-                mouse,
-            ))
-            .with_child((
-                theme.light_text(TextStyle::Figure, view.word.1.clone()),
-                Enter::new(Way::Pop, 0.0),
-            ));
+            .spawn((IsGain(false), Fleeting { left_s, way: 0.0 }, place, GlobalZIndex(2), mouse))
+            .with_children(|p| {
+                p.spawn((
+                    theme.light_text(TextStyle::Figure, view.word.1.clone()),
+                    Enter::new(Way::Pop, 0.0),
+                ));
+                if !view.note.is_empty() {
+                    let node = Node { padding: UiRect::axes(px(34), px(20)), ..default() };
+                    p.spawn((dark_panel(node), Enter::new(Way::Pop, 0.12)))
+                        .with_child(theme.light_text(TextStyle::Heading, view.note.clone()));
+                }
+            });
     }
     if new.1 && !view.gain.1.word.is_empty() {
         let gain = &view.gain.1;
@@ -244,6 +313,10 @@ pub(crate) fn show_words(
                 let fast = if gain.is_fast { "Fast  " } else { "" };
                 let line = format!("{fast}+{}", with_spaces(gain.points));
                 p.spawn(theme.light_text(TextStyle::Heading, line));
+                if !gain.extra.is_empty() {
+                    let (text, font, _) = theme.text(TextStyle::Heading, gain.extra.clone());
+                    p.spawn((text, font, gold, Enter::new(Way::Pop, 0.1)));
+                }
                 if gain.seconds >= 0.05 {
                     let line = format!("+{:.1} seconds", gain.seconds);
                     p.spawn(theme.light_text(TextStyle::Name, line));
@@ -319,6 +392,16 @@ mod tests {
     fn the_row_is_red_in_the_last_seconds() {
         let weak = |s| matches!(clock_row(s), Skin::Row { weak: true, .. });
         assert!(!weak(11.0) && weak(9.0));
+    }
+
+    #[test]
+    fn the_row_of_a_power_becomes_shorter() {
+        let done = |power_s| match power_row(&RushClock { power_s, power_full_s: 8.0, ..default() })
+        {
+            Skin::Row { done, .. } => done,
+            _ => unreachable!(),
+        };
+        assert_eq!([8.0, 4.0, 0.1, 0.0].map(done), [16, 8, 1, 0]);
     }
 
     #[test]

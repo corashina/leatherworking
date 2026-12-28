@@ -7,7 +7,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use craft::Gesture;
-use craft::ecs::{Bench, CraftInput, HeldTool};
+use craft::ecs::{Bench, Coat, CraftInput, HeldTool};
 use leather_core::ecs::{BenchCamera, BenchSet};
 use leather_data::{ColorUse, StepKind, catalog};
 
@@ -28,6 +28,7 @@ impl Plugin for PiecesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Drawings>()
             .init_resource::<HeldTool>()
+            .init_resource::<Coat>()
             .init_resource::<Drawn>()
             .add_message::<CraftInput>()
             .add_systems(Startup, prepare)
@@ -108,12 +109,17 @@ fn clear(mut drawings: ResMut<Drawings>) {
 /// The active piece can also change when the tool goes up. That does not change the records.
 pub(crate) fn read_bench(
     bench: Res<Bench>,
+    coat: Res<Coat>,
     mut inputs: MessageReader<CraftInput>,
     mut drawings: ResMut<Drawings>,
 ) {
     let lifted = inputs.read().filter(|i| i.0 == Gesture::Lift).count() > 0;
-    if bench.is_changed() || lifted {
-        drawings.set_if_neq(arrange(&bench.0));
+    if bench.is_changed() || coat.is_changed() || lifted {
+        let mut new = arrange(&bench.0);
+        for piece in &mut new.pieces {
+            piece.look = piece.look.with_coat(*coat);
+        }
+        drawings.set_if_neq(new);
     }
 }
 
@@ -356,6 +362,10 @@ fn target_color(drawings: &Drawings, strong: bool) -> Color {
     let pattern = drawings.targets.iter().any(|t| t.pattern);
     if pattern && strong {
         return Color::srgba(0.93, 0.90, 0.82, 0.85);
+    }
+    // A blue line is easy to see on gold foil, and it is different from the black cut.
+    if drawings.pieces.first().is_some_and(|piece| piece.look.foil > 0.0) {
+        return Color::srgba(0.04, 0.12, 0.45, 0.95);
     }
     if drawings.pieces.first().is_some_and(|piece| light_of(piece) > LIGHT) {
         Color::srgba(0.16, 0.09, 0.05, if strong || pattern { 0.8 } else { 0.5 })

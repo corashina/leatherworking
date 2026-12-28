@@ -43,6 +43,8 @@ struct LeatherParams {
     // The part of the light that stays after dye.
     dye_tint: vec4<f32>,
     edge_paint: vec4<f32>,
+    // How much gold foil covers the surface.
+    foil: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> params: LeatherParams;
@@ -534,9 +536,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             shine = mix(shine, 0.06, drop.z);
             color *= 1.0 - drop.z * (0.12 + 0.30 * drop.w);
         }
-        color = mix(color, vec3<f32>(0.86, 0.60, 0.20), m0.foil);
-        pbr.material.metallic = m0.foil;
-        shine = mix(shine, 0.36, m0.foil);
+        let foil = max(m0.foil, params.foil * (1.0 - inside) * (1.0 - skived));
+        color = mix(color, vec3<f32>(0.86, 0.60, 0.20), foil);
+        pbr.material.metallic = foil;
+        shine = mix(shine, 0.36, foil);
         pbr.material.perceptual_roughness = shine;
         pbr.material.base_color = vec4<f32>(color, 1.0);
         pbr.material.reflectance = vec3<f32>(mix(shows, 0.55, on.glue) * (1.0 - inside) * (1.0 - 0.55 * params.nap));

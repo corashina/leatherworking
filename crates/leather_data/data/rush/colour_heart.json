@@ -1,0 +1,43 @@
+{
+  "practise": ["dye_heart"],
+  "goal": "Hold, and rub the full heart.",
+  "item": {
+    "id": "rush_colour_heart",
+    "name": "Heart of colour",
+    "tier": 6,
+    "stage": 3,
+    "about": "Colour a small heart.",
+    "new_skill": "Rub fast, and leave no gap.",
+    "minutes": 1,
+    "size_mm": [50, 40, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"half": [[0, -20.44], [8, -12.44, 25, -4.44, 25, 8.56], [25, 22.56, 6, 24.56, 0, 12.56]]},
+        "place": {"at": [0, 0], "layer": 0}
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "dye_heart",
+        "action": {"do": "dye", "pieces": ["scrap"], "coats": 1},
+        "tools": ["wool_dauber"]
+      }
+    ]
+  }
+}

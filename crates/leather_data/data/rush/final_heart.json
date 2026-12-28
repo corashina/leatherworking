@@ -1,0 +1,64 @@
+{
+  "practise": ["punch_final_heart"],
+  "goal": "Click on each mark.",
+  "is_final": true,
+  "item": {
+    "id": "rush_final_heart",
+    "name": "Large heart",
+    "tier": 6,
+    "stage": 3,
+    "about": "Punch a large heart.",
+    "new_skill": "Hit fast and exactly.",
+    "minutes": 1,
+    "size_mm": [96, 88, 2],
+    "worn_at": "not_worn",
+    "leathers": [
+      {"leather": "pull_up", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "bridle", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "water_buffalo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "latigo", "edge": "burnish", "outer_mm": 2, "inner_mm": 2},
+      {"leather": "veg_tan", "edge": "burnish", "outer_mm": 2, "inner_mm": 2}
+    ],
+    "unsuitable": [],
+    "base": "scrap",
+    "pieces": [
+      {
+        "id": "scrap",
+        "name": "Scrap",
+        "material": {"main": "outer"},
+        "outline": {"rect": [96, 88, 14]},
+        "place": {"at": [0, 0], "layer": 0},
+        "holes": [
+          {"id": "h1", "at": [0.0, 17.34], "mm": 5},
+          {"id": "h2", "at": [9.05, 30.8], "mm": 5},
+          {"id": "h3", "at": [25.21, 31.8], "mm": 5},
+          {"id": "h4", "at": [36.14, 19.75], "mm": 5},
+          {"id": "h5", "at": [33.23, 3.77], "mm": 5},
+          {"id": "h6", "at": [21.89, -8.62], "mm": 5},
+          {"id": "h7", "at": [9.31, -19.64], "mm": 5},
+          {"id": "h8", "at": [0.0, -33.26], "mm": 5},
+          {"id": "h9", "at": [-9.37, -19.58], "mm": 5},
+          {"id": "h10", "at": [-21.95, -8.56], "mm": 5},
+          {"id": "h11", "at": [-33.28, 3.84], "mm": 5},
+          {"id": "h12", "at": [-36.12, 19.82], "mm": 5},
+          {"id": "h13", "at": [-25.15, 31.82], "mm": 5},
+          {"id": "h14", "at": [-8.99, 30.77], "mm": 5}
+        ]
+      }
+    ],
+    "steps": [
+      {"id": "choose", "action": {"do": "choose_leather", "pieces": ["scrap"]}, "tools": []},
+      {"id": "mark", "action": {"do": "mark", "pieces": ["scrap"]}, "tools": ["scratch_awl", "steel_ruler"]},
+      {
+        "id": "cut",
+        "action": {"do": "cut", "pieces": ["scrap"]},
+        "tools": ["craft_knife", "steel_ruler", "cutting_mat"]
+      },
+      {
+        "id": "punch_final_heart",
+        "action": {"do": "punch_round", "holes": ["scrap.h1", "scrap.h2", "scrap.h3", "scrap.h4", "scrap.h5", "scrap.h6", "scrap.h7", "scrap.h8", "scrap.h9", "scrap.h10", "scrap.h11", "scrap.h12", "scrap.h13", "scrap.h14"]},
+        "tools": ["round_hole_punch", "mallet", "punching_board", "stone_slab"]
+      }
+    ]
+  }
+}

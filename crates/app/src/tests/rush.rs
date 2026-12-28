@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use bevy::time::TimeUpdateStrategy;
-use craft::ecs::{LiveScore, Picked, Quick};
-use craft::rush::START_S;
+use craft::ecs::{Coat, LiveScore, Picked, Quick};
+use craft::rush::{FINAL_S, START_S};
 use game_ui::guide::{GuideView, NextPlace};
 use game_ui::rush::{RushClock, RushView};
 use game_ui::{Panel, UiAction::StartRush};
@@ -179,9 +179,64 @@ fn the_player_works_only_while_the_clock_runs() {
     wait(&mut app, 1.0);
     assert!((before - left(&app) - 1.0).abs() < 0.1);
 
+    wait_for(&mut app, |app| view(app).word.1 == "Final piece!");
+    settle(&mut app);
+    assert!(!can_work(&app), "not before the start of the final piece");
+    assert!(view(&app).is_final && left(&app) == FINAL_S);
+    wait_for(&mut app, |app| view(app).word.1 == "Go!");
+    settle(&mut app);
+    assert!(can_work(&app));
+
     wait_for(&mut app, |app| view(app).word.1 == "Time!");
     settle(&mut app);
     assert!(!can_work(&app), "not after the end");
+}
+
+fn coat(app: &App) -> Coat {
+    *app.world().resource::<Coat>()
+}
+
+#[test]
+fn a_special_piece_has_its_colour_and_a_gift_gives_a_power() {
+    let mut app = timed(game());
+    // Each full round has another rule. In the third one after the first, many gifts come.
+    app.world_mut().resource_mut::<crate::rush::Best>().rounds = 3;
+    settle(&mut app);
+    assert_eq!(view(&app).next.as_ref().unwrap().name, "Gift day");
+    act(&mut app, StartRush);
+    assert_eq!(view(&app).word.1, "Gift day!");
+    assert!(!view(&app).note.is_empty());
+    wait_for(&mut app, |app| view(app).word.1 == "Go!");
+    for _ in 0..6 {
+        let is_gift = view(&app).special.is_some();
+        assert_eq!(coat(&app), if is_gift { Coat::Red } else { Coat::None });
+        make_piece(&mut app, Player::PERFECT);
+        if is_gift {
+            assert!(view(&app).power.is_some());
+            let clock = *app.world().resource::<RushClock>();
+            assert!(clock.power_s > 1.0 && clock.power_s <= clock.power_full_s, "{clock:?}");
+            wait(&mut app, clock.power_s + 1.0);
+            assert_eq!(view(&app).power, None);
+            go(&mut app, Place::Rush);
+            assert_eq!(coat(&app), Coat::None);
+            return;
+        }
+    }
+    panic!("no gift came");
+}
+
+#[test]
+fn the_final_piece_ends_the_round() {
+    let mut app = timed(game());
+    begin(&mut app);
+    wait_for(&mut app, |app| view(app).word.1 == "Final piece!");
+    wait_for(&mut app, |app| view(app).word.1 == "Go!");
+    command(&mut app, Command::Play { until: None, player: Player::PERFECT });
+    wait_for(&mut app, |app| place(app) == Place::Rush);
+    settle(&mut app);
+    let result = view(&app).result.clone().unwrap();
+    assert!(result.did_final && result.pieces == 1 && result.points > 5_000, "{result:?}");
+    assert_eq!(view(&app).next.as_ref().unwrap().name, "Gold rush");
 }
 
 #[test]
