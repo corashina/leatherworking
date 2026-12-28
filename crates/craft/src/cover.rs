@@ -49,6 +49,15 @@ impl CoverTarget {
         if self.shape.is_surface() { self.reach_mm() / 2.0 } else { 2.0 }
     }
 
+    /// About how far the tool goes for one coat.
+    pub fn way_mm(&self) -> f32 {
+        if !self.shape.is_surface() {
+            return path_length(&self.path);
+        }
+        // Strokes side by side, each as wide as the reach of the tool.
+        self.samples().len() as f32 * self.sample_mm().powi(2) / self.reach_mm()
+    }
+
     /// How far the tool is from the target.
     pub fn distance(&self, p: Point) -> f32 {
         if let Some(ground) = &self.ground {

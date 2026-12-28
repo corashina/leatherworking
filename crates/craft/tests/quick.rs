@@ -34,11 +34,61 @@ const TOOLS: [&str; 5] =
 
 #[test]
 fn a_new_kind_of_step_needs_all_work_of_the_player() {
-    for tool in TOOLS {
-        let mut work = at_tool("card_holder", tool);
+    for tool in ["scratch_awl", "craft_knife", "wood_burnisher"] {
+        let mut work = at_tool("key_fob", tool);
         play_part(&mut work, &CAREFUL, 0.9);
         assert!(!work.can_finish(0), "{tool}");
     }
+}
+
+/// The wet leather of a mate cup is large.
+#[test]
+fn a_large_new_surface_needs_only_a_good_start() {
+    let mut work = at_tool("mate_cup_cover", "water_sponge");
+    while work.step().unwrap().id != "shape" {
+        play_step(&mut work, &Player::PERFECT);
+        work.apply(Gesture::NextStep).unwrap();
+    }
+    play_part(&mut work, &Player::PERFECT, 0.3);
+    assert!(!work.can_finish(0));
+    play_part(&mut work, &Player::PERFECT, 0.8);
+    assert!(work.can_finish(0));
+}
+
+/// The rim has more than 100 holes. After 20 good ones the player knows how to do it.
+#[test]
+fn a_long_new_step_needs_only_a_good_start() {
+    for tool in ["stitching_chisel_4mm", "harness_needles"] {
+        let mut work = at_tool("card_holder", tool);
+        play_part(&mut work, &CAREFUL, 0.05);
+        assert!(!work.can_finish(0), "{tool} {}", work.progress());
+        play_part(&mut work, &CAREFUL, 0.4);
+        assert!(work.can_finish(0), "{tool}");
+    }
+}
+
+#[test]
+fn the_second_coat_comes_only_after_a_good_first_one() {
+    // With very light pressure, the colour is weak.
+    for (pressure, wanted) in [(0.8, true), (0.2, false)] {
+        let mut work = at_tool("luggage_tag", "wool_dauber");
+        let piece = work.active_piece().unwrap().to_string();
+        assert_eq!(work.piece_for_next_coat(), None);
+        // The tag has three pieces with two coats each.
+        let coat = gestures(&work, &Player::PERFECT);
+        for gesture in coat {
+            if work.progress() < 0.16 {
+                assert_eq!(work.piece_for_next_coat(), None);
+            }
+            let Gesture::Cover { at, .. } = gesture else { break };
+            work.apply(Gesture::Cover { at, pressure }).unwrap();
+        }
+        assert_eq!(work.piece_for_next_coat(), wanted.then_some(piece), "{:?}", work.score_now());
+    }
+    // One coat is sufficient for an edge without paint.
+    let mut work = at_tool("key_fob", "wood_burnisher");
+    play_part(&mut work, &CAREFUL, 0.8);
+    assert_eq!(work.piece_for_next_coat(), None);
 }
 
 #[test]

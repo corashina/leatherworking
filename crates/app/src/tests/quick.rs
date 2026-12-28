@@ -168,8 +168,17 @@ fn one_click_starts_a_level_and_the_known_patterns_go_to_their_places() {
     act(&mut app, UiAction::Sell);
     go(&mut app, Place::Choose);
 
+    // The line draws itself too, and it gives the combo a start.
     click(&mut app, Do::PickLevel("key_fob".into()));
     wait_for(&mut app, "mark");
+    wait_for(&mut app, "cut");
+    let combo = app.world().resource::<LiveScore>().run.combo;
+    assert!((15..=20).contains(&combo), "{combo}");
+    // The player goes back to draw it by hand.
+    act(&mut app, UiAction::StepBack);
+    wait(&mut app, 3.0);
+    assert_eq!((step(&app), work(&app).progress()), ("mark", 0.0));
+    act(&mut app, UiAction::StepBack);
     // The player goes back to move the pattern, and it does not go away again.
     act(&mut app, UiAction::StepBack);
     wait(&mut app, 3.0);
@@ -248,4 +257,46 @@ fn in_a_round_the_player_does_all_of_the_work() {
     assert!(!app.world().resource::<QuickFinish>().on);
     assert_eq!(work(&app).progress(), done);
     assert!(!app.world().resource::<Example>().pose.visible, "no example during the clock");
+}
+
+#[test]
+fn the_second_coat_comes_by_itself() {
+    let mut app = quick_game();
+    for wanted in ["stamp", "dye"] {
+        do_step(&mut app);
+        act(&mut app, UiAction::NextStep);
+        wait_for(&mut app, wanted);
+    }
+    take(&mut app, "wool_dauber");
+    work_on(&mut app, 0.3, Player::PERFECT);
+    wait(&mut app, 2.0);
+    assert!(work(&app).progress() < 0.45, "the first coat is for the player");
+    let combo = |app: &App| app.world().resource::<LiveScore>().run.combo;
+    let before = combo(&app);
+    work_on(&mut app, 0.5, Player::PERFECT);
+    settle(&mut app);
+    assert!(app.world().resource::<QuickFinish>().keeps_combo);
+    wait_for(&mut app, "bevel");
+    assert!(combo(&app) > before + 12, "both coats count: {before}, {}", combo(&app));
+}
+
+/// The way goes on with the coins of the player, also when a new group is open.
+#[test]
+fn the_next_level_is_one_that_the_player_can_pay_for() {
+    use game_ui::guide::LevelResult;
+    let mut app = quick_game();
+    for _ in 0..6 {
+        play_to(&mut app, "end");
+        let next = app.world().resource::<LevelResult>().next.clone().unwrap();
+        act(&mut app, UiAction::Sell);
+        click(&mut app, Do::NextLevel(next.clone()));
+        if place(&app) == Place::Leather {
+            let buy = app.world().resource::<Catalog>().to_buy.clone().unwrap();
+            assert!(buy.can_pay, "{next}: {}", buy.text);
+            let leather = app.world().resource::<Choice>().leather.clone().unwrap();
+            let start = UiAction::BuyAndStart { item: next.clone(), leather, offers: buy.offers };
+            click(&mut app, Do::Send(start));
+        }
+        assert_eq!((place(&app), work(&app).item()), (Place::Bench, &*next));
+    }
 }

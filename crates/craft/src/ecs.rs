@@ -56,6 +56,9 @@ pub struct WrongTool;
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QuickFinish {
     pub on: bool,
+    /// The game started it, for example for the second coat. It counts for the combo like the work
+    /// of the player, or the player would lose points without a choice.
+    pub keeps_combo: bool,
 }
 
 /// Rush mode: a press is a full hit immediately, and a thread that is long enough is a stitch. The
