@@ -18,6 +18,7 @@ use crate::lively::halo_style;
 use crate::reveal::{Purse, PurseCoin, PurseText, coins_text};
 use crate::skin::{Ground, Hide, Light, Skin};
 use crate::theme::{BLACK, TextStyle, Theme, Weight};
+use crate::view::Face;
 
 /// How a button looks.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +128,23 @@ pub fn coin(size: f32) -> impl Bundle {
         ..default()
     };
     (node, Skin::Coin, shadow(2.0), Pickable::IGNORE)
+}
+
+/// The face of a customer in a round brass frame.
+pub fn face(face: Option<&Face>, happy: bool, size: f32) -> impl Bundle {
+    let node = Node {
+        width: px(size),
+        height: px(size),
+        border: UiRect::all(px((size * 0.035).max(2.0))),
+        border_radius: BorderRadius::MAX,
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let color = if face.is_some() { Color::WHITE } else { crate::theme::TAN };
+    let image = face.map(|face| face.image.clone()).unwrap_or_default();
+    let mut image = ImageNode { image, color, ..default() };
+    image.rect = face.map(|face| face.rect(happy));
+    (node, image, BorderColor::all(crate::theme::GOLD), shadow(2.0), Pickable::IGNORE)
 }
 
 pub fn column(gap: f32) -> Node {

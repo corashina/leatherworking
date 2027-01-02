@@ -327,6 +327,16 @@ impl Values {
         if value.is_finite() { value.clamp(slider.low, slider.high) } else { slider.start }
     }
 
+    /// From 0 to 1. It is not a slider, because it is not a part of the face.
+    pub fn smile(&self) -> f32 {
+        self.0
+            .get("smile")
+            .copied()
+            .filter(|smile| smile.is_finite())
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0)
+    }
+
     /// Ignores an unknown `id`.
     pub fn set(&mut self, id: &str, value: f32) {
         if let Some(slider) = SLIDERS.iter().find(|s| s.id == id) {

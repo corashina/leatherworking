@@ -2,6 +2,7 @@ use leather_data::shape::bounds;
 use leather_data::{ColorUse, DESIGNS, Item, Job, Material, StepKind};
 
 use crate::catalog::{Facts, ItemFacts, LeatherNeeds, SizeMm};
+use crate::goals::CleanWork;
 use crate::orders::WorkPart;
 
 impl Facts {
@@ -30,6 +31,7 @@ fn item_facts(data: &leather_data::Catalog, item: &Item) -> ItemFacts {
             parts: work_parts(&job),
             colors: color_uses(&job),
             designs: designs(&job),
+            clean: clean_work(&job),
         };
         facts.leathers.insert(suits.leather.clone(), needs);
         facts.optional_tools.extend(tools(&job, true));
@@ -58,6 +60,13 @@ fn work_parts(job: &Job) -> Vec<WorkPart> {
     };
     let stitches = has(&[Stitch]).then_some(WorkPart::Stitches);
     stitches.into_iter().chain(has(&[Sand, Bevel, FinishEdge]).then_some(WorkPart::Edges)).collect()
+}
+
+/// The work that this item always has. Clean holes are too difficult for a bonus.
+fn clean_work(job: &Job) -> Vec<CleanWork> {
+    let has = |kind| job.steps().any(|step| !step.optional && step.action.kind() == kind);
+    let all = [(StepKind::Cut, CleanWork::Cut), (StepKind::Stitch, CleanWork::Stitches)];
+    all.into_iter().filter(|(kind, _)| has(*kind)).map(|(_, work)| work).collect()
 }
 
 fn color_uses(job: &Job) -> Vec<ColorUse> {

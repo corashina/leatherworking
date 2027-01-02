@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use leather_core::{distance_to_path, path_length, point_along};
+use leather_data::StepKind;
 use serde::{Deserialize, Serialize};
 
 use crate::cover::FULL;
@@ -135,6 +136,8 @@ pub struct Run {
     pub best_combo: u32,
     /// The number of beats of each grade, in the order of `Grade::ALL`.
     pub grades: [u32; 4],
+    /// The kinds of work with one or more clean steps.
+    pub clean: BTreeSet<StepKind>,
     /// The beats of the current step, and how many of them were not great.
     step: [u32; 2],
     /// The number of paid beats in each part of a step. Work after `Back` is not paid again.
@@ -212,6 +215,7 @@ impl Run {
     /// Removes the points and the combo. The work on the bench stays known.
     pub fn reset(&mut self) {
         (self.points, self.combo, self.best_combo, self.grades) = (0, 0, 0, [0; 4]);
+        self.clean.clear();
     }
 
     /// Call it after a load, before the first gesture.
@@ -321,6 +325,9 @@ impl Run {
             return None;
         }
         let clean = self.step[0] >= CLEAN_BEATS && self.step[1] == 0;
+        if clean && let Some((step, _)) = units(&work.job()).nth(self.seen.unit) {
+            self.clean.insert(step.action.kind());
+        }
         let points = clear_points(score, clean);
         self.points = self.points.saturating_add(points);
         Some(Clear { score, points, clean })
@@ -460,6 +467,15 @@ impl ItemWork {
         }
         points
     }
+}
+
+/// The number of beats in an item without its optional steps and its design. 0: the item does not
+/// exist in this leather. This makes all plans of the item, so keep the number.
+pub fn beats_of(item: &str, leather: &str) -> u32 {
+    let Ok(work) = ItemWork::start(item, leather, "AB") else { return 0 };
+    let units = units(&work.job());
+    let own = units.filter(|(step, _)| !step.optional && step.action.kind() != StepKind::Decorate);
+    own.map(|(step, part)| all_beats(&work.plan_of(step, part))).sum()
 }
 
 /// The number of beats in a full part of a step.

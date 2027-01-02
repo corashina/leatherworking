@@ -20,6 +20,7 @@ use shop::{Mode, SaveGame};
 use crate::exercises::is_exercise;
 use crate::finds::{self, Finds};
 use crate::flow::FlowSet;
+use crate::orders::order_marks;
 use crate::pictures::Pictures;
 use crate::save::{self, Made};
 use crate::things;
@@ -530,6 +531,11 @@ pub fn finish(
         swatch,
         finds: found,
         goals,
+        order: on_bench
+            .made
+            .filter(|_| stages.orders)
+            .map(|made| order_marks(save.0.shop(), &shop.0, made))
+            .unwrap_or_default(),
     };
 }
 

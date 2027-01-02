@@ -42,7 +42,9 @@ mod work;
 
 pub use beside::MAX_LINE_ERROR_MM;
 pub use carve::{Carving, GROUND_REACH_MM};
-pub use combo::{Beat, Clear, Gain, Grade, MULTIPLIERS, Run, multiplier, next_multiplier};
+pub use combo::{
+    Beat, Clear, Gain, Grade, MULTIPLIERS, Run, beats_of, multiplier, next_multiplier,
+};
 pub use feedback::{Feedback, Finding, Mark, MarkKind};
 pub use follow::LINE_REACH_MM;
 pub use gesture::*;

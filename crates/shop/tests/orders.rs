@@ -66,6 +66,7 @@ fn orders_are_for_open_items_and_one_can_always_start() {
             let mut shop = shop_at_tier(&c, tier, seed);
             for turn in 0..30 {
                 let orders = shop.orders().to_vec();
+                assert!(orders.iter().all(|order| order.goal.is_some()), "{orders:?}");
                 assert_eq!(orders.len(), c.prices().orders.open);
                 assert!(orders.iter().any(|order| is_easy(&shop, &c, order)), "{orders:?}");
                 let people: BTreeSet<_> = orders.iter().map(|order| &order.customer).collect();
@@ -141,6 +142,7 @@ fn a_customer_pays_more_for_each_wish_and_never_less_than_the_shop() {
             assert_eq!(*met, expected, "{wish:?}");
         }
         assert!(offer.price >= price);
+        assert!(!offer.goal, "nobody knows how the player made this item");
         assert_eq!(offer.price == price, offer.met.iter().all(|met| !met), "{offer:?}");
         prices.insert(offer.price);
         shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
@@ -258,10 +260,13 @@ fn a_delivery_pays_once_and_a_new_order_comes() {
     assert_eq!(save.act(&c, deliver(99)), Err(ShopError::NoItem));
     assert_eq!(save, before);
 
-    let OrderOffer { price, met } = save.shop().order_offer(&c, order.id, first).unwrap();
-    let all_met = !met.contains(&false);
+    let offer = save.shop().order_offer(&c, order.id, first).unwrap();
+    let (price, all_met) = (offer.price, offer.all_met());
     let event = save.act(&c, deliver(first));
-    assert_eq!(event, Ok(ShopEvent::Delivered { order: order.id, made: first, price, all_met }));
+    let (order_id, goal_met, is_first) = (order.id, false, false);
+    let expected =
+        ShopEvent::Delivered { order: order_id, made: first, price, all_met, goal_met, is_first };
+    assert_eq!(event, Ok(expected));
     let shop = save.shop();
     assert_eq!((shop.coins(), shop.chosen_order()), (50 + price, None));
     let made = &shop.made()[0];
@@ -317,4 +322,161 @@ fn an_order_that_the_data_does_not_know_is_replaced() {
     let loaded = SaveGame::import(&c, &text).unwrap();
     assert_eq!(loaded.shop().orders().len(), 3);
     assert!(loaded.shop().orders().iter().all(|order| order.customer().is_some()));
+}
+
+/// Work that meets the goal, and no other work.
+fn details_for(goal: &Goal) -> Details {
+    let mut details = Details::default();
+    match goal {
+        Goal::Row(count) => details.feats.row = *count,
+        Goal::Perfect(count) => details.feats.perfect = *count,
+        Goal::Clean(work) => details.feats.clean = vec![*work],
+        Goal::Riddle(Answer::Color(what, id)) => {
+            details.colors.insert(*what, id.clone());
+        }
+        Goal::Riddle(Answer::Design(id)) => details.designs = vec![id.clone()],
+        Goal::Surprise(what) => {
+            let color = &leather_data::catalog().colors_for(*what)[1];
+            details.colors.insert(*what, color.id.clone());
+        }
+    }
+    details
+}
+
+#[test]
+fn each_goal_is_possible_and_is_not_one_of_the_wishes() {
+    let c = catalog();
+    let mut kinds = [0; 5];
+    for tier in 1..=LAST_TIER {
+        let mut shop = shop_at_tier(&c, tier, u64::from(tier));
+        for turn in 0..300 {
+            let order = shop.orders()[turn % 3].clone();
+            let goal = order.goal.clone().unwrap();
+            kinds[GoalKind::ALL.iter().position(|kind| *kind == goal.kind()).unwrap()] += 1;
+            assert!(goal.is_met(&details_for(&goal)) && !goal.is_met(&Details::default()));
+            for (leather, needs) in &c.facts().items[&order.item].leathers {
+                if order.leather().is_some_and(|wish| wish != leather) {
+                    continue;
+                }
+                let possible = match &goal {
+                    Goal::Row(_) | Goal::Perfect(_) => true,
+                    Goal::Clean(work) => needs.clean.contains(work),
+                    Goal::Riddle(Answer::Design(id)) => needs.designs.contains(id),
+                    Goal::Riddle(Answer::Color(what, _)) | Goal::Surprise(what) => {
+                        needs.colors.contains(what)
+                    }
+                };
+                assert!(possible, "{order:?} in {leather}");
+            }
+            match &goal {
+                Goal::Riddle(Answer::Design(_)) => assert_eq!(order.design(), None),
+                Goal::Riddle(Answer::Color(what, _)) | Goal::Surprise(what) => {
+                    assert_eq!(order.color(*what), None);
+                }
+                _ => {}
+            }
+            shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
+        }
+    }
+    assert!(kinds.iter().all(|count| *count > 100), "all kinds come often: {kinds:?}");
+}
+
+#[test]
+fn the_usual_colour_is_not_a_surprise() {
+    let usual = leather_data::catalog().colors_for(ColorUse::Thread)[0].id.clone();
+    let details =
+        Details { colors: [(ColorUse::Thread, usual)].into_iter().collect(), ..Details::default() };
+    assert!(!Goal::Surprise(ColorUse::Thread).is_met(&details));
+}
+
+#[test]
+fn each_colour_and_design_has_a_riddle_that_does_not_tell_the_answer() {
+    let mut texts = BTreeSet::new();
+    let mut check = |answer: Answer, name: &str| {
+        let text = customers().riddle(&answer).unwrap_or_else(|| panic!("no riddle: {answer:?}"));
+        assert!(text.len() <= 40 && texts.insert(text), "{text}");
+        let says = |word: &str| text.to_lowercase().contains(&word.to_lowercase());
+        assert!(!name.split(' ').any(says), "{text} tells {name}");
+    };
+    let mut ids = BTreeSet::new();
+    for what in ColorUse::ALL {
+        for color in leather_data::catalog().colors_for(what).iter().skip(1) {
+            if ids.insert(&color.id) {
+                check(Answer::Color(what, color.id.clone()), &color.name);
+            }
+        }
+    }
+    for design in &leather_data::DESIGNS {
+        check(Answer::Design(design.id.into()), design.name);
+    }
+}
+
+#[test]
+fn customers_say_only_short_things() {
+    for customer in &customers().customers {
+        assert!(!customer.likes.is_empty());
+        let Lines { hello, cheer, happy } = &customer.lines;
+        for line in cheer.iter().chain([hello, happy]) {
+            assert!((3..=42).contains(&line.len()), "{}: {line}", customer.name);
+        }
+    }
+}
+
+#[test]
+fn a_reached_goal_pays_more_and_the_customer_is_happy_one_time() {
+    let c = catalog();
+    let mut save = SaveGame::new(&c, 4);
+    let mut happy = BTreeSet::new();
+    for _ in 0..60 {
+        let order = save.shop().orders()[0].clone();
+        let mut offer = |details: Details| {
+            let made = save.add_old_item(&c, &order.item, "veg_tan", parts(80), details, "".into());
+            (made, save.shop().order_offer(&c, order.id, made).unwrap())
+        };
+        let (_, without) = offer(Details::default());
+        let (made, with) = offer(details_for(order.goal.as_ref().unwrap()));
+        assert!(!without.goal && with.goal && with.price > without.price);
+        let event = save.act(&c, ShopAction::Deliver { order: order.id, made }).unwrap();
+        let ShopEvent::Delivered { goal_met: true, is_first, .. } = event else {
+            panic!("{event:?}");
+        };
+        assert_eq!(is_first, happy.insert(order.customer.clone()), "{}", order.customer);
+        let known: BTreeSet<_> = happy.iter().map(String::as_str).collect();
+        assert_eq!(save.shop().happy_customers(), known);
+    }
+    assert!(happy.len() > 10);
+}
+
+#[test]
+fn orders_of_an_old_save_get_a_goal_and_stay_the_same() {
+    let c = catalog();
+    let save = SaveGame::new(&c, 9);
+    let mut text: serde_json::Value = serde_json::from_str(&save.export()).unwrap();
+    for order in text.pointer_mut("/shop/orders/open").unwrap().as_array_mut().unwrap() {
+        order.as_object_mut().unwrap().remove("goal").unwrap();
+    }
+    let loaded = SaveGame::import(&c, &text.to_string()).unwrap();
+    for (old, new) in save.shop().orders().iter().zip(loaded.shop().orders()) {
+        assert!(new.goal.is_some());
+        assert_eq!(&Order { goal: old.goal.clone(), ..new.clone() }, old);
+    }
+    let again = SaveGame::import(&c, &loaded.export()).unwrap();
+    assert_eq!(again.shop(), loaded.shop(), "the goal stays");
+}
+
+#[test]
+fn a_perfect_player_can_reach_the_numbers_of_each_item() {
+    let c = catalog();
+    for tier in 1..=LAST_TIER {
+        let mut shop = shop_at_tier(&c, tier, 3);
+        for turn in 0..60 {
+            let order = shop.orders()[turn % 3].clone();
+            let leather = c.facts().items[&order.item].leathers.keys().next().unwrap();
+            let beats = craft::beats_of(&order.item, leather);
+            if let Some(Goal::Row(count) | Goal::Perfect(count)) = order.goal {
+                assert!((15..=250).contains(&count) && count * 2 <= beats, "{order:?}: {beats}");
+            }
+            shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
+        }
+    }
 }

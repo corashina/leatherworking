@@ -7,6 +7,7 @@
 use bevy::prelude::*;
 
 use crate::action::UiAction;
+use crate::guide::FindView;
 
 pub type Id = String;
 
@@ -257,11 +258,48 @@ pub struct ResultView {
 }
 
 /// A sale from the result screen.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sale {
     pub price: u32,
     /// What the customer says. `None` for the shop.
     pub thanks: Option<String>,
+    /// The customer. `None` for the shop.
+    pub face: Option<Face>,
+    /// The item met the bonus goal, so the customer smiles.
+    pub happy: bool,
+    /// A parcel from a customer who is happy for the first time.
+    pub gift: Option<FindView>,
+}
+
+/// The face of a customer. One picture has all faces: each column is a customer, the calm face is
+/// above the happy face.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Face {
+    pub image: Handle<Image>,
+    pub column: usize,
+}
+
+impl Face {
+    /// The width and the height of one face in the picture.
+    pub const SIZE: f32 = 160.0;
+
+    pub fn rect(&self, happy: bool) -> Rect {
+        let corner = Vec2::new(self.column as f32, if happy { 1.0 } else { 0.0 }) * Self::SIZE;
+        Rect::from_corners(corner, corner + Self::SIZE)
+    }
+}
+
+/// The bonus goal of an order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BonusView {
+    /// For example `Hot streak`.
+    pub name: String,
+    /// For example `20 in a row`.
+    pub text: String,
+    /// The price rises by this percentage.
+    pub bonus: u32,
+    /// `None` without an item.
+    pub met: Option<bool>,
 }
 
 /// What an exercise shows. The marks on the leather have the numbers of `changes`.
@@ -425,6 +463,16 @@ pub struct OrdersView {
     pub orders: Vec<OrderView>,
     /// What the customer says after a delivery.
     pub thanks: Option<String>,
+    /// All customers, and which of them are happy.
+    pub people: Vec<Person>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Person {
+    pub name: String,
+    pub face: Option<Face>,
+    /// An item met the bonus goal of this customer.
+    pub happy: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -434,10 +482,14 @@ pub struct OrderView {
     pub picture: Option<Handle<Image>>,
     /// For example `Rosa, baker`.
     pub customer: String,
+    pub face: Option<Face>,
     pub reason: String,
     pub wishes: Vec<WishView>,
+    pub goal: Option<BonusView>,
     /// One line about the price.
     pub price: String,
+    /// The player has the tools and the leather, so one click starts the work.
+    pub starts: bool,
     /// What the player must do first, for example buy a tool.
     pub need: Option<String>,
     /// The player makes this order now.
@@ -453,9 +505,11 @@ pub struct OrderOffer {
     pub made: Id,
     /// Only the name.
     pub customer: String,
+    pub face: Option<Face>,
     pub price: u32,
     pub quality: u8,
     pub wishes: Vec<WishView>,
+    pub goal: Option<BonusView>,
 }
 
 impl OrderOffer {

@@ -166,6 +166,10 @@ fn leather_name(id: &str) -> String {
     data().leather(id).map_or_else(|| id.into(), |leather| leather.name.clone())
 }
 
+fn one<T: Copy>(list: &[T], random: u64) -> Option<T> {
+    list.get((random % list.len().max(1) as u64) as usize).copied()
+}
+
 impl Finds {
     fn owns(&self, finish: &Finish, used: &BTreeSet<String>, free: bool) -> bool {
         free || match set_of(finish) {
@@ -223,7 +227,52 @@ impl Finds {
             save::store_finds(save, self);
             return None;
         };
-        let view = match find {
+        let view = self.take(find, save, catalog, pictures)?;
+        (self.without, self.found) = (0, self.found + 1);
+        save::store_finds(save, self);
+        Some(view)
+    }
+
+    /// The parcel of a customer who is happy for the first time. It does not change when the next
+    /// surprise comes. `made`: the item that the customer got.
+    pub fn add_gift(
+        &mut self,
+        save: &mut SaveGame,
+        catalog: &Catalog,
+        made: u32,
+        used: &BTreeSet<String>,
+        pictures: &Pictures,
+    ) -> Option<FindView> {
+        let shop = save.shop();
+        let item = shop.made().iter().find(|item| item.id == made)?;
+        let random = |n: u32| {
+            let mut hasher = DefaultHasher::new();
+            (made, &item.customer, n).hash(&mut hasher);
+            hasher.finish()
+        };
+        let tier = shop.open_tier();
+        let sheet = || self.sheet(shop, catalog, tier, used, random(0));
+        // Each fourth customer has a look for the tools, while there are new ones.
+        let finish = || self.new_finish(random(1));
+        let find = if shop.happy_customers().len().is_multiple_of(4) {
+            finish().or_else(sheet)
+        } else {
+            sheet().or_else(finish)
+        };
+        let view = self.take(find?, save, catalog, pictures)?;
+        save::store_finds(save, self);
+        Some(view)
+    }
+
+    /// Puts the find into the shop or the collection.
+    fn take(
+        &mut self,
+        find: Find,
+        save: &mut SaveGame,
+        catalog: &Catalog,
+        pictures: &Pictures,
+    ) -> Option<FindView> {
+        Some(match find {
             Find::Finish(finish) => {
                 self.finishes.insert(finish.id.into());
                 // The first one shows the player what a finish is.
@@ -247,10 +296,38 @@ impl Finds {
                     },
                 }
             }
+        })
+    }
+
+    fn new_finish(&self, random: u64) -> Option<Find> {
+        let new = |finish: &&Finish| {
+            set_of(finish).is_none()
+                && earned(finish).is_none()
+                && !self.finishes.contains(finish.id)
         };
-        (self.without, self.found) = (0, self.found + 1);
-        save::store_finds(save, self);
-        Some(view)
+        let finishes: Vec<&'static Finish> = FINISHES.iter().filter(new).collect();
+        one(&finishes, random).map(Find::Finish)
+    }
+
+    /// A prime sheet of a leather of this tier or a lower one.
+    fn sheet(
+        &self,
+        shop: &Shop,
+        catalog: &Catalog,
+        tier: u8,
+        used: &BTreeSet<String>,
+        random: u64,
+    ) -> Option<Find> {
+        let fits = |leather: &&str| {
+            catalog.facts().leathers.get(*leather).is_some_and(|needs| *needs <= tier)
+                && shop.gift_size(catalog, leather).is_some()
+        };
+        let (new, old): (Vec<&str>, Vec<&str>) =
+            LEATHERS.into_iter().filter(fits).partition(|leather| !used.contains(*leather));
+        // A leather that the collection does not have is more fun.
+        let leather = one(if new.is_empty() { &old } else { &new }, random)?;
+        let size = shop.gift_size(catalog, leather)?.into();
+        Some(Find::Gift(Gift::Sheet { leather: leather.into(), size }))
     }
 
     fn select(
@@ -261,34 +338,13 @@ impl Finds {
         used: &BTreeSet<String>,
         random: impl Fn(u32) -> u64,
     ) -> Option<Find> {
-        fn one<T: Copy>(list: &[T], random: u64) -> Option<T> {
-            list.get((random % list.len().max(1) as u64) as usize).copied()
-        }
-        let new = |finish: &&Finish| {
-            set_of(finish).is_none()
-                && earned(finish).is_none()
-                && !self.finishes.contains(finish.id)
-        };
-        let finishes: Vec<&'static Finish> = FINISHES.iter().filter(new).collect();
-        let finish = one(&finishes, random(1)).map(Find::Finish);
+        let finish = self.new_finish(random(1));
         let Some(price) = done.price else { return finish };
         let coins = || {
             let part = 10 + random(2) % 21;
             Find::Gift(Gift::Coins(((u64::from(price) * part).div_ceil(100) as u32).max(5)))
         };
-        let sheet = || {
-            let fits = |leather: &&str| {
-                let tier = catalog.facts().leathers.get(*leather);
-                tier.is_some_and(|tier| *tier <= done.tier)
-                    && shop.gift_size(catalog, leather).is_some()
-            };
-            let (new, old): (Vec<&str>, Vec<&str>) =
-                LEATHERS.into_iter().filter(fits).partition(|leather| !used.contains(*leather));
-            // A leather that the collection does not have is more fun.
-            let leather = one(if new.is_empty() { &old } else { &new }, random(3))?;
-            let size = shop.gift_size(catalog, leather)?.into();
-            Some(Find::Gift(Gift::Sheet { leather: leather.into(), size }))
-        };
+        let sheet = || self.sheet(shop, catalog, done.tier, used, random(3));
         if self.found == 0 && finish.is_some() {
             return finish;
         }

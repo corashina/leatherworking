@@ -68,6 +68,10 @@ pub(crate) fn amounts(values: &Values) -> Vec<(String, f32)> {
             Effect::One(name) => list.push((name.into(), ends[1])),
         }
     }
+    // A large smile, for pictures of happy people.
+    let smile = values.smile();
+    list.push(("mouth-angles-up".into(), 1.1 * smile));
+    list.push(("mouth-upperlip-height-decr".into(), 0.3 * smile));
     // The body type is first in `SLIDERS`, so `male` is already correct above.
     let parts = |v: f32| [("min", (-v).max(0.0)), ("average", 1.0 - v.abs()), ("max", v.max(0.0))];
     for (gender, share) in [("female", 1.0 - male), ("male", male)] {

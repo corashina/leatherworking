@@ -89,6 +89,9 @@ pub fn reveal_sounds(mut cues: MessageReader<RevealCue>, mut play: Play) {
             RevealCue::Opened => play.once(Sound::TierOpen),
             RevealCue::Parcel => play.once(Sound::ParcelShake),
             RevealCue::Find => play.tone(Sound::ParcelOpen, 1.0, 0.0),
+            RevealCue::Wish { met: true, last: true } => play.tone(Sound::NewThing, 1.26, 0.1),
+            RevealCue::Wish { met: true, last: false } => play.once(Sound::SnapSet),
+            RevealCue::Wish { met: false, .. } => {}
             RevealCue::Start | RevealCue::End { .. } => {}
         }
     }

@@ -774,7 +774,7 @@ fn one_click_shows_the_full_result() {
 fn a_sold_item_has_no_shelf_and_no_second_sale() {
     let mut app = game();
     show_reveal(&mut app, 0);
-    let sale = Sale { price: 34, thanks: Some("Rosa is happy.".into()) };
+    let sale = Sale { price: 34, thanks: Some("Rosa is happy.".into()), ..default() };
     app.insert_resource(ResultView { sale: Some(sale), ..default() });
     settle(&mut app);
     assert!(has_text(&mut app, "Rosa is happy.") && has_text(&mut app, "34 coins"));
