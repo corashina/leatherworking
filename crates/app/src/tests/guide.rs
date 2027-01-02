@@ -65,7 +65,7 @@ fn the_player_selects_the_tool() {
 
     take(&mut app, "bone_folder");
     assert_eq!(state(&app, "bone_folder"), ToolState::InHand);
-    assert!(view(&app).wrong.as_ref().unwrap().starts_with("Bone folder: not for this job."));
+    assert!(view(&app).wrong.as_ref().unwrap().starts_with("Not this tool."));
 
     take(&mut app, "scratch_awl");
     assert_eq!(state(&app, "bone_folder"), ToolState::Wrong);

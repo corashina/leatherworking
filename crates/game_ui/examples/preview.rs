@@ -22,7 +22,7 @@ use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
 use game_ui::goals::*;
 use game_ui::guide::*;
-use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
+use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab, ShowsMore};
 use game_ui::rush::{
     DailyGain, DailyView, RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist,
     RushView, SpecialColor,
@@ -370,16 +370,12 @@ fn fill_levels(
         ("steel_ruler", "Steel ruler"),
         ("scratch_awl", "Scratch awl"),
         ("craft_knife", "Craft knife"),
-        ("cutting_mat", "Cutting mat"),
         ("stitching_chisel_4mm", "Stitching chisel, 4 mm"),
         ("mallet", "Mallet"),
-        ("harness_needles", "Harness needles"),
-        ("edge_beveler", "Edge beveler"),
-        ("wood_burnisher", "Wood burnisher"),
     ];
     let state = |i| match i {
         1 => ToolState::Wrong,
-        4 => ToolState::InHand,
+        3 => ToolState::InHand,
         _ => ToolState::Free,
     };
     *guide = GuideView {
@@ -728,7 +724,9 @@ type Setup = fn(
 const SCREENS: &[(&str, Setup)] = &[
     ("choose", |_, _, _, _, _, _| {}),
     ("leather", |s, _, _, _, _, _| s.go(Place::Leather)),
+    ("leather_more", |_, _, _, _, _, _| {}),
     ("bench", |s, _, _, _, _, _| s.go(Place::Bench)),
+    ("bench_auto", |_, _, _, _, _, _| {}),
     ("bench_done", |_, _, _, step, _, _| step.can_go_next = true),
     ("help", |s, _, _, step, _, _| {
         step.can_go_next = false;
@@ -737,12 +735,19 @@ const SCREENS: &[(&str, Setup)] = &[
     ("notice", |_, _, _, _, _, _| {}),
     ("menu", |s, _, _, _, _, _| s.open(Panel::Menu)),
     ("settings", |s, _, _, _, _, _| s.open(Panel::Settings)),
+    ("more_settings", |s, _, _, _, _, _| s.open(Panel::MoreSettings)),
+    ("letters", |s, _, _, _, _, _| s.open(Panel::Letters)),
+    ("home_menu", |s, _, _, _, _, _| {
+        s.go(Place::Choose);
+        s.open(Panel::Menu);
+    }),
     ("tool_book", |s, _, _, _, _, _| {
         s.go(Place::Bench);
         s.open(Panel::ToolBook);
     }),
     ("leather_book", |_, page, _, _, _, _| page.leathers = true),
     ("result", |s, _, _, _, _, _| s.go(Place::Result)),
+    ("result_more", |_, _, _, _, _, _| {}),
     ("result_price", |_, _, r, _, _, _| r.price = Some(34)),
     ("result_order", |_, _, r, _, _, _| {
         r.order = Some(OrderOffer { customer: "Rosa".into(), price: 41, ..example_offer() });
@@ -845,6 +850,8 @@ fn capture(
     (mut rush, mut clock): (ResMut<RushView>, ResMut<RushClock>),
     (mut pops, mut notes): (MessageWriter<ScorePop>, MessageWriter<GoalReached>),
     (faces, mut customer): (Res<Faces>, ResMut<CustomerView>),
+    (mut more, mut settings): (ResMut<ShowsMore>, ResMut<Settings>),
+    mut guide: ResMut<GuideView>,
     mut says: MessageWriter<CustomerSays>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -865,6 +872,10 @@ fn capture(
         (*rush, *clock) = example_rush(name);
         result.order.iter_mut().for_each(|order| order.face = faces.get(7));
         result.sale.iter_mut().for_each(|sale| sale.face = faces.get(7));
+        if wanted {
+            settings.auto_tools = *name == "bench_auto";
+            guide.auto_tools = settings.auto_tools;
+        }
         let met = *name == "bench_happy";
         *customer = CustomerView {
             on: met || *name == "bench_customer",
@@ -880,6 +891,10 @@ fn capture(
     if customer.on && part == WAIT / 2 {
         let text = if customer.met { "Every stitch in tune!" } else { "My cards need a home." };
         says.write(CustomerSays { text: text.into(), happy: customer.met });
+    }
+    // A new screen hides the less important parts.
+    if part == 2 {
+        more.0 = name.ends_with("_more");
     }
     // These go away fast, so they come just before the picture.
     if rush.on && part == WAIT - 12 {

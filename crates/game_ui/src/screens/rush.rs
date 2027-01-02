@@ -188,8 +188,6 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     let name = if v.rush.result.is_some() { "Again" } else { "Start" };
                     button(p, theme, ButtonLook::Main, name)
                         .insert((Do::Send(v.rush.again()), FocusKey("rush start".into())));
-                    p.spawn(Node { justify_content: JustifyContent::Center, ..default() })
-                        .with_child(theme.soft_light_text(TextStyle::Small, "or press Space"));
                 });
                 today(p, v);
             });
@@ -201,14 +199,13 @@ fn shows_daily(v: &Views) -> bool {
     v.rush.result.as_ref().is_some_and(|result| result.daily.is_some())
 }
 
-/// The challenge of today, and the nearest goal.
+/// The challenge of today.
 fn today(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let daily = &v.rush.daily;
     if daily.rules.is_empty() {
         return;
     }
-    let gold = theme.palette.gold;
     let card = Node {
         width: px(TODAY * v.grow().min(1.3)),
         max_height: percent(100),
@@ -238,11 +235,10 @@ fn today(p: &mut ChildSpawnerCommands, v: &Views) {
                     });
                 }
             });
-            let best = match daily.best {
-                Some(best) => format!("Best today: {}", with_spaces(best)),
-                None => "The same pieces for the full day.".into(),
-            };
-            p.spawn(theme.light_text(TextStyle::Body, best));
+            if let Some(best) = daily.best {
+                let best = format!("Best today: {}", with_spaces(best));
+                p.spawn(theme.light_text(TextStyle::Body, best));
+            }
             stamps(p, v);
         });
         let (name, action) = if shows_daily(v) {
@@ -254,18 +250,6 @@ fn today(p: &mut ChildSpawnerCommands, v: &Views) {
         };
         button(p, theme, ButtonLook::Normal, name)
             .insert((Do::Send(action), FocusKey("rush daily".into())));
-        let line = format!("Tomorrow: {}", daily.tomorrow);
-        p.spawn(theme.soft_light_text(TextStyle::Small, line));
-        if let Some(goal) = &v.goals.near_rush {
-            let node = Node { padding: UiRect::top(px(6)), ..column(4.0) };
-            p.spawn(node).with_children(|p| {
-                p.spawn(theme.light_text_in(TextStyle::Small, Weight::Bold, gold, "Next goal"));
-                p.spawn(theme.light_text(TextStyle::Small, goal.text.clone()));
-                let bar = Node { width: percent(100), height: px(18), ..default() };
-                p.spawn((bar, Skin::row(goal.done, goal.all, 20, Ground::Dark)));
-            });
-            super::goals::open_button(p, v);
-        }
     });
 }
 
@@ -297,7 +281,7 @@ fn stamps(p: &mut ChildSpawnerCommands, v: &Views) {
             Some(DailyGain { stamp_coins: Some(coins), .. }) if *coins > 0 => {
                 format!("New stamp: +{coins} coins")
             }
-            _ => format!("One stamp each day you play. Full card: {}", daily.reward),
+            _ => format!("Five days: {}", daily.reward),
         };
         let is_reward = gain.is_some_and(|gain| gain.reward.is_some());
         p.spawn(if is_new || is_reward {
@@ -317,17 +301,6 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
         );
     });
     stars(p, v, 0);
-    let paper = Node { padding: UiRect::axes(px(24), px(16)), flex_shrink: 0.0, ..column(6.0) };
-    p.spawn(paper_sheet(paper)).with_children(|p| {
-        for line in [
-            "Each complete piece gives points and more time.",
-            "Exact work in a row makes a combo, up to ×5.",
-            "Look for gold pieces, clock pieces and gifts.",
-            "A large final piece comes at the end.",
-        ] {
-            p.spawn(theme.text(TextStyle::Body, line));
-        }
-    });
     if let Some(best) = v.rush.best {
         middle(p).with_child(theme.light_text(TextStyle::Heading, best_line(best.points)));
     }
@@ -389,17 +362,12 @@ fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
         ..wrapped_row(18.0)
     };
     p.spawn(paper_sheet(paper)).with_children(|p| {
-        let time = format!("{} s", result.seconds.round() as u32);
-        let final_piece = result.did_final.then(|| ("Final piece", "Done".to_string()));
         let values = [
             ("Pieces", result.pieces.to_string()),
             ("Perfect", result.perfect.to_string()),
-            ("Special", result.specials.to_string()),
             ("Best combo", result.best_combo.to_string()),
-            ("Level", result.level.to_string()),
-            ("Time", time),
         ];
-        for (name, value) in values.into_iter().chain(final_piece) {
+        for (name, value) in values {
             p.spawn(Node { align_items: AlignItems::Center, ..column(0.0) }).with_children(|p| {
                 p.spawn(theme.text(TextStyle::Title, value));
                 p.spawn(theme.soft_text(TextStyle::Small, name));

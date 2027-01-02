@@ -101,7 +101,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<screens::ShownStep>()
             .init_resource::<enter::OpenFor>()
             .init_resource::<nav::Liked>()
-            .init_resource::<nav::GoalsOf>()
+            .init_resource::<nav::ShowsMore>()
             .init_resource::<nav::OpenPage>()
             .init_resource::<nav::ShopPage>()
             .init_resource::<nav::LeatherList>()
@@ -148,7 +148,7 @@ impl Plugin for GameUiPlugin {
                         (nav::keys, rush::start_with_keys).chain().run_if(cover::is_away),
                     )
                         .chain(),
-                    (nav::close_old_notice, nav::look_at_level).chain(),
+                    (nav::close_old_notice, nav::show_less_again, nav::look_at_level).chain(),
                     set_sizes,
                     reveal::run,
                     (
@@ -171,7 +171,6 @@ impl Plugin for GameUiPlugin {
                     )
                         .chain(),
                     (
-                        follow::show_goals.run_if(cover::is_away),
                         follow::show_score,
                         combo::show_plate,
                         combo::show_pops,

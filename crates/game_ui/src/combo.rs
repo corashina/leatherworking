@@ -8,18 +8,16 @@ use bevy::ui::Val2;
 
 use crate::FreeSpace;
 use crate::enter::{Enter, Way, pop, slow_down};
-use crate::follow::{EDGE, InStack, PATCH, PATCH_LEFT, on_canvas};
+use crate::follow::{EDGE, InStack, PATCH_LEFT, on_canvas};
 use crate::guide::{Praise, ScorePop, ScoreView};
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::skin::{Ground, Hide, Skin};
+use crate::skin::{Hide, Skin};
 use crate::theme::{BLACK, TextStyle, Theme, Weight};
 use crate::widgets::{column, row, shadow};
 
-/// The plate has this many stitches at most between two multipliers.
-const STITCHES: usize = 15;
 /// The diameter of the multiplier.
-const DISC: f32 = 58.0;
+const DISC: f32 = 50.0;
 /// The points count up in about this time.
 const COUNT_SECONDS: f32 = 0.18;
 
@@ -47,13 +45,10 @@ pub(crate) enum PlatePart {
     Points,
     Disc,
     Multiplier,
-    Row,
-    Combo,
 }
 
-type PlateText<'a> = (Entity, &'a PlatePart, &'a mut Text, &'a mut TextColor);
-type PlateNode<'a> =
-    (Entity, &'a PlatePart, &'a mut Node, Option<&'a mut Skin>, Option<&'a mut BackgroundColor>);
+type PlateText<'a> = (&'a PlatePart, &'a mut Text);
+type PlateNode<'a> = (Entity, &'a PlatePart, &'a mut Node, Option<&'a mut BackgroundColor>);
 
 /// `12450` is `12 450`.
 pub fn with_spaces(number: u32) -> String {
@@ -68,23 +63,9 @@ pub fn with_spaces(number: u32) -> String {
     text
 }
 
-fn combo_line(view: &ScoreView) -> String {
-    match (view.combo, view.best_combo) {
-        (0, 0) => "Start a combo".into(),
-        (0, best) => format!("Best: {best} in a row"),
-        (combo, _) => format!("{combo} in a row"),
-    }
-}
-
-/// The stitches to the next multiplier. At the highest multiplier the row is full.
-fn combo_row(view: &ScoreView) -> Skin {
-    match view.next {
-        Some(next) => {
-            let (done, all) = (view.combo - view.from, next - view.from);
-            Skin::row(done as usize, all as usize, STITCHES, Ground::Dark)
-        }
-        None => Skin::row(1, 1, STITCHES, Ground::Dark),
-    }
+/// Nothing shows before the first good work. Without the points, only a multiplier is worth a plate.
+fn has_plate(view: &ScoreView) -> bool {
+    view.on && (view.multiplier > 1 || view.shows_points && view.points > 0)
 }
 
 /// What the plate shows now.
@@ -107,7 +88,7 @@ pub(crate) fn show_plate(
     mut texts: Query<PlateText>,
     mut nodes: Query<PlateNode, Without<ScorePlate>>,
 ) {
-    let here = view.on && screens.place() == Place::Bench;
+    let here = has_plate(&view) && screens.place() == Place::Bench;
     let Some((_, mut plate)) = plates.iter_mut().next() else {
         if here {
             *shown = Shown { points: view.points as f32, view: *view };
@@ -138,30 +119,20 @@ pub(crate) fn show_plate(
     if !points_change && !changed {
         return;
     }
-    let (grew, faster) = (view.combo > shown.view.combo, view.multiplier > shown.view.multiplier);
+    let faster = view.multiplier > shown.view.multiplier;
     shown.view = *view;
 
-    for (entity, part, mut text, mut color) in &mut texts {
+    for (part, mut text) in &mut texts {
         let new = match part {
             PlatePart::Points => with_spaces(points.round() as u32),
             PlatePart::Multiplier => format!("×{}", view.multiplier),
-            PlatePart::Combo => combo_line(&view),
-            PlatePart::Disc | PlatePart::Row => continue,
+            PlatePart::Disc => continue,
         };
         if text.0 != new {
             text.0 = new;
         }
-        if *part == PlatePart::Combo {
-            let new = combo_color(&theme, &view);
-            if color.0 != new {
-                color.0 = new;
-            }
-            if grew && view.combo.is_multiple_of(10) {
-                commands.entity(entity).insert(Enter::new(Way::Hop, 0.0));
-            }
-        }
     }
-    for (entity, part, mut node, skin, back) in &mut nodes {
+    for (entity, part, mut node, back) in &mut nodes {
         match part {
             PlatePart::Disc => {
                 if let Some(mut back) = back {
@@ -171,24 +142,15 @@ pub(crate) fn show_plate(
                     commands.entity(entity).insert(Enter::new(Way::Pop, 0.0));
                 }
             }
-            PlatePart::Row => {
-                if let Some(mut skin) = skin {
-                    skin.set_if_neq(combo_row(&view));
-                }
-            }
             PlatePart::Points => {
                 let display = if view.shows_points { Display::Flex } else { Display::None };
                 if node.display != display {
                     node.display = display;
                 }
             }
-            PlatePart::Multiplier | PlatePart::Combo => {}
+            PlatePart::Multiplier => {}
         }
     }
-}
-
-fn combo_color(theme: &Theme, view: &ScoreView) -> Color {
-    if view.combo > 0 { theme.palette.cream } else { theme.palette.soft_cream }
 }
 
 /// Without a multiplier the disc is only a dark place in the leather.
@@ -201,58 +163,43 @@ fn spawn_plate(commands: &mut Commands, theme: &Theme, view: &ScoreView) {
         position_type: PositionType::Absolute,
         left: px(PATCH_LEFT),
         top: px(EDGE),
-        width: px(PATCH),
-        padding: UiRect::axes(px(22), px(16)),
+        padding: UiRect::axes(px(20), px(10)),
         border_radius: BorderRadius::all(px(16)),
-        ..column(4.0)
+        ..row(16.0)
     };
     let plate = (node, Skin::sewn(Hide::Dark, 8), shadow(8.0), GlobalZIndex(1), Pickable::IGNORE);
     commands.spawn((plate, ScorePlate, InStack::Score)).with_children(|p| {
-        let top = Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) };
-        p.spawn((top, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((column(0.0), Pickable::IGNORE)).with_children(|p| {
-                let gold = theme.palette.gold;
-                let number = with_spaces(view.points);
-                let ((text, mut font, color), shadow) =
-                    theme.light_text_in(TextStyle::Title, Weight::Bold, gold, number);
-                font.font_size = FontSize::Rem(2.1);
-                let display = if view.shows_points { Display::Flex } else { Display::None };
-                let node = Node { display, ..default() };
-                p.spawn((text, font, color, shadow, node, PlatePart::Points, Pickable::IGNORE));
-                let color = combo_color(theme, view);
-                let line = combo_line(view);
-                p.spawn((
-                    theme.light_text_in(TextStyle::Name, Weight::Strong, color, line),
-                    PlatePart::Combo,
-                    Pickable::IGNORE,
-                ));
-            });
-            let disc = Node {
-                width: px(DISC),
-                height: px(DISC),
-                border: UiRect::all(px(2.5)),
-                border_radius: BorderRadius::MAX,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            };
-            let look = (
-                BackgroundColor(disc_color(theme, view.multiplier)),
-                BorderColor::all(theme.palette.gold),
-                shadow(2.0),
-            );
-            p.spawn((disc, look, PlatePart::Disc, Pickable::IGNORE)).with_children(|p| {
-                let number = format!("×{}", view.multiplier);
-                let (text, mut font, color) =
-                    theme.text_in(TextStyle::Title, Weight::Bold, theme.palette.cream, number);
-                // The disc does not grow with the text size.
-                font.font_size = FontSize::Px(28.0);
-                p.spawn((text, font, color, PlatePart::Multiplier, Pickable::IGNORE));
-            });
+        let gold = theme.palette.gold;
+        let number = with_spaces(view.points);
+        let ((text, mut font, color), dark) =
+            theme.light_text_in(TextStyle::Title, Weight::Bold, gold, number);
+        font.font_size = FontSize::Rem(2.1);
+        let display = if view.shows_points { Display::Flex } else { Display::None };
+        let node = Node { display, ..default() };
+        p.spawn((text, font, color, dark, node, PlatePart::Points, Pickable::IGNORE));
+        let disc = Node {
+            width: px(DISC),
+            height: px(DISC),
+            border: UiRect::all(px(2.5)),
+            border_radius: BorderRadius::MAX,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            flex_shrink: 0.0,
+            ..default()
+        };
+        let look = (
+            BackgroundColor(disc_color(theme, view.multiplier)),
+            BorderColor::all(theme.palette.gold),
+            shadow(2.0),
+        );
+        p.spawn((disc, look, PlatePart::Disc, Pickable::IGNORE)).with_children(|p| {
+            let number = format!("×{}", view.multiplier);
+            let (text, mut font, color) =
+                theme.text_in(TextStyle::Title, Weight::Bold, theme.palette.cream, number);
+            // The disc does not grow with the text size.
+            font.font_size = FontSize::Px(28.0);
+            p.spawn((text, font, color, PlatePart::Multiplier, Pickable::IGNORE));
         });
-        let node = Node { width: percent(100), height: px(18), ..default() };
-        p.spawn((node, combo_row(view), PlatePart::Row, Pickable::IGNORE));
     });
 }
 
@@ -415,20 +362,14 @@ mod tests {
     }
 
     #[test]
-    fn the_row_fills_until_the_next_multiplier() {
-        let view = ScoreView { combo: 10, from: 5, next: Some(15), ..default() };
-        assert_eq!(combo_row(&view), Skin::row(5, 10, STITCHES, Ground::Dark));
-        let most = ScoreView { combo: 90, from: 60, next: None, ..default() };
-        let Skin::Row { all, done, .. } = combo_row(&most) else { panic!() };
-        assert_eq!(all, done, "the row is full at the highest multiplier");
-    }
-
-    #[test]
-    fn the_line_never_blames() {
-        let line = |combo, best_combo| combo_line(&ScoreView { combo, best_combo, ..default() });
-        assert_eq!(line(0, 0), "Start a combo");
-        assert_eq!(line(0, 23), "Best: 23 in a row");
-        assert_eq!(line(7, 23), "7 in a row");
+    fn the_plate_comes_with_the_first_points() {
+        let view = ScoreView { on: true, shows_points: true, multiplier: 1, ..default() };
+        assert!(!has_plate(&view));
+        assert!(has_plate(&ScoreView { points: 30, ..view }));
+        // Rush mode shows the points in its own bar.
+        let rush = ScoreView { points: 30, shows_points: false, ..view };
+        assert!(!has_plate(&rush) && has_plate(&ScoreView { multiplier: 2, ..rush }));
+        assert!(!has_plate(&ScoreView { on: false, points: 30, ..view }));
     }
 
     #[test]

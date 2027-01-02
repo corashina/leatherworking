@@ -4,15 +4,13 @@
 use bevy::prelude::*;
 use bevy::ui::Val2;
 
-use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
-use crate::guide::{GuideView, Levels, NextPlace, Sign, StepResult};
-use crate::nav::GoalsOf;
+use crate::guide::{GuideView, NextPlace, Sign, StepResult};
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
-use crate::skin::{Ground, Skin};
-use crate::theme::{TextStyle, Theme, Weight};
-use crate::widgets::{column, dark_panel, row, star};
+use crate::skin::Skin;
+use crate::theme::{TextStyle, Theme};
+use crate::widgets::{column, dark_panel, row};
 use crate::{Canvas, FreeSpace, MouseOnUi};
 
 /// The side of the window that a part of the bench screen covers.
@@ -48,8 +46,9 @@ const BORDER: f32 = 46.0;
 const RING: f32 = 64.0;
 const ARROW: Vec2 = Vec2::new(54.0, 40.0);
 /// The score of a step goes away after this many seconds.
-const SCORE_SECONDS: f32 = 6.0;
-const GOALS_SECONDS: f32 = 5.0;
+const SCORE_SECONDS: f32 = 2.6;
+/// Advice needs more time than a number.
+const ADVICE_SECONDS: f32 = 5.0;
 /// The space for the arrow between the help paper and its tool.
 const ABOVE_TOOLS: f32 = 40.0;
 pub(crate) const EDGE: f32 = 16.0;
@@ -201,7 +200,8 @@ pub(crate) fn show_sign(
     let is_free = screens.bench_is_active() && guide.has_tool() && guide.wrong.is_none();
     let place = next.0.map(|place| (place.at / scale.0, place.in_view));
     let place = place.filter(|(at, in_view)| *in_view && space.contains(*at));
-    let sign = guide.sign.filter(|_| is_free && !is_working);
+    // The red button on the paper tells this, so the work stays free.
+    let sign = guide.sign.filter(|sign| *sign != Sign::Finish && is_free && !is_working);
     let wanted = sign.zip(place).map(|(sign, (at, _))| (sign, sign_at(at, sign_size(sign), space)));
     let mut is_there = false;
     for (entity, old, mut node) in &mut signs {
@@ -230,11 +230,7 @@ pub(crate) fn show_sign(
     commands
         .spawn((dark_panel(node), HandSign(sign), place, Enter::new(Way::Pop, 0.0)))
         .with_children(|p| {
-            if sign == Sign::Finish {
-                key_picture(p, &theme, "F");
-            } else {
-                mouse_picture(p, &theme);
-            }
+            mouse_picture(p, &theme);
             p.spawn(theme.light_text(TextStyle::Name, sign.words()));
         });
 }
@@ -260,20 +256,6 @@ fn mouse_picture(p: &mut ChildSpawnerCommands, theme: &Theme) {
         },
         BackgroundColor(theme.palette.gold),
     ));
-}
-
-fn key_picture(p: &mut ChildSpawnerCommands, theme: &Theme, key: &str) {
-    let node = Node {
-        width: px(30),
-        height: px(30),
-        flex_shrink: 0.0,
-        border_radius: BorderRadius::all(px(7)),
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
-        ..default()
-    };
-    p.spawn((node, BackgroundColor(theme.palette.gold)))
-        .with_child(theme.text(TextStyle::Name, key));
 }
 
 /// The next place moves with the camera, so this does not build the screen again.
@@ -400,28 +382,6 @@ pub(crate) fn place_stack(
     }
 }
 
-/// Shows the goals of the level for some seconds when the work starts.
-pub(crate) fn show_goals(
-    mut commands: Commands,
-    theme: Res<Theme>,
-    levels: Res<Levels>,
-    mut goals: ResMut<GoalsOf>,
-) {
-    let Some(id) = goals.0.take() else { return };
-    let mut all = levels.groups.iter().flat_map(|group| &group.levels);
-    let Some(level) = all.find(|level| level.id == id) else { return };
-    commands.spawn(patch(GOALS_SECONDS)).with_children(|p| {
-        p.spawn(theme.light_text(TextStyle::Name, format!("Level {}", level.number)));
-        for goal in &level.stars {
-            p.spawn(row(10.0)).with_children(|p| {
-                p.spawn(star(24.0, goal.earned, Ground::Dark));
-                p.spawn(Node { flex_shrink: 1.0, ..default() })
-                    .with_child(theme.light_text(TextStyle::Small, goal.goal.clone()));
-            });
-        }
-    });
-}
-
 /// Shows the score for some seconds after each step.
 pub(crate) fn show_score(
     mut commands: Commands,
@@ -446,8 +406,8 @@ pub(crate) fn show_score(
     if !(is_new && here) || screens.is_open(Panel::Help) {
         return;
     }
-    commands.spawn(patch(SCORE_SECONDS)).with_children(|p| {
-        p.spawn(theme.light_text(TextStyle::Name, result.name.clone()));
+    let seconds = if result.line.is_empty() { SCORE_SECONDS } else { ADVICE_SECONDS };
+    commands.spawn(patch(seconds)).with_children(|p| {
         p.spawn(row(12.0)).with_children(|p| {
             let (text, mut font, _) = theme.text(TextStyle::Title, "0");
             font.font_size = FontSize::Rem(2.7);
@@ -455,20 +415,10 @@ pub(crate) fn show_score(
             let count = Enter::new(Way::Count(result.score.into()), 0.15);
             p.spawn((text, font, gold, count));
             p.spawn(Node { flex_shrink: 1.0, ..default() })
-                .with_child(theme.light_text(TextStyle::Small, praise(result.score)));
+                .with_child(theme.light_text(TextStyle::Name, praise(result.score)));
         });
-        if result.points > 0 {
-            let word = if result.clean { "Clean step! " } else { "" };
-            let line = format!("{word}+{}", with_spaces(result.points));
-            let gold = theme.palette.gold;
-            p.spawn(theme.light_text_in(TextStyle::Name, Weight::Bold, gold, line));
-        }
         if !result.line.is_empty() {
-            p.spawn(theme.light_text(TextStyle::Small, result.line.clone()));
-        }
-        if let Some(star) = &result.lost_star {
-            let line = format!("This star is not possible now: {star}.");
-            p.spawn(theme.soft_light_text(TextStyle::Small, line));
+            p.spawn(theme.light_text(TextStyle::Body, result.line.clone()));
         }
     });
 }

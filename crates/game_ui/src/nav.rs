@@ -88,6 +88,21 @@ pub struct LeatherList {
     pub page: Option<usize>,
 }
 
+/// The result and the leathers show only the important parts first. `true`: the player asked for the
+/// other parts too. A new screen starts with `false`.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShowsMore(pub bool);
+
+pub(crate) fn show_less_again(
+    screens: Res<Screens>,
+    mut more: ResMut<ShowsMore>,
+    mut last: Local<Place>,
+) {
+    if std::mem::replace(&mut *last, screens.place()) != screens.place() {
+        more.set_if_neq(ShowsMore(false));
+    }
+}
+
 /// A side of the 3D model on the leather screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ModelSide {
@@ -113,6 +128,8 @@ pub struct ModelView {
 pub enum Do {
     Go(Place),
     Open(Panel),
+    /// Opens this panel, and closes all others.
+    OpenOnly(Panel),
     Close(Panel),
     Toggle(Panel),
     SelectItem(Id),
@@ -124,6 +141,8 @@ pub enum Do {
     ChooseLeather(Id),
     /// Selects a sheet on the page `Place::Plan`.
     PickSheet(Id),
+    /// Shows the less important parts of this screen, or hides them.
+    ShowMore(bool),
     /// Opens a page of the leathers.
     ListLeathers(LeatherList),
     /// Turns the 3D model.
@@ -237,17 +256,13 @@ impl SceneChange<'_> {
     }
 }
 
-/// The bench shows the goals of this level when the work starts.
-#[derive(Resource, Clone, Debug, Default)]
-pub(crate) struct GoalsOf(pub Option<Id>);
-
 #[expect(clippy::too_many_arguments, reason = "each control can change a different resource")]
 pub(crate) fn on_activate(
     activate: On<Activate>,
     controls: Query<&Do>,
     mut screens: ResMut<Screens>,
     mut choice: ResMut<Choice>,
-    (mut liked, mut goals): (ResMut<Liked>, ResMut<GoalsOf>),
+    (mut liked, mut more): (ResMut<Liked>, ResMut<ShowsMore>),
     (mut list, mut model): (ResMut<LeatherList>, ResMut<ModelView>),
     mut settings: ResMut<Settings>,
     mut page: ResMut<OpenPage>,
@@ -290,6 +305,10 @@ pub(crate) fn on_activate(
             }
             screens.open(panel);
         }
+        Do::OpenOnly(panel) => {
+            while screens.close_top() {}
+            screens.open(panel);
+        }
         Do::Close(panel) => screens.close(panel),
         Do::Toggle(panel) => screens.toggle(panel),
         Do::SelectItem(id) => choice.item = Some(id),
@@ -298,6 +317,7 @@ pub(crate) fn on_activate(
             choice.leather = Some(id);
         }
         Do::ShowPage(new) => *page = new,
+        Do::ShowMore(new) => more.0 = new,
         Do::ListLeathers(new) => *list = new,
         Do::ShowSide(side) => {
             (model.side, model.clicks) = (side, model.clicks.wrapping_add(1));
@@ -324,7 +344,6 @@ pub(crate) fn on_activate(
                 }
             }
             if let Ok((item, leather)) = choice.check(&scene.catalog) {
-                goals.0 = Some(item.clone());
                 let start = UiAction::Start { item, leather };
                 scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(start));
             }
@@ -396,6 +415,8 @@ pub(crate) fn on_activate(
 fn send(action: UiAction, screens: &mut Screens, actions: &mut MessageWriter<UiAction>) {
     match action {
         UiAction::MakeOrder(_) => screens.go(Place::Leather),
+        // These are in the menu of the bench. The player must see the work again.
+        UiAction::StepBack => screens.close(Panel::Menu),
         // The coins fly to the purse on the result, so the player stays there.
         UiAction::GiveOrder { .. } if screens.place() != Place::Result => {
             screens.go(Place::Orders);

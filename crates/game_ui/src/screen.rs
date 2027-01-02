@@ -45,6 +45,23 @@ pub enum Panel {
     Collection,
     /// The goals with their badges. See `goals::GoalsView`.
     Goals,
+    /// The settings that few players change.
+    MoreSettings,
+    /// The letters that the player stamps into an item.
+    Letters,
+}
+
+impl Place {
+    /// Where the button "Back" and the Escape key go. `None`: the first screen, the bench, and the
+    /// result with its own buttons.
+    pub fn back(self) -> Option<Place> {
+        match self {
+            Self::Choose | Self::Bench | Self::Result => None,
+            Self::Photo => Some(Self::Result),
+            Self::Plan => Some(Self::Leather),
+            _ => Some(Self::Choose),
+        }
+    }
 }
 
 /// The open screens. Change it only with its functions.
@@ -98,19 +115,16 @@ impl Screens {
         if self.is_open(panel) { self.close(panel) } else { self.open(panel) }
     }
 
-    /// The Escape key: closes the top panel. With no panel, it opens the menu on the bench, and it
-    /// goes back from the photo to the result, from the plan to the leathers, and from the leathers
-    /// to the levels.
+    /// The Escape key: closes the top panel. With no panel, it goes back. On the first screen and
+    /// on the bench, it opens the menu.
     pub fn escape(&mut self) {
         if self.close_top() {
             return;
         }
-        match self.place {
-            Place::Bench => self.open(Panel::Menu),
-            Place::Photo => self.go(Place::Result),
-            Place::Leather => self.go(Place::Choose),
-            Place::Plan => self.go(Place::Leather),
-            _ => {}
+        match self.place.back() {
+            Some(place) => self.go(place),
+            None if self.place != Place::Result => self.open(Panel::Menu),
+            None => {}
         }
     }
 
@@ -195,7 +209,12 @@ mod tests {
         assert_eq!(leather.place(), Place::Choose);
         let mut choose = Screens::default();
         choose.escape();
-        assert!(choose.panels().is_empty());
+        assert_eq!(choose.panels(), [Panel::Menu]);
+        for place in [Place::Shop, Place::Shelf, Place::Exercises, Place::Rush, Place::Character] {
+            let mut s = at(place);
+            s.escape();
+            assert_eq!(s.place(), Place::Choose, "{place:?}");
+        }
     }
 
     #[test]

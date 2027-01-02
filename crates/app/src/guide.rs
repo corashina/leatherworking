@@ -24,17 +24,8 @@ use crate::show_me::ShowMe;
 use crate::trade::OnBench;
 use crate::views::task;
 
-const KEYS: [KeyCode; craft::TRAY] = [
-    KeyCode::Digit1,
-    KeyCode::Digit2,
-    KeyCode::Digit3,
-    KeyCode::Digit4,
-    KeyCode::Digit5,
-    KeyCode::Digit6,
-    KeyCode::Digit7,
-    KeyCode::Digit8,
-    KeyCode::Digit9,
-];
+const KEYS: [KeyCode; craft::TRAY] =
+    [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5];
 /// The ruler is not in the hand. It lies beside the tool, so each step with a straight line has it.
 const RULER: &str = "steel_ruler";
 /// A smaller move of the next place is not visible, so the screen does not change.
@@ -184,10 +175,10 @@ fn line_for(tool: &str, fit: Fit) -> Option<String> {
     let tool = catalog().tool(tool)?;
     match fit {
         Fit::Correct => None,
-        Fit::Helper => Some(format!("{} helps in this step. Take the main tool.", tool.name)),
+        Fit::Helper => Some("This tool only helps. Take the main tool.".into()),
         Fit::Wrong => {
             let purpose = &tool.purpose;
-            Some(format!("{}: not for this job. {purpose}", tool.name))
+            Some(format!("Not this tool. {purpose}"))
         }
     }
 }
@@ -204,7 +195,7 @@ fn say_wrong(
     }
     let Some(work) = bench.as_ref().map(|bench| &bench.0) else { return };
     tries.line = match &picked.tool {
-        None => Some("Take a tool first. The button Show me helps you.".into()),
+        None => Some("Take a tool first.".into()),
         Some(tool) => line_for(tool, work.fit(tool)),
     };
 }
@@ -365,6 +356,7 @@ fn show_guide(
             true => sign(),
         },
         can_finish,
+        auto_tools: settings.auto_tools,
     });
 }
 
