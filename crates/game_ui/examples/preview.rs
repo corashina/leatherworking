@@ -22,7 +22,7 @@ use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
 use game_ui::goals::*;
 use game_ui::guide::*;
-use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
+use game_ui::nav::{OpenOrder, OpenPage, Question, ShopPage, ShopTab};
 use game_ui::rush::{
     DailyGain, DailyView, RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist,
     RushView, SpecialColor,
@@ -299,32 +299,27 @@ fn fill_levels(
                 started: (id == "card_holder").then_some(0.4),
             }
         };
-        let line = "Make 2 items of group 2 with quality 60 or more.";
-        levels.groups.push(LevelGroup {
-            number: i + 1,
-            levels: group.iter().map(&mut level).collect(),
-            locked: (i == 2).then(|| line.into()),
-            open_done: 1,
-            open_all: 2,
-        });
+        levels
+            .groups
+            .push(LevelGroup { number: i + 1, levels: group.iter().map(&mut level).collect() });
     }
     levels.next = Some("card_holder".into());
-    let thing = |stars, name: &str| Thing { name: name.into(), stars };
-    levels.things = vec![thing(3, "a small plant"), thing(40, "a teapot")];
     *result = LevelResult {
         id: Some("card_holder".into()),
         stars: stars(2),
         new_stars: 2,
         best_before: Some(79),
-        opened: vec!["Folding wallet".into(), "Belt".into()],
-        news: Some("Customers now order items from you.".into()),
-        new_things: vec!["a brass lamp".into()],
+        new_level: Some(NewLevel {
+            level: 5,
+            items: ["folding_wallet", "belt"].map(|id| (id.into(), title(id))).into(),
+            thing: Some("a brass lamp".into()),
+            customer: Some(("Mei".into(), None)),
+            places: Some(4),
+        }),
         next: Some("folding_wallet".into()),
         number: 0,
         is_best: true,
         order: Vec::new(),
-        opened_items: vec!["folding_wallet".into(), "belt".into()],
-        opened_group: Some(group_name(3)),
         swatch: Some(NewSwatch {
             leather: "Goatskin".into(),
             picture: picture("goatskin"),
@@ -441,114 +436,89 @@ fn fill_levels(
     }
 }
 
-fn wish(text: &str, bonus: u32, met: Option<bool>) -> WishView {
-    WishView { text: text.into(), bonus, met }
-}
-
-fn goal(name: &str, text: &str, met: Option<bool>) -> Option<BonusView> {
-    Some(BonusView { name: name.into(), text: text.into(), bonus: 25, met })
+fn wish(text: &str, met: Option<bool>) -> WishView {
+    WishView { text: text.into(), met }
 }
 
 /// The pictures of the customers. The result screen has no access to the files.
 #[derive(Resource, Clone)]
-struct Faces(Option<Handle<Image>>);
+struct Faces(Option<[Handle<Image>; 2]>);
 
 impl FromWorld for Faces {
     fn from_world(world: &mut World) -> Self {
         let files = world.resource::<AssetServer>();
-        Self(std::env::var("PICTURES").is_ok().then(|| files.load("customers.webp")))
+        Self(
+            std::env::var("PICTURES")
+                .is_ok()
+                .then(|| ["customers.webp", "busts.webp"].map(|file| files.load(file))),
+        )
     }
 }
 
 impl Faces {
     fn get(&self, column: usize) -> Option<Face> {
-        Some(Face { image: self.0.clone()?, column })
+        Some(Face { image: self.0.as_ref()?[0].clone(), column })
+    }
+
+    fn bust(&self, number: usize) -> Option<Bust> {
+        Some(Bust { image: self.0.as_ref()?[1].clone(), number })
     }
 }
 
-fn example_offer() -> OrderOffer {
-    OrderOffer {
+fn example_delivery() -> Delivery {
+    Delivery {
+        name: "Hugo".into(),
         face: None,
-        goal: goal("Hot streak", "20 in a row", Some(true)),
-        order: "2".into(),
-        made: "1".into(),
-        customer: "Hugo".into(),
+        stars: 2,
         price: 73,
-        quality: 82,
-        wishes: vec![
-            wish("Waxy pull-up cowhide", 15, Some(true)),
-            wish("Letters HM", 10, Some(false)),
-            wish("Stitches 75 or more", 10, Some(true)),
-        ],
+        words: "Every stitch in tune!".into(),
+        wishes: vec![wish("Blue thread", Some(true)), wish("20 in a row", Some(false))],
     }
 }
 
 fn fill_orders(files: Res<AssetServer>, faces: Res<Faces>, mut orders: ResMut<OrdersView>) {
     let has_pictures = std::env::var("PICTURES").is_ok();
     let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
-    let order = |id: &str, item: &str, image: &str, customer: &str, reason: &str| OrderView {
-        id: id.into(),
+    let order = |number: usize, item: &str, name: &str, work: &str, effort: u8| OrderView {
+        id: number.to_string(),
         item: item.into(),
-        picture: picture(image),
-        customer: customer.into(),
-        reason: reason.into(),
-        price: "Pays 62 coins. The shop: 48.".into(),
+        item_name: title(item),
+        picture: picture(item),
+        name: name.into(),
+        work: work.into(),
+        face: faces.get(number),
+        bust: faces.bust(number),
+        reason: "My wallet is ten years old, and its seams are open.".into(),
+        leather: "Smooth veg-tan cowhide".into(),
+        price: 24 * u32::from(effort),
+        effort,
+        ..default()
+    };
+    let tools = ToBuy {
+        text: "Edge beveller and wing divider".into(),
+        can_pay: true,
+        price: 18,
         ..default()
     };
     *orders = OrdersView {
-        coins: 128,
-        done: 4,
-        thanks: None,
-        people: (0..16)
-            .map(|i| Person { name: "Rosa".into(), face: faces.get(i), happy: i % 3 == 0 })
-            .collect(),
+        level: 4,
+        stars: Some((5, 12)),
         orders: vec![
+            OrderView { started: Some(0.4), ..order(0, "key_fob", "Rosa", "baker", 1) },
             OrderView {
-                face: faces.get(0),
-                goal: goal("Hot streak", "20 in a row", None),
-                wishes: vec![
-                    wish("Smooth veg-tan cowhide", 15, None),
-                    wish("Letters RV", 10, None),
-                ],
-                chosen: true,
-                ..order(
-                    "1",
-                    "Key fob",
-                    "key_fob",
-                    "Rosa, baker",
-                    "I lose my keys in my bag each day.",
-                )
+                wishes: vec![wish("Blue thread", None)],
+                is_new: true,
+                ..order(7, "card_holder", "Hugo", "piano tuner", 2)
             },
             OrderView {
-                face: faces.get(7),
-                goal: example_offer().goal,
-                offer: Some(OrderOffer { face: faces.get(7), ..example_offer() }),
-                ..order(
-                    "2",
-                    "Card holder",
-                    "card_holder",
-                    "Hugo, piano tuner",
-                    "I carry only four cards.",
-                )
+                wishes: vec![wish("Letters M.K.", None), wish("20 in a row", None)],
+                to_buy: Some(tools),
+                replaces: Some("Key fob".into()),
+                ..order(8, "folding_wallet", "Mei", "architect", 3)
             },
-            OrderView {
-                face: faces.get(8),
-                goal: goal("Riddle", "\"The deep sea.\"", None),
-                starts: true,
-                wishes: vec![
-                    wish("Select leather or better", 10, None),
-                    wish("Edges 75 or more", 10, None),
-                ],
-                need: Some("Buy these tools first: edge paint tool, wing divider.".into()),
-                ..order(
-                    "3",
-                    "Folding wallet",
-                    "folding_wallet",
-                    "Mei, architect",
-                    "My wallet is ten years old, and its seams are open.",
-                )
-            },
+            order(11, "belt", "Samuel", "driver", 2),
         ],
+        places: 4,
     };
 }
 
@@ -745,12 +715,11 @@ const SCREENS: &[(&str, Setup)] = &[
     ("result", |s, _, _, _, _, _| s.go(Place::Result)),
     ("result_price", |_, _, r, _, _, _| r.price = Some(34)),
     ("result_order", |_, _, r, _, _, _| {
-        r.order = Some(OrderOffer { customer: "Rosa".into(), price: 41, ..example_offer() });
+        (r.price, r.order) = (None, Some(example_delivery()));
     }),
     ("result_sold", |_, _, r, _, _, _| {
         (r.price, r.order) = (None, None);
-        let thanks = "Rosa pays 41 coins: \"It is exactly what I want. Thank you!\"";
-        r.sale = Some(Sale { price: 41, thanks: Some(thanks.into()), ..default() });
+        r.sale = Some(Sale { price: 41 });
     }),
     // The parts come one after the other. This gives many pictures.
     ("reveal", |_, _, r, _, _, level| {
@@ -758,28 +727,12 @@ const SCREENS: &[(&str, Setup)] = &[
         level.number += 1;
     }),
     ("reveal_order", |_, _, r, _, _, level| {
-        r.order = Some(OrderOffer { customer: "Hugo".into(), ..example_offer() });
-        (level.number, level.order) = (level.number + 1, vec![true, false, true, true]);
+        (r.price, r.sale, r.order) = (None, None, Some(example_delivery()));
+        (level.number, level.order) = (level.number + 1, vec![true, false]);
         level.finds.truncate(1);
-        level.news = None;
-    }),
-    // The player gave the item, and a parcel comes.
-    ("reveal_gift", |_, _, r, _, _, _| {
-        (r.price, r.order) = (None, None);
-        r.sale = Some(Sale {
-            price: 73,
-            thanks: Some("Hugo: \"Every stitch in tune!\"".into()),
-            happy: true,
-            gift: Some(FindView {
-                title: "A free prime sheet".into(),
-                text: "Goatskin, panel".into(),
-                ..default()
-            }),
-            ..default()
-        });
     }),
     ("bench_customer", |s, _, r, _, _, _| {
-        r.sale = None;
+        (r.sale, r.order) = (None, None);
         s.go(Place::Bench);
     }),
     ("bench_happy", |_, _, _, _, _, _| {}),
@@ -787,7 +740,12 @@ const SCREENS: &[(&str, Setup)] = &[
         s.go(Place::Choose);
         s.open(Panel::Collection);
     }),
-    ("orders", |s, _, _, _, _, _| s.go(Place::Orders)),
+    ("items", |s, _, _, _, _, _| s.go(Place::Items)),
+    ("order_0", |s, _, _, _, _, _| {
+        s.go(Place::Choose);
+        s.open(Panel::Order);
+    }),
+    ("order_8", |_, _, _, _, _, _| {}),
     ("shelf", |s, _, _, _, _, _| s.go(Place::Shelf)),
     ("sold", |s, _, _, _, _, _| s.open(Panel::Sold)),
     ("shop_tools", |s, _, _, _, _, _| s.go(Place::Shop)),
@@ -864,14 +822,14 @@ fn capture(
         notice.0 = (*name == "notice").then(|| text.into());
         (*rush, *clock) = example_rush(name);
         result.order.iter_mut().for_each(|order| order.face = faces.get(7));
-        result.sale.iter_mut().for_each(|sale| sale.face = faces.get(7));
+        commands.insert_resource(OpenOrder(name.strip_prefix("order_").map(Into::into)));
         let met = *name == "bench_happy";
         *customer = CustomerView {
             on: met || *name == "bench_customer",
             name: "Hugo".into(),
             face: faces.get(7),
-            goal: "Hot streak".into(),
-            text: "20 in a row".into(),
+            wishes: vec!["Blue thread".into()],
+            goal: "20 in a row".into(),
             done: if met { 20 } else { 13 },
             all: 20,
             met,

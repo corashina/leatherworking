@@ -527,46 +527,40 @@ fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
 /// What the new level of the workshop brings. The new items come one after the other.
 fn new_level(p: &mut ChildSpawnerCommands, v: &Views, new: &NewLevel, at: f32) {
     const PATCH: f32 = 58.0;
-    const MOST: usize = 8;
+    const MOST: usize = 5;
     let theme = &v.theme;
-    let is_tight = v.result.order.is_some() && !v.level_result.finds.is_empty();
-    let title = format!("Workshop {}", new.level);
-    note(p, theme, if is_tight { 216.0 } else { 286.0 }, title, |p| {
+    note(p, theme, 440.0, format!("Workshop {}", new.level), |p| {
         p.spawn(Node { padding: UiRect::vertical(px(4)), ..wrapped_row(8.0) }).with_children(|p| {
+            let round = || Node {
+                width: px(PATCH),
+                height: px(PATCH),
+                border_radius: BorderRadius::MAX,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            };
             for (i, (id, _)) in new.items.iter().take(MOST).enumerate() {
-                let node = Node {
-                    width: px(PATCH),
-                    height: px(PATCH),
-                    border_radius: BorderRadius::MAX,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    flex_shrink: 0.0,
-                    ..default()
-                };
                 let show = Show::new(Act::Land, at + 0.2 + 0.07 * i as f32);
-                p.spawn((node, Skin::sewn(Hide::Tan, 4), shadow(3.0), show)).with_children(|p| {
+                let patch = (round(), Skin::sewn(Hide::Tan, 4), shadow(3.0), show);
+                p.spawn(patch).with_children(|p| {
                     if let Some(cutout) = v.cutouts.items.get(id) {
                         p.spawn(cutout_in(cutout, Vec2::splat(PATCH * 1.1)));
                     }
                 });
             }
+            if let Some((_, picture)) = &new.customer {
+                let time = at + 0.2 + 0.07 * new.items.len().min(MOST) as f32;
+                p.spawn((face(picture.as_ref(), true, PATCH), Show::new(Act::Land, time)));
+            }
         });
-        let items: Vec<String> = new.items.iter().map(|(_, name)| name.clone()).collect();
-        if !items.is_empty() {
-            p.spawn(theme.text(TextStyle::Body, format!("New: {}.", names(&items))));
+        let mut news: Vec<String> = new.items.iter().map(|(_, name)| name.to_lowercase()).collect();
+        news.extend(new.thing.clone());
+        news.extend(new.places.map(|places| format!("place for {places} customers")));
+        if let Some((name, _)) = &new.customer {
+            news.push(format!("the customer {name}"));
         }
-        if let Some(thing) = &new.thing {
-            p.spawn(theme.text(TextStyle::Body, format!("You get {thing} for the workshop.")));
-        }
-        if let Some(places) = new.places {
-            p.spawn(theme.text(TextStyle::Body, format!("Now {places} customers can wait.")));
-        }
-        if let Some((name, picture)) = &new.customer {
-            p.spawn(row(10.0)).with_children(|p| {
-                p.spawn(face(picture.as_ref(), true, 42.0));
-                p.spawn(theme.text(TextStyle::Name, format!("{name} comes now too.")));
-            });
-        }
+        p.spawn(theme.text(TextStyle::Body, format!("New: {}.", news.join(", "))));
     })
     .insert(Show::new(Act::Appear, at));
 }
@@ -643,16 +637,6 @@ fn parcel(p: &mut ChildSpawnerCommands, at: f32) {
                 (node.left, node.top) = (px(40), px(34));
             });
         });
-}
-
-/// The first names of a long list.
-fn names(all: &[String]) -> String {
-    const MOST: usize = 4;
-    let first: Vec<String> = all.iter().take(MOST).map(|name| name.to_lowercase()).collect();
-    match all.len().saturating_sub(MOST) {
-        0 => first.join(", "),
-        more => format!("{} and {more} more", first.join(", ")),
-    }
 }
 
 fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -781,13 +765,6 @@ mod tests {
         assert_eq!(compared(80, None), "This is your first time.");
         assert_eq!(compared(80, Some(73)), "Your new best: 7 better than before.");
         assert_eq!(compared(73, Some(80)), "Your best: 80.");
-    }
-
-    #[test]
-    fn a_long_list_shows_the_first_names() {
-        let all = ["Belt", "Tote", "Vest", "Clutch", "Gloves"].map(String::from);
-        assert_eq!(names(&all[..2]), "belt, tote");
-        assert_eq!(names(&all), "belt, tote, vest, clutch and 1 more");
     }
 
     #[test]

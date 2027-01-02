@@ -17,6 +17,8 @@ const TOP: f32 = 66.0;
 const WIDEST: f32 = 300.0;
 /// The bubble is this part of the width of the customer.
 const BUBBLE: f32 = 0.46;
+/// This part of the bubble is above the head.
+const RAISED: f32 = 0.5;
 /// The time between two customers who arrive.
 const STEP_SECONDS: f32 = 0.09;
 
@@ -66,7 +68,8 @@ fn sign(p: &mut ChildSpawnerCommands, v: &Views) {
 fn width(v: &Views) -> f32 {
     let count = v.orders.orders.len().max(1) as f32;
     // The head and the bubble must fit below the sign.
-    let high = (v.canvas.0.y - COUNTER - TOP - 76.0) / Bust::SIZE.y * Bust::SIZE.x;
+    let shape = Bust::SIZE.y / Bust::SIZE.x + BUBBLE * RAISED;
+    let high = (v.canvas.0.y - COUNTER - TOP - 76.0) / shape;
     ((v.canvas.0.x - 2.0 * EDGE) / count).min(WIDEST).min(high.max(120.0))
 }
 
@@ -103,7 +106,13 @@ fn customer(p: &mut ChildSpawnerCommands, v: &Views, order: &OrderView, width: f
         match &order.bust {
             Some(bust) => {
                 let image = ImageNode::new(bust.image.clone()).with_rect(bust.rect(false));
-                let node = Node { width: percent(100), height: percent(100), ..default() };
+                // The bubble is on the right side.
+                let node = Node {
+                    width: percent(100),
+                    height: percent(100),
+                    right: percent(6),
+                    ..default()
+                };
                 p.spawn((node, image, Pickable::IGNORE));
             }
             None => _ = p.spawn(face(order.face.as_ref(), false, width * 0.5)),
@@ -142,8 +151,9 @@ fn bubble(p: &mut ChildSpawnerCommands, v: &Views, order: &OrderView, size: f32)
         };
         (node, Skin::PAPER, shadow(3.0), Pickable::IGNORE)
     };
-    p.spawn(small(size * 0.78, size * 0.98, size * 0.15));
-    p.spawn(small(0.0, 0.0, size)).with_children(|p| {
+    let top = -size * RAISED;
+    p.spawn(small(size * 0.82, top + size * 0.95, size * 0.15));
+    p.spawn(small(0.0, top, size)).with_children(|p| {
         item(p, v, order, size * 0.84);
         if let Some(part) = order.started {
             let bar = Node {
@@ -218,14 +228,20 @@ fn counter(p: &mut ChildSpawnerCommands, v: &Views) {
                     p.spawn(row(7.0)).with_children(|p| {
                         p.spawn(coin(19.0));
                         p.spawn(theme.text(TextStyle::Name, order.price.to_string()));
-                        for _ in 1..order.effort {
-                            p.spawn(star(19.0, true, Ground::Paper));
-                        }
+                        p.spawn(theme.soft_text(TextStyle::Body, effort_name(order.effort)));
                     });
                 });
             });
         }
     });
+}
+
+fn effort_name(effort: u8) -> &'static str {
+    match effort {
+        0 | 1 => "Easy",
+        2 => "Medium",
+        _ => "Hard",
+    }
 }
 
 /// The card of one order: who wants what, and one button.
@@ -278,14 +294,11 @@ pub(super) fn build_order(p: &mut ChildSpawnerCommands, v: &Views) {
                 p.spawn(Node { flex_shrink: 0.0, ..row(9.0) }).with_children(|p| {
                     p.spawn(coin(28.0));
                     p.spawn(theme.text(TextStyle::Heading, order.price.to_string()));
+                    let mut line = effort_name(order.effort).to_string();
                     if order.effort > 1 {
-                        let node = Node { margin: UiRect::left(px(12)), ..row(6.0) };
-                        p.spawn(node).with_children(|p| {
-                            p.spawn(star(24.0, true, Ground::Paper));
-                            let line = format!("Each star counts {} times", order.effort);
-                            p.spawn(theme.soft_text(TextStyle::Body, line));
-                        });
+                        line += &format!(": each star counts {} times", order.effort);
                     }
+                    p.spawn(theme.soft_text(TextStyle::Body, line));
                 });
             });
             buttons(p, theme, order);

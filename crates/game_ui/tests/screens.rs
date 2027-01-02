@@ -692,36 +692,77 @@ fn a_button_on_the_shelf_opens_the_list_of_sold_items() {
 }
 
 #[test]
-fn an_order_can_be_made_refused_or_given() {
-    let mut app = in_the_shop(nav::ShopTab::Tools);
-    let offer = OrderOffer { order: "2".into(), made: "7".into(), price: 62, ..default() };
-    let orders = vec![
-        OrderView { id: "1".into(), ..default() },
-        OrderView { id: "2".into(), offer: Some(offer.clone()), ..default() },
-        OrderView { id: "3".into(), chosen: true, ..default() },
-    ];
-    app.insert_resource(OrdersView { orders, ..default() });
+fn a_click_on_a_customer_opens_the_order_and_make_it_starts() {
+    let mut app = game();
+    app.insert_resource(Stages { shop: true, orders: true, ..default() });
+    let order = |id: &str, name: &str| OrderView {
+        id: id.into(),
+        name: name.into(),
+        item_name: "Key fob".into(),
+        ..default()
+    };
+    let mut orders = vec![order("1", "Rosa"), order("2", "Hugo"), order("3", "Mei")];
+    let to_buy = |can_pay| Some(ToBuy { price: 18, can_pay, ..default() });
+    orders[1].to_buy = to_buy(true);
+    orders[2].to_buy = to_buy(false);
+    app.insert_resource(OrdersView { orders, places: 3, ..default() });
+    settle(&mut app);
+    click(&mut app, "Rosa: Key fob");
+    assert!(screens(&app).is_open(Panel::Order));
+    click(&mut app, "Not now");
+    assert!(!screens(&app).is_open(Panel::Order));
+    assert_eq!(app.world().resource::<Sent>().0, []);
+    // Without the coins, the button is there but does nothing.
+    click(&mut app, "Mei: Key fob");
+    click(&mut app, "Buy for 18 and make");
+    assert_eq!(app.world().resource::<Sent>().0, []);
+    click(&mut app, "Not now");
+    click(&mut app, "Hugo: Key fob");
+    click(&mut app, "Buy for 18 and make");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::MakeOrder("2".into())]);
+    assert_eq!(screens(&app).place(), Place::Bench);
+    assert!(screens(&app).panels().is_empty());
+}
+
+#[test]
+fn a_different_order_asks_before_the_work_is_lost() {
+    let mut app = game();
+    app.insert_resource(Stages { shop: true, orders: true, ..default() });
+    let replaces = Some("Belt".into());
+    let order = OrderView { id: "1".into(), name: "Rosa".into(), replaces, ..default() };
+    app.insert_resource(OrdersView { orders: vec![order], places: 3, ..default() });
+    settle(&mut app);
+    click(&mut app, "Rosa: ");
+    click(&mut app, "Make it");
+    assert!(screens(&app).is_open(Panel::Question));
+    assert_eq!(app.world().resource::<Sent>().0, []);
+    click(&mut app, "Stop the belt");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::MakeOrder("1".into())]);
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
+
+#[test]
+fn the_result_of_an_order_goes_to_the_next_customer() {
+    let mut app = game();
+    show_reveal(&mut app, 0);
     app.world_mut().resource_mut::<Stages>().orders = true;
+    let wish = WishView { text: "Blue thread".into(), met: Some(true) };
+    let order = Delivery {
+        name: "Rosa".into(),
+        stars: 3,
+        price: 24,
+        words: "Lovely!".into(),
+        wishes: vec![wish],
+        ..default()
+    };
+    app.insert_resource(ResultView { order: Some(order), ..default() });
     settle(&mut app);
-    click(&mut app, "Orders");
-    assert_eq!(screens(&app).place(), Place::Orders);
-    assert!(control(&mut app, "refuse 3").is_none(), "the player makes this one");
-    for (key, action) in [
-        ("refuse 1", UiAction::RefuseOrder("1".into())),
-        ("give 2", UiAction::GiveOrder { order: "2".into(), made: "7".into() }),
-        ("put back 3", UiAction::PutBackOrder),
-        ("make 1", UiAction::MakeOrder("1".into())),
-    ] {
-        click(&mut app, key);
-        assert_eq!(app.world().resource::<Sent>().0.last(), Some(&action), "{key}");
+    for line in ["Blue thread", "\"Lovely!\"", "24 coins"] {
+        assert!(has_text(&mut app, line), "{line}");
     }
-    assert_eq!(screens(&app).place(), Place::Leather);
-    // The result screen gives the item directly.
-    app.insert_resource(ResultView { order: Some(offer), ..default() });
-    app.world_mut().resource_mut::<Screens>().go(Place::Result);
-    settle(&mut app);
-    click(&mut app, "Give to ");
-    assert_eq!(screens(&app).place(), Place::Result, "the coins and the thanks show here");
+    assert!(control(&mut app, "See your shelf").is_none(), "Rosa has the item");
+    click(&mut app, "Next customer");
+    assert_eq!(screens(&app).place(), Place::Choose);
 }
 
 /// The result of a level with a surprise. `number`: a new number starts the reveal.
@@ -774,10 +815,10 @@ fn one_click_shows_the_full_result() {
 fn a_sold_item_has_no_shelf_and_no_second_sale() {
     let mut app = game();
     show_reveal(&mut app, 0);
-    let sale = Sale { price: 34, thanks: Some("Rosa is happy.".into()), ..default() };
+    let sale = Sale { price: 34 };
     app.insert_resource(ResultView { sale: Some(sale), ..default() });
     settle(&mut app);
-    assert!(has_text(&mut app, "Rosa is happy.") && has_text(&mut app, "34 coins"));
+    assert!(has_text(&mut app, "34 coins"));
     for gone in ["Sell for 34 coins", "See your shelf", "Photo"] {
         assert!(control(&mut app, gone).is_none(), "{gone}");
     }
@@ -1050,7 +1091,7 @@ fn large_text_keeps_the_buttons_in_their_row() {
         Place::Shelf,
         Place::Shop,
         Place::Exercises,
-        Place::Orders,
+        Place::Items,
     ];
     for place in places {
         app.world_mut().resource_mut::<Screens>().go(place);
@@ -1118,38 +1159,25 @@ fn a_tool_can_show_its_name_only_under_the_mouse() {
 }
 
 #[test]
-fn stars_bring_things_into_the_workshop() {
-    let stars = |earned: usize| {
-        let star = |i| guide::Star { goal: String::new(), earned: i < earned };
-        (0..3).map(star).collect()
-    };
-    let level = guide::LevelView { id: "fob".into(), stars: stars(2), ..default() };
-    let thing = |stars, name: &str| guide::Thing { name: name.into(), stars };
-    let levels = guide::Levels {
-        groups: vec![guide::LevelGroup { number: 1, levels: vec![level], ..default() }],
-        things: vec![thing(2, "a plant"), thing(3, "a mug")],
-        ..default()
-    };
+fn a_new_level_of_the_workshop_tells_what_it_brings() {
     let mut app = game();
-    app.insert_resource(levels);
-    app.world_mut().resource_mut::<Stages>().levels = true;
-    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
-    settle(&mut app);
-    let has = |app: &mut App, line: &str| {
-        app.world_mut().query::<&Text>().iter(app.world()).any(|text| text.0 == line)
+    let new = guide::NewLevel {
+        level: 2,
+        items: vec![("fob".into(), "Key fob".into())],
+        thing: Some("a small plant".into()),
+        customer: Some(("Mei".into(), None)),
+        places: None,
     };
-    assert!(has(&mut app, "1 more star brings a mug to your workshop."));
     app.insert_resource(guide::LevelResult {
         id: Some("fob".into()),
-        new_things: vec!["a plant".into()],
+        new_level: Some(new),
         ..default()
     });
+    app.world_mut().resource_mut::<Stages>().levels = true;
     app.world_mut().resource_mut::<Screens>().go(Place::Result);
     settle(&mut app);
-    let mut texts = app.world_mut().query::<(&Text, &ComputedNode)>();
-    let new = texts.iter(app.world()).find(|(text, _)| text.0 == "New in your workshop: a plant");
-    // A wider line leaves the window while it grows.
-    assert!(new.is_some_and(|(_, node)| node.size().x < 500.0), "{new:?}");
+    assert!(has_text(&mut app, "Workshop 2"));
+    assert!(has_text(&mut app, "New: key fob, a small plant, the customer Mei."));
 }
 
 #[test]
