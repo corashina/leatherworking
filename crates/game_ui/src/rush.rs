@@ -23,6 +23,8 @@ pub const LAST_SECONDS: f32 = 10.0;
 pub const CLOCK_STITCHES: u32 = 60;
 /// After a round, the player still clicks fast. The first clicks on the result do nothing.
 const WAIT_SECONDS: f32 = 0.6;
+/// After this time, the three stars of the result are in their places.
+const STARS_SECONDS: f32 = 1.6;
 const GAIN_SECONDS: f32 = 1.3;
 const GAIN_TOP: f32 = 18.0;
 /// The distance of the gain from the middle of the window. The clock is between the two.
@@ -225,6 +227,11 @@ pub(crate) struct OpenFor(f32);
 impl OpenFor {
     pub fn is_ready(self) -> bool {
         self.0 >= WAIT_SECONDS
+    }
+
+    /// The stars of the last round are in their places.
+    pub fn has_stars(self) -> bool {
+        self.0 >= STARS_SECONDS
     }
 }
 

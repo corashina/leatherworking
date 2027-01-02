@@ -1423,3 +1423,18 @@ fn a_reached_goal_shows_after_the_round_and_goes_away() {
 fn texts(app: &mut App) -> Vec<String> {
     app.world_mut().query::<&Text>().iter(app.world()).map(|text| text.0.clone()).collect()
 }
+
+#[test]
+fn the_note_of_a_goal_waits_for_the_stars_of_a_round() {
+    let mut app = at_rush();
+    let text = "Complete 20 pieces".to_string();
+    let reached = goals::GoalReached { text: text.clone(), badge: 1, coins: 10, look: None };
+    app.world_mut().write_message(reached);
+    settle(&mut app);
+    assert!(!texts(&mut app).contains(&text), "the stars come now");
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(101));
+        app.update();
+    }
+    assert!(texts(&mut app).contains(&text));
+}
