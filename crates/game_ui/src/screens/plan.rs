@@ -5,6 +5,7 @@ use super::*;
 use crate::UiAction;
 use crate::amount::{PlanView, SheetCheck, SheetView};
 use crate::lively::Calls;
+use crate::reveal::coins_text;
 use crate::widgets::{card, coins, number};
 
 const LIST: f32 = 340.0;
@@ -127,7 +128,7 @@ fn sheet_card(p: &mut ChildSpawnerCommands, theme: &Theme, sheet: &SheetView) {
     });
     p.spawn(side(AlignItems::FlexEnd)).with_children(|p| {
         p.spawn((theme.text(TextStyle::Small, sheet.area.clone()), ignore));
-        p.spawn((theme.text(TextStyle::Small, format!("{} coins", sheet.price)), ignore));
+        p.spawn((theme.text(TextStyle::Small, coins_text(sheet.price)), ignore));
     });
 }
 
@@ -196,7 +197,7 @@ fn pay(p: &mut ChildSpawnerCommands, theme: &Theme, plan: &PlanView) {
         if plan.ready {
             button(p, theme, ButtonLook::Main, "Start").insert((Do::Start, Calls));
         } else if let Some(to_buy) = to_buy {
-            let label = format!("Buy for {} coins", to_buy.price);
+            let label = format!("Buy for {}", coins_text(to_buy.price));
             let mut entity = button(p, theme, ButtonLook::Main, &label);
             entity.insert((
                 Do::Send(UiAction::BuyAll(to_buy.offers.clone())),

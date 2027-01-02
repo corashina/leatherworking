@@ -316,7 +316,8 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
             theme.light_text(TextStyle::Heading, "Small pieces. One action each. Beat the clock."),
         );
     });
-    stars(p, v, 0);
+    // The stars of the best round.
+    stars(p, v, v.rush.best.map_or(0, |best| stars_of(best.points, &v.rush.goals)));
     let paper = Node { padding: UiRect::axes(px(24), px(16)), flex_shrink: 0.0, ..column(6.0) };
     p.spawn(paper_sheet(paper)).with_children(|p| {
         for line in [
@@ -412,6 +413,11 @@ fn middle<'a>(p: &'a mut ChildSpawnerCommands) -> EntityCommands<'a> {
     p.spawn(Node { align_items: AlignItems::Center, flex_shrink: 0.0, ..column(4.0) })
 }
 
+/// The stars that these points give.
+fn stars_of(points: u32, goals: &[u32]) -> u8 {
+    goals.iter().filter(|goal| points >= **goal).count() as u8
+}
+
 /// The three stars with their points. The earned stars come one after the other.
 fn stars(p: &mut ChildSpawnerCommands, v: &Views, earned: u8) {
     let theme = &v.theme;
@@ -438,4 +444,16 @@ fn stars(p: &mut ChildSpawnerCommands, v: &Views, earned: u8) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_best_round_keeps_its_stars() {
+        let goals = [5_000, 50_000, 300_000];
+        let stars = [0, 4_999, 5_000, 52_340, 300_000].map(|points| stars_of(points, &goals));
+        assert_eq!(stars, [0, 0, 1, 2, 3]);
+    }
 }

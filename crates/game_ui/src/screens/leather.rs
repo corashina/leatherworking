@@ -6,6 +6,7 @@ use super::*;
 use crate::UiAction;
 use crate::lively::Calls;
 use crate::nav::{LeatherList, ModelSide, ModelView};
+use crate::reveal::coins_text;
 use crate::view::CannotStart;
 use crate::widgets::{Selected, card, picture, rivet};
 
@@ -540,7 +541,7 @@ fn start(
             let label = match to_buy {
                 Some(buy) if fast.is_some() => format!("Buy for {} and make it", buy.price),
                 Some(buy) if buy.needs_leather => "Plan leather".into(),
-                Some(buy) => format!("Buy for {} coins", buy.price),
+                Some(buy) => format!("Buy for {}", coins_text(buy.price)),
                 None if continues => "Continue work".into(),
                 None => "Start work".into(),
             };
