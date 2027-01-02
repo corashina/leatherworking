@@ -14,6 +14,8 @@ use crate::widgets::{bar, coin, coins, face, number, picture, rivet, star};
 pub const SIDE: f32 = 452.0;
 /// The height of the row with the buttons.
 const BUTTONS: f32 = 92.0;
+/// The width of the paper with the new items.
+const OPENED: f32 = 270.0;
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
@@ -61,7 +63,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
             p.spawn((text, font, color, shadow, Show::new(Act::Pop, plan.title), Pickable::IGNORE));
             news(p, v);
-            if let Some(line) = v.leather_used.0.as_ref().filter(|_| !is_short) {
+            if let Some(line) = v.leather_used.0.as_ref().filter(|_| !is_short && v.more.0) {
                 let text = theme.light_text(TextStyle::Body, line.clone());
                 p.spawn((text, Show::new(Act::Appear, plan.goals), Pickable::IGNORE));
             }
@@ -91,11 +93,14 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
         p.spawn((strap, Skin::sewn(Hide::Dark, 5), shadow(5.0), Pickable::IGNORE))
             .with_children(|p| coins(p, theme, &v.purse));
     }
+    // The numbers of each part of the work come only when the player asks.
+    let is_full = v.more.0 || result.exercise.is_some();
     let side = Node {
         position_type: PositionType::Absolute,
         right: px(EDGE),
         top: px(EDGE),
-        bottom: px(BUTTONS),
+        bottom: if is_full { px(BUTTONS) } else { auto() },
+        max_height: px(v.canvas.0.y - EDGE - BUTTONS),
         width: px(SIDE - EDGE),
         padding: UiRect::axes(px(34), px(28)),
         ..column(theme.gap)
@@ -107,7 +112,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             }
             quality(p, v);
             // An item from the shelf has no points.
-            if v.level_result.id.is_some() && v.score_result.points > 0 {
+            if is_full && v.level_result.id.is_some() && v.score_result.points > 0 {
                 points(p, v);
             }
             match &result.exercise {
@@ -119,10 +124,11 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     };
                     p.spawn(paper_sheet(node)).with_children(|p| findings(p, theme, exercise));
                 }
-                None => {
+                None if is_full => {
                     parts(p, v);
                     goals(p, theme, &v.level_result.stars, &plan.stars);
                 }
+                None => {}
             }
         });
     });
@@ -221,7 +227,7 @@ fn quality(p: &mut ChildSpawnerCommands, v: &Views) {
                 // An item from the shelf is not new.
                 None => v.level_result.id.as_ref().map(|_| v.level_result.best_before),
             };
-            if let Some(before) = before {
+            if let Some(before) = before.filter(|_| v.more.0 || result.exercise.is_some()) {
                 let line = compared(result.quality, before);
                 p.spawn(theme.light_text(TextStyle::Small, line));
             }
@@ -375,7 +381,7 @@ fn news(p: &mut ChildSpawnerCommands, v: &Views) {
     let cards =
         result.finds.len() + usize::from(!result.opened.is_empty()) + usize::from(has_order);
     let badge = v.goals.near.first().filter(|_| cards < 2);
-    for goal in result.goals.iter().chain(badge) {
+    for goal in result.goals.iter().chain(badge).filter(|_| v.more.0) {
         p.spawn((line(), Show::new(Act::Appear, plan.goals)))
             .with_children(|p| near_goal(p, theme, goal, plan.goals + 0.2));
     }
@@ -464,17 +470,24 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
         for (i, find) in level.finds.iter().enumerate() {
             self::find(p, v, find, plan.finds.get(i).copied().unwrap_or(0.0));
         }
-        if !level.opened.is_empty() {
+        if !level.opened.is_empty() && has_space_for_opened(v) {
             opened(p, v, plan.opened.unwrap_or(0.0));
         }
         if has_order {
             return;
         }
-        if level.finds.is_empty() && level.opened.is_empty() {
+        if v.more.0 && level.finds.is_empty() && level.opened.is_empty() {
             practise(p, v);
         }
         worth(p, v);
     });
+}
+
+/// The papers stay in one row. The next screen shows the new items too, so this paper can go.
+fn has_space_for_opened(v: &Views) -> bool {
+    let finds = v.level_result.finds.len() as f32 * 254.0;
+    let price = if v.result.order.is_some() { 314.0 } else { 214.0 };
+    finds + price + OPENED <= v.canvas.0.x - SIDE - 58.0
 }
 
 fn practise(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -569,7 +582,7 @@ fn opened(p: &mut ChildSpawnerCommands, v: &Views, at: f32) {
         |group| format!("Open now: {}", group.to_lowercase()),
     );
     let is_tight = v.result.order.is_some() && !level.finds.is_empty();
-    note(p, theme, if is_tight { 200.0 } else { 270.0 }, title, |p| {
+    note(p, theme, if is_tight { 200.0 } else { OPENED }, title, |p| {
         p.spawn(Node { padding: UiRect::vertical(px(4)), ..wrapped_row(8.0) }).with_children(|p| {
             for (i, id) in level.opened_items.iter().take(MOST).enumerate() {
                 let node = Node {
@@ -711,14 +724,21 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
                 return main.push(("Again".into(), again));
             }
             // A sold item is not on the shelf.
-            if result.sale.is_none() {
-                normal("See your shelf", Do::Send(UiAction::PutOnShelf));
-                if let Some(price) = result.price.filter(|_| v.stages.shop) {
-                    normal(&format!("Sell for {}", coins_text(price)), Do::Send(UiAction::Sell));
-                }
-                normal("Photo", Do::Send(UiAction::SavePhoto));
+            let is_here = result.sale.is_none();
+            if let Some(price) = result.price.filter(|_| is_here && v.stages.shop) {
+                normal(&format!("Sell for {}", coins_text(price)), Do::Send(UiAction::Sell));
             }
-            normal("Make again", again);
+            if v.more.0 {
+                if is_here {
+                    normal("See your shelf", Do::Send(UiAction::PutOnShelf));
+                    normal("Photo", Do::Send(UiAction::SavePhoto));
+                }
+                normal("Make again", again);
+            }
+            more_button(p, v);
+            let mut normal = |name: &str, control: Do| {
+                button(p, theme, ButtonLook::Normal, name).insert(control);
+            };
             let next = v.level_result.next.as_deref().and_then(|id| v.catalog.item(id));
             let next = match next {
                 Some(item) => (format!("Next: {}", item.name), Do::NextLevel(item.id.clone())),

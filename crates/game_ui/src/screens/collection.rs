@@ -5,16 +5,6 @@ use crate::action::UiAction;
 use crate::guide::{FinishView, SwatchSet};
 use crate::widgets::card;
 
-/// Opens the collection. The number on it grows.
-pub fn open_button(p: &mut ChildSpawnerCommands, v: &Views) {
-    let (have, all) = v.collection.count();
-    if all > 0 {
-        let name = format!("Collection {have} of {all}");
-        button(p, &v.theme, ButtonLook::Normal, &name)
-            .insert((Do::Open(Panel::Collection), FocusKey("Collection".into())));
-    }
-}
-
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let view = &v.collection;

@@ -5,16 +5,6 @@ use crate::combo::with_spaces;
 use crate::goals::{GoalGroup, GoalView, GoalsView, STEPS, badge};
 use crate::widgets::coin;
 
-/// Opens the goals. The number on it grows.
-pub(super) fn open_button(p: &mut ChildSpawnerCommands, v: &Views) {
-    let (have, all) = v.goals.count();
-    if all > 0 {
-        let name = format!("Goals {have} of {all}");
-        button(p, &v.theme, ButtonLook::Normal, &name)
-            .insert((Do::Open(Panel::Goals), FocusKey("Goals".into())));
-    }
-}
-
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     panel(p, v, "Goals", Panel::Goals, (1200.0, percent(92)), |p| {

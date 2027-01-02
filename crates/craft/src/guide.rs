@@ -11,7 +11,7 @@ use crate::score::PartScores;
 use crate::work::{ItemWork, units};
 
 /// The largest number of tools on the bench. Each one has a number key.
-pub const TRAY: usize = 9;
+pub const TRAY: usize = 5;
 /// The example of a line or a surface stops after this distance.
 const EXAMPLE_MM: f32 = 60.0;
 

@@ -2,7 +2,6 @@
 //! one to the next. A paper tag at the right shows the selected level.
 
 use super::*;
-use crate::UiAction;
 use crate::guide::{LevelGroup, LevelView, Star, Thing, group_name};
 use crate::lively::Calls;
 use crate::widgets::{picture, star};
@@ -186,14 +185,6 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
         } else {
             next_thing(p, v);
         }
-        let label = if v.stages.free { "Back to my game" } else { "Free mode" };
-        p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..row(10.0) })
-            .with_children(|p| {
-                super::goals::open_button(p, v);
-                super::collection::open_button(p, v);
-                button(p, theme, ButtonLook::Normal, label)
-                    .insert(Do::Send(UiAction::SetFreeMode(!v.stages.free)));
-            });
     });
 }
 

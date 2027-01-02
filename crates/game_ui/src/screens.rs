@@ -80,6 +80,7 @@ pub(crate) struct Views<'w> {
     pub shop: Res<'w, ShopView>,
     pub shop_page: Res<'w, crate::nav::ShopPage>,
     pub list: Res<'w, crate::nav::LeatherList>,
+    pub more: Res<'w, crate::nav::ShowsMore>,
     pub question: Res<'w, crate::nav::Question>,
     pub notice: Res<'w, Notice>,
     pub exercises: Res<'w, Exercises>,
@@ -157,6 +158,7 @@ impl Views<'_> {
                 self.catalog.is_changed()
                     || self.choice.is_changed()
                     || self.list.is_changed()
+                    || self.more.is_changed()
                     || self.stages.is_changed()
                     || self.settings.is_changed()
                     || self.canvas.is_changed()
@@ -174,10 +176,12 @@ impl Views<'_> {
                     || self.guide.is_changed()
                     || self.settings.is_changed()
                     || self.screens.is_changed()
+                    || self.stages.is_changed()
                     || self.canvas.is_changed()
             }
             ScreenRoot::Place(Place::Result) => {
                 self.result.is_changed()
+                    || self.more.is_changed()
                     || self.leather_used.is_changed()
                     || self.level_result.is_changed()
                     || self.score_result.is_changed()
@@ -206,6 +210,7 @@ impl Views<'_> {
             ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
             ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
+            ScreenRoot::Panel(Panel::Menu) => self.screens.is_changed() || self.stages.is_changed(),
             ScreenRoot::Panel(Panel::Sold) => self.shelf.is_changed(),
             ScreenRoot::Panel(Panel::Collection) => self.collection.is_changed(),
             ScreenRoot::Panel(Panel::Goals) => self.goals.is_changed(),
@@ -213,7 +218,7 @@ impl Views<'_> {
                 self.book.is_changed() || self.open_page.is_changed()
             }
             // The sliders keep their own value while the player moves them.
-            ScreenRoot::Panel(Panel::Settings) => {
+            ScreenRoot::Panel(Panel::Settings | Panel::MoreSettings | Panel::Letters) => {
                 self.settings.is_changed() && !self.settings.is_added()
             }
             _ => false,
@@ -274,6 +279,8 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Panel(Panel::ToolBook) => tool_book::build(p, &v),
             ScreenRoot::Panel(Panel::Menu) => menu::build(p, &v),
             ScreenRoot::Panel(Panel::Settings) => settings::build(p, &v),
+            ScreenRoot::Panel(Panel::MoreSettings) => settings::build_more(p, &v),
+            ScreenRoot::Panel(Panel::Letters) => settings::build_letters(p, &v),
             ScreenRoot::Panel(Panel::Sold) => sold::build(p, &v),
             ScreenRoot::Panel(Panel::Collection) => collection::build(p, &v),
             ScreenRoot::Panel(Panel::Goals) => goals::build(p, &v),
@@ -384,27 +391,14 @@ fn page(
 /// The time between two tabs that fall.
 const TAB_SECONDS: f32 = 0.035;
 
-/// The tabs that go to the other full screens. Each full screen shows them at the top edge.
-/// The parent must start at the top of the window.
+/// The way to the other screens, at the top edge. The first screen has few tabs, and the menu has
+/// the rest. Each other screen has only "Back". The parent must start at the top of the window. On
+/// the first screen it must be a column, so the menu is at the right.
 pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
-    let places = [
-        ("Levels", Place::Choose, true),
-        ("Rush", Place::Rush, true),
-        ("Exercises", Place::Exercises, true),
-        ("Shelf", Place::Shelf, true),
-        ("Shop", Place::Shop, stages.shop),
-        ("Orders", Place::Orders, stages.orders),
-        ("Character", Place::Character, stages.character),
-    ];
-    // These two are for one level.
-    let is_level = matches!(here, Place::Leather | Place::Plan);
     let node = Node {
-        flex_wrap: FlexWrap::Wrap,
         align_items: AlignItems::FlexStart,
         column_gap: px(8),
-        row_gap: px(6),
         padding: UiRect::horizontal(px(EDGE + 10.0)),
-        max_width: percent(100),
         flex_shrink: 0.0,
         ..default()
     };
@@ -415,18 +409,26 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
             count += 1;
             Arrive::from_above(64.0, TAB_SECONDS * count as f32)
         };
-        for (name, place, exists) in places {
+        if let Some(back) = here.back() {
+            tab(p, theme, "Back").insert((Do::Go(back), fall()));
+            return;
+        }
+        for (name, place, exists) in [
+            ("Rush", Place::Rush, true),
+            ("Shop", Place::Shop, stages.shop),
+            ("Orders", Place::Orders, stages.orders),
+            ("Shelf", Place::Shelf, true),
+        ] {
             if exists {
-                let open = place == here || is_level && place == Place::Choose;
-                let mut tab = tab(p, theme, name, open);
+                let mut tab = tab(p, theme, name);
                 tab.insert((Do::Go(place), fall()));
-                if place == Place::Rush && stages.new_daily && !open {
+                if place == Place::Rush && stages.new_daily {
                     tab.with_children(new_point);
                 }
             }
         }
-        tab(p, theme, "Tool book", false).insert((Do::Open(Panel::ToolBook), fall()));
-        tab(p, theme, "Settings", false).insert((Do::Open(Panel::Settings), fall()));
+        p.spawn((Node { flex_grow: 1.0, ..default() }, Pickable::IGNORE));
+        tab(p, theme, "Menu").insert((Do::Open(Panel::Menu), fall()));
     });
 }
 
@@ -446,29 +448,30 @@ fn new_point(p: &mut ChildSpawnerCommands) {
     p.spawn((node, color, Pickable::IGNORE));
 }
 
-/// A strap that hangs from the top edge. The one of the open screen is longer and dark.
-fn tab<'a>(
-    p: &'a mut ChildSpawnerCommands,
-    theme: &Theme,
-    name: &str,
-    open: bool,
-) -> EntityCommands<'a> {
+/// A strap that hangs from the top edge.
+fn tab<'a>(p: &'a mut ChildSpawnerCommands, theme: &Theme, name: &str) -> EntityCommands<'a> {
     let node = Node {
-        min_height: px(if open { 58 } else { 50 }),
+        min_height: px(56),
         // The upper end is above the window.
         margin: UiRect::top(px(-8)),
-        padding: UiRect { left: px(18), right: px(18), top: px(14), bottom: px(8) },
+        padding: UiRect { left: px(24), right: px(24), top: px(14), bottom: px(8) },
         border_radius: BorderRadius::bottom(px(14)),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         flex_shrink: 0.0,
         ..default()
     };
-    let look = if open { ButtonLook::Chosen } else { ButtonLook::Normal };
-    own_button(p, look, name, false, node, |p| {
+    own_button(p, ButtonLook::Normal, name, false, node, |p| {
         let text = theme.text_in(TextStyle::Name, Weight::Bold, theme.palette.ink, name);
         p.spawn((text, ButtonText, Pickable::IGNORE));
     })
+}
+
+/// Shows or hides the less important parts of a screen.
+fn more_button(p: &mut ChildSpawnerCommands, v: &Views) {
+    let (name, more) = if v.more.0 { ("Less", false) } else { ("More", true) };
+    button(p, &v.theme, ButtonLook::Normal, name)
+        .insert((Do::ShowMore(more), FocusKey("More".into())));
 }
 
 /// A cutout in the middle of a box, as large as the box permits.

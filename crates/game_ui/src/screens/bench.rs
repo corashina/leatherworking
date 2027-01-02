@@ -1,5 +1,5 @@
-//! The bench screen: the steps and the job at the top, the tools at the bottom, and the buttons at
-//! the right. Also the help panel at the left. The middle stays free for the work.
+//! The bench screen: one paper with the step at the top, the tools at the bottom, and two round
+//! buttons at the right. The menu has all other buttons. The middle stays free for the work.
 
 use super::*;
 use crate::action::{DesignChange, UiAction};
@@ -7,25 +7,24 @@ use crate::enter::Enter;
 use crate::follow::{BubblePlace, Covers, HelpPlace, MouseGoesThrough, ToolPictures};
 use crate::guide::{Cutout, ToolSlot, ToolState};
 use crate::lively::Calls;
+use crate::nav::SetTo;
 use crate::view::{ColorChoice, DesignChoice};
-use crate::widgets::{OnMouse, card, color_choice, list_choice, picture, rivet};
+use crate::widgets::{Icon, OnMouse, card, color_choice, icon_button, list_choice, picture, rivet};
 
-const BOARD: f32 = 540.0;
-/// The same with `Stages::quick`: the paper has only the name and the amount.
-const SMALL_BOARD: f32 = 380.0;
+/// The paper with the step.
+const BOARD: f32 = 440.0;
 /// The width of the colours and the letters.
 const CHOICES: f32 = 272.0;
 /// The names in the tool roll do not grow more than this, or they do not fit in their pockets.
 const POCKET_TEXT: f32 = 1.3;
-/// The strap shows this many steps at most.
-const STRAP_STEPS: usize = 16;
-const BUTTONS: f32 = 164.0;
-/// The help fits beside the job in a window of 1280 pixels.
+/// The help fits beside the step in a window of 1280 pixels.
 const HELP: f32 = 326.0;
 /// The dark leather at the bottom, and the tan pockets on it.
 const ROLL: f32 = 120.0;
 const POCKETS: f32 = 80.0;
 const POCKET: f32 = 118.0;
+/// The switch for the automatic tools has this space at the right of the pockets.
+const AUTO: f32 = 196.0;
 /// The border of the leather above the label.
 const POCKET_TOP: f32 = 14.0;
 /// The width of the help that opens by itself, and of its arrow.
@@ -48,104 +47,37 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: px(10),
+            top: px(0),
             align_items: AlignItems::Center,
             ..column(0.0)
         },
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        strap(p, v);
         job(p, v);
     });
     choices(p, v);
     buttons(p, v);
     tools(p, v);
+    auto_switch(p, v);
     bubble(p, v);
 }
 
-/// The steps on the strap: the number of the first one, and how many. A long item shows a part.
-fn shown_steps(step: &StepView) -> (usize, usize) {
-    let (first, count) = match step.group() {
-        Some((group, number)) => (step.number - number + 1, group.count),
-        None => (1, step.count.max(1)),
-    };
-    if count <= STRAP_STEPS {
-        return (first, count);
-    }
-    let before = (step.number - first).saturating_sub(STRAP_STEPS / 2).min(count - STRAP_STEPS);
-    (first + before, STRAP_STEPS)
-}
-
-/// One stitch for each complete step, and a hole for each step that comes.
-fn strap(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
-    let step = &v.step;
-    let (first, count) = shown_steps(step);
-    let done = step.number.saturating_sub(first).min(count);
-    let width = (count as f32 * 38.0).clamp(150.0, 600.0);
-    p.spawn((
-        Node {
-            height: px(46),
-            padding: UiRect::horizontal(px(22)),
-            border_radius: BorderRadius::MAX,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        Skin::leather(Hide::Tan),
-        shadow(5.0),
-        Arrive::from_above(80.0, 0.0),
-    ))
-    .with_children(|p| {
-        let row = Skin::Row { all: count as u32, done: done as u32, on: Ground::Tan, weak: false };
-        p.spawn((Node { width: px(width), height: px(28), ..default() }, row)).with_children(|p| {
-            let (text, mut font, color) = theme.text_in(
-                TextStyle::Name,
-                Weight::Bold,
-                theme.palette.cream,
-                step.number.to_string(),
-            );
-            // The disc does not grow with the text size.
-            font.font_size = FontSize::Px(17.0);
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(width * (done as f32 + 0.5) / count as f32 - 19.0),
-                    top: px(-5),
-                    width: px(38),
-                    height: px(38),
-                    border: UiRect::all(px(2.5)),
-                    border_radius: BorderRadius::MAX,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                BackgroundColor(theme.palette.mark),
-                BorderColor::all(theme.palette.gold),
-                shadow(2.0),
-            ))
-            .with_child((text, font, color));
-        });
-    });
-}
-
-/// The paper below the strap: the name of the step, the job, and how much of it is done.
+/// The paper: the name of the step, one button or the number of the step, and the part that is done.
+/// It has one line of text at most.
 fn job(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let (step, guide) = (&v.step, &v.guide);
     // Large text gets a wider paper, up to the parts at the two sides.
     let side = if v.screens.is_open(Panel::Help) { HELP } else { CHOICES };
     let free = v.canvas.0.x - 2.0 * (EDGE + side + 12.0);
-    let quick = v.stages.quick;
-    let board = if quick { SMALL_BOARD } else { BOARD };
     let paper = Node {
-        width: px((board * v.grow()).min(free).max(board)),
-        margin: UiRect::top(px(-8)),
-        padding: UiRect { left: px(28), right: px(28), top: px(18), bottom: px(14) },
+        width: px((BOARD * v.grow()).min(free).max(BOARD)),
+        padding: UiRect { left: px(28), right: px(28), top: px(12), bottom: px(12) },
         border_radius: BorderRadius::bottom(px(20)),
         ..column(6.0)
     };
-    let mut paper = p.spawn((paper_sheet(paper), Covers::Top, JobPaper, ZIndex(-1)));
+    let mut paper = p.spawn((paper_sheet(paper), Covers::Top, JobPaper));
     // The paper comes down once for each step.
     if v.step_is_new() {
         paper.insert(Enter::new(Way::Drop, 0.0));
@@ -154,99 +86,64 @@ fn job(p: &mut ChildSpawnerCommands, v: &Views) {
         p.spawn(rivet(px(10), auto(), auto(), px(10)));
         p.spawn(rivet(auto(), px(10), auto(), px(10)));
         p.spawn(Node {
-            min_height: px(44),
+            min_height: px(46),
             justify_content: JustifyContent::SpaceBetween,
             ..row(theme.gap)
         })
         .with_children(|p| {
             p.spawn(Node { flex_shrink: 1.0, ..default() })
                 .with_child(theme.text(TextStyle::Title, step.name.clone()));
-            if step.can_go_next {
-                button(p, theme, ButtonLook::Main, "Next step")
-                    .insert((Do::Send(UiAction::NextStep), Calls));
-            } else if guide.all > 0 {
-                amount(p, v);
-            }
+            next_action(p, v);
         });
-        // Signs beside the work tell the movement, so the quick paper has no sentence for it.
-        let job = if guide.job.is_empty() && !quick { &step.task } else { &guide.job };
-        match &guide.wrong {
-            Some(wrong) => {
-                let mark = theme.palette.mark;
-                p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, mark, wrong.clone()));
-            }
-            None => {
-                if !job.is_empty() {
-                    p.spawn(theme.text(TextStyle::Body, job.clone()));
-                }
-            }
-        }
-        // In the first play, the paper also tells how to use the mouse.
-        let help = guide.bubble.as_ref().filter(|help| help.tool.is_none() && help.text != *job);
-        if let Some(help) = help {
-            let ink = theme.palette.ink;
-            p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, ink, help.text.clone()));
-        }
-        // Without a choice of tools, the paper tells the tool.
-        if guide.tools.is_empty() && !step.tool.is_empty() {
-            p.spawn(theme.soft_text(TextStyle::Body, step.tool.clone()));
-        }
-        if let Some(note) = step
-            .note
-            .as_ref()
-            .filter(|note| *note != job && help.is_none_or(|help| help.text != **note))
-        {
-            p.spawn(theme.text_in(
-                TextStyle::Body,
-                Weight::Strong,
-                theme.palette.ink,
-                note.clone(),
-            ));
+        if let Some((text, is_wrong)) = job_line(v) {
+            let color = if is_wrong { theme.palette.mark } else { theme.palette.ink };
+            p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, color, text));
         }
         let row = match guide.all {
             0 => Skin::row(step.tenths.into(), 10, 10, Ground::Paper),
             all => Skin::row(guide.done, all, 40, Ground::Paper),
         };
         p.spawn((Node { width: percent(100), height: px(18), ..default() }, row));
-        // The strap shows all steps of a small item, so only a large one needs words.
-        let Some((group, number)) = step.group() else { return };
-        let place = format!(
-            "{}: {number} of {}. All steps: {} of {}.",
-            group.name, group.count, step.number, step.count
-        );
-        p.spawn(Node { justify_content: JustifyContent::Center, ..default() }).with_child((
-            theme.soft_text(TextStyle::Small, place),
-            TextLayout { justify: Justify::Center, ..default() },
-        ));
     });
 }
 
-/// `1 stitch`, not `1 stitches`.
-fn one(unit: &str) -> &str {
-    unit.strip_suffix("ches")
-        .map_or(unit.strip_suffix('s').unwrap_or(unit), |_| &unit[..unit.len() - 2])
+/// The button that helps most now. Without one, the number of the step.
+fn next_action(p: &mut ChildSpawnerCommands, v: &Views) {
+    let (theme, step) = (&v.theme, &v.step);
+    p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+        let (main, normal) = (ButtonLook::Main, ButtonLook::Normal);
+        if step.can_go_next {
+            button(p, theme, main, "Next step").insert((Do::Send(UiAction::NextStep), Calls));
+            return;
+        }
+        if v.guide.can_finish {
+            let control = (Do::Send(UiAction::QuickFinish), FocusKey("Finish".into()), Calls);
+            button(p, theme, main, "Finish (F)").insert(control);
+        } else if step.can_finish_row {
+            let control = (Do::Send(UiAction::FinishRow), FocusKey("Finish row".into()));
+            button(p, theme, normal, "Finish (F)").insert(control);
+        } else if !step.can_skip && step.count > 0 {
+            let line = format!("{} of {}", step.number, step.count);
+            p.spawn(theme.soft_text(TextStyle::Name, line));
+        }
+        if step.can_skip {
+            button(p, theme, normal, "Skip").insert(Do::Send(UiAction::SkipStep));
+        }
+    });
 }
 
-/// For example `15 of 36 stitches`. The number is large.
-fn amount(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
-    let guide = &v.guide;
-    let rest = match guide.unit.as_str() {
-        "%" => "% done".to_string(),
-        unit if guide.all == 1 => format!("of 1 {}", one(unit)),
-        unit => format!("of {} {unit}", guide.all),
-    };
-    let node = Node {
-        flex_shrink: 0.0,
-        align_items: AlignItems::Baseline,
-        column_gap: px(7),
-        ..default()
-    };
-    p.spawn(node).with_children(|p| {
-        let mark = theme.palette.mark;
-        p.spawn(theme.text_in(TextStyle::Title, Weight::Bold, mark, guide.done.to_string()));
-        p.spawn(theme.text(TextStyle::Body, rest));
-    });
+/// The most important text for now, and if it tells about a wrong tool.
+fn job_line(v: &Views) -> Option<(String, bool)> {
+    let (step, guide) = (&v.step, &v.guide);
+    if let Some(wrong) = &guide.wrong {
+        return Some((wrong.clone(), true));
+    }
+    // Signs beside the work tell the movement, so the quick paper has no sentence for it.
+    let task = if v.stages.quick { "" } else { &step.task };
+    let help = guide.bubble.as_ref().filter(|help| help.tool.is_none()).map(|help| &*help.text);
+    let note = step.note.as_deref();
+    let lines = [help, Some(&*guide.job), Some(task), note];
+    lines.into_iter().flatten().find(|line| !line.is_empty()).map(|line| (line.into(), false))
 }
 
 /// The letters, the colours and the designs of this step, on a small paper at the left.
@@ -273,7 +170,7 @@ fn choices(p: &mut ChildSpawnerCommands, v: &Views) {
             p.spawn(theme.text(TextStyle::Name, "Your letters"));
             p.spawn(wrapped_row(14.0)).with_children(|p| {
                 p.spawn(theme.text(TextStyle::Title, letters.clone()));
-                button(p, theme, ButtonLook::Normal, "Change").insert(Do::Open(Panel::Settings));
+                button(p, theme, ButtonLook::Normal, "Change").insert(Do::Open(Panel::Letters));
             });
         }
         if !step.colors.colors.is_empty() {
@@ -340,53 +237,60 @@ fn designs(p: &mut ChildSpawnerCommands, theme: &Theme, choice: &DesignChoice) {
     });
 }
 
+/// "Show me" and the menu.
 fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
-    let step = &v.step;
     let node = Node {
         position_type: PositionType::Absolute,
         right: px(EDGE),
         top: px(16),
-        width: px(BUTTONS),
-        ..column(10.0)
+        align_items: AlignItems::FlexEnd,
+        ..column(12.0)
     };
     p.spawn((node, Covers::Right, Pickable::IGNORE)).with_children(|p| {
         let normal = ButtonLook::Normal;
+        icon_button(p, theme, normal, Icon::Menu, "Menu").insert(Do::Open(Panel::Menu));
         if v.stages.levels {
-            if v.guide.can_finish {
-                button(p, theme, ButtonLook::Main, "Finish (F)")
-                    .insert((Do::Send(UiAction::QuickFinish), FocusKey("Finish".into())));
-            }
-            // Only one button is red: the step is complete, or the player can need help.
-            let is_quiet = step.can_go_next || v.stages.quick;
-            let look = if is_quiet { normal } else { ButtonLook::Main };
-            let name = if v.guide.example { "Stop" } else { "Show me" };
-            button(p, theme, look, name)
+            let (look, name) =
+                if v.guide.example { (ButtonLook::Main, "Stop") } else { (normal, "Show me (H)") };
+            icon_button(p, theme, look, Icon::Question, name)
                 .insert((Do::Send(UiAction::ShowMe), FocusKey("Show me".into())));
         }
-        if step.can_finish_row && !v.guide.can_finish {
-            button(p, theme, normal, "Finish row").insert(Do::Send(UiAction::FinishRow));
+        if v.screens.is_open(Panel::Help) {
+            button(p, theme, normal, "Close help")
+                .insert((Do::Close(Panel::Help), FocusKey("Help".into())));
         }
-        if step.can_skip {
-            button(p, theme, normal, "Skip").insert(Do::Send(UiAction::SkipStep));
-        }
-        if step.can_go_back {
-            button(p, theme, normal, "Go back").insert(Do::Send(UiAction::StepBack));
-        }
-        let help = if v.screens.is_open(Panel::Help) { "Close help" } else { "Help" };
-        button(p, theme, normal, help).insert((Do::Toggle(Panel::Help), FocusKey("Help".into())));
-        // The menu also has it.
-        if !v.stages.quick {
-            button(p, theme, normal, "Tool book").insert(Do::Open(Panel::ToolBook));
-        }
-        button(p, theme, normal, "Menu").insert(Do::Open(Panel::Menu));
+    });
+}
+
+/// With automatic tools, the tool roll goes away. The same switch brings it back.
+fn auto_switch(p: &mut ChildSpawnerCommands, v: &Views) {
+    if !v.stages.levels {
+        return;
+    }
+    let on = v.settings.auto_tools;
+    let node = Node {
+        position_type: PositionType::Absolute,
+        right: px(EDGE),
+        bottom: px(EDGE),
+        ..default()
+    };
+    p.spawn((node, Pickable::IGNORE)).with_children(|p| {
+        let (look, name) = if on {
+            (ButtonLook::Chosen, "Auto tools: on")
+        } else {
+            (ButtonLook::Normal, "Auto tools: off")
+        };
+        button(p, &v.theme, look, name)
+            .insert((Do::Set(SetTo::AutoTools(!on)), FocusKey("Auto tools".into())));
     });
 }
 
 /// The tool roll: each tool stands in a pocket, with its name and its key.
 fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
     let tools: Vec<&ToolSlot> = v.guide.tools.iter().chain(&v.guide.ruler).collect();
-    if tools.is_empty() {
+    // The tool is in the hand already, so the work gets the space of the roll.
+    if tools.is_empty() || v.guide.auto_tools {
         return;
     }
     let wide = pocket_width(v);
@@ -451,7 +355,7 @@ fn tools(p: &mut ChildSpawnerCommands, v: &Views) {
 
 fn pocket_width(v: &Views) -> f32 {
     let count = (v.guide.tools.len() + v.guide.ruler.iter().len()).max(1);
-    ((v.canvas.0.x - 2.0 * EDGE - 24.0) / count as f32).min(POCKET)
+    ((v.canvas.0.x - 2.0 * (EDGE + AUTO) - 24.0) / count as f32).min(POCKET)
 }
 
 /// The size of the picture of a tool, and how much of it is in the pocket.
@@ -573,15 +477,8 @@ fn pocket(p: &mut ChildSpawnerCommands, v: &Views, tool: &ToolSlot, wide: f32, s
                 name.insert((OnMouse, Node { display: Display::None, ..default() }));
             }
             let key = if is_ruler { "L".into() } else { tool.key.to_string() };
-            let line = match tool.state {
-                ToolState::InHand if is_ruler => format!("{key}, in use"),
-                ToolState::InHand => format!("{key}, in hand"),
-                ToolState::Wrong => format!("{key}, not now"),
-                ToolState::Shown => format!("{key}, take this"),
-                ToolState::Free => key,
-            };
             let (text, mut font, color) =
-                theme.text_in(TextStyle::Small, Weight::Strong, color.0, line);
+                theme.text_in(TextStyle::Small, Weight::Strong, color.0, key);
             font.font_size = FontSize::Rem(if is_alone { 1.1 } else { 0.87 } * size);
             p.spawn((text, font, color, Pickable::IGNORE));
             // A click on the picture takes the tool too. During the work, the mouse goes through the
@@ -706,23 +603,16 @@ pub(super) fn build_help(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
-/// The keys that work on the bench.
-const KEYS: [(&str, &str); 15] = [
+/// The keys that a player needs most.
+const KEYS: [(&str, &str); 8] = [
     ("Left button", "Use the tool"),
-    ("Middle button", "Move the view"),
     ("Right button", "Turn the view"),
-    ("Wheel, + and -", "Go nearer or farther"),
-    ("W, A, S, D", "Move the view. The arrow keys do the same"),
-    ("Shift and W, A, S, D", "Turn the view"),
+    ("Wheel", "Go nearer or farther"),
+    ("W, A, S, D", "Move the view"),
     ("Space", "Go to the next place"),
-    ("C", "Show the full piece, or go near"),
-    ("1 to 9", "Take a tool"),
-    ("L", "Lay the ruler on a straight line, or put it away"),
-    ("Q and E", "Turn the tool"),
-    ("R", "Turn a pattern"),
-    ("F", "Finish the row, or a step that you know"),
-    ("Enter", "Next step"),
-    ("H", "Show me"),
+    ("1 to 5", "Take a tool"),
+    ("L", "Lay the ruler on a straight line"),
+    ("F", "Finish work that you know"),
 ];
 
 fn lines(
@@ -735,41 +625,4 @@ fn lines(
         p.spawn(theme.text(TextStyle::Name, title));
         content(p);
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn strap_of(number: usize, groups: &[usize], count: usize) -> (usize, usize) {
-        let groups =
-            groups.iter().map(|count| StepGroup { name: String::new(), count: *count }).collect();
-        shown_steps(&StepView { number, count, groups, ..default() })
-    }
-
-    #[test]
-    fn one_thing_has_no_plural() {
-        let names = ["stitches", "holes", "patterns", "places", "cm"].map(one);
-        assert_eq!(names, ["stitch", "hole", "pattern", "place", "cm"]);
-    }
-
-    #[test]
-    fn a_small_item_shows_all_steps() {
-        assert_eq!(strap_of(3, &[], 10), (1, 10));
-        assert_eq!(strap_of(1, &[], 0), (1, 1));
-    }
-
-    #[test]
-    fn a_large_item_shows_the_group_with_the_step() {
-        assert_eq!(strap_of(5, &[4, 6], 10), (5, 6));
-        assert_eq!(strap_of(4, &[4, 6], 10), (1, 4));
-    }
-
-    #[test]
-    fn the_step_is_always_on_the_strap() {
-        for number in 1..=90 {
-            let (first, count) = strap_of(number, &[30, 60], 90);
-            assert!(count <= STRAP_STEPS && (first..first + count).contains(&number), "{number}");
-        }
-    }
 }

@@ -189,6 +189,73 @@ pub fn button<'a>(
     entity
 }
 
+/// The picture on a round button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    /// Three lines.
+    Menu,
+    /// A question mark.
+    Question,
+}
+
+/// The diameter of a round button.
+pub const ICON_PX: f32 = 54.0;
+
+/// A round button with a picture. Its name shows at the left while the mouse is on it.
+pub fn icon_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    theme: &Theme,
+    look: ButtonLook,
+    icon: Icon,
+    label: &str,
+) -> EntityCommands<'a> {
+    let node = Node {
+        width: px(ICON_PX),
+        height: px(ICON_PX),
+        flex_shrink: 0.0,
+        border_radius: BorderRadius::MAX,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let color = text_color(theme, look, false);
+    own_button(parent, look, label, false, node, |p| {
+        match icon {
+            Icon::Menu => {
+                p.spawn((column(5.0), Pickable::IGNORE)).with_children(|p| {
+                    for _ in 0..3 {
+                        let line = Node {
+                            width: px(24),
+                            height: px(4),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        };
+                        p.spawn((line, BackgroundColor(color), Pickable::IGNORE));
+                    }
+                });
+            }
+            Icon::Question => {
+                let (text, mut font, color) =
+                    theme.text_in(TextStyle::Title, Weight::Bold, color, "?");
+                // The button does not grow with the text size.
+                font.font_size = FontSize::Px(28.0);
+                p.spawn((text, font, color, ButtonText, Pickable::IGNORE));
+            }
+        }
+        let name = Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            right: px(ICON_PX + 8.0),
+            padding: UiRect::axes(px(14), px(5)),
+            border_radius: BorderRadius::all(px(8)),
+            ..default()
+        };
+        let layout = TextLayout { linebreak: LineBreak::NoWrap, ..default() };
+        p.spawn((name, BackgroundColor(BLACK.with_alpha(0.82)), OnMouse, Pickable::IGNORE))
+            .with_child((theme.light_text(TextStyle::Name, label), layout, Pickable::IGNORE));
+    })
+}
+
 /// One button for each value of a list. The current one has stitches, so colour is not the only sign.
 /// `key` makes the focus key different from equal labels in other lists.
 pub fn list_choice<'a>(

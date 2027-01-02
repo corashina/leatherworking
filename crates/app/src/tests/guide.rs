@@ -58,24 +58,29 @@ fn the_player_selects_the_tool() {
     play_to(&mut app, "mark");
     let guide = view(&app);
     assert_eq!(guide.job, "Draw the outline of each piece on the leather.");
-    assert_eq!((guide.tools.len(), guide.fingers), (9, false));
-    assert_eq!(guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(), (1..=9).collect::<Vec<_>>());
+    assert_eq!((guide.tools.len(), guide.fingers), (craft::TRAY, false));
+    assert_eq!(
+        guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(),
+        (1..=craft::TRAY as u8).collect::<Vec<_>>()
+    );
     assert!(guide.tools.iter().all(|slot| slot.state == ToolState::Free));
     assert_eq!(app.world().resource::<HeldTool>().0, None);
 
-    take(&mut app, "bone_folder");
-    assert_eq!(state(&app, "bone_folder"), ToolState::InHand);
-    assert!(view(&app).wrong.as_ref().unwrap().starts_with("Bone folder: not for this job."));
+    // Each other tool on the tray is wrong here.
+    let other = guide.tools.iter().map(|t| t.id.clone()).find(|id| id != "scratch_awl").unwrap();
+    take(&mut app, &other);
+    assert_eq!(state(&app, &other), ToolState::InHand);
+    assert!(view(&app).wrong.as_ref().unwrap().starts_with("Not this tool."));
 
     take(&mut app, "scratch_awl");
-    assert_eq!(state(&app, "bone_folder"), ToolState::Wrong);
+    assert_eq!(state(&app, &other), ToolState::Wrong);
     assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
     assert_eq!(view(&app).wrong, None);
     assert_eq!(app.world().resource::<HeldTool>().0.as_deref(), Some("scratch_awl"));
 
     // The next step forgets the wrong tools, but the hand keeps its tool.
     play_to(&mut app, "cut");
-    assert_eq!(state(&app, "bone_folder"), ToolState::Free);
+    assert_eq!(state(&app, &other), ToolState::Free);
     assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
 }
 
@@ -198,6 +203,22 @@ fn a_wrong_tool_costs_the_tool_star() {
     // New work starts with a clean record.
     finish_item(&mut app, "key_fob", Player::PERFECT);
     assert_eq!(app.world().resource::<LevelResult>().new_stars, 1);
+}
+
+#[test]
+fn after_two_wrong_tools_the_game_points_at_the_correct_one() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    play_to(&mut app, "mark");
+    take(&mut app, "wool_dauber");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::Free);
+    take(&mut app, "bone_folder");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::Shown);
+    take(&mut app, "scratch_awl");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
+    play_to(&mut app, "cut");
+    let tool = work(&app).tool().unwrap();
+    assert_eq!(state(&app, tool), ToolState::Free, "the next step is a new try");
 }
 
 #[test]

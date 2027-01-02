@@ -39,42 +39,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     ShopTab::Leathers => goods(p, v, &v.shop.leathers),
                     ShopTab::Sell => sell(p, v),
                 });
-                if v.shop.next.is_some() || v.shop.scrap.is_some() {
-                    let paper = Node {
-                        width: px(250),
-                        flex_shrink: 0.0,
-                        padding: UiRect::axes(px(22), px(20)),
-                        ..column(0.0)
-                    };
-                    p.spawn(paper_sheet(paper)).with_children(|p| side(p, v));
-                }
             });
-    });
-}
-
-/// The next tier and the free scrap.
-fn side(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
-    let shop = &v.shop;
-    scroll_column(p, theme, "shop side", theme.gap * 1.5, |p| {
-        if let Some(next) = &shop.next {
-            p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
-                p.spawn(theme.text(TextStyle::Name, "Next items"));
-                p.spawn(theme.text(TextStyle::Body, next.text.clone()));
-                let node = Node { width: percent(100), height: px(18), ..default() };
-                p.spawn((node, Skin::row(next.done, next.needed, 12, Ground::Paper)));
-                let line = format!("{} of {}", next.done, next.needed);
-                p.spawn(theme.soft_text(TextStyle::Small, line));
-            });
-        }
-        if let Some(scrap) = &shop.scrap {
-            p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
-                p.spawn(theme.text(TextStyle::Name, "Free scrap"));
-                p.spawn(theme.text(TextStyle::Body, scrap.clone()));
-                button(p, theme, ButtonLook::Normal, "Get new scrap")
-                    .insert(Do::Send(UiAction::NewScrap));
-            });
-        }
     });
 }
 
@@ -130,6 +95,10 @@ fn goods(p: &mut ChildSpawnerCommands, v: &Views, all: &[Goods]) {
             p.spawn(theme.text(TextStyle::Name, stock.clone()));
         }
         prices(p, v, goods);
+        if v.shop.scrap.is_some() && v.shop_page.tab == ShopTab::Leathers {
+            button(p, theme, ButtonLook::Normal, "Get free scrap")
+                .insert(Do::Send(UiAction::NewScrap));
+        }
     });
 }
 

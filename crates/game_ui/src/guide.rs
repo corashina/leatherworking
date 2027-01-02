@@ -108,7 +108,10 @@ pub struct GuideView {
     pub done: usize,
     pub all: usize,
     pub unit: String,
+    /// With `auto_tools`, only the tool in the hand.
     pub tools: Vec<ToolSlot>,
+    /// The game gives the tools. Then `tools` is no choice. See `Settings::auto_tools`.
+    pub auto_tools: bool,
     /// The ruler, when this step has a straight line. The key L takes it, and it stays beside the
     /// tool in the hand. It is `None` when `tools` has it.
     pub ruler: Option<ToolSlot>,
@@ -203,9 +206,11 @@ pub struct ToolSlot {
 }
 
 impl GuideView {
-    /// The player can work: the tool is in the hand, or no tool is necessary.
+    /// The player can work: the game gives the tools, the tool is in the hand, or no tool is necessary.
     pub fn has_tool(&self) -> bool {
-        self.fingers || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
+        self.auto_tools
+            || self.fingers
+            || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
     }
 }
 

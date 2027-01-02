@@ -271,10 +271,14 @@ fn a_sign_shows_the_movement_until_the_player_works() {
     assert!(!shows(&mut app, "Hold and pull"), "the tool comes first");
     app.world_mut().resource_mut::<guide::GuideView>().tools[0].state = guide::ToolState::InHand;
     assert!(shows(&mut app, "Hold and pull"));
-    app.world_mut().resource_mut::<guide::GuideView>().sign = Some(guide::Sign::Finish);
-    assert!(shows(&mut app, "Finish it") && !shows(&mut app, "Hold and pull"));
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
-    assert!(!shows(&mut app, "Finish it"), "it does not hide the work");
+    assert!(!shows(&mut app, "Hold and pull"), "it does not hide the work");
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+    let mut view = app.world_mut().resource_mut::<guide::GuideView>();
+    (view.sign, view.can_finish) = (Some(guide::Sign::Finish), true);
+    assert!(!shows(&mut app, "Finish it"), "the button on the paper tells it");
+    click(&mut app, "Finish");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::QuickFinish]);
 }
 
 #[test]
@@ -410,6 +414,7 @@ fn the_middle_of_the_leather_screen_is_free_for_the_item() {
 fn an_unsuitable_leather_shows_only_in_the_full_list_and_does_not_start() {
     let mut app = with_the_leathers();
     assert!(control(&mut app, "Suede").is_none());
+    click(&mut app, "More");
     click(&mut app, "All leathers: 2");
     click(&mut app, "Suede");
     click(&mut app, "Start work");
@@ -424,8 +429,10 @@ fn the_same_button_turns_the_item_again() {
     let mut app = with_the_leathers();
     let clicks = |app: &App| app.world().resource::<nav::ModelView>().clicks;
     let before = clicks(&app);
-    click(&mut app, "Back");
-    click(&mut app, "Back");
+    assert!(control(&mut app, "Back side").is_none(), "first only the important parts show");
+    click(&mut app, "More");
+    click(&mut app, "Back side");
+    click(&mut app, "Back side");
     assert_eq!(clicks(&app), before + 2);
     assert_eq!(app.world().resource::<nav::ModelView>().side, nav::ModelSide::Back);
 }
@@ -444,8 +451,10 @@ fn a_locked_item_does_not_start() {
 fn help_opens_only_when_the_player_asks() {
     let mut app = on_the_bench();
     assert!(!screens(&app).is_open(Panel::Help));
+    assert!(control(&mut app, "Help").is_none(), "the menu has it");
+    click(&mut app, "Menu");
     click(&mut app, "Help");
-    assert!(screens(&app).is_open(Panel::Help));
+    assert_eq!(screens(&app).panels(), [Panel::Help], "the menu closes");
     click(&mut app, "Help");
     assert!(!screens(&app).is_open(Panel::Help));
     press_key(&mut app, KeyCode::F1);
@@ -455,14 +464,17 @@ fn help_opens_only_when_the_player_asks() {
 #[test]
 fn a_panel_stops_clicks_to_the_screen_below() {
     let mut app = on_the_bench();
-    let help = control(&mut app, "Help").unwrap();
-    let position = middle(&mut app, help);
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    settle(&mut app);
+    let show = control(&mut app, "Show me").unwrap();
+    let position = middle(&mut app, show);
     app.world_mut().resource_mut::<Screens>().open(Panel::Menu);
     settle(&mut app);
     move_mouse(&mut app, position);
     mouse_button(&mut app, ButtonState::Pressed);
     mouse_button(&mut app, ButtonState::Released);
     assert_eq!(screens(&app).panels(), [Panel::Menu]);
+    assert!(app.world().resource::<Sent>().0.is_empty());
 }
 
 #[test]
@@ -470,8 +482,8 @@ fn the_bench_gets_the_mouse_only_beside_the_sheets() {
     let mut app = on_the_bench();
     move_mouse(&mut app, Vec2::new(640.0, 360.0));
     assert!(!app.world().resource::<MouseOnUi>().0, "the middle of the bench is free");
-    let help = control(&mut app, "Help").unwrap();
-    let position = middle(&mut app, help);
+    let menu = control(&mut app, "Menu").unwrap();
+    let position = middle(&mut app, menu);
     move_mouse(&mut app, position);
     assert!(app.world().resource::<MouseOnUi>().0);
 }
@@ -493,7 +505,7 @@ fn the_keyboard_can_do_everything() {
     assert_eq!(focus_key(&app).as_deref(), Some("Close"), "the panel gets the focus");
     for _ in 0..10 {
         press_key(&mut app, KeyCode::Tab);
-        assert_ne!(focus_key(&app).as_deref(), Some("Help"), "the focus stays in the panel");
+        assert_ne!(focus_key(&app).as_deref(), Some("Menu"), "the focus stays in the panel");
     }
     press_key(&mut app, KeyCode::Escape);
     assert!(screens(&app).bench_is_active());
@@ -520,7 +532,7 @@ fn a_volume_change_is_sent_and_the_slider_is_not_built_again() {
     click(&mut app, "Music");
     let value = app.world().get::<SliderValue>(slider).expect("it is the same slider").0;
     assert!((45.0..=55.0).contains(&value), "{value}");
-    let right = middle(&mut app, slider) + Vec2::new(200.0, 0.0);
+    let right = middle(&mut app, slider) + Vec2::new(100.0, 0.0);
     move_mouse(&mut app, right);
     mouse_button(&mut app, ButtonState::Pressed);
     mouse_button(&mut app, ButtonState::Released);
@@ -528,6 +540,7 @@ fn a_volume_change_is_sent_and_the_slider_is_not_built_again() {
     assert!(louder > 75.0, "{louder}");
 
     // A different setting must keep the new volume.
+    click(&mut app, "More settings");
     // The panel scrolls to the control with the focus.
     let easy = control(&mut app, "Easy mouse On").unwrap();
     app.insert_resource(InputFocus::from_entity(easy));
@@ -557,6 +570,7 @@ fn a_character_screen_can_be_filled_from_outside() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().character = true;
     settle(&mut app);
+    click(&mut app, "Menu");
     click(&mut app, "Character");
     let mut roots = app.world_mut().query::<(Entity, &ScreenRoot)>();
     let (root, _) =
@@ -568,10 +582,11 @@ fn a_character_screen_can_be_filled_from_outside() {
 
 /// Fills the tool book so that its list is higher than the window.
 fn long_tool_book() -> App {
-    let mut app = on_the_bench();
+    let mut app = game();
     app.world_mut().resource_mut::<ToolBook>().tools = (0..40)
         .map(|i| BookEntry { id: i.to_string(), name: format!("Tool {i}"), ..default() })
         .collect();
+    click(&mut app, "Menu");
     click(&mut app, "Tool book");
     app
 }
@@ -703,6 +718,7 @@ fn an_order_can_be_made_refused_or_given() {
     app.insert_resource(OrdersView { orders, ..default() });
     app.world_mut().resource_mut::<Stages>().orders = true;
     settle(&mut app);
+    click(&mut app, "Back");
     click(&mut app, "Orders");
     assert_eq!(screens(&app).place(), Place::Orders);
     assert!(control(&mut app, "refuse 3").is_none(), "the player makes this one");
@@ -809,6 +825,7 @@ fn the_player_selects_a_look_for_the_tools() {
     app.world_mut().resource_mut::<Stages>().levels = true;
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
     settle(&mut app);
+    click(&mut app, "Menu");
     click(&mut app, "Collection");
     assert!(screens(&app).is_open(Panel::Collection));
     assert!(control(&mut app, "red").is_none(), "the player does not have it");
@@ -823,7 +840,7 @@ fn practice_opens_a_locked_item() {
     let mut app = in_the_shop(nav::ShopTab::Tools);
     app.world_mut().resource_mut::<Screens>().go(Place::Choose);
     settle(&mut app);
-    for key in ["Wallet", "Veg-tan", "Start work", "Practice"] {
+    for key in ["Wallet", "Veg-tan", "Start work", "More", "Practice"] {
         click(&mut app, key);
     }
     let started = UiAction::StartPractice { item: "wallet".into(), leather: "veg".into() };
@@ -834,16 +851,16 @@ fn practice_opens_a_locked_item() {
 #[test]
 fn a_new_game_needs_a_yes() {
     let mut app = on_the_bench();
-    app.world_mut().resource_mut::<Screens>().open(Panel::Settings);
+    app.world_mut().resource_mut::<Screens>().open(Panel::MoreSettings);
     settle(&mut app);
     // The button is at the end of the column.
     let mut areas = app.world_mut().query::<(&ScrollKey, &mut ScrollPosition)>();
-    areas.iter_mut(app.world_mut()).find(|(k, _)| k.0 == "settings").unwrap().1.y = 1000.0;
+    areas.iter_mut(app.world_mut()).find(|(k, _)| k.0 == "more settings").unwrap().1.y = 1000.0;
     settle(&mut app);
     click(&mut app, "New game");
     click(&mut app, "Cancel");
     assert_eq!(app.world().resource::<Sent>().0, []);
-    assert_eq!(screens(&app).panels(), [Panel::Settings]);
+    assert_eq!(screens(&app).panels(), [Panel::MoreSettings]);
     click(&mut app, "New game");
     click(&mut app, "Start a new game");
     assert_eq!(app.world().resource::<Sent>().0, [UiAction::NewGame]);
@@ -986,7 +1003,7 @@ fn the_score_does_not_cover_the_job() {
         let window = window(&mut app);
         app.world_mut().get_mut::<Window>(window).unwrap().resolution.set(size.x, size.y);
         app.world_mut().resource_mut::<StepView>().name = "Mark the leather".into();
-        let result = guide::StepResult { count: 1, name: "Cut it".into(), score: 90, ..default() };
+        let result = guide::StepResult { count: 1, line: "Cut it".into(), score: 90, ..default() };
         app.insert_resource(result);
         settle(&mut app);
         let score = middle_of(&mut app, "Cut it");
@@ -1080,7 +1097,7 @@ fn an_exercise_starts_and_can_be_done_again() {
     let mut app = game();
     let view = ExerciseView { id: "holes".into(), name: "Even holes".into(), ..default() };
     app.world_mut().resource_mut::<Exercises>().0 = vec![view];
-    for key in ["Exercises", "exercise holes"] {
+    for key in ["Menu", "Exercises", "exercise holes"] {
         click(&mut app, key);
     }
     assert!(screens(&app).bench_is_active());
@@ -1202,6 +1219,8 @@ fn with_quick_steps_one_button_buys_the_leather_and_starts() {
     assert!(control(&mut app, "Buy for 8 and make it").is_none());
     app.world_mut().resource_mut::<Catalog>().to_buy = Some(buy(true));
     settle(&mut app);
+    assert!(control(&mut app, "Plan leather").is_none(), "one button is sufficient");
+    click(&mut app, "More");
     assert!(control(&mut app, "Plan leather").is_some());
     click(&mut app, "Buy for 8 and make it");
     let start = UiAction::BuyAndStart { item: "fob".into(), leather: "veg".into(), offers };
@@ -1378,6 +1397,7 @@ fn the_goals_open_from_the_levels() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;
     add_goals(&mut app);
+    click(&mut app, "Menu");
     click(&mut app, "Goals");
     assert!(screens(&app).is_open(Panel::Goals));
     let texts = texts(&mut app);
@@ -1422,6 +1442,84 @@ fn a_reached_goal_shows_after_the_round_and_goes_away() {
 
 fn texts(app: &mut App) -> Vec<String> {
     app.world_mut().query::<&Text>().iter(app.world()).map(|text| text.0.clone()).collect()
+}
+
+#[test]
+fn the_bench_shows_two_buttons_and_one_line() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    *app.world_mut().resource_mut::<StepView>() = StepView {
+        name: "Cut it".into(),
+        number: 3,
+        count: 9,
+        task: "Follow the line.".into(),
+        note: Some("Glue comes later.".into()),
+        can_go_back: true,
+        ..default()
+    };
+    settle(&mut app);
+    let mut keys = app.world_mut().query::<&FocusKey>();
+    let keys: Vec<String> = keys.iter(app.world()).map(|key| key.0.clone()).collect();
+    let keys: Vec<&String> = keys.iter().filter(|key| !key.starts_with("tool ")).collect();
+    assert_eq!(keys.len(), 3, "the menu, the help and the switch: {keys:?}");
+    assert!(has_text(&mut app, "Follow the line.") && has_text(&mut app, "3 of 9"));
+    assert!(!has_text(&mut app, "Glue comes later."));
+    app.world_mut().resource_mut::<guide::GuideView>().wrong = Some("Not this tool.".into());
+    settle(&mut app);
+    assert!(has_text(&mut app, "Not this tool.") && !has_text(&mut app, "Follow the line."));
+    click(&mut app, "Menu");
+    click(&mut app, "Go back one step");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::StepBack]);
+    assert!(screens(&app).bench_is_active(), "the player sees the work again");
+}
+
+#[test]
+fn automatic_tools_give_the_space_of_the_tool_roll_to_the_work() {
+    let mut app = on_the_bench();
+    fill_roll(&mut app);
+    let low = |app: &App| app.world().resource::<FreeSpace>().0.max.y;
+    let before = low(&app);
+    click(&mut app, "Auto tools");
+    assert!(app.world().resource::<Settings>().auto_tools);
+    app.world_mut().resource_mut::<guide::GuideView>().auto_tools = true;
+    settle(&mut app);
+    assert!(control(&mut app, "tool 2").is_none() && low(&app) > before + 100.0);
+    click(&mut app, "Auto tools");
+    assert!(!app.world().resource::<Settings>().auto_tools);
+}
+
+#[test]
+fn each_screen_has_one_way_back_to_the_first_screen() {
+    let mut app = game();
+    app.insert_resource(Stages { shop: true, character: true, levels: true, ..default() });
+    let others =
+        [Place::Shop, Place::Shelf, Place::Exercises, Place::Rush, Place::Leather, Place::Orders];
+    for place in others {
+        app.world_mut().resource_mut::<Screens>().go(place);
+        settle(&mut app);
+        assert!(control(&mut app, "Menu").is_none(), "{place:?}");
+        click(&mut app, "Back");
+        assert_eq!(screens(&app).place(), Place::Choose, "{place:?}");
+    }
+    app.world_mut().resource_mut::<Screens>().go(Place::Plan);
+    settle(&mut app);
+    click(&mut app, "Back");
+    assert_eq!(screens(&app).place(), Place::Leather);
+}
+
+#[test]
+fn the_result_shows_the_numbers_of_the_parts_when_the_player_asks() {
+    let mut app = game();
+    show_reveal(&mut app, 0);
+    let edges = PartView { name: "Edges".into(), value: 71, ..default() };
+    app.world_mut().resource_mut::<ResultView>().parts = vec![edges];
+    settle(&mut app);
+    assert!(has_text(&mut app, "82") && !has_text(&mut app, "Edges"));
+    assert!(control(&mut app, "Photo").is_none());
+    click(&mut app, "More");
+    assert!(has_text(&mut app, "Edges") && control(&mut app, "Photo").is_some());
+    click(&mut app, "More");
+    assert!(!has_text(&mut app, "Edges"));
 }
 
 #[test]

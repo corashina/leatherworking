@@ -16,6 +16,7 @@ use leather_core::ecs::{BenchCamera, BenchSet, Ruler, to_world};
 use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
+use crate::exercises::is_exercise;
 use crate::flow::FlowSet;
 use crate::levels::{Progress, Special, is_level, special, tier};
 use crate::quick;
@@ -24,23 +25,16 @@ use crate::show_me::ShowMe;
 use crate::trade::OnBench;
 use crate::views::task;
 
-const KEYS: [KeyCode; craft::TRAY] = [
-    KeyCode::Digit1,
-    KeyCode::Digit2,
-    KeyCode::Digit3,
-    KeyCode::Digit4,
-    KeyCode::Digit5,
-    KeyCode::Digit6,
-    KeyCode::Digit7,
-    KeyCode::Digit8,
-    KeyCode::Digit9,
-];
+const KEYS: [KeyCode; craft::TRAY] =
+    [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5];
 /// The ruler is not in the hand. It lies beside the tool, so each step with a straight line has it.
 const RULER: &str = "steel_ruler";
 /// A smaller move of the next place is not visible, so the screen does not change.
 const STILL_PX: f32 = 0.5;
 /// With `Stages::quick`, a step with a lower score gets a line of advice.
 const NEEDS_ADVICE: u8 = 60;
+/// After this many wrong tools in one part of a step, the game points at the correct one.
+const WRONG_TOOLS: usize = 2;
 /// The sign stays until the player did this part of the step.
 const SIGN_PART: f32 = 0.12;
 
@@ -73,9 +67,36 @@ fn has_ring(stages: Res<Stages>, rush: Res<Rush>) -> bool {
     stages.levels || rush.is_on()
 }
 
-fn switch(stages: Res<Stages>, rush: Res<Rush>, mut picked: ResMut<Picked>) {
-    if !rush.is_on() && picked.on != stages.levels {
-        picked.on = stages.levels;
+/// With `Settings::auto_tools`, the game gives the tools and the ruler. Else the player takes them.
+fn switch(
+    stages: Res<Stages>,
+    rush: Res<Rush>,
+    settings: Res<Settings>,
+    bench: Option<Res<Bench>>,
+    mut picked: ResMut<Picked>,
+    mut ruler: ResMut<Ruler>,
+    mut was_auto: Local<bool>,
+) {
+    if rush.is_on() {
+        // A round is the same for all players.
+        if ruler.on {
+            ruler.on = false;
+        }
+        return;
+    }
+    let auto = stages.levels && settings.auto_tools;
+    let work = bench.as_ref().map(|bench| &bench.0);
+    if *was_auto != auto {
+        *was_auto = auto;
+        ruler.on = auto && work.is_none_or(|work| !is_exercise(work));
+        // The player keeps the tool that the game gave.
+        if !auto {
+            picked.tool = work.and_then(|work| work.tool()).map(Into::into);
+        }
+    }
+    let by_hand = stages.levels && !auto;
+    if picked.on != by_hand {
+        picked.on = by_hand;
     }
 }
 
@@ -103,7 +124,7 @@ fn take_tool(
     keys: Res<ButtonInput<KeyCode>>,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
-    (stages, on_bench): (Res<Stages>, Res<OnBench>),
+    (stages, on_bench, settings): (Res<Stages>, Res<OnBench>, Res<Settings>),
     mut picked: ResMut<Picked>,
     mut tries: ResMut<Tries>,
     mut progress: ResMut<Progress>,
@@ -132,6 +153,10 @@ fn take_tool(
             tries.at.as_ref().map(|at| &at.0) != at.as_ref().map(|at| &at.0) && at.is_some();
         if is_new_work {
             picked.tool = None;
+            if settings.auto_tools {
+                // An exercise trains the hand.
+                ruler.on = !is_exercise(work);
+            }
             let steps = work.own_steps();
             let is_first = steps.first().map(|s| &s.id) == work.step().map(|s| &s.id);
             if is_first && work.progress() == 0.0 && is_level(work, &stages, &on_bench) {
@@ -153,7 +178,7 @@ fn take_tool(
         }
         return;
     }
-    let Some(tool) = wanted else { return };
+    let Some(tool) = wanted.filter(|_| !settings.auto_tools) else { return };
     let fit = work.fit(&tool);
     // With the fingers, the player needs no tool, so nothing is wrong.
     let line = work.tool().and_then(|_| line_for(&tool, fit));
@@ -184,10 +209,10 @@ fn line_for(tool: &str, fit: Fit) -> Option<String> {
     let tool = catalog().tool(tool)?;
     match fit {
         Fit::Correct => None,
-        Fit::Helper => Some(format!("{} helps in this step. Take the main tool.", tool.name)),
+        Fit::Helper => Some("This tool only helps. Take the main tool.".into()),
         Fit::Wrong => {
             let purpose = &tool.purpose;
-            Some(format!("{}: not for this job. {purpose}", tool.name))
+            Some(format!("Not this tool. {purpose}"))
         }
     }
 }
@@ -204,7 +229,7 @@ fn say_wrong(
     }
     let Some(work) = bench.as_ref().map(|bench| &bench.0) else { return };
     tries.line = match &picked.tool {
-        None => Some("Take a tool first. The button Show me helps you.".into()),
+        None => Some("Take a tool first.".into()),
         Some(tool) => line_for(tool, work.fit(tool)),
     };
 }
@@ -318,6 +343,11 @@ fn show_guide(
     let is_ready = tool_to_take(work, hand).is_none() && work.progress() < SIGN_PART;
     let sign = || (learns && is_ready).then(|| sign_of(&work.target()))?;
     let (done, all, unit) = in_units(amount, settings.units);
+    // The player does not have to try all tools.
+    let points = show.is_on() || tries.wrong.len() >= WRONG_TOOLS;
+    let auto = settings.auto_tools;
+    // The game already gave the tool, so there is no choice to show.
+    let tray = || work.tray().into_iter().enumerate();
     let slot = |(i, id): (usize, &'static str)| ToolSlot {
         id: id.into(),
         name: catalog().tool(id).map_or_else(String::new, |tool| tool.name.clone()),
@@ -325,7 +355,7 @@ fn show_guide(
         state: match () {
             () if is_guide(id, work) => ruler_state(&ruler),
             () if hand == Some(id) => ToolState::InHand,
-            () if show.is_on() && work.tool() == Some(id) => ToolState::Shown,
+            () if points && work.tool() == Some(id) => ToolState::Shown,
             () if tries.wrong.iter().any(|wrong| wrong == id) => ToolState::Wrong,
             () => ToolState::Free,
         },
@@ -341,17 +371,18 @@ fn show_guide(
         done,
         all,
         unit: unit.into(),
-        ruler: (work.has_straights() && !work.tray().contains(&RULER)).then(|| ToolSlot {
+        ruler: (!auto && work.has_straights() && !work.tray().contains(&RULER)).then(|| ToolSlot {
             id: RULER.into(),
             name: catalog().tool(RULER).map_or_else(String::new, |tool| tool.name.clone()),
             key: 0,
             state: ruler_state(&ruler),
         }),
-        tools: work.tray().into_iter().enumerate().map(slot).collect(),
+        tools: tray().filter(|(_, id)| !auto || hand == Some(*id)).map(slot).collect(),
+        auto_tools: auto,
         // The player knows the tools after the first group.
         names_on_mouse: tier(work.item()) > 1,
         fingers: work.tool().is_none(),
-        wrong: tries.line.clone(),
+        wrong: tries.line.clone().filter(|_| !auto),
         bubble: if stages.quick {
             learns.then(|| tool_to_take(work, hand)).flatten()
         } else {

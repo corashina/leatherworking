@@ -63,7 +63,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     p.spawn((full, Pickable::IGNORE)).with_children(|p| {
         let tabs = Node { height: px(TABS), flex_shrink: 0.0, ..default() };
         p.spawn((tabs, Pickable::IGNORE))
-            .with_children(|p| place_buttons(p, theme, &v.stages, Place::Choose));
+            .with_children(|p| place_buttons(p, theme, &v.stages, Place::Leather));
         let middle = Node {
             flex_grow: 1.0,
             flex_basis: px(0),
@@ -80,14 +80,24 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 ..column(10.0)
             };
             let slide = |from| Arrive::new(Way::Slide(Vec2::new(from, 0.0)), 0.04);
-            p.spawn((paper_sheet(paper(LEFT)), slide(-LEFT - EDGE))).with_children(|p| {
-                pins(p);
-                character(p, v, leather);
-            });
+            if v.more.0 {
+                p.spawn((paper_sheet(paper(LEFT)), slide(-LEFT - EDGE))).with_children(|p| {
+                    pins(p);
+                    character(p, v, leather);
+                });
+            } else {
+                // The item stays in the middle.
+                p.spawn((Node { width: px(LEFT), ..default() }, Pickable::IGNORE));
+            }
             turn_buttons(p, v, item);
             p.spawn((paper_sheet(paper(RIGHT)), slide(RIGHT + EDGE))).with_children(|p| {
                 pins(p);
-                measures(p, v, item, leather);
+                if v.more.0 {
+                    measures(p, v, item, leather);
+                } else {
+                    short(p, v, leather);
+                }
+                start(p, v, item, leather);
             });
         });
         list(p, v, item);
@@ -149,7 +159,7 @@ fn character(p: &mut ChildSpawnerCommands, v: &Views, leather: Option<&LeatherVi
     });
 }
 
-/// The right paper: the measures, and the start of the work.
+/// The right paper: the measures.
 fn measures(
     p: &mut ChildSpawnerCommands,
     v: &Views,
@@ -190,7 +200,24 @@ fn measures(
             }
         }
     });
-    start(p, v, item, leather);
+}
+
+/// The right paper, before the player asks for more: the name, the look and the feel.
+fn short(p: &mut ChildSpawnerCommands, v: &Views, leather: Option<&LeatherView>) {
+    let theme = &v.theme;
+    let Some(leather) = leather else {
+        p.spawn(theme.text(TextStyle::Title, "Select a leather"));
+        return;
+    };
+    let about = &leather.about;
+    scroll_column(p, theme, &format!("short {}", leather.id), 12.0, |p| {
+        let name = if about.kind.is_empty() { &leather.name } else { &about.kind };
+        p.spawn(theme.text(TextStyle::Title, name.clone()));
+        if let Some(look) = &about.look {
+            p.spawn(theme.text(TextStyle::Body, look.clone()));
+        }
+        firmness(p, theme, about.firmness);
+    });
 }
 
 fn firmness(p: &mut ChildSpawnerCommands, theme: &Theme, value: f32) {
@@ -308,15 +335,18 @@ fn turn_buttons(p: &mut ChildSpawnerCommands, v: &Views, item: Option<&ItemView>
         });
         let hint = (pill(Display::Flex), BackgroundColor(SHADE), Pickable::IGNORE);
         p.spawn(hint).with_children(|p| {
-            let text = "Drag to turn it. Use the wheel to come near.";
+            let text = "Drag to turn it";
             p.spawn((theme.light_text(TextStyle::Body, text), Pickable::IGNORE));
         });
+        if !v.more.0 {
+            return;
+        }
         let buttons = Node { justify_content: JustifyContent::Center, ..row(10.0) };
         p.spawn((buttons, Pickable::IGNORE)).with_children(|p| {
             for (name, side) in [
                 ("Full item", ModelSide::Full),
                 ("Close-up", ModelSide::Near),
-                ("Back", ModelSide::Back),
+                ("Back side", ModelSide::Back),
             ] {
                 button(p, theme, ButtonLook::Normal, name).insert(Do::ShowSide(side));
             }
@@ -370,23 +400,25 @@ fn list(p: &mut ChildSpawnerCommands, v: &Views, item: Option<&ItemView>) {
     p.spawn(dark_panel(node)).with_children(|p| {
         let head = Node { height: px(LIST_HEAD), flex_shrink: 0.0, ..row(10.0) };
         p.spawn(head).with_children(|p| {
-            for (label, all) in [
-                (format!("Good for this item: {good}"), false),
-                (format!("All leathers: {total}"), true),
-            ] {
-                let look = if v.list.all == all { ButtonLook::Chosen } else { ButtonLook::Normal };
-                let mut tab = button(p, theme, look, &label);
-                tab.insert(Do::ListLeathers(LeatherList { all, page: None }));
-                if v.list.all == all {
-                    tab.insert(Selected);
+            if v.more.0 {
+                for (label, all) in [
+                    (format!("Good for this item: {good}"), false),
+                    (format!("All leathers: {total}"), true),
+                ] {
+                    let chosen = v.list.all == all;
+                    let look = if chosen { ButtonLook::Chosen } else { ButtonLook::Normal };
+                    let mut tab = button(p, theme, look, &label);
+                    tab.insert(Do::ListLeathers(LeatherList { all, page: None }));
+                    if chosen {
+                        tab.insert(Selected);
+                    }
                 }
+            } else {
+                p.spawn(theme.light_text(TextStyle::Heading, "Choose the leather"));
             }
             p.spawn(Node { flex_grow: 1.0, ..default() });
+            more_button(p, v);
             if pages > 1 {
-                let first = page * count + 1;
-                let last = (first + count - 1).min(leathers.len());
-                let line = format!("{first} to {last} of {}", leathers.len());
-                p.spawn(theme.light_text(TextStyle::Body, line));
                 let turn = |page| Do::ListLeathers(LeatherList { page: Some(page), ..*v.list });
                 for (name, to) in [
                     ("Before", page.checked_sub(1)),
@@ -402,14 +434,18 @@ fn list(p: &mut ChildSpawnerCommands, v: &Views, item: Option<&ItemView>) {
         });
         let swatches = Node { align_items: AlignItems::Start, ..row(SWATCH_GAP) };
         p.spawn(swatches).with_children(|p| {
-            for leather in leathers.into_iter().skip(page * count).take(count) {
+            let kinds: Vec<&String> = leathers.iter().map(|leather| &leather.about.kind).collect();
+            for leather in leathers.iter().copied().skip(page * count).take(count) {
                 let note = match rank(&leather) {
                     2 => Some("Not for this item"),
                     1 if leather.for_sale => Some("In the shop"),
                     1 => Some("Locked"),
                     _ => None,
                 };
-                swatch(p, v, leather, chosen(leather), note);
+                // Two sheets of the same leather need their grade.
+                let same = kinds.iter().filter(|kind| **kind == &leather.about.kind).count();
+                let grade = leather.about.grade.as_deref().filter(|_| v.more.0 || same > 1);
+                swatch(p, v, leather, chosen(leather), (note, grade));
             }
         });
     });
@@ -420,7 +456,7 @@ fn swatch(
     v: &Views,
     leather: &LeatherView,
     chosen: bool,
-    note: Option<&str>,
+    (note, grade): (Option<&str>, Option<&str>),
 ) {
     let theme = &v.theme;
     let node = Node {
@@ -451,7 +487,7 @@ fn swatch(
                     .and_modify(|mut image| image.color = Color::srgb(0.68, 0.64, 0.60));
             }
             // The note is more important than the grade.
-            if let Some(label) = note.or(leather.about.grade.as_deref()) {
+            if let Some(label) = note.or(grade) {
                 swatch_label(p, theme, label);
             }
         });
@@ -522,7 +558,7 @@ fn start(
         }
         p.spawn(wrapped_row(8.0)).with_children(|p| {
             // Without a shop nothing is locked, so practice is not different.
-            if v.stages.shop {
+            if v.stages.shop && v.more.0 {
                 let mut practice = button(p, theme, ButtonLook::Normal, "Practice");
                 practice.insert(Do::Practice);
                 practice.entry::<Node>().and_modify(|mut node| node.flex_grow = 1.0);
@@ -533,7 +569,7 @@ fn start(
             // The cheapest sheet that is large enough, without the plan.
             let fast = to_buy.filter(|buy| v.stages.quick && buy.can_pay);
             let fast = fast.zip(v.choice.item.clone().zip(v.choice.leather.clone()));
-            if fast.as_ref().is_some_and(|(buy, _)| buy.needs_leather) {
+            if v.more.0 && fast.as_ref().is_some_and(|(buy, _)| buy.needs_leather) {
                 let mut plan = button(p, theme, ButtonLook::Normal, "Plan leather");
                 plan.insert(Do::Go(Place::Plan));
                 plan.entry::<Node>().and_modify(|mut node| node.flex_grow = 1.0);
