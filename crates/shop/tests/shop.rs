@@ -41,7 +41,8 @@ fn a_new_player_has_basic_tools_scrap_and_50_coins() {
     assert_eq!(shop.tool_level("stitching_pony"), None);
     assert_eq!(shop.scrap().leather, "veg_tan");
     for (id, item) in c.facts().items.iter().filter(|(_, item)| item.tier == 1) {
-        assert_eq!(shop.check_start(&c, id, "veg_tan"), Ok(()), "{id} {:?}", item.leathers);
+        assert!(shop.missing_tools(&c, id, "veg_tan").is_empty(), "{id} {:?}", item.leathers);
+        assert_eq!(shop.check_start(&c, id, "veg_tan").is_ok(), shop.is_item_open(&c, id), "{id}");
     }
 }
 

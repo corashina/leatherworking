@@ -341,6 +341,7 @@ fn an_old_save_gets_a_level() {
         let shop = file["shop"].as_object_mut().unwrap();
         shop.remove("level");
         shop.remove("stars");
+        shop.remove("orders");
         shop.insert("open_tier".into(), tier.into());
         SaveGame::import(&c, &file.to_string()).unwrap().shop().clone()
     };
