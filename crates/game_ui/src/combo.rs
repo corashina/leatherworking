@@ -8,7 +8,7 @@ use bevy::ui::Val2;
 
 use crate::FreeSpace;
 use crate::enter::{Enter, Way, pop, slow_down};
-use crate::follow::{EDGE, PATCH, PATCH_LEFT, on_canvas};
+use crate::follow::{EDGE, InStack, PATCH, PATCH_LEFT, on_canvas};
 use crate::guide::{Praise, ScorePop, ScoreView};
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
@@ -207,7 +207,7 @@ fn spawn_plate(commands: &mut Commands, theme: &Theme, view: &ScoreView) {
         ..column(4.0)
     };
     let plate = (node, Skin::sewn(Hide::Dark, 8), shadow(8.0), GlobalZIndex(1), Pickable::IGNORE);
-    commands.spawn((plate, ScorePlate)).with_children(|p| {
+    commands.spawn((plate, ScorePlate, InStack::Score)).with_children(|p| {
         let top = Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) };
         p.spawn((top, Pickable::IGNORE)).with_children(|p| {
             p.spawn((column(0.0), Pickable::IGNORE)).with_children(|p| {

@@ -4,7 +4,8 @@
 //! the player go through `Trade::act`, so each one gives one `ShopOutput`.
 
 use bevy::prelude::*;
-use craft::ItemWork;
+use craft::{ItemWork, Run};
+use game_ui::guide::FindView;
 use game_ui::nav::Question;
 use game_ui::view::{Notice, Stages, StepView, ToBuy};
 use game_ui::{Place, Screens, UiAction};
@@ -53,11 +54,19 @@ pub struct OnBench {
     pub made: Option<u32>,
     /// The tier that this finished item opened.
     pub opened: Option<u8>,
+    /// The parcel of the customer for the last delivery, with the id of the item.
+    pub gift: Option<(u32, FindView)>,
+}
+
+impl OnBench {
+    pub fn gift_for(&self, made: u32) -> Option<&FindView> {
+        self.gift.as_ref().filter(|(id, _)| *id == made).map(|(_, gift)| gift)
+    }
 }
 
 impl Default for OnBench {
     fn default() -> Self {
-        Self { mode: Mode::Shop, grade: None, made: None, opened: None }
+        Self { mode: Mode::Shop, grade: None, made: None, opened: None, gift: None }
     }
 }
 
@@ -291,11 +300,11 @@ impl Trade<'_> {
 
     /// The item is complete. Its records go from the bench to the shelf. Practice leaves nothing.
     /// Gives a line for the player when new items are open.
-    pub fn finish(&mut self, save: &mut SaveGame, work: &ItemWork) -> Option<String> {
+    pub fn finish(&mut self, save: &mut SaveGame, work: &ItemWork, run: &Run) -> Option<String> {
         let mode = self.mode();
         save.set_part(work_part(mode), work.to_text());
         save::close_work(save);
-        let (parts, details) = (work.part_scores(), details(work));
+        let (parts, details) = (work.part_scores(), details(work, Some(run)));
         let result = self.act(save, ShopAction::Finish { mode, parts, details });
         match result {
             Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
@@ -362,7 +371,7 @@ impl Trade<'_> {
         made.0.retain(|old| {
             let Ok(work) = save::read_made(save, &old.id.to_string()) else { return true };
             let (parts, text) = (work.part_scores(), work.to_text());
-            let details = details(&work);
+            let details = details(&work, None);
             save.add_old_item(&self.catalog.0, &old.item, &old.leather, parts, details, text);
             save::remove_made(save, old.id);
             false

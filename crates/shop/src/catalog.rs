@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
+use crate::goals::CleanWork;
 use crate::help::MAX_HELP_POINTS;
 use crate::orders::{Wish, WorkPart};
 use crate::quality::{PartWeights, factor_at};
@@ -85,6 +86,15 @@ pub struct OrderPrices {
     pub part_bonus: f32,
     pub color_bonus: f32,
     pub design_bonus: f32,
+    /// For the bonus goal. It is not one of the wishes.
+    pub goal_bonus: f32,
+    /// The combo that a customer asks for, for an item with one beat. The number goes up with the
+    /// square root of the beats, because a mistake comes after some beats in each item.
+    pub goal_row: f32,
+    /// The same for the number of perfect beats.
+    pub goal_perfect: f32,
+    /// A customer never asks for a longer combo.
+    pub goal_row_most: u32,
 }
 
 impl OrderPrices {
@@ -153,6 +163,9 @@ pub struct LeatherNeeds {
     /// The ids of the designs that are not too large for the item.
     #[serde(default)]
     pub designs: Vec<String>,
+    /// The work that can be clean.
+    #[serde(default)]
+    pub clean: Vec<CleanWork>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -251,8 +264,16 @@ impl Catalog {
     }
 
     /// The price of the shop, and more for each wish that the item meets.
-    pub fn order_price<'a>(&self, price: u32, met: impl Iterator<Item = &'a Wish>) -> u32 {
-        let bonus: f32 = met.map(|wish| self.prices.orders.bonus(wish)).sum();
+    /// `goal`: the item also meets the bonus goal.
+    pub fn order_price<'a>(
+        &self,
+        price: u32,
+        met: impl Iterator<Item = &'a Wish>,
+        goal: bool,
+    ) -> u32 {
+        let orders = &self.prices.orders;
+        let bonus: f32 = met.map(|wish| orders.bonus(wish)).sum();
+        let bonus = bonus + if goal { orders.goal_bonus } else { 0.0 };
         coins(price as f32 * (1.0 + bonus))
     }
 
@@ -342,10 +363,14 @@ impl Catalog {
             o.part_bonus,
             o.color_bonus,
             o.design_bonus,
+            o.goal_bonus,
         ];
         need(
             o.part_score <= 100
                 && o.grade > Grade::Scrap
+                && o.goal_row > 0.0
+                && o.goal_perfect > 0.0
+                && o.goal_row_most > 0
                 && bonuses.iter().all(|bonus| (0.0..=0.5).contains(bonus)),
             "orders: a number is wrong".into(),
         );

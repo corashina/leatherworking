@@ -16,8 +16,9 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
-use crate::finds::Finds;
+use crate::finds::{self, Finds};
 use crate::levels::Progress;
+use crate::pictures::Pictures;
 use crate::rush::Rush;
 use crate::save::{self, Made};
 use crate::score::Score;
@@ -257,6 +258,7 @@ fn act(
     mut saves: MessageWriter<SaveInput>,
     mut loaded: MessageWriter<SaveOutput>,
     bench: Option<Res<Bench>>,
+    (made_before, pictures): (Res<Made>, Res<Pictures>),
     mut game: Game,
 ) {
     for action in actions.read() {
@@ -337,7 +339,16 @@ fn act(
             UiAction::StartExercise(id) => game.start_exercise(id),
             UiAction::MakeOrder(id) => {
                 let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
+                let is_good = result.is_ok();
                 game.show_error(result);
+                // The screen goes to the bench when the player has the leather and the tools.
+                if game.screens.place() == Place::Bench {
+                    let Choice { item, leather } = game.choice.clone();
+                    match item.zip(leather).filter(|_| is_good) {
+                        Some((item, leather)) => game.start(&item, &leather, Mode::Shop),
+                        None => game.screens.go(Place::Orders),
+                    }
+                }
             }
             // The names of the parts for the open work are different in the two modes.
             UiAction::SetFreeMode(free) => {
@@ -359,7 +370,15 @@ fn act(
             // `rush` does this.
             UiAction::StartRush => {}
             UiAction::GiveOrder { order, made } => {
-                let result = game.trade.give_order(&mut game.save.0, order, made);
+                let used = finds::used_leathers(&game.save.0, &made_before);
+                let result = game.trade.give_order(
+                    &mut game.save.0,
+                    order,
+                    made,
+                    &mut game.finds,
+                    &used,
+                    &pictures,
+                );
                 game.show_error(result);
             }
         }
@@ -449,7 +468,7 @@ fn record(
         results.add(&mut game.save.0, &bench.0, quality());
         game.screens.go(Place::Result);
     } else if finished && game.trade.is_open() {
-        if let Some(line) = game.trade.finish(&mut game.save.0, &bench.0) {
+        if let Some(line) = game.trade.finish(&mut game.save.0, &bench.0, score.run()) {
             game.notice.0 = Some(line);
         }
         game.screens.go(Place::Result);

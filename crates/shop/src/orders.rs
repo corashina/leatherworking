@@ -1,13 +1,16 @@
 //! Customers who order an item. An order has no time limit, and a refusal costs nothing.
 //!
 //! A customer pays the price of the shop, and more for each wish that the item meets. So an order
-//! never pays less than the shop.
+//! never pays less than the shop. Each order also has a bonus goal. See `Goal`.
+
+use std::collections::BTreeSet;
 
 use leather_data::{ColorUse, find_design};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LeatherNeeds};
 use crate::customers::{Customer, customers};
+use crate::goals::{Answer, Goal, GoalKind, counts, goals_of};
 use crate::quality::PartScores;
 use crate::sheet::random;
 use crate::state::{MadeItem, Shop, ShopError, ShopEvent};
@@ -53,6 +56,9 @@ pub struct Order {
     pub customer: String,
     pub item: String,
     pub wishes: Vec<Wish>,
+    /// `None` only in an old save, before `Shop::repair`.
+    #[serde(default)]
+    pub goal: Option<Goal>,
 }
 
 impl Order {
@@ -125,6 +131,14 @@ pub struct OrderOffer {
     pub price: u32,
     /// One for each wish of the order.
     pub met: Vec<bool>,
+    /// The item meets the bonus goal.
+    pub goal: bool,
+}
+
+impl OrderOffer {
+    pub fn all_met(&self) -> bool {
+        self.met.iter().all(|met| *met)
+    }
 }
 
 /// The open orders. The save of a game without orders has none, and `Shop::repair` adds them.
@@ -163,7 +177,14 @@ impl Shop {
         }
         let met: Vec<_> = order.wishes.iter().map(|wish| is_met(catalog, wish, made)).collect();
         let paid = order.wishes.iter().zip(&met).filter(|(_, met)| **met).map(|(wish, _)| wish);
-        Ok(OrderOffer { price: catalog.order_price(price, paid), met })
+        let goal = order.goal.as_ref().is_some_and(|goal| goal.is_met(&made.details));
+        Ok(OrderOffer { price: catalog.order_price(price, paid, goal), met, goal })
+    }
+
+    /// The customers who got an item that met their bonus goal.
+    pub fn happy_customers(&self) -> BTreeSet<&str> {
+        let happy = self.made().iter().filter(|made| made.goal_met);
+        happy.filter_map(|made| made.customer.as_deref()).collect()
     }
 
     pub(crate) fn choose_order(&mut self, order: Option<u32>) -> Result<ShopEvent, ShopError> {
@@ -189,11 +210,12 @@ impl Shop {
         order: u32,
         made: u32,
     ) -> Result<ShopEvent, ShopError> {
-        let OrderOffer { price, met } = self.order_offer(catalog, order, made)?;
+        let offer = self.order_offer(catalog, order, made)?;
+        let (price, all_met, goal_met) = (offer.price, offer.all_met(), offer.goal);
         let customer = self.replace_order(catalog, order)?.customer;
-        self.sell_to(made, price, Some(customer))?;
-        let all_met = met.iter().all(|met| *met);
-        Ok(ShopEvent::Delivered { order, made, price, all_met })
+        let is_first = goal_met && !self.happy_customers().contains(customer.as_str());
+        self.sell_to(made, price, Some(customer), goal_met)?;
+        Ok(ShopEvent::Delivered { order, made, price, all_met, goal_met, is_first })
     }
 
     /// Closes an order. A new one takes its place in the list.
@@ -218,6 +240,14 @@ impl Shop {
         if self.chosen_order().is_none() {
             self.orders.chosen = None;
         }
+        // Orders of an old save have no goal.
+        let mut seed = self.orders.seed;
+        for order in &mut self.orders.open {
+            if order.goal.as_ref().is_none_or(|goal| !goal.is_known()) {
+                order.goal = new_goal(catalog, order, &mut seed);
+            }
+        }
+        self.orders.seed = seed;
         while self.orders.open.len() < count {
             let Some(new) = self.new_order(catalog, None) else { break };
             self.orders.open.push(new);
@@ -287,7 +317,9 @@ impl Shop {
             wishes.insert(0, Wish::Leather((*leather).clone()));
             wishes.truncate(3);
         }
-        let order = Order { id, customer: customer.id.clone(), item: (*item).clone(), wishes };
+        let (customer, item) = (customer.id.clone(), (*item).clone());
+        let mut order = Order { id, customer, item, wishes, goal: None };
+        order.goal = new_goal(catalog, &order, &mut seed);
         (self.orders.last_id, self.orders.seed) = (id, seed);
         Some(order)
     }
@@ -328,6 +360,44 @@ fn possible_wishes(
     wishes.extend(color);
     wishes.extend(pick(seed, &needs.designs).cloned().map(Wish::Design));
     wishes
+}
+
+/// A customer asks for a kind of goal that they like in this part of their orders.
+const LIKED: f32 = 0.7;
+
+/// A bonus goal that is possible in each leather that the customer accepts.
+fn new_goal(catalog: &Catalog, order: &Order, seed: &mut u64) -> Option<Goal> {
+    let item = catalog.facts().items.get(&order.item)?;
+    let suits = |leather: &String| order.leather().is_none_or(|wish| wish == leather);
+    let leathers = || item.leathers.iter().filter(|(leather, _)| suits(leather));
+    let (leather, needs) = leathers().next()?;
+    let (row, perfect) = counts(&catalog.prices().orders, &order.item, leather);
+    let is_good = |goal: &Goal| {
+        let is_possible = leathers().all(|(_, needs)| goal.is_possible(needs));
+        // The customer already told the colour or the design.
+        is_possible
+            && match goal {
+                Goal::Surprise(what) | Goal::Riddle(Answer::Color(what, _)) => {
+                    order.color(*what).is_none()
+                }
+                Goal::Riddle(Answer::Design(_)) => order.design().is_none(),
+                _ => true,
+            }
+    };
+    let all = |kind: &GoalKind| {
+        let goals = goals_of(*kind, needs, row, perfect).into_iter().filter(is_good);
+        goals.collect::<Vec<_>>()
+    };
+    let likes = order.customer().map_or(&[][..], |customer| &customer.likes);
+    let is_liked = random(seed) < LIKED;
+    let kinds: Vec<_> = if is_liked { likes } else { &GoalKind::ALL }
+        .iter()
+        .map(all)
+        .filter(|goals| !goals.is_empty())
+        .collect();
+    // First the kind, because there are many riddles.
+    let goals = pick(seed, &kinds).cloned().unwrap_or_else(|| vec![Goal::Row(row)]);
+    pick(seed, &goals).cloned()
 }
 
 fn is_met(catalog: &Catalog, wish: &Wish, made: &MadeItem) -> bool {

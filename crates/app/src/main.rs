@@ -10,6 +10,7 @@ mod flow;
 mod guide;
 mod levels;
 mod measure;
+mod missions;
 mod model;
 mod orders;
 mod own_sheet;
@@ -112,6 +113,7 @@ impl Plugin for GamePlugin {
                     plan::PlanPlugin,
                     measure::MeasurePlugin,
                     rush::RushPlugin,
+                    missions::MissionsPlugin,
                 ),
                 model::ModelPlugin,
                 probe::ProbePlugin,

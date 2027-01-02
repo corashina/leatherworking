@@ -10,6 +10,7 @@ use shop::ecs::{Save, ShopCatalog, ShopOutput};
 use shop::{Grade, Job, Mode, Shop, ShopError, ShopEvent, ToolLevel, customers};
 
 use crate::flow::FlowSet;
+use crate::missions::Faces;
 use crate::orders::{order_line, show_order_offer, show_orders, thanks_line};
 use crate::photos::Photos;
 use crate::pictures::Pictures;
@@ -483,6 +484,7 @@ fn show_shelf(
 /// `views` fills the other parts of the result.
 fn show_price(
     known: Res<Known>,
+    faces: Res<Faces>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
     mut outputs: MessageReader<ShopOutput>,
@@ -491,14 +493,21 @@ fn show_price(
     let made = on_bench.made.zip(known.0.as_ref());
     let mut thanks = view.sale.as_ref().and_then(|sale| sale.thanks.clone());
     for ShopOutput(result) in outputs.read() {
-        if let (Ok(ShopEvent::Delivered { made, price, all_met, .. }), Some(shop)) =
-            (result, &known.0)
-        {
-            thanks = thanks_line(shop, *made, *price, *all_met);
+        if let (Ok(ShopEvent::Delivered { made, all_met, .. }), Some(shop)) = (result, &known.0) {
+            thanks = thanks_line(shop, *made, *all_met)
+                .map(|(name, words)| format!("{name}: \"{words}\""));
         }
     }
-    let sold = made.and_then(|(id, shop)| shop.made().iter().find(|made| made.id == id)?.sold_for);
-    let sale = sold.map(|price| Sale { price, thanks });
+    let sold = made.and_then(|(id, shop)| shop.made().iter().find(|made| made.id == id));
+    let sale = sold.and_then(|made| {
+        Some(Sale {
+            price: made.sold_for?,
+            thanks,
+            face: made.customer.as_ref().and_then(|customer| faces.get(customer)),
+            happy: made.goal_met,
+            gift: on_bench.gift_for(made.id).cloned(),
+        })
+    });
     if view.sale != sale {
         view.sale = sale;
     }

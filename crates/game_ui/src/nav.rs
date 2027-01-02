@@ -16,7 +16,8 @@ use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::units::Units;
 use crate::view::{
-    Catalog, Choice, Exercises, Id, Notice, ResultView, Shelf, Stages, StepView, ToolBook,
+    Catalog, Choice, Exercises, Id, Notice, OrderView, OrdersView, ResultView, Shelf, Stages,
+    StepView, ToolBook,
 };
 
 /// The page that is open in the tool book.
@@ -157,6 +158,7 @@ pub(crate) struct SceneChange<'w> {
     shelf: Res<'w, Shelf>,
     result: Res<'w, ResultView>,
     rush: Res<'w, RushView>,
+    orders: Res<'w, OrdersView>,
 }
 
 impl SceneChange<'_> {
@@ -190,6 +192,15 @@ impl SceneChange<'_> {
         }
     }
 
+    fn order(&self, id: &Id) -> Option<&OrderView> {
+        self.orders.orders.iter().find(|order| order.id == *id)
+    }
+
+    fn can_start(&self, action: &UiAction) -> bool {
+        let UiAction::MakeOrder(id) = action else { return false };
+        self.stages.quick && self.order(id).is_some_and(|order| order.starts)
+    }
+
     /// The name of the item, or the name of the place.
     fn title(&self, place: Option<Place>, action: Option<&UiAction>) -> String {
         let name = match action {
@@ -206,6 +217,7 @@ impl SceneChange<'_> {
                 self.shelf.items.iter().find(|item| item.id == *id).map(|item| &item.name)
             }
             Some(UiAction::MakeAgain) => Some(&self.result.item),
+            Some(UiAction::MakeOrder(id)) => self.order(id).map(|order| &order.item),
             Some(UiAction::StartRush) => return "Rush".into(),
             _ => None,
         };
@@ -349,6 +361,10 @@ pub(crate) fn on_activate(
         }
         // The player clicked for the piece, not for this button.
         Do::Send(UiAction::StartRush) if screens.place() == Place::Rush && !open.is_ready() => {}
+        // One click starts the work, as on a level.
+        Do::Send(action @ UiAction::MakeOrder(_)) if scene.can_start(&action) => {
+            scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(action));
+        }
         Do::Send(UiAction::StartRush) => scene.start_rush(&mut screens, &mut actions),
         Do::Send(action) => {
             let place = match action {
