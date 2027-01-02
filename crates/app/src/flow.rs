@@ -368,7 +368,7 @@ fn act(
             // `quick` does this.
             UiAction::QuickFinish => {}
             // `rush` does this.
-            UiAction::StartRush => {}
+            UiAction::StartRush | UiAction::StartDaily => {}
             UiAction::GiveOrder { order, made } => {
                 let used = finds::used_leathers(&game.save.0, &made_before);
                 let result = game.trade.give_order(

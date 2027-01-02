@@ -270,7 +270,7 @@ pub struct CustomerView {
     pub on: bool,
     pub name: String,
     pub face: Option<Face>,
-    /// The name and the text of the goal. See `view::GoalView`.
+    /// The name and the text of the goal. See `view::BonusView`.
     pub goal: String,
     pub text: String,
     /// How near the goal is, for example 12 of 20. `all` is 0 for a goal without a number.

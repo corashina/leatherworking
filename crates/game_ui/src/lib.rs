@@ -26,6 +26,7 @@ mod customer;
 pub mod enter;
 mod focus;
 pub mod follow;
+pub mod goals;
 pub mod guide;
 pub mod lively;
 mod measure;
@@ -48,6 +49,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 pub use action::UiAction;
+pub use combo::with_spaces;
 pub use cover::Cover;
 pub use nav::Do;
 pub use reveal::{Reveal, RevealCue};
@@ -126,6 +128,8 @@ impl Plugin for GameUiPlugin {
             .init_resource::<rush::ShownPiece>()
             .init_resource::<rush::OpenFor>()
             .init_resource::<screens::Revealed>()
+            .init_resource::<goals::GoalsView>()
+            .add_message::<goals::GoalReached>()
             .add_plugins((guide::GuidePlugin, skin::SkinPlugin, reveal::RevealPlugin))
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
@@ -155,7 +159,7 @@ impl Plugin for GameUiPlugin {
                     )
                         .chain(),
                     (screens::remember_step, screens::remember_reveal, rush::remember_piece),
-                    (rush::move_clock, rush::show_words, rush::fade).chain(),
+                    (rush::move_clock, rush::show_words, rush::fade, goals::show_reached).chain(),
                     focus::keep_focus,
                     follow::find_free_space,
                     follow::place_help,

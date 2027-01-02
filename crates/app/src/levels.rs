@@ -152,6 +152,20 @@ impl Progress {
         self.skill(kind).max(same)
     }
 
+    /// The number of different items that the player finished.
+    pub fn finished(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn full_levels(&self) -> usize {
+        self.items.values().filter(|record| record.stars == [true; STARS]).count()
+    }
+
+    /// The most points of the live score with one item.
+    pub fn most_points(&self) -> u32 {
+        self.items.values().map(|record| record.points).max().unwrap_or(0)
+    }
+
     /// All stars of the player.
     pub fn stars(&self) -> usize {
         self.items.values().flat_map(|record| record.stars).filter(|earned| *earned).count()

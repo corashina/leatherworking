@@ -3,7 +3,7 @@
 use super::*;
 use crate::action::UiAction;
 use crate::reveal::{Act, Show};
-use crate::view::{GoalView, Person};
+use crate::view::{BonusView, Person};
 use crate::widgets::{coins, face, picture, rivet};
 
 pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -151,7 +151,7 @@ fn slip(p: &mut ChildSpawnerCommands, theme: &Theme, order: &OrderView) {
 pub(super) fn goal<'a>(
     p: &'a mut ChildSpawnerCommands,
     theme: &Theme,
-    goal: &GoalView,
+    goal: &BonusView,
 ) -> EntityCommands<'a> {
     let node = Node {
         justify_content: JustifyContent::SpaceBetween,

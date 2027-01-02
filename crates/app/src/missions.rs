@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, Gained, LiveScore};
 use craft::{Gain, ItemWork, Run};
 use game_ui::guide::{CustomerSays, CustomerView};
-use game_ui::view::{Face, GoalView, Person, Stages};
+use game_ui::view::{BonusView, Face, Person, Stages};
 use leather_core::ecs::{BenchSet, Burst, Impact, ImpactSet, Tier, ToolPose, to_world};
 use leather_data::{ColorUse, StepKind, catalog as data};
 use shop::ecs::Save;
@@ -71,7 +71,7 @@ pub fn feats(run: &Run) -> Feats {
 }
 
 /// For example `Hot streak`, `20 in a row`. `met`: the item is finished, so a riddle has its answer.
-pub fn goal_view(goal: &Goal, bonus: u32, met: Option<bool>) -> GoalView {
+pub fn goal_view(goal: &Goal, bonus: u32, met: Option<bool>) -> BonusView {
     let only = |work: &str| format!("{work} with only Great and Perfect");
     let (name, text) = match goal {
         Goal::Row(count) => ("Hot streak", format!("{count} in a row")),
@@ -89,7 +89,7 @@ pub fn goal_view(goal: &Goal, bonus: u32, met: Option<bool>) -> GoalView {
             ("Riddle", text)
         }
     };
-    GoalView { name: name.into(), text, bonus, met }
+    BonusView { name: name.into(), text, bonus, met }
 }
 
 /// What the player must find.

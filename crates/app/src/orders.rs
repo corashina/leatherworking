@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use craft::{ItemWork, Run, Target};
 use game_ui::view::{
-    Choice, GoalView, OrderOffer, OrderView, OrdersView, ResultView, Stages, WishView,
+    BonusView, Choice, OrderOffer, OrderView, OrdersView, ResultView, Stages, WishView,
 };
 use game_ui::{Place, Screens};
 use leather_data::{ColorUse, catalog as data, find_design};
@@ -208,7 +208,7 @@ fn wish_views(catalog: &Catalog, order: &Order, met: Option<&[bool]>) -> Vec<Wis
     order.wishes.iter().enumerate().map(wish).collect()
 }
 
-fn goal_of(catalog: &Catalog, order: &Order, met: Option<bool>) -> Option<GoalView> {
+fn goal_of(catalog: &Catalog, order: &Order, met: Option<bool>) -> Option<BonusView> {
     let bonus = (catalog.prices().orders.goal_bonus * 100.0).round() as u32;
     order.goal.as_ref().map(|goal| goal_view(goal, bonus, met))
 }

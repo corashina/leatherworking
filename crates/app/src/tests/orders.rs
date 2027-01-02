@@ -195,8 +195,10 @@ fn an_item_from_the_shelf_can_go_to_a_customer() {
     let slip = slips(&app).iter().find(|slip| slip.id == id).unwrap().clone();
     let offer = slip.offer.expect("the shelf has one");
     assert_eq!(offer.wishes.len(), slip.wishes.len());
+    // The combo of the key fob gave coins too.
+    let before = coins(&app);
     act(&mut app, offer.action());
-    assert_eq!(coins(&app), 50 + offer.price);
+    assert_eq!(coins(&app), before + offer.price);
     assert!(slips(&app).iter().all(|slip| slip.id != id));
 }
 

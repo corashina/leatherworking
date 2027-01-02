@@ -86,6 +86,14 @@ const SETS: [Set; 4] = [
     },
 ];
 
+/// Looks that are never a surprise, and how the player gets them. See `goals` and `daily`.
+const EARNED: [(&str, &str); 4] = [
+    ("ocean", "Get 6 badges for goals."),
+    ("ruby", "Get 16 badges for goals."),
+    ("sunset", "Get 30 badges for goals."),
+    ("ice", "Fill a card with stamps in Today's challenge."),
+];
+
 /// Without a find in this number of items, the next item has one.
 const MOST_WITHOUT: u32 = 3;
 /// The chance of a find in percent, for the number of stars of the item.
@@ -95,7 +103,7 @@ const CHANCE: [u64; 4] = [0, 20, 35, 50];
 #[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Finds {
-    /// The finishes that were a surprise. A full set gives the others.
+    /// The finishes that were a surprise or that the player earned. A full set gives the others.
     finishes: BTreeSet<String>,
     /// The tools have this finish.
     chosen: Option<String>,
@@ -127,6 +135,16 @@ pub fn used_leathers(save: &SaveGame, made: &Made) -> BTreeSet<String> {
     // Free mode has its own shelf.
     let sold = if save::is_free(save) { &[] } else { save.shop().made() };
     shelf.chain(sold.iter().map(|made| made.leather.clone())).collect()
+}
+
+/// How the player earns this finish. `None`: it comes from a set or as a surprise.
+fn earned(finish: &Finish) -> Option<&'static str> {
+    EARNED.iter().find(|(id, _)| *id == finish.id).map(|(_, how)| *how)
+}
+
+/// A finish that the player has now. `id` is in `EARNED`.
+pub fn look(id: &str) -> Option<FinishView> {
+    Finish::from_id(id).map(|finish| FinishView { owned: true, ..view_of(finish) })
 }
 
 /// How many finished items have this leather.
@@ -169,6 +187,21 @@ impl Finds {
     pub fn choose(&mut self, save: &mut SaveGame, id: Option<&str>) {
         self.chosen = id.map(String::from);
         save::store_finds(save, self);
+    }
+
+    /// Gives a finish from `EARNED`. `None`: the player had it before.
+    pub fn earn(&mut self, save: &mut SaveGame, id: &str) -> Option<FinishView> {
+        let view = look(id).filter(|_| self.finishes.insert(id.into()))?;
+        // The player can already have a look that they like more.
+        if self.chosen.is_none() {
+            self.chosen = Some(id.into());
+        }
+        save::store_finds(save, self);
+        Some(view)
+    }
+
+    pub fn has_earned(&self, id: &str) -> bool {
+        self.finishes.contains(id)
     }
 
     /// What the finished item brings. It puts a gift into the shop and changes the save.
@@ -267,7 +300,11 @@ impl Finds {
     }
 
     fn new_finish(&self, random: u64) -> Option<Find> {
-        let new = |finish: &&Finish| set_of(finish).is_none() && !self.finishes.contains(finish.id);
+        let new = |finish: &&Finish| {
+            set_of(finish).is_none()
+                && earned(finish).is_none()
+                && !self.finishes.contains(finish.id)
+        };
         let finishes: Vec<&'static Finish> = FINISHES.iter().filter(new).collect();
         one(&finishes, random).map(Find::Finish)
     }
@@ -333,9 +370,10 @@ fn view_of(finish: &Finish) -> FinishView {
         name: finish.name.into(),
         metal: finish.metal,
         handle: finish.handle,
-        how: match set_of(finish) {
-            Some(set) => format!("Complete the {}.", set.name.to_lowercase()),
-            None => "Find it after a finished item.".into(),
+        how: match (set_of(finish), earned(finish)) {
+            (Some(set), _) => format!("Complete the {}.", set.name.to_lowercase()),
+            (None, Some(how)) => how.into(),
+            (None, None) => "Find it after a finished item.".into(),
         },
         ..default()
     }
@@ -447,7 +485,9 @@ mod tests {
         leathers.sort_unstable();
         assert_eq!(all, leathers);
         assert!(SETS.iter().all(|set| Finish::from_id(set.finish).is_some()));
-        assert_eq!(FINISHES.iter().filter(|finish| set_of(finish).is_none()).count(), 4);
+        let count = |is: fn(&&Finish) -> bool| FINISHES.iter().filter(is).count();
+        assert_eq!(count(|f| set_of(f).is_none() && earned(f).is_none()), 4, "the surprises");
+        assert_eq!(count(|f| set_of(f).is_none() && earned(f).is_some()), EARNED.len());
     }
 
     #[test]

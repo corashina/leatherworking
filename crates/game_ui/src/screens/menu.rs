@@ -40,7 +40,12 @@ fn in_rush(p: &mut ChildSpawnerCommands, v: &Views) {
             button(p, &v.theme, look, name).insert(control);
         };
         entry(ButtonLook::Main, "Go on", Do::Close(Panel::Menu));
-        entry(ButtonLook::Normal, "New round", Do::Send(UiAction::StartRush));
+        let (name, start) = if v.rush.is_daily {
+            ("Start again", UiAction::StartDaily)
+        } else {
+            ("New round", UiAction::StartRush)
+        };
+        entry(ButtonLook::Normal, name, Do::Send(start));
         entry(ButtonLook::Normal, "Settings", Do::Open(Panel::Settings));
         entry(ButtonLook::Normal, "Leave the round", Do::Go(Place::Rush));
     });

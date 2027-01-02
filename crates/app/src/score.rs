@@ -127,7 +127,7 @@ fn store(
 }
 
 /// The result, and the best points of the level.
-fn finish(
+pub fn finish(
     mut outputs: MessageReader<CraftOutput>,
     bench: Option<Res<Bench>>,
     live: Res<LiveScore>,

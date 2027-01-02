@@ -291,7 +291,7 @@ impl Face {
 
 /// The bonus goal of an order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GoalView {
+pub struct BonusView {
     /// For example `Hot streak`.
     pub name: String,
     /// For example `20 in a row`.
@@ -485,7 +485,7 @@ pub struct OrderView {
     pub face: Option<Face>,
     pub reason: String,
     pub wishes: Vec<WishView>,
-    pub goal: Option<GoalView>,
+    pub goal: Option<BonusView>,
     /// One line about the price.
     pub price: String,
     /// The player has the tools and the leather, so one click starts the work.
@@ -509,7 +509,7 @@ pub struct OrderOffer {
     pub price: u32,
     pub quality: u8,
     pub wishes: Vec<WishView>,
-    pub goal: Option<GoalView>,
+    pub goal: Option<BonusView>,
 }
 
 impl OrderOffer {
@@ -555,6 +555,8 @@ pub struct Stages {
     /// Less waiting and less text: one click on a level starts it, and signs beside the work replace
     /// the sentences. `app` also goes to the next step by itself. See `app::quick`.
     pub quick: bool,
+    /// The challenge of today is new. The tab of rush mode has a gold point.
+    pub new_daily: bool,
 }
 
 impl Catalog {

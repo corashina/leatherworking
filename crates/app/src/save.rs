@@ -10,6 +10,8 @@
 //! | `settings`, `character` | Settings and the look of the character |
 //! | `exercises` | The quality of each exercise. An open exercise is in `bench/<id>/veg_tan` |
 //! | `rush` | The best round of rush mode. A round that is open is not in the save |
+//! | `daily` | The best round of today's challenge, and the stamps. See `daily` |
+//! | `goals` | How far the player is with each goal, and the badges. See `goals` |
 //! | `levels` | The stars and the best quality of each level. See `levels` |
 //! | `finds` | The surprises, and the look of the tools. See `finds` |
 //! | `bench_grade` | The leather grade that the player selected for the item on the bench |
@@ -33,9 +35,11 @@ use serde::{Deserialize, Serialize};
 use shop::ecs::{OTHER_TAB, Save, SaveOutput, SaveState};
 use shop::{Grade, Mode, SaveGame, work_part};
 
+use crate::daily::Daily;
 use crate::exercises::{Results, is_exercise};
 use crate::finds::Finds;
 use crate::flow::FlowSet;
+use crate::goals::Goals;
 use crate::levels::{Progress, old_items};
 use crate::rush;
 use crate::trade::Trade;
@@ -54,6 +58,8 @@ const SETTINGS: &str = "settings";
 const CHARACTER: &str = "character";
 const EXERCISES: &str = "exercises";
 const RUSH: &str = "rush";
+const DAILY: &str = "daily";
+const GOALS: &str = "goals";
 const LEVELS: &str = "levels";
 const FINDS: &str = "finds";
 const FREE_LEVELS: &str = "free_levels";
@@ -191,6 +197,14 @@ pub fn store_rush(save: &mut SaveGame, best: &rush::Best) {
     save.set_part(RUSH, to_json(best));
 }
 
+pub fn store_daily(save: &mut SaveGame, daily: &Daily) {
+    save.set_part(DAILY, to_json(daily));
+}
+
+pub fn store_goals(save: &mut SaveGame, goals: &Goals) {
+    save.set_part(GOALS, to_json(goals));
+}
+
 pub fn store_levels(save: &mut SaveGame, progress: &Progress) {
     save.set_part(levels_name(is_free(save)), to_json(progress));
 }
@@ -289,6 +303,7 @@ fn load(
     mut settings: ResMut<Settings>,
     mut look: ResMut<PlayerLook>,
     (mut exercises, mut rush): (ResMut<Results>, ResMut<rush::Best>),
+    (mut daily, mut goals): (ResMut<Daily>, ResMut<Goals>),
     mut progress: ResMut<Progress>,
     mut finds: ResMut<Finds>,
     mut choice: ResMut<Choice>,
@@ -328,6 +343,8 @@ fn load(
     *finds = read_part(save, FINDS, &mut notice, from_json).unwrap_or_default();
     *exercises = read_part(save, EXERCISES, &mut notice, from_json).unwrap_or_default();
     *rush = read_part(save, RUSH, &mut notice, from_json).unwrap_or_default();
+    *daily = read_part(save, DAILY, &mut notice, from_json).unwrap_or_default();
+    *goals = read_part(save, GOALS, &mut notice, from_json).unwrap_or_default();
 
     if trade.is_open() && !made.0.is_empty() {
         trade.take_old_items(save, &mut made);
