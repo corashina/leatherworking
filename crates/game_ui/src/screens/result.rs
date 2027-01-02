@@ -368,7 +368,10 @@ fn news(p: &mut ChildSpawnerCommands, v: &Views) {
             });
         });
     }
-    for goal in &result.goals {
+    // Two cards or more need the space of this line.
+    let cards = result.finds.len() + usize::from(!result.opened.is_empty());
+    let badge = v.goals.near.first().filter(|_| cards < 2);
+    for goal in result.goals.iter().chain(badge) {
         p.spawn((line(), Show::new(Act::Appear, plan.goals)))
             .with_children(|p| near_goal(p, theme, goal, plan.goals + 0.2));
     }

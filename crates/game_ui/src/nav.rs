@@ -180,8 +180,13 @@ impl SceneChange<'_> {
     }
 
     /// A new round. The loading screen comes only before the first one, when the tools are not ready.
-    pub fn start_rush(&mut self, screens: &mut Screens, actions: &mut MessageWriter<UiAction>) {
-        let action = UiAction::StartRush;
+    /// `action` is `StartRush` or `StartDaily`.
+    pub fn start_rush(
+        &mut self,
+        screens: &mut Screens,
+        actions: &mut MessageWriter<UiAction>,
+        action: UiAction,
+    ) {
         if self.rush.is_loaded {
             screens.go(Place::Bench);
             actions.write(action);
@@ -207,6 +212,7 @@ impl SceneChange<'_> {
             }
             Some(UiAction::MakeAgain) => Some(&self.result.item),
             Some(UiAction::StartRush) => return "Rush".into(),
+            Some(UiAction::StartDaily) => return "Today's challenge".into(),
             _ => None,
         };
         let place = match place {
@@ -348,8 +354,11 @@ pub(crate) fn on_activate(
             actions.write(UiAction::ChangeSettings(settings.clone()));
         }
         // The player clicked for the piece, not for this button.
-        Do::Send(UiAction::StartRush) if screens.place() == Place::Rush && !open.is_ready() => {}
-        Do::Send(UiAction::StartRush) => scene.start_rush(&mut screens, &mut actions),
+        Do::Send(UiAction::StartRush | UiAction::StartDaily)
+            if screens.place() == Place::Rush && !open.is_ready() => {}
+        Do::Send(action @ (UiAction::StartRush | UiAction::StartDaily)) => {
+            scene.start_rush(&mut screens, &mut actions, action);
+        }
         Do::Send(action) => {
             let place = match action {
                 UiAction::PutOnShelf => Some(Place::Shelf),

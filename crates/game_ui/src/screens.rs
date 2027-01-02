@@ -4,6 +4,7 @@ mod bench;
 mod choose;
 mod collection;
 mod exercises;
+mod goals;
 mod leather;
 mod menu;
 mod orders;
@@ -36,6 +37,7 @@ use crate::widgets::{
     ButtonLook, ButtonText, FocusKey, button, column, dark_panel, own_button, paper_sheet, row,
     shadow, wrapped_row,
 };
+pub(crate) use collection::small_tool;
 pub use leather::model_space;
 pub(crate) use leather::show_model_wait;
 pub use result::SIDE;
@@ -92,6 +94,7 @@ pub(crate) struct Views<'w> {
     pub canvas: Res<'w, crate::Canvas>,
     pub shown_step: Res<'w, ShownStep>,
     pub collection: Res<'w, CollectionView>,
+    pub goals: Res<'w, crate::goals::GoalsView>,
     pub reveal: Res<'w, Reveal>,
     pub purse: Res<'w, Purse>,
     pub revealed: Res<'w, Revealed>,
@@ -145,6 +148,7 @@ impl Views<'_> {
                     || self.stages.is_changed()
                     || self.levels.is_changed()
                     || self.collection.is_changed()
+                    || self.goals.is_changed()
                     // Large text and wide windows have a different layout.
                     || self.settings.is_changed()
                     || self.canvas.is_changed()
@@ -160,7 +164,9 @@ impl Views<'_> {
             ScreenRoot::Place(Place::Bench) if self.rush.on => {
                 self.rush.is_changed() || self.settings.is_changed()
             }
-            ScreenRoot::Place(Place::Rush) => self.rush.is_changed() || self.stages.is_changed(),
+            ScreenRoot::Place(Place::Rush) => {
+                self.rush.is_changed() || self.goals.is_changed() || self.stages.is_changed()
+            }
             // The Help button changes when help opens.
             ScreenRoot::Place(Place::Bench) => {
                 self.step.is_changed()
@@ -202,6 +208,7 @@ impl Views<'_> {
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
             ScreenRoot::Panel(Panel::Sold) => self.shelf.is_changed(),
             ScreenRoot::Panel(Panel::Collection) => self.collection.is_changed(),
+            ScreenRoot::Panel(Panel::Goals) => self.goals.is_changed(),
             ScreenRoot::Panel(Panel::ToolBook) => {
                 self.book.is_changed() || self.open_page.is_changed()
             }
@@ -269,6 +276,7 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Panel(Panel::Settings) => settings::build(p, &v),
             ScreenRoot::Panel(Panel::Sold) => sold::build(p, &v),
             ScreenRoot::Panel(Panel::Collection) => collection::build(p, &v),
+            ScreenRoot::Panel(Panel::Goals) => goals::build(p, &v),
         });
     }
 }
@@ -409,13 +417,33 @@ pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stage
         };
         for (name, place, exists) in places {
             if exists {
-                tab(p, theme, name, place == here || is_level && place == Place::Choose)
-                    .insert((Do::Go(place), fall()));
+                let open = place == here || is_level && place == Place::Choose;
+                let mut tab = tab(p, theme, name, open);
+                tab.insert((Do::Go(place), fall()));
+                if place == Place::Rush && stages.new_daily && !open {
+                    tab.with_children(new_point);
+                }
             }
         }
         tab(p, theme, "Tool book", false).insert((Do::Open(Panel::ToolBook), fall()));
         tab(p, theme, "Settings", false).insert((Do::Open(Panel::Settings), fall()));
     });
+}
+
+/// A gold point in the corner of a tab: something is new there.
+fn new_point(p: &mut ChildSpawnerCommands) {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        right: px(5),
+        bottom: px(5),
+        width: px(13),
+        height: px(13),
+        border: UiRect::all(px(2)),
+        border_radius: BorderRadius::MAX,
+        ..default()
+    };
+    let color = (BackgroundColor(crate::theme::GOLD), BorderColor::all(crate::theme::RED));
+    p.spawn((node, color, Pickable::IGNORE));
 }
 
 /// A strap that hangs from the top edge. The one of the open screen is longer and dark.

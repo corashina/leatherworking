@@ -3,10 +3,12 @@
 mod aim;
 mod cover;
 mod cutouts;
+mod daily;
 mod designs;
 mod exercises;
 mod finds;
 mod flow;
+mod goals;
 mod guide;
 mod levels;
 mod measure;
@@ -111,7 +113,7 @@ impl Plugin for GamePlugin {
                     finds::FindsPlugin,
                     plan::PlanPlugin,
                     measure::MeasurePlugin,
-                    rush::RushPlugin,
+                    (rush::RushPlugin, daily::DailyPlugin, goals::GoalsPlugin),
                 ),
                 model::ModelPlugin,
                 probe::ProbePlugin,

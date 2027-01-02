@@ -20,10 +20,12 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use game_ui::amount::*;
+use game_ui::goals::*;
 use game_ui::guide::*;
 use game_ui::nav::{OpenPage, Question, ShopPage, ShopTab};
 use game_ui::rush::{
-    RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist, RushView, SpecialColor,
+    DailyGain, DailyView, RushBest, RushClock, RushGain, RushResult, RushSpecial, RushTwist,
+    RushView, SpecialColor,
 };
 use game_ui::scroll::scroll_column;
 use game_ui::view::*;
@@ -748,6 +750,9 @@ const SCREENS: &[(&str, Setup)] = &[
     ("rush_final", |_, _, _, _, _, _| {}),
     ("rush_pause", |s, _, _, _, _, _| s.open(Panel::Menu)),
     ("rush_result", |s, _, _, _, _, _| s.go(Place::Rush)),
+    ("rush_daily", |s, _, _, _, _, _| s.go(Place::Rush)),
+    ("goals", |s, _, _, _, _, _| s.open(Panel::Goals)),
+    ("goal_note", |s, _, _, _, _, _| s.go(Place::Choose)),
     ("exercises", |s, _, _, _, _, _| s.go(Place::Exercises)),
     ("exercise_result", |s, _, r, _, _, _| {
         s.go(Place::Result);
@@ -777,7 +782,7 @@ fn capture(
     mut shop: ResMut<ShopPage>,
     mut notice: ResMut<Notice>,
     (mut rush, mut clock): (ResMut<RushView>, ResMut<RushClock>),
-    mut pops: MessageWriter<ScorePop>,
+    (mut pops, mut notes): (MessageWriter<ScorePop>, MessageWriter<GoalReached>),
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -819,6 +824,12 @@ fn capture(
         pops.write(word(0.52, Praise::Perfect, 300, None));
         pops.write(word(0.66, Praise::Perfect, 400, Some(4)));
     }
+    if wanted && *name == "goal_note" && part == WAIT - 14 {
+        let text = "Make a combo of 120".into();
+        let (view, _) = example_goals().look.expect("the example has a look");
+        let look = Some(FinishView { owned: true, ..view });
+        notes.write(GoalReached { text, badge: 2, coins: 20, look });
+    }
     let (target, folder) = (capture.target.clone(), capture.folder.clone());
     let mut save = |name: String| {
         commands
@@ -840,11 +851,64 @@ fn capture(
     }
 }
 
+fn example_goals() -> GoalsView {
+    let goal = |text: &str, value, goal, badges: usize| GoalView {
+        text: text.into(),
+        value,
+        goal,
+        badges,
+        coins: [10, 20, 40, 80][badges.min(3)],
+    };
+    let group =
+        |name: &str, goals: [GoalView; 4]| GoalGroup { name: name.into(), goals: goals.into() };
+    let look = FinishView {
+        name: "Ocean blue".into(),
+        metal: Color::srgb_u8(58, 178, 190),
+        handle: Color::srgb_u8(224, 192, 142),
+        ..default()
+    };
+    let near = |text: &str, before, done, all| NearGoal { text: text.into(), before, done, all };
+    GoalsView {
+        groups: vec![
+            group(
+                "Levels",
+                [
+                    goal("Finish 8 levels", 7, 8, 1),
+                    goal("Earn 25 stars", 19, 25, 1),
+                    goal("All 3 stars in 6 levels", 3, 6, 1),
+                    goal("Use 3 different leathers", 2, 3, 0),
+                ],
+            ),
+            group(
+                "Combos",
+                [
+                    goal("Make a combo of 120", 93, 120, 1),
+                    goal("Do 1 000 perfect moves", 412, 1_000, 1),
+                    goal("Complete 10 clean steps", 6, 10, 0),
+                    goal("3 000 000 points with one item", 1_041_480, 3_000_000, 3),
+                ],
+            ),
+            group(
+                "Rush",
+                [
+                    goal("1 000 000 points in one round", 1_159_920, 1_000_000, 4),
+                    goal("Complete 100 pieces", 83, 100, 1),
+                    goal("Complete 3 gold pieces", 2, 3, 0),
+                    goal("Play the challenge on 5 days", 3, 5, 1),
+                ],
+            ),
+        ],
+        look: Some((look, 16)),
+        near: vec![near("Do 1 000 perfect moves: 412 of 1 000", 300, 412, 1_000)],
+        near_rush: Some(near("Complete 100 pieces: 83 of 100", 62, 83, 100)),
+    }
+}
+
 fn example_rush(name: &str) -> (RushView, RushClock) {
     let is_last = name == "rush_last_seconds";
     let result = RushResult {
         points: 159_920,
-        stars: 3,
+        stars: 2,
         pieces: 21,
         perfect: 9,
         specials: 4,
@@ -853,6 +917,7 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         level: 6,
         seconds: 104.0,
         best_before: Some(141_300),
+        daily: (name == "rush_daily").then_some(DailyGain { stamp_coins: Some(10), reward: None }),
     };
     let gain = RushGain {
         word: "Perfect!".into(),
@@ -860,6 +925,20 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         seconds: 4.2,
         is_fast: true,
         extra: String::new(),
+        lead: name.ends_with("_gold").then_some(3_240),
+    };
+    let rule = |name: &str, rule: &str| RushTwist { name: name.into(), rule: rule.into() };
+    let daily = DailyView {
+        rules: vec![
+            rule("Gold rush", "Many gold pieces come."),
+            rule("Fast hands", "A fast piece gives ×3 points."),
+        ],
+        tomorrow: "Gift day and Steady hands".into(),
+        best: (name != "rush").then_some(159_920),
+        stars: if name == "rush" { 0 } else { 2 },
+        stamps: 3,
+        stamps_all: 5,
+        reward: "White ice".into(),
     };
     let special = |color, name: &str, gives: &str| {
         Some(RushSpecial { color, name: name.into(), gives: gives.into() })
@@ -879,7 +958,7 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         _ => (gain, None, None, "Level 3".into(), String::new()),
     };
     let view = RushView {
-        on: name.starts_with("rush_") && name != "rush_result",
+        on: name.starts_with("rush_") && !matches!(name, "rush_result" | "rush_daily"),
         special,
         power,
         note,
@@ -897,7 +976,8 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
         gain: (0, gain),
         goals: [5_000, 50_000, 300_000],
         best: (name != "rush").then_some(RushBest { points: 159_920, pieces: 21 }),
-        result: (name == "rush_result").then_some(result),
+        result: matches!(name, "rush_result" | "rush_daily").then_some(result),
+        daily,
         ..default()
     };
     let left_s = if is_last { 6.4 } else { 33.0 };
@@ -906,6 +986,7 @@ fn example_rush(name: &str) -> (RushView, RushClock) {
 
 #[expect(clippy::too_many_arguments, reason = "it fills each resource once")]
 fn fill(
+    mut commands: Commands,
     files: Res<AssetServer>,
     mut catalog: ResMut<Catalog>,
     mut choice: ResMut<Choice>,
@@ -930,7 +1011,9 @@ fn fill(
     exercises.0 = names.into_iter().enumerate().map(exercise).collect();
     let free = std::env::var("FREE").is_ok();
     let quick = std::env::var("QUICK").is_ok();
+    commands.insert_resource(example_goals());
     *stages = Stages {
+        new_daily: true,
         shop: !free,
         character: true,
         levels: true,

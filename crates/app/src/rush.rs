@@ -22,15 +22,18 @@ use game_ui::{Cover, Place, Screens, UiAction};
 use leather_core::ecs::{BenchSet, Burst, Impact, Tier};
 use leather_data::{StepKind, catalog};
 use serde::{Deserialize, Serialize};
-use shop::ecs::Save;
 use tool_models::ToolLibrary;
 
+use crate::daily::{Daily, Prizes, Today};
 use crate::flow::FlowSet;
+use crate::goals::Goals;
 use crate::save;
 
 const READY_S: f32 = 1.0;
 /// The player also reads the rule of the round.
 const READY_TWIST_S: f32 = 1.9;
+/// Today's challenge has two rules.
+const READY_DAILY_S: f32 = 2.8;
 /// The player looks at the final piece. The clock stands still.
 const FINAL_LOOK_S: f32 = 1.5;
 /// The complete piece stays on the bench for this time. The clock stands still.
@@ -97,6 +100,8 @@ enum Phase {
 pub struct Rush {
     phase: Phase,
     round: Option<Round>,
+    /// The points after each piece.
+    trace: Vec<u32>,
     par_s: f32,
     verb: &'static str,
     hint: &'static str,
@@ -192,7 +197,7 @@ fn power_name(power: Power) -> &'static str {
     }
 }
 
-fn twist_view(twist: Twist) -> Option<RushTwist> {
+pub fn twist_view(twist: Twist) -> Option<RushTwist> {
     let (name, rule) = match twist {
         Twist::None => return None,
         Twist::GoldRush => ("Gold rush", "Many gold pieces come."),
@@ -208,19 +213,32 @@ fn start(
     mut commands: Commands,
     mut actions: MessageReader<UiAction>,
     time: Res<Time<Real>>,
-    best: Res<Best>,
+    (best, today, daily): (Res<Best>, Res<Today>, Res<Daily>),
     mut rush: ResMut<Rush>,
     mut live: ResMut<LiveScore>,
     mut screens: ResMut<Screens>,
 ) {
-    if !actions.read().any(|action| *action == UiAction::StartRush) {
-        return;
-    }
+    let is_daily = actions.read().fold(None, |last, action| match action {
+        UiAction::StartRush => Some(false),
+        UiAction::StartDaily => Some(true),
+        _ => last,
+    });
+    let Some(is_daily) = is_daily else { return };
     let is_loaded = rush.is_loaded;
-    // The time of the click is different in each round.
-    let twist = Twist::after(best.rounds);
-    let round = Round::new(time.elapsed().as_nanos() as u64, twist);
-    let ready_s = if twist == Twist::None { READY_S } else { READY_TWIST_S };
+    let round = if is_daily {
+        Round::daily(today.0)
+    } else {
+        // The time of the click is different in each round.
+        Round::new(time.elapsed().as_nanos() as u64, Twist::after(best.rounds))
+    };
+    let rules: Vec<_> = round.twists.into_iter().filter_map(twist_view).collect();
+    // The player already read the rules of today before the second round.
+    let ready_s = match rules.len() {
+        _ if is_daily && daily.lead(today.0, 1, 0).is_some() => READY_S,
+        0 => READY_S,
+        1 => READY_TWIST_S,
+        _ => READY_DAILY_S,
+    };
     *rush = Rush {
         phase: Phase::Ready(ready_s),
         round: Some(round),
@@ -232,9 +250,14 @@ fn start(
         gain: rush.gain.clone(),
         ..default()
     };
-    match twist_view(twist) {
-        Some(twist) => rush.say_more(format!("{}!", twist.name), twist.rule),
-        None => rush.say("Ready?"),
+    match &rules[..] {
+        [rule] => rush.say_more(format!("{}!", rule.name), rule.rule.clone()),
+        [one, two] => {
+            rush.say_more(format!("{} and {}!", one.name, two.name.to_lowercase()), {
+                format!("{} {}", one.rule, two.rule)
+            });
+        }
+        _ => rush.say("Ready?"),
     }
     match rush.next_piece() {
         Some(work) => {
@@ -296,9 +319,9 @@ fn run(
     mut screens: ResMut<Screens>,
     (mut bench, mut live): (Option<ResMut<Bench>>, ResMut<LiveScore>),
     mut clock: ResMut<RushClock>,
-    mut best: ResMut<Best>,
+    (mut best, mut daily, mut goals): (ResMut<Best>, ResMut<Daily>, ResMut<Goals>),
     mut last: ResMut<LastResult>,
-    mut save: ResMut<Save>,
+    mut prizes: Prizes,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     if !rush.is_on() || !screens.bench_is_active() || cover.is_on() {
@@ -370,8 +393,17 @@ fn run(
             if *left <= 0.0 {
                 rush.phase = Phase::Off;
                 let Some(round) = rush.round.take() else { return };
-                last.0 = Some(best.add(&round));
-                save::store_rush(&mut save.0, &best);
+                let mut result = result_of(&round);
+                if let Some(day) = round.day {
+                    let trace = std::mem::take(&mut rush.trace);
+                    let (before, gain) = prizes.add_daily(&mut daily, day, &round, &trace);
+                    (result.best_before, result.daily) = (before, Some(gain));
+                } else {
+                    result.best_before = best.add(&round);
+                    save::store_rush(&mut prizes.save.0, &best);
+                }
+                goals.add_round(&round);
+                last.0 = Some(result);
                 sounds.write(sound(Sound::ItemDone, 1.0, 0.2));
                 screens.go(Place::Rush);
             }
@@ -395,25 +427,31 @@ fn sound(sound: Sound, speed: f32, delay_s: f32) -> PlaySound {
     PlaySound { sound, file: 0, speed, delay_s, volume: 1.0 }
 }
 
+fn result_of(round: &Round) -> RushResult {
+    RushResult {
+        points: round.points,
+        stars: stars(round.points),
+        pieces: round.pieces,
+        perfect: round.perfect,
+        specials: round.specials,
+        did_final: round.did_final,
+        best_combo: round.best_combo,
+        level: round.level(),
+        seconds: round.played_s,
+        best_before: None,
+        daily: None,
+    }
+}
+
 impl Best {
-    fn add(&mut self, round: &Round) -> RushResult {
-        let result = RushResult {
-            points: round.points,
-            stars: stars(round.points),
-            pieces: round.pieces,
-            perfect: round.perfect,
-            specials: round.specials,
-            did_final: round.did_final,
-            best_combo: round.best_combo,
-            level: round.level(),
-            seconds: round.played_s,
-            best_before: (self.rounds > 0).then_some(self.points),
-        };
+    /// Gives the best points before this round.
+    fn add(&mut self, round: &Round) -> Option<u32> {
+        let before = (self.rounds > 0).then_some(self.points);
         self.rounds = self.rounds.saturating_add(1);
         if round.points > self.points {
             (self.points, self.pieces) = (round.points, round.pieces);
         }
-        result
+        before
     }
 }
 
@@ -452,7 +490,7 @@ fn count_beats(mut gained: MessageReader<Gained>, mut rush: ResMut<Rush>) {
 /// A complete piece gives points and time.
 fn complete(
     mut rush: ResMut<Rush>,
-    live: Res<LiveScore>,
+    (live, daily): (Res<LiveScore>, Res<Daily>),
     bench: Option<ResMut<Bench>>,
     mut impacts: MessageWriter<Impact>,
     mut sounds: MessageWriter<PlaySound>,
@@ -476,6 +514,8 @@ fn complete(
     let Some(round) = &mut rush.round else { return };
     let gain = round.complete(quality, par_s, live.multiplier());
     let in_level = (round.pieces - 1) % PIECES_IN_LEVEL;
+    let points = round.points;
+    let lead = round.day.and_then(|day| daily.lead(day, round.pieces, points));
     let power_full_s = round.power().map_or(0.0, |(_, left)| left);
     rush.gain = (
         rush.gain.0 + 1,
@@ -489,8 +529,10 @@ fn complete(
                 Some(Special::Clock) => "Clock piece".into(),
                 _ => String::new(),
             },
+            lead,
         },
     );
+    rush.trace.push(points);
     rush.phase = Phase::Look(LOOK_S);
     if gain.is_final {
         rush.say("Big finish!");
@@ -524,7 +566,7 @@ fn show(rush: Res<Rush>, best: Res<Best>, last: Res<LastResult>, mut view: ResMu
     let pieces = round.map_or(0, |round| round.pieces);
     // The last level has no end.
     let in_level = (pieces % PIECES_IN_LEVEL, PIECES_IN_LEVEL);
-    view.set_if_neq(RushView {
+    let new = RushView {
         on: rush.is_on(),
         is_loaded: rush.is_loaded,
         verb: rush.verb.into(),
@@ -542,5 +584,9 @@ fn show(rush: Res<Rush>, best: Res<Best>, last: Res<LastResult>, mut view: ResMu
         goals: STARS,
         best: (best.rounds > 0).then_some(RushBest { points: best.points, pieces: best.pieces }),
         result: last.0.clone(),
-    });
+        // The module `daily` writes this.
+        daily: view.daily.clone(),
+        is_daily: round.is_some_and(|round| round.day.is_some()),
+    };
+    view.set_if_neq(new);
 }

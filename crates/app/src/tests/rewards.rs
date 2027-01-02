@@ -17,7 +17,7 @@ fn count(app: &App) -> (usize, usize) {
     app.world().resource::<CollectionView>().count()
 }
 
-fn make_fob(app: &mut App) {
+pub fn make_fob(app: &mut App) {
     click(app, Do::PickLevel("key_fob".into()));
     if place(app) == Place::Leather {
         click(app, Do::Start);
@@ -29,7 +29,7 @@ fn make_fob(app: &mut App) {
 #[test]
 fn the_first_item_brings_a_leather_and_a_look_for_the_tools() {
     let mut app = full_game();
-    assert_eq!(count(&app), (0, 32), "24 leathers and 8 finishes");
+    assert_eq!(count(&app), (0, 36), "24 leathers and 12 finishes");
     make_fob(&mut app);
     let first = result(&app).clone();
     assert_eq!(first.number, 1);
@@ -37,13 +37,13 @@ fn the_first_item_brings_a_leather_and_a_look_for_the_tools() {
     assert_eq!(first.swatch.as_ref().map(|swatch| (swatch.done, swatch.all)), Some((1, 6)));
     assert!(matches!(first.finds[0].picture, FindPicture::Finish(_)), "{:?}", first.finds);
     assert!(!first.goals.is_empty() && first.goals.iter().all(|goal| goal.done < goal.all));
-    assert_eq!(count(&app), (2, 32));
+    assert_eq!(count(&app), (2, 36));
     let look = *app.world().resource::<ToolFinish>();
     assert!(look.0.is_some());
 
     // The look and the leather stay after a restart, and the player can put the look away.
     reload_page(&mut app);
-    assert_eq!((count(&app), *app.world().resource::<ToolFinish>()), ((2, 32), look));
+    assert_eq!((count(&app), *app.world().resource::<ToolFinish>()), ((2, 36), look));
     act(&mut app, UiAction::UseFinish(None));
     assert_eq!(*app.world().resource::<ToolFinish>(), ToolFinish(None));
     reload_page(&mut app);
@@ -84,7 +84,7 @@ fn practice_and_exercises_bring_no_surprise() {
 fn free_mode_has_all_looks_and_no_surprises() {
     let mut app = full_game();
     act(&mut app, UiAction::SetFreeMode(true));
-    assert_eq!(count(&app).0, 8);
+    assert_eq!(count(&app).0, 12);
     act(&mut app, UiAction::UseFinish(Some("gold".into())));
     assert_eq!(app.world().resource::<ToolFinish>().0.map(|look| look.id), Some("gold"));
     super::free::open(&mut app, "card_holder", "goatskin");

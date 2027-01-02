@@ -5,9 +5,10 @@ use crate::action::UiAction;
 use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::{Covers, MouseGoesThrough};
+use crate::goals::badge;
 use crate::rush::{
-    ClockFigure, ClockRow, LAST_SECONDS, PointsFigure, PowerRow, RushResult, RushSpecial,
-    SpecialColor, clock_row, full_seconds, power_row,
+    ClockFigure, ClockRow, DailyGain, LAST_SECONDS, PointsFigure, PowerRow, RushResult,
+    RushSpecial, SpecialColor, clock_row, full_seconds, power_row,
 };
 use crate::widgets::star;
 
@@ -18,6 +19,8 @@ const CLOCK: f32 = 150.0;
 const POWER_TOP: f32 = 146.0;
 const POWER_LEFT: f32 = 20.0;
 const CARD: f32 = 640.0;
+/// The card with the challenge of today.
+const TODAY: f32 = 372.0;
 const FIRST_STAR: f32 = 0.45;
 const NEXT_STAR: f32 = 0.22;
 
@@ -160,15 +163,14 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let space = Node {
                 flex_grow: 1.0,
                 min_height: px(0),
-                align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                padding: UiRect { bottom: px(EDGE), ..default() },
-                ..column(0.0)
+                padding: UiRect { left: px(EDGE), right: px(EDGE), bottom: px(EDGE), ..default() },
+                ..row(EDGE)
             };
             p.spawn((space, Pickable::IGNORE)).with_children(|p| {
                 let card = Node {
-                    width: px(CARD * v.grow().min(1.6)),
-                    max_width: percent(96),
+                    width: px(CARD * v.grow().min(1.3)),
+                    flex_shrink: 1.0,
                     max_height: percent(100),
                     padding: UiRect::axes(px(44), px(30)),
                     ..column(theme.gap)
@@ -185,12 +187,125 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                     show_next(p, v);
                     let name = if v.rush.result.is_some() { "Again" } else { "Start" };
                     button(p, theme, ButtonLook::Main, name)
-                        .insert((Do::Send(UiAction::StartRush), FocusKey("rush start".into())));
+                        .insert((Do::Send(v.rush.again()), FocusKey("rush start".into())));
                     p.spawn(Node { justify_content: JustifyContent::Center, ..default() })
                         .with_child(theme.soft_light_text(TextStyle::Small, "or press Space"));
                 });
+                today(p, v);
             });
         });
+}
+
+/// The result in the other card is from the challenge of today.
+fn shows_daily(v: &Views) -> bool {
+    v.rush.result.as_ref().is_some_and(|result| result.daily.is_some())
+}
+
+/// The challenge of today, and the nearest goal.
+fn today(p: &mut ChildSpawnerCommands, v: &Views) {
+    let theme = &v.theme;
+    let daily = &v.rush.daily;
+    if daily.rules.is_empty() {
+        return;
+    }
+    let gold = theme.palette.gold;
+    let card = Node {
+        width: px(TODAY * v.grow().min(1.3)),
+        max_height: percent(100),
+        padding: UiRect::axes(px(30), px(26)),
+        flex_shrink: 0.0,
+        ..column(theme.gap)
+    };
+    p.spawn(dark_panel(card)).with_children(|p| {
+        scroll_column(p, theme, "today", 12.0, |p| {
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) })
+                .with_children(|p| {
+                    p.spawn(theme.light_text(TextStyle::Heading, "Today's challenge"));
+                    p.spawn(row(3.0)).with_children(|p| {
+                        for i in 0..3 {
+                            p.spawn(star(24.0, i < daily.stars, Ground::Dark));
+                        }
+                    });
+                });
+            let paper = Node { padding: UiRect::axes(px(18), px(12)), ..column(6.0) };
+            p.spawn(paper_sheet(paper)).with_children(|p| {
+                for rule in &daily.rules {
+                    p.spawn(column(0.0)).with_children(|p| {
+                        let mark = theme.palette.mark;
+                        let name = rule.name.clone();
+                        p.spawn(theme.text_in(TextStyle::Name, Weight::Bold, mark, name));
+                        p.spawn(theme.text(TextStyle::Small, rule.rule.clone()));
+                    });
+                }
+            });
+            let best = match daily.best {
+                Some(best) => format!("Best today: {}", with_spaces(best)),
+                None => "The same pieces for the full day.".into(),
+            };
+            p.spawn(theme.light_text(TextStyle::Body, best));
+            stamps(p, v);
+        });
+        let (name, action) = if shows_daily(v) {
+            ("New Rush round", UiAction::StartRush)
+        } else if daily.best.is_some() {
+            ("Beat your best", UiAction::StartDaily)
+        } else {
+            ("Play it", UiAction::StartDaily)
+        };
+        button(p, theme, ButtonLook::Normal, name)
+            .insert((Do::Send(action), FocusKey("rush daily".into())));
+        let line = format!("Tomorrow: {}", daily.tomorrow);
+        p.spawn(theme.soft_light_text(TextStyle::Small, line));
+        if let Some(goal) = &v.goals.near_rush {
+            let node = Node { padding: UiRect::top(px(6)), ..column(4.0) };
+            p.spawn(node).with_children(|p| {
+                p.spawn(theme.light_text_in(TextStyle::Small, Weight::Bold, gold, "Next goal"));
+                p.spawn(theme.light_text(TextStyle::Small, goal.text.clone()));
+                let bar = Node { width: percent(100), height: px(18), ..default() };
+                p.spawn((bar, Skin::row(goal.done, goal.all, 20, Ground::Dark)));
+            });
+            super::goals::open_button(p, v);
+        }
+    });
+}
+
+/// The card with the stamps. A new stamp lands on its place.
+fn stamps(p: &mut ChildSpawnerCommands, v: &Views) {
+    const SIZE: f32 = 38.0;
+    let theme = &v.theme;
+    let daily = &v.rush.daily;
+    let gain = v.rush.result.as_ref().and_then(|result| result.daily.as_ref());
+    let is_new = gain.is_some_and(|gain| gain.stamp_coins.is_some());
+    p.spawn(Node { flex_shrink: 0.0, ..column(5.0) }).with_children(|p| {
+        p.spawn(row(9.0)).with_children(|p| {
+            for i in 0..daily.stamps_all {
+                let node = Node { width: px(SIZE), height: px(SIZE), ..default() };
+                p.spawn((node, Skin::Socket { on: Ground::Dark })).with_children(|p| {
+                    if i < daily.stamps {
+                        let node = Node { width: percent(100), height: percent(100), ..default() };
+                        let mut stamp = p.spawn(node);
+                        stamp.with_children(|p| badge(p, 4, SIZE, true));
+                        if is_new && i + 1 == daily.stamps {
+                            stamp.insert(Enter::new(Way::Pop, 1.1));
+                        }
+                    }
+                });
+            }
+        });
+        let line = match gain {
+            Some(DailyGain { reward: Some(reward), .. }) => reward.title.clone(),
+            Some(DailyGain { stamp_coins: Some(coins), .. }) if *coins > 0 => {
+                format!("New stamp: +{coins} coins")
+            }
+            _ => format!("One stamp each day you play. Full card: {}", daily.reward),
+        };
+        let is_reward = gain.is_some_and(|gain| gain.reward.is_some());
+        p.spawn(if is_new || is_reward {
+            theme.light_text_in(TextStyle::Name, Weight::Bold, theme.palette.gold, line)
+        } else {
+            theme.soft_light_text(TextStyle::Small, line)
+        });
+    });
 }
 
 fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
@@ -221,6 +336,11 @@ fn rules(p: &mut ChildSpawnerCommands, v: &Views) {
 /// The rule of the next round, so the player knows before the round what is different.
 fn show_next(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
+    if shows_daily(v) {
+        let line = "Again: the same pieces. Can you beat it?";
+        middle(p).with_child(theme.light_text(TextStyle::Body, line));
+        return;
+    }
     let Some(next) = &v.rush.next else { return };
     middle(p).with_children(|p| {
         let line = format!("Next round: {}", next.name);
@@ -236,13 +356,21 @@ fn best_line(points: u32) -> String {
 
 fn show_result(p: &mut ChildSpawnerCommands, v: &Views, result: &RushResult) {
     let theme = &v.theme;
+    if result.daily.is_some() {
+        middle(p).with_child(theme.light_text(TextStyle::Heading, "Today's challenge"));
+    }
     stars(p, v, result.stars);
     middle(p).with_children(|p| {
         let (text, font, _) = theme.text(TextStyle::Figure, with_spaces(result.points));
         p.spawn((text, font, TextColor(theme.palette.gold), Enter::new(Way::Pop, 0.1)));
-        let best = v.rush.best.map_or(result.points, |best| best.points);
+        let best = match &result.daily {
+            Some(_) => v.rush.daily.best,
+            None => v.rush.best.map(|best| best.points),
+        };
+        let best = best.unwrap_or(result.points);
         let line = match result.best_before {
             _ if result.is_new_best() => "New best!".into(),
+            None if result.daily.is_some() => "Your first round today.".into(),
             None => "Your first round. Can you beat it?".into(),
             Some(_) if best > result.points => {
                 format!("{} to your best", with_spaces(best - result.points))

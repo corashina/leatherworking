@@ -43,6 +43,8 @@ pub enum Panel {
     Sold,
     /// The leathers and the looks of the tools that the player collects.
     Collection,
+    /// The goals with their badges. See `goals::GoalsView`.
+    Goals,
 }
 
 /// The open screens. Change it only with its functions.
