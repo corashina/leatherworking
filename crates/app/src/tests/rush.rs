@@ -11,16 +11,16 @@ use game_ui::{Panel, UiAction::StartRush};
 
 use super::*;
 
-const FRAME_MS: u64 = 25;
+pub const FRAME_MS: u64 = 25;
 
 /// The game with a clock that does not depend on the speed of the computer.
-fn timed(mut app: App) -> App {
+pub fn timed(mut app: App) -> App {
     let frame = Duration::from_millis(FRAME_MS);
     app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
     app
 }
 
-fn view(app: &App) -> &RushView {
+pub fn view(app: &App) -> &RushView {
     app.world().resource::<RushView>()
 }
 
@@ -28,7 +28,7 @@ fn left(app: &App) -> f32 {
     app.world().resource::<RushClock>().left_s
 }
 
-fn points(app: &App) -> u32 {
+pub fn points(app: &App) -> u32 {
     app.world().resource::<RushClock>().points
 }
 
@@ -48,7 +48,7 @@ fn begin(app: &mut App) {
     wait_for(app, |app| view(app).word.1 == "Go!");
 }
 
-fn wait_for(app: &mut App, is_done: impl Fn(&App) -> bool) {
+pub fn wait_for(app: &mut App, is_done: impl Fn(&App) -> bool) {
     for _ in 0..4000 {
         if is_done(app) {
             return;
@@ -59,7 +59,7 @@ fn wait_for(app: &mut App, is_done: impl Fn(&App) -> bool) {
 }
 
 /// The robot makes this piece, and the next one comes.
-fn make_piece(app: &mut App, player: Player) {
+pub fn make_piece(app: &mut App, player: Player) {
     let pieces = view(app).pieces;
     command(app, Command::Play { until: None, player });
     wait_for(app, |app| view(app).pieces == pieces + 1);

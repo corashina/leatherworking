@@ -501,6 +501,8 @@ pub struct Stages {
     /// Less waiting and less text: one click on a level starts it, and signs beside the work replace
     /// the sentences. `app` also goes to the next step by itself. See `app::quick`.
     pub quick: bool,
+    /// The challenge of today is new. The tab of rush mode has a gold point.
+    pub new_daily: bool,
 }
 
 impl Catalog {

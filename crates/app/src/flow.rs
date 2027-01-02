@@ -357,7 +357,7 @@ fn act(
             // `quick` does this.
             UiAction::QuickFinish => {}
             // `rush` does this.
-            UiAction::StartRush => {}
+            UiAction::StartRush | UiAction::StartDaily => {}
             UiAction::GiveOrder { order, made } => {
                 let result = game.trade.give_order(&mut game.save.0, order, made);
                 game.show_error(result);

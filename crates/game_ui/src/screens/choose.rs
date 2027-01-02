@@ -171,6 +171,8 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
         margin: UiRect::bottom(px(LINE_SPACE)),
         flex_shrink: 0.0,
         justify_content: JustifyContent::SpaceBetween,
+        row_gap: px(8),
+        flex_wrap: if v.grow() > 1.1 { FlexWrap::Wrap } else { FlexWrap::NoWrap },
         ..row(12.0)
     };
     p.spawn(node).with_children(|p| {
@@ -187,6 +189,7 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
         let label = if v.stages.free { "Back to my game" } else { "Free mode" };
         p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..row(10.0) })
             .with_children(|p| {
+                super::goals::open_button(p, v);
                 super::collection::open_button(p, v);
                 button(p, theme, ButtonLook::Normal, label)
                     .insert(Do::Send(UiAction::SetFreeMode(!v.stages.free)));

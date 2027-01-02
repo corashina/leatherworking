@@ -2,6 +2,7 @@
 
 mod exercises;
 mod free;
+mod goals;
 mod guide;
 mod leather;
 mod orders;

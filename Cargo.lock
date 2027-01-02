@@ -227,6 +227,7 @@ dependencies = [
  "effects",
  "game_audio",
  "game_ui",
+ "js-sys",
  "leather_core",
  "leather_data",
  "leather_render",

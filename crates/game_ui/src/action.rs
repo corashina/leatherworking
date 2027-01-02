@@ -87,6 +87,8 @@ pub enum UiAction {
     UseFinish(Option<Id>),
     /// Start a new round of rush mode. The bench is open now.
     StartRush,
+    /// The same for the challenge of today.
+    StartDaily,
     /// The game does the rest of this step, at the quality of the player. See
     /// `GuideView::can_finish`.
     QuickFinish,

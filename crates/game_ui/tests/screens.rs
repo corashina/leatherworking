@@ -1291,3 +1291,90 @@ fn the_pause_of_a_round_has_its_own_buttons() {
     press_key(&mut app, KeyCode::Escape);
     assert!(screens(&app).bench_is_active());
 }
+
+/// A card with the challenge of today beside the usual round.
+fn add_challenge(app: &mut App, daily: Option<rush::DailyGain>) {
+    let mut view = app.world_mut().resource_mut::<rush::RushView>();
+    let rule = rush::RushTwist { name: "Gold rush".into(), rule: "Many gold pieces.".into() };
+    view.daily = rush::DailyView { rules: vec![rule], stamps_all: 5, ..default() };
+    view.result = daily.map(|daily| rush::RushResult { daily: Some(daily), ..default() });
+    settle(app);
+}
+
+#[test]
+fn the_challenge_of_today_has_its_own_button() {
+    let mut app = at_rush();
+    add_challenge(&mut app, None);
+    wait_after_round(&mut app);
+    click(&mut app, "rush daily");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::StartDaily]);
+    assert_eq!(screens(&app).place(), Place::Bench);
+}
+
+#[test]
+fn after_the_challenge_a_key_starts_it_again_and_a_button_starts_a_usual_round() {
+    let mut app = at_rush();
+    add_challenge(&mut app, Some(default()));
+    click_now(&mut app, "rush daily");
+    assert!(app.world().resource::<Sent>().0.is_empty(), "too early");
+    wait_after_round(&mut app);
+    press_key(&mut app, KeyCode::Space);
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::StartDaily]);
+    app.world_mut().resource_mut::<Screens>().go(Place::Rush);
+    settle(&mut app);
+    wait_after_round(&mut app);
+    click(&mut app, "rush daily");
+    assert_eq!(app.world().resource::<Sent>().0, [UiAction::StartDaily, UiAction::StartRush]);
+}
+
+fn add_goals(app: &mut App) {
+    let goal = goals::GoalView { text: "Earn 6 stars".into(), goal: 6, badges: 1, ..default() };
+    let group = goals::GoalGroup { name: "Levels".into(), goals: vec![goal] };
+    *app.world_mut().resource_mut() = goals::GoalsView { groups: vec![group], ..default() };
+    settle(app);
+}
+
+#[test]
+fn the_goals_open_from_the_levels() {
+    let mut app = game();
+    app.world_mut().resource_mut::<Stages>().levels = true;
+    add_goals(&mut app);
+    click(&mut app, "Goals");
+    assert!(screens(&app).is_open(Panel::Goals));
+    let texts = texts(&mut app);
+    assert!(texts.iter().any(|text| text == "Earn 6 stars"), "{texts:?}");
+    press_key(&mut app, KeyCode::Escape);
+    assert!(!screens(&app).is_open(Panel::Goals));
+}
+
+#[test]
+fn a_reached_goal_shows_after_the_round_and_goes_away() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<rush::RushView>().on = true;
+    let text = "Make a combo of 30".to_string();
+    let reached = goals::GoalReached { text: text.clone(), badge: 1, coins: 10, look: None };
+    app.world_mut().write_message(reached);
+    settle(&mut app);
+    let shows = |app: &mut App| texts(app).contains(&text);
+    assert!(!shows(&mut app), "a round has no time for it");
+    app.world_mut().resource_mut::<rush::RushView>().on = false;
+    settle(&mut app);
+    assert!(shows(&mut app));
+    let world = app.world_mut();
+    let found = world.query::<(Entity, &Text)>().iter(world).find(|(_, t)| t.0 == text).unwrap().0;
+    let mut part = Some(found);
+    while let Some(entity) = part {
+        let pick = world.get::<Pickable>(entity).expect("each part says what the mouse does");
+        assert!(!pick.should_block_lower, "the player can work below it");
+        part = world.get::<ChildOf>(entity).map(|parent| parent.parent());
+    }
+    for _ in 0..32 {
+        std::thread::sleep(std::time::Duration::from_millis(101));
+        app.update();
+    }
+    assert!(!shows(&mut app));
+}
+
+fn texts(app: &mut App) -> Vec<String> {
+    app.world_mut().query::<&Text>().iter(app.world()).map(|text| text.0.clone()).collect()
+}
