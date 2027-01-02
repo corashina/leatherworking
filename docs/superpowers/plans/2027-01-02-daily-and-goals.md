@@ -39,10 +39,11 @@ There are 12 goals in three groups. Each goal has four steps, so there are 48 ba
 - The Rush card and the result of an item show the nearest goal.
 - An old save has the numbers of its levels, stars, leathers and best round. So it gets those badges when it loads.
 
-## Free mode
+## Free mode and practice
 
 Free mode does not change the normal game. Its items and combos do not count.
 Rush rounds and stamps count in both modes. Their badges and coins wait for the normal game.
+Practice and exercises cost nothing and leave nothing, so they do not count.
 
 ## The code
 

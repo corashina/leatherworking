@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use craft::ecs::Gained;
+use craft::ecs::{Bench, Gained};
 use craft::{Gain, Grade};
 use game_audio::{PlaySound, Sound};
 use game_ui::goals::{GoalGroup, GoalReached, GoalView, GoalsView, STEPS};
@@ -28,6 +28,7 @@ use crate::levels::{self, Progress};
 use crate::rush::{Best, Rush};
 use crate::save::{self, Made};
 use crate::score;
+use crate::trade::OnBench;
 
 /// The coins of each step.
 const COINS: [u32; STEPS] = [10, 20, 40, 80];
@@ -227,14 +228,18 @@ fn start_item(screens: Res<Screens>, mut goals: ResMut<Goals>, mut was: Local<Op
     *was = Some(now);
 }
 
-/// Each exact part of the work. It also counts in practice, in exercises and in rush mode.
+/// Each exact part of the work. Practice and exercises cost nothing and leave nothing, so they do not
+/// count.
 fn count_beats(
     mut gained: MessageReader<Gained>,
-    stages: Res<Stages>,
-    rush: Res<Rush>,
+    (stages, rush): (Res<Stages>, Res<Rush>),
+    bench: Option<Res<Bench>>,
+    on_bench: Res<OnBench>,
     mut goals: ResMut<Goals>,
 ) {
-    for Gained(gain) in gained.read().filter(|_| !stages.free || rush.is_on()) {
+    let is_level = || bench.is_some_and(|bench| levels::is_level(&bench.0, &stages, &on_bench));
+    let counts = rush.is_on() || !stages.free && is_level();
+    for Gained(gain) in gained.read().filter(|_| counts) {
         match gain {
             // Work that is done again gives no points.
             Gain::Beat(beat) if beat.points > 0 && !beat.auto => {
