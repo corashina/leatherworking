@@ -47,8 +47,9 @@ pub(crate) struct ScorePatch {
 const BORDER: f32 = 46.0;
 const RING: f32 = 64.0;
 const ARROW: Vec2 = Vec2::new(54.0, 40.0);
-/// The score of a step goes away after this many seconds.
-const SCORE_SECONDS: f32 = 6.0;
+/// The score of a step goes away after this many seconds. A line of advice needs more time.
+const SCORE_SECONDS: f32 = 3.0;
+const ADVICE_SECONDS: f32 = 6.0;
 const GOALS_SECONDS: f32 = 5.0;
 /// The space for the arrow between the help paper and its tool.
 const ABOVE_TOOLS: f32 = 40.0;
@@ -446,7 +447,9 @@ pub(crate) fn show_score(
     if !(is_new && here) || screens.is_open(Panel::Help) {
         return;
     }
-    commands.spawn(patch(SCORE_SECONDS)).with_children(|p| {
+    let has_advice = !result.line.is_empty() || result.lost_star.is_some();
+    let seconds = if has_advice { ADVICE_SECONDS } else { SCORE_SECONDS };
+    commands.spawn(patch(seconds)).with_children(|p| {
         p.spawn(theme.light_text(TextStyle::Name, result.name.clone()));
         p.spawn(row(12.0)).with_children(|p| {
             let (text, mut font, _) = theme.text(TextStyle::Title, "0");

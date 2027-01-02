@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use craft::ecs::{Bench, Gained};
 use craft::{Gain, Grade};
-use game_audio::{PlaySound, Sound};
 use game_ui::goals::{GoalGroup, GoalReached, GoalView, GoalsView, STEPS};
 use game_ui::guide::NearGoal;
 use game_ui::view::Stages;
@@ -301,7 +300,6 @@ fn award(
     mut goals: ResMut<Goals>,
     mut prizes: Prizes,
     mut reached: MessageWriter<GoalReached>,
-    mut sounds: MessageWriter<PlaySound>,
 ) {
     if rush.is_on() {
         return;
@@ -322,10 +320,6 @@ fn award(
         };
         reached.write(note);
         is_new = true;
-    }
-    if is_new {
-        let sound = |sound, delay_s| PlaySound { sound, file: 0, speed: 1.0, delay_s, volume: 1.0 };
-        sounds.write_batch([sound(Sound::NewThing, 0.0), sound(Sound::CoinsIn, 0.25)]);
     }
     // On the bench, the values change many times in each second.
     if is_new || goals.is_open && screens.place() != Place::Bench {
