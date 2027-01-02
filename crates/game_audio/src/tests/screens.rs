@@ -121,3 +121,15 @@ fn the_music_is_low_during_a_guitar_sign() {
     wait(&mut desk, 4.0);
     assert_eq!(part(&desk), 1.0);
 }
+
+#[test]
+fn the_note_of_a_goal_has_its_sound_when_it_shows() {
+    use game_ui::goals::GoalShown;
+    let mut desk = Desk::new();
+    let mut note = |has_coins| {
+        desk.app.world_mut().write_message(GoalShown { has_coins });
+        desk.heard()
+    };
+    assert_eq!(note(true), [Sound::NewThing, Sound::CoinsIn]);
+    assert_eq!(note(false), [Sound::NewThing]);
+}
