@@ -911,11 +911,11 @@ fn example_goals() -> GoalsView {
     GoalsView {
         groups: vec![
             group(
-                "Levels",
+                "Items",
                 [
-                    goal("Finish 8 levels", 7, 8, 1),
+                    goal("Make 8 different items", 7, 8, 1),
                     goal("Earn 25 stars", 19, 25, 1),
-                    goal("All 3 stars in 6 levels", 3, 6, 1),
+                    goal("All 3 stars with 6 items", 3, 6, 1),
                     goal("Use 3 different leathers", 2, 3, 0),
                 ],
             ),

@@ -382,6 +382,7 @@ pub fn finish(
         finds: found,
         goals,
         order: delivered.map(|done| done.met.clone()).unwrap_or_default(),
+        is_paid: delivered.is_some(),
     };
 }
 

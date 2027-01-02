@@ -64,10 +64,10 @@ pub fn can_start(app: &App) -> Result<(), String> {
     choice.check(app.world().resource::<Catalog>()).map(drop).map_err(|e| format!("{e:?}"))
 }
 
-/// All items are open, and the player has many coins and no leather.
-pub fn rich(app: &mut App, tier: u8) {
+/// The workshop has this level, and the player has many coins and no leather.
+pub fn rich(app: &mut App, level: u8) {
     edit(app, |shop| {
-        shop["open_tier"] = tier.into();
+        shop["level"] = level.into();
         shop["coins"] = 50_000.into();
         shop["job"] = serde_json::Value::Null;
         shop["sheets"] = serde_json::json!([]);
@@ -97,7 +97,7 @@ fn work_before_the_first_cut_continues_after_a_reload() {
     let mut app = full_game();
     let mut problems = Vec::new();
     for item in ITEMS {
-        rich(&mut app, 6);
+        rich(&mut app, 12);
         if let Err(error) = open_level(&mut app, item) {
             problems.push(error);
             continue;
@@ -131,13 +131,13 @@ fn a_click_on_each_open_level_leads_to_its_work() {
     let mut problems = Vec::new();
     for liked in [None, Some("veg_tan/scrap"), Some("sole_leather")] {
         for item in ITEMS {
-            let tier = crate::levels::tier(item);
-            rich(&mut app, tier);
+            let level = app.world().resource::<ShopCatalog>().0.item_level(item).unwrap();
+            rich(&mut app, level);
             if let Some(leather) = liked {
                 click(&mut app, Do::SelectLeather(leather.into()));
             }
             if let Err(error) = open_level(&mut app, item) {
-                problems.push(format!("group {tier}, selected before {liked:?}: {error}"));
+                problems.push(format!("workshop {level}, selected before {liked:?}: {error}"));
             }
             go(&mut app, Place::Choose);
         }
@@ -179,20 +179,19 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
     match place {
         Place::Choose => {
             let item = r.pick(&ITEMS).unwrap();
-            let open: Vec<_> = ITEMS
-                .iter()
-                .filter(|i| crate::levels::tier(i) <= shop_now(app).open_tier())
-                .collect();
-            controls.push(Do::PickLevel(item.into()));
-            for _ in 0..3 {
-                controls.push(Do::PickLevel((*r.pick(&open).unwrap()).into()));
-            }
             let free = world.resource::<Stages>().free;
+            if free {
+                controls.push(Do::PickLevel(item.into()));
+            }
+            let orders = world.resource::<OrdersView>().orders.iter().filter(|_| !free);
+            for order in orders.filter(|order| order.to_buy.as_ref().is_none_or(|b| b.can_pay)) {
+                controls.push(Do::Send(UiAction::MakeOrder(order.id.clone())));
+            }
             controls.push(Do::Send(UiAction::SetFreeMode(!free)));
             controls.push(Do::Go(Place::Shelf));
             // Free mode does not have these.
             if !free {
-                controls.extend([Place::Shop, Place::Orders].map(Do::Go));
+                controls.extend([Place::Shop, Place::Items].map(Do::Go));
             }
             controls.push(Do::Send(UiAction::StartExercise("practice_holes".into())));
         }
@@ -251,30 +250,28 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
             controls.extend(r.pick(items).map(|i| Do::Send(UiAction::ShowItem(i.id))));
             controls.push(Do::Go(Place::Choose));
         }
-        Place::Orders => {
-            for order in &world.resource::<OrdersView>().orders {
-                controls.push(Do::Send(UiAction::MakeOrder(order.id.clone())));
-                controls.push(Do::Send(if order.chosen {
-                    UiAction::PutBackOrder
-                } else {
-                    UiAction::RefuseOrder(order.id.clone())
-                }));
-                controls.extend(order.offer.as_ref().map(|offer| Do::Send(offer.action())));
+        Place::Items => {
+            let groups = &world.resource::<game_ui::guide::Levels>().groups;
+            let made: Vec<_> = groups.iter().flat_map(|group| &group.levels).collect();
+            for _ in 0..3 {
+                controls.extend(r.pick(&made).map(|level| Do::PickLevel(level.id.clone())));
             }
             controls.push(Do::Go(Place::Choose));
         }
         Place::Result => {
             let result = world.resource::<ResultView>();
-            controls.push(Do::Send(UiAction::MakeAgain));
-            if result.sale.is_none() {
+            if result.order.is_none() {
+                controls.push(Do::Send(UiAction::MakeAgain));
+            }
+            if result.sale.is_none() && result.order.is_none() {
                 controls.push(Do::Send(UiAction::PutOnShelf));
             }
             if result.price.is_some() {
                 controls.push(Do::Send(UiAction::Sell));
             }
-            controls.extend(result.order.as_ref().map(|offer| Do::Send(offer.action())));
             let next = world.resource::<game_ui::guide::LevelResult>().next.clone();
             controls.extend(next.map(Do::NextLevel));
+            controls.push(Do::Go(Place::Choose));
         }
         Place::Bench => match r.below(13) {
             12 => controls.push(Do::Send(UiAction::StartOver)),
@@ -304,7 +301,11 @@ fn random_click(app: &mut App, r: &mut Random) -> String {
 fn assert_can_continue(app: &mut App) {
     go(app, Place::Choose);
     let Some(job) = shop_now(app).job(Mode::Shop).cloned() else { return };
-    click(app, Do::PickLevel(job.item.clone()));
+    if let Some(order) = job.order {
+        click(app, Do::Send(UiAction::MakeOrder(order.to_string())));
+    } else {
+        click(app, Do::PickLevel(job.item.clone()));
+    }
     if place(app) == Place::Leather {
         assert_eq!(can_start(app), Ok(()), "{job:?}");
         click(app, Do::Start);
@@ -333,6 +334,17 @@ fn assert_free_mode_works(app: &mut App) {
     assert!(*shop_now(app) == before, "free mode does not change the coins and the tools");
 }
 
+/// One customer can always be served, and pays.
+fn assert_can_serve(app: &mut App) {
+    go(app, Place::Choose);
+    let before = coins(app);
+    let orders = &app.world().resource::<OrdersView>().orders;
+    let ready = orders.iter().find(|order| order.to_buy.is_none());
+    let id = ready.unwrap_or_else(|| panic!("no order can start: {orders:?}")).id.clone();
+    super::orders::finish_order(app, &id, CAREFUL);
+    assert!(coins(app) > before);
+}
+
 /// The player earns coins with the free leather.
 fn assert_can_earn(app: &mut App) {
     go(app, Place::Choose);
@@ -353,10 +365,10 @@ fn assert_can_earn(app: &mut App) {
     assert!(coins(app) > before);
 }
 
-fn random_player(seed: u64, tier: u8, start_coins: u32) {
+fn random_player(seed: u64, level: u8, start_coins: u32) {
     let mut app = full_game();
     edit(&mut app, |shop| {
-        (shop["open_tier"], shop["coins"]) = (tier.into(), start_coins.into());
+        (shop["level"], shop["coins"]) = (level.into(), start_coins.into());
     });
     let mut r = Random(seed);
     for round in 0..3 {
@@ -367,6 +379,7 @@ fn random_player(seed: u64, tier: u8, start_coins: u32) {
         let check = std::panic::AssertUnwindSafe(|| {
             assert_free_mode_works(&mut app);
             assert_can_continue(&mut app);
+            assert_can_serve(&mut app);
             assert_can_earn(&mut app);
         });
         if std::panic::catch_unwind(check).is_err() {
@@ -388,7 +401,7 @@ fn a_new_player_who_clicks_everywhere_can_always_go_on() {
 
 #[test]
 fn a_rich_player_who_clicks_everywhere_can_always_go_on() {
-    seeds(100).for_each(|seed| random_player(seed, 3, 1500));
+    seeds(100).for_each(|seed| random_player(seed, 5, 1500));
 }
 
 #[test]
@@ -405,7 +418,7 @@ fn the_player_can_start_a_bad_item_again() {
     assert!(app.world().resource::<ResultView>().quality >= 60);
 
     // The bought sheet has no space for a second item, so the leather screen says what to buy.
-    rich(&mut app, 3);
+    rich(&mut app, 6);
     open_level(&mut app, "folding_wallet").unwrap();
     play(&mut app, "mark", CAREFUL);
     act(&mut app, UiAction::StartOver);
@@ -443,75 +456,11 @@ fn an_item_that_cannot_start_does_not_stop_the_other_one() {
 }
 
 #[test]
-fn a_weak_player_opens_the_next_group_with_five_items() {
+fn the_list_of_own_items_selects_the_unfinished_one() {
     let mut app = full_game();
-    for count in 1..=5 {
-        let locked = levels_locked(&app);
-        assert!(locked.is_some_and(|line| line.contains("or 5 with any quality")), "{count}");
-        click(&mut app, Do::PickLevel("key_fob".into()));
-        if place(&app) == Place::Leather {
-            click(&mut app, Do::Start);
-        }
-        play(&mut app, "end", Player { error_mm: 4.0, tension: 2.0 });
-        assert!(app.world().resource::<ResultView>().quality < 60);
-        click(&mut app, Do::Send(UiAction::Sell));
-        go(&mut app, Place::Choose);
-    }
-    assert_eq!(levels_locked(&app), None);
-}
-
-/// The goal that opens the second group.
-fn levels_locked(app: &App) -> Option<String> {
-    app.world().resource::<game_ui::guide::Levels>().groups[1].locked.clone()
-}
-
-#[test]
-fn the_buy_button_buys_the_grade_that_the_customer_wants() {
-    let mut app = full_game();
-    rich(&mut app, 3);
-    let wants = |order: &shop::Order| order.item == "folding_wallet" && order.grade().is_some();
-    let id = (0..500).find_map(|n| {
-        let orders = shop_now(&app).orders();
-        if let Some(order) = orders.iter().find(|order| wants(order)) {
-            return Some(order.id);
-        }
-        let old = orders[n % orders.len()].id.to_string();
-        act(&mut app, UiAction::RefuseOrder(old));
-        None
-    });
-    act(&mut app, UiAction::MakeOrder(id.expect("this order comes").to_string()));
-    let to_buy = app.world().resource::<Catalog>().to_buy.clone().unwrap();
-    click(&mut app, Do::Send(UiAction::BuyAll(to_buy.offers)));
-    assert_eq!(can_start(&app), Ok(()));
-    let wanted = shop_now(&app).chosen_order().unwrap().grade().unwrap();
-    assert_eq!(shop_now(&app).sheets()[0].grade, wanted);
-}
-
-#[test]
-fn the_first_screen_selects_the_next_level_of_the_loaded_save() {
-    let mut app = full_game();
-    let selected = |app: &App| app.world().resource::<Choice>().item.clone();
-    assert_eq!(selected(&app).as_deref(), Some("key_fob"));
-    // The browser loads the save after the first screen is open.
-    let mut file: serde_json::Value = serde_json::from_str(&save(&app).export()).unwrap();
-    file["shop"]["open_tier"] = 3.into();
-    let load = |app: &mut App, text: &str| {
-        let catalog = &app.world().resource::<ShopCatalog>().0;
-        let new = SaveGame::import(catalog, text).unwrap();
-        app.world_mut().resource_mut::<Save>().0 = new;
-        app.world_mut().write_message(SaveOutput::Loaded);
-        settle(app);
-    };
-    load(&mut app, &file.to_string());
-    let next = app.world().resource::<game_ui::guide::Levels>().next.clone();
-    assert!(next.as_deref().is_some_and(|item| crate::levels::tier(item) == 3));
-    assert_eq!(selected(&app), next);
-
-    // Unfinished work comes first.
     act(&mut app, UiAction::Start { item: "coaster".into(), leather: "veg_tan/scrap".into() });
     go(&mut app, Place::Choose);
-    let text = save(&app).export();
-    app.insert_resource(Choice { item: Some("key_fob".into()), leather: None });
-    load(&mut app, &text);
-    assert_eq!(selected(&app).as_deref(), Some("coaster"));
+    reload_page(&mut app);
+    go(&mut app, Place::Items);
+    assert_eq!(app.world().resource::<Choice>().item.as_deref(), Some("coaster"));
 }

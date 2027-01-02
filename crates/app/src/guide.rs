@@ -21,7 +21,6 @@ use crate::levels::{Progress, tier};
 use crate::quick;
 use crate::rush::Rush;
 use crate::show_me::ShowMe;
-use crate::trade::OnBench;
 use crate::views::task;
 
 const KEYS: [KeyCode; craft::TRAY] = [

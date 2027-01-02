@@ -32,6 +32,8 @@ pub enum RevealCue {
     Star { number: usize, last: bool },
     /// The quality is better than before.
     NewBest,
+    /// The coins of the customer come.
+    Paid,
     /// A new leather for the collection.
     New,
     /// The workshop has a new level.
@@ -67,6 +69,7 @@ pub struct Plan {
     pub end: f32,
     /// For each of `wishes`: the item meets it.
     met: Vec<bool>,
+    is_paid: bool,
 }
 
 /// The parcel shakes for this time, then it opens.
@@ -91,6 +94,7 @@ impl Plan {
         plan.best = result.is_new_best().then(|| next(0.3));
         plan.price = next(0.25);
         plan.pay = plan.price + 0.1;
+        plan.is_paid = result.is_paid;
         plan.news = (0..result.news_lines()).map(|_| next(0.3)).collect();
         plan.goals = next(0.35);
         plan.opened = result.new_level.as_ref().map(|_| next(0.6));
@@ -113,6 +117,7 @@ impl Plan {
             .chain(stars)
             .chain(wishes)
             .chain(self.best.map(|at| (at, RevealCue::NewBest)))
+            .chain(self.is_paid.then_some((self.pay, RevealCue::Paid)))
             .chain(self.news.iter().map(|at| (*at, RevealCue::New)))
             .chain(self.opened.map(|at| (at, RevealCue::Opened)))
             .chain(self.finds.iter().map(|at| (*at, RevealCue::Parcel)))

@@ -73,13 +73,13 @@ fn a_finished_item_gives_badges_with_coins_and_they_stay() {
     assert_eq!((badges(&app), coins(&app)), (1, before + 10));
     let near = goals(&app).near.first().expect("the item was a step to a goal");
     assert!(near.done > near.before && near.done < near.all, "{near:?}");
-    assert_eq!(goal(&app, "levels").value, 1);
+    assert_eq!(goal(&app, "different items").value, 1);
 
     let (count, purse) = (badges(&app), coins(&app));
     go(&mut app, Place::Choose);
     reload_page(&mut app);
     assert_eq!((badges(&app), coins(&app)), (count, purse), "no badge comes two times");
-    assert_eq!(goal(&app, "levels").value, 1);
+    assert_eq!(goal(&app, "different items").value, 1);
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn an_old_save_gets_its_badges() {
     assert_eq!(notice(&app), "");
     assert_eq!(goal(&app, "in one round").badges, 2);
     assert_eq!(goal(&app, "pieces").value, 21);
-    assert_eq!(goal(&app, "levels").value, 1);
+    assert_eq!(goal(&app, "different items").value, 1);
     assert!(goal(&app, "stars").value >= 2);
 }
 
@@ -105,7 +105,7 @@ fn free_mode_counts_only_rush_and_gives_no_badges() {
     super::free::open(&mut app, "key_fob", "goatskin");
     play(&mut app, "end", CAREFUL);
     go(&mut app, Place::Choose);
-    assert_eq!((goal(&app, "levels").value, goal(&app, "stars").value), (0, 0));
+    assert_eq!((goal(&app, "different items").value, goal(&app, "stars").value), (0, 0));
     assert_eq!(goal(&app, "combo").value, 0);
     // A round is the same in both modes, but the coins are only for the normal game.
     let mut app = timed(app);
@@ -113,7 +113,7 @@ fn free_mode_counts_only_rush_and_gives_no_badges() {
     assert_eq!((goal(&app, "pieces").value, badges(&app)), (2, 0));
     go(&mut app, Place::Choose);
     act(&mut app, UiAction::SetFreeMode(false));
-    assert_eq!((goal(&app, "levels").value, goal(&app, "leathers").value), (0, 0));
+    assert_eq!((goal(&app, "different items").value, goal(&app, "leathers").value), (0, 0));
     assert_eq!(goal(&app, "challenge").badges, 1, "the badges waited for the normal game");
 }
 

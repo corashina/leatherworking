@@ -176,6 +176,8 @@ sounds! {
     ParcelOpen: "parcel_open_1.ogg" "parcel_open_2.ogg";
     /// A small new thing.
     NewThing: "new_thing_1.ogg" "new_thing_2.ogg";
+    /// A new customer: the bell above the door.
+    DoorBell: "door_bell_1.ogg" "door_bell_2.ogg";
     UiPress: "ui_press_1.ogg" "ui_press_2.ogg" "ui_press_3.ogg" "ui_press_4.ogg" "ui_press_5.ogg";
     /// A different full screen.
     UiPage: "ui_page_1.ogg" "ui_page_2.ogg" "ui_page_3.ogg" "ui_page_4.ogg";

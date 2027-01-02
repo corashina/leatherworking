@@ -21,6 +21,11 @@ fn levels(app: &App) -> &Levels {
     app.world().resource::<Levels>()
 }
 
+fn stars(app: &App) -> usize {
+    let levels = levels(app).groups.iter().flat_map(|group| &group.levels);
+    levels.map(|level| level.earned()).sum()
+}
+
 fn shelf(app: &App) -> Vec<&str> {
     app.world().resource::<Shelf>().items.iter().map(|item| item.name.as_str()).collect()
 }
@@ -42,7 +47,7 @@ pub fn open(app: &mut App, item: &str, leather: &str) {
 fn a_new_player_can_start_each_item_in_each_leather_that_suits_it() {
     let mut app = full_game();
     set_free(&mut app, true);
-    assert!(levels(&app).groups.iter().all(|group| group.locked.is_none()));
+    assert_eq!(levels(&app).groups.iter().map(|group| group.levels.len()).sum::<usize>(), 40);
     let catalog = app.world().resource::<Catalog>();
     assert_eq!((catalog.items.len(), catalog.leathers.len()), (40, 24));
     assert!(catalog.items.iter().all(|item| item.locked.is_none()));
@@ -74,44 +79,44 @@ fn a_hard_item_can_be_finished_and_the_normal_game_does_not_change() {
     play(&mut app, "end", CAREFUL);
     go(&mut app, Place::Choose);
     let before: Shop = save(&app).shop().clone();
-    let stars = levels(&app).earned();
-    assert!(stars > 0);
+    let normal_stars = stars(&app);
+    assert!(normal_stars > 0);
 
     set_free(&mut app, true);
     assert_eq!(shelf(&app), [""; 0]);
-    assert_eq!((levels(&app).earned(), levels(&app).next_thing()), (0, None));
+    assert_eq!(stars(&app), 0);
     assert_eq!(app.world().resource::<RoomThings>().0.len(), 10, "the room has all things");
     open(&mut app, "satchel", "bridle");
     play(&mut app, "end", CAREFUL);
     assert_eq!(place(&app), Place::Result, "at {}: {}", step(&app), notice(&app));
     let result = app.world().resource::<LevelResult>();
-    assert!(result.stars[0].earned && result.opened.is_empty() && result.new_things.is_empty());
+    assert!(result.stars[0].earned && result.new_level.is_none());
     assert_eq!(result.next.as_deref(), Some("backpack"), "the player goes on from this level");
     let result = app.world().resource::<ResultView>();
     assert!(result.price.is_none() && result.order.is_none() && !result.practice);
     act(&mut app, UiAction::PutOnShelf);
     go(&mut app, Place::Choose);
     assert_eq!(shelf(&app), ["Satchel"]);
-    let free_stars = levels(&app).earned();
+    let free_stars = stars(&app);
     assert!(free_stars > 0);
 
     // The same after a reload.
     reload_page(&mut app);
     assert!(app.world().resource::<Stages>().free);
-    assert_eq!((shelf(&app), levels(&app).earned()), (vec!["Satchel"], free_stars));
+    assert_eq!((shelf(&app), stars(&app)), (vec!["Satchel"], free_stars));
 
     set_free(&mut app, false);
     assert_eq!(*save(&app).shop(), before);
-    assert_eq!((shelf(&app), levels(&app).earned()), (vec!["Key fob"], stars));
+    assert_eq!((shelf(&app), stars(&app)), (vec!["Key fob"], normal_stars));
     assert_eq!(coins(&app), before.coins());
-    assert!(levels(&app).groups[1].locked.is_some());
+    assert_eq!(levels(&app).groups.len(), 1, "only the key fob is made");
     reload_page(&mut app);
     assert!(!app.world().resource::<Stages>().free);
-    assert_eq!((shelf(&app), levels(&app).earned()), (vec!["Key fob"], stars));
+    assert_eq!((shelf(&app), stars(&app)), (vec!["Key fob"], normal_stars));
     assert_eq!(*save(&app).shop(), before, "the free items do not go to the shop");
 
     set_free(&mut app, true);
-    assert_eq!((shelf(&app), levels(&app).earned()), (vec!["Satchel"], free_stars));
+    assert_eq!((shelf(&app), stars(&app)), (vec!["Satchel"], free_stars));
 }
 
 #[test]

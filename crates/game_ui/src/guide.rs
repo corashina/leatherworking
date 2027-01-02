@@ -346,6 +346,8 @@ pub struct LevelResult {
     pub goals: Vec<NearGoal>,
     /// For each wish of the customer: the item meets it. Empty without an order.
     pub order: Vec<bool>,
+    /// A customer pays for the item.
+    pub is_paid: bool,
 }
 
 impl LevelResult {

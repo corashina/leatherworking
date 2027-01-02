@@ -31,7 +31,7 @@ fn pick(app: &mut App, sheet: &str) -> SheetCheck {
 #[test]
 fn the_player_finds_the_correct_sheet_buys_it_and_starts() {
     let mut app = full_game();
-    rich(&mut app, 3);
+    rich(&mut app, 6);
     open_plan(&mut app, "folding_wallet", "veg_tan");
     let page = plan(&app).clone();
     assert!(!page.pieces.is_empty() && page.pieces[0].size.ends_with(" cm"), "{page:?}");
@@ -74,7 +74,7 @@ fn buy_and_start(items: &[&str]) {
     let mut app = full_game();
     let mut problems = Vec::new();
     for item in items {
-        rich(&mut app, 6);
+        rich(&mut app, 12);
         let facts = app.world().resource::<ShopCatalog>().0.facts();
         let leather = facts.items[*item].leathers.keys().next().unwrap().clone();
         open_plan(&mut app, item, &leather);
@@ -109,7 +109,7 @@ fn large_items_can_start_after_the_plan() {
 #[test]
 fn a_piece_that_is_too_large_has_its_size_in_the_answer() {
     let mut app = full_game();
-    rich(&mut app, 6);
+    rich(&mut app, 12);
     open_plan(&mut app, "belt", "veg_tan");
     let check = pick(&mut app, "large_panel");
     assert!(!check.fits && check.to_buy.is_none(), "{check:?}");
@@ -121,11 +121,11 @@ fn a_piece_that_is_too_large_has_its_size_in_the_answer() {
 #[test]
 fn a_player_without_coins_reads_what_to_do() {
     let mut app = full_game();
-    rich(&mut app, 2);
+    rich(&mut app, 3);
     super::progress::edit(&mut app, |shop| shop["coins"] = 0.into());
     open_plan(&mut app, "card_holder", "veg_tan");
     let list = pick(&mut app, "panel").to_buy.unwrap();
-    assert!(!list.can_pay && list.text.contains("Its leather is free."), "{}", list.text);
+    assert!(!list.can_pay && list.text.contains("pay you coins."), "{}", list.text);
     open_plan(&mut app, "key_fob", "veg_tan/scrap");
     assert!(plan(&app).ready, "the free scrap is sufficient");
 }
@@ -133,7 +133,7 @@ fn a_player_without_coins_reads_what_to_do() {
 #[test]
 fn a_player_without_coins_finishes_the_open_item_first() {
     let mut app = full_game();
-    rich(&mut app, 2);
+    rich(&mut app, 3);
     let start = UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() };
     act(&mut app, start);
     play_to(&mut app, "cut");
@@ -146,7 +146,7 @@ fn a_player_without_coins_finishes_the_open_item_first() {
 #[test]
 fn a_leather_that_the_player_must_buy_has_no_grade() {
     let mut app = full_game();
-    rich(&mut app, 2);
+    rich(&mut app, 3);
     let grade = |app: &mut App, item: &str| {
         open_plan(app, item, "veg_tan/scrap");
         let catalog = app.world().resource::<Catalog>();
@@ -159,7 +159,7 @@ fn a_leather_that_the_player_must_buy_has_no_grade() {
 #[test]
 fn the_sizes_change_with_the_units() {
     let mut app = full_game();
-    rich(&mut app, 3);
+    rich(&mut app, 6);
     open_plan(&mut app, "folding_wallet", "veg_tan");
     app.world_mut().resource_mut::<Settings>().units = Units::Inches;
     settle(&mut app);
@@ -198,7 +198,7 @@ fn the_bench_and_the_result_show_real_sizes() {
 #[test]
 fn the_leather_screen_shows_the_amount_and_when_to_plan() {
     let mut app = full_game();
-    rich(&mut app, 3);
+    rich(&mut app, 6);
     open_plan(&mut app, "folding_wallet", "veg_tan");
     click(&mut app, Do::Go(Place::Leather));
     let catalog = app.world().resource::<Catalog>();

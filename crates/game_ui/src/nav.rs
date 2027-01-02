@@ -481,13 +481,13 @@ pub(crate) fn choose_next_level(
     liked: Res<Liked>,
     mut choice: ResMut<Choice>,
 ) {
+    // Unfinished work comes first.
+    let on_bench = catalog.on_bench.as_ref().map(|(item, _)| item);
     if choice.item.is_none()
-        && let Some(next) = &levels.next
+        && let Some(next) = on_bench.or(levels.next.as_ref())
         && catalog.item(next).is_some()
     {
-        // Unfinished work comes first.
-        let on_bench = catalog.on_bench.as_ref().map(|(item, _)| item);
-        select_level(&mut choice, &catalog, &liked, on_bench.unwrap_or(next).clone());
+        select_level(&mut choice, &catalog, &liked, next.clone());
     }
 }
 

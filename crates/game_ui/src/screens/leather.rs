@@ -499,7 +499,7 @@ fn start(
         _ if continues && !on_bench => Some("You started this item in this leather.".into()),
         _ if continues => Some("This item is on the bench. It is not finished.".into()),
         Ok(_) => None,
-        Err(CannotStart::NoItem) => Some("Select a level first.".into()),
+        Err(CannotStart::NoItem) => Some("Select an item first.".into()),
         Err(CannotStart::NoLeather) => Some("Select a leather.".into()),
         Err(CannotStart::Reason(reason)) => Some(reason.clone()),
     };

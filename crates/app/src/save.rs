@@ -280,15 +280,20 @@ fn set_mode(
     mut normal_shop: Local<bool>,
 ) {
     let free = is_free(&save.0);
-    if !outputs.read().any(|output| matches!(output, SaveOutput::Loaded)) || stages.free == free {
+    if !outputs.read().any(|output| matches!(output, SaveOutput::Loaded)) {
         return;
     }
-    if free {
-        *normal_shop = stages.shop;
+    let mut new = *stages;
+    if free != stages.free {
+        if free {
+            *normal_shop = stages.shop;
+        }
+        new.free = free;
+        new.shop = !free && *normal_shop;
     }
-    stages.free = free;
-    stages.shop = !free && *normal_shop;
-    stages.orders = stages.shop;
+    // Customers need the shop.
+    new.orders = new.shop;
+    stages.set_if_neq(new);
 }
 
 /// Reads all parts after the start, an import, a new game or a change of the mode.

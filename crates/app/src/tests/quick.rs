@@ -125,12 +125,10 @@ fn a_setting_stops_the_steps_that_go_on() {
     assert_eq!(step(&app), "stamp");
 }
 
-/// The next level needs leather from the shop. The player does not have to plan it.
+/// An own item needs leather from the shop. The player does not have to plan it.
 #[test]
 fn one_click_buys_the_leather_and_starts() {
-    let mut app = quick_game();
-    play_to(&mut app, "end");
-    act(&mut app, UiAction::Sell);
+    let mut app = after_a_key_fob();
     let coins = |app: &App| app.world().resource::<Save>().0.shop().coins();
     let before = coins(&app);
     click(&mut app, Do::NextLevel("bookmark".into()));
@@ -144,12 +142,12 @@ fn one_click_buys_the_leather_and_starts() {
     assert_eq!((coins(&app), notice(&app)), (before - buy.price, ""));
 }
 
-/// A key fob is on the shelf, so the player knows its steps.
+/// A customer has a key fob, so the player knows its steps.
 fn after_a_key_fob() -> App {
     let mut app = quick_game();
     play_to(&mut app, "end");
-    act(&mut app, UiAction::Sell);
-    go(&mut app, Place::Choose);
+    // The gift of the first customer would change the leather of the next item.
+    super::progress::edit(&mut app, |shop| shop["sheets"] = serde_json::json!([]));
     app
 }
 
@@ -282,23 +280,24 @@ fn the_second_coat_comes_by_itself() {
     assert!(combo(&app) > before + 12, "both coats count: {before}, {}", combo(&app));
 }
 
-/// The way goes on with the coins of the player, also when a new group is open.
+/// The way goes on with the coins of the player, also when the workshop has a new level.
 #[test]
-fn the_next_level_is_one_that_the_player_can_pay_for() {
-    use game_ui::guide::LevelResult;
+fn a_customer_can_be_served_after_each_order() {
+    use super::orders::orders;
     let mut app = quick_game();
-    for _ in 0..6 {
+    for count in 0..6 {
         play_to(&mut app, "end");
-        let next = app.world().resource::<LevelResult>().next.clone().unwrap();
-        act(&mut app, UiAction::Sell);
-        click(&mut app, Do::NextLevel(next.clone()));
-        if place(&app) == Place::Leather {
-            let buy = app.world().resource::<Catalog>().to_buy.clone().unwrap();
-            assert!(buy.can_pay, "{next}: {}", buy.text);
-            let leather = app.world().resource::<Choice>().leather.clone().unwrap();
-            let start = UiAction::BuyAndStart { item: next.clone(), leather, offers: buy.offers };
-            click(&mut app, Do::Send(start));
-        }
-        assert_eq!((place(&app), work(&app).item()), (Place::Bench, &*next));
+        assert!(app.world().resource::<ResultView>().order.is_some(), "{count}");
+        go(&mut app, Place::Choose);
+        let can_pay = |order: &&game_ui::view::OrderView| {
+            order.to_buy.as_ref().is_none_or(|list| list.can_pay)
+        };
+        // The player likes the most difficult one.
+        let order = orders(&app).orders.iter().filter(can_pay).max_by_key(|order| order.effort);
+        let order = order.expect("one order can start").clone();
+        click(&mut app, Do::Send(UiAction::MakeOrder(order.id.clone())));
+        assert_eq!((place(&app), work(&app).item()), (Place::Bench, &*order.item));
+        assert_eq!(notice(&app), "");
     }
+    assert!(orders(&app).level >= 2);
 }

@@ -80,21 +80,6 @@ fn buy(app: &mut App, id: String) {
     assert!(matches!(last, Some(ShopOutput(Ok(_)))), "{id}: {last:?}");
 }
 
-/// Buys the basic level of each tool that the player does not have, up to this tier.
-fn buy_missing_tools(app: &mut App, item: &str, leather: &str) {
-    let shop = save(app).shop().clone();
-    let catalog = app.world().resource::<ShopCatalog>().0.clone();
-    if let Err(ShopError::MissingTools(tools)) = shop.check_start(&catalog, item, leather) {
-        for tool in tools {
-            while coins(app) < catalog.tool_cost(&tool, ToolLevel::Basic).unwrap() {
-                make(app, "key_fob", "veg_tan/scrap", CAREFUL);
-                sell(app);
-            }
-            buy(app, tool_offer(&tool, ToolLevel::Basic));
-        }
-    }
-}
-
 /// The Sell button of the result screen.
 pub fn sell(app: &mut App) {
     let price = app.world().resource::<ResultView>().price.expect("the item has a price");
@@ -105,64 +90,39 @@ pub fn sell(app: &mut App) {
     assert!(!app.world().contains_resource::<Bench>());
 }
 
+/// The player picks the order with the highest price that the coins allow.
 #[test]
-fn a_player_goes_from_a_key_fob_to_a_wallet_with_earned_coins_only() {
+fn a_player_gets_to_the_fourth_level_with_earned_coins_only() {
+    use super::orders::{finish_order, orders};
     let mut app = shop_game();
     assert_eq!(coins(&app), 50);
     let mut count = 0;
-    for (item, tier) in [("key_fob", 1), ("card_holder", 2), ("folding_wallet", 3)] {
-        assert_eq!(save(&app).shop().open_tier(), tier, "{item}");
-        buy_missing_tools(&mut app, item, "veg_tan");
-        for _ in 0..2 {
-            let leather = if tier == 1 { "veg_tan/scrap" } else { "veg_tan/standard" };
-            if !reason(&mut app, item, leather).is_empty() {
-                let catalog = &app.world().resource::<ShopCatalog>().0;
-                let needed = |size: &str| catalog.sheets_needed(item, "veg_tan", size) == Some(1);
-                let size = ["panel", "medium_panel", "large_panel"].into_iter().find(|s| needed(s));
-                let size = size.unwrap();
-                let cost = catalog.sheet_cost("veg_tan", size, Grade::Standard).unwrap();
-                while coins(&app) < cost {
-                    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-                    sell(&mut app);
-                    count += 1;
-                }
-                buy(&mut app, sheet_offer("veg_tan", size, Grade::Standard));
-            }
-            assert!(make(&mut app, item, leather, CAREFUL) >= 60);
-            sell(&mut app);
-            count += 1;
-        }
+    while save(&app).shop().level() < 4 {
+        let can_pay = |order: &&game_ui::view::OrderView| {
+            order.to_buy.as_ref().is_none_or(|list| list.can_pay)
+        };
+        let order = orders(&app).orders.iter().filter(can_pay).max_by_key(|order| order.price);
+        let id = order.expect("one order can start").id.clone();
+        finish_order(&mut app, &id, CAREFUL);
+        go(&mut app, Place::Choose);
+        count += 1;
     }
-    assert!(count <= 15, "{count} items");
+    assert!((4..=12).contains(&count), "{count} items");
     let next = app.world().resource::<ShopView>().next.clone();
-    assert!(next.is_some_and(|next| next.text.contains("clutch")), "tier 4 is open");
-    assert!(app.world().resource::<Shelf>().items.is_empty(), "all items are sold");
+    assert!(next.is_some_and(|next| next.text.contains("workshop 5")));
+    assert!(app.world().resource::<Shelf>().items.is_empty(), "the customers have all items");
 }
 
 #[test]
-fn the_first_screen_says_why_an_item_or_a_leather_is_locked() {
+fn the_leather_screen_says_why_an_item_or_a_leather_is_locked() {
     let mut app = shop_game();
     assert_eq!(reason(&mut app, "key_fob", "veg_tan/scrap"), "");
-    let tier = reason(&mut app, "card_holder", "veg_tan/scrap");
-    assert!(
-        tier.contains("key fob") && tier.contains("twice") && tier.contains("0 of 2"),
-        "{tier}"
-    );
-    assert!(reason(&mut app, "folding_wallet", "veg_tan/scrap").contains("Group 3"));
+    let closed = "It opens at workshop level 3.";
+    assert_eq!(reason(&mut app, "card_holder", "veg_tan/scrap"), closed);
     assert!(reason(&mut app, "key_fob", "pull_up").contains("no sheet"));
-    for _ in 0..2 {
-        make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    }
-    let line = "New: you can make a card holder, coin pouch, glasses case, passport cover, \
-                valet tray, drawstring pouch or phone sleeve. First buy its tools in the shop. \
-                Customers now order items from you.";
-    assert_eq!(notice(&app), line);
-    app.world_mut().resource_mut::<Screens>().go(Place::Choose);
-    app.update();
-    assert_eq!(notice(&app), "", "the line is only for the result");
+    super::progress::edit(&mut app, |shop| shop["level"] = 3.into());
     let tools = reason(&mut app, "card_holder", "veg_tan/scrap");
     assert!(tools.contains("stitching chisel"), "{tools}");
-    app.world_mut().resource_mut::<Screens>().go(Place::Bench);
     act(&mut app, UiAction::Start { item: "card_holder".into(), leather: "veg_tan/scrap".into() });
     assert_eq!((place(&app), notice(&app)), (Place::Leather, tools.as_str()));
 }

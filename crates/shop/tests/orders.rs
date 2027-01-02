@@ -238,15 +238,15 @@ fn a_customer_comes_during_the_work_and_one_leaves_after_three_orders() {
 fn hard_orders_fill_the_level_faster_and_a_new_level_brings_new_items() {
     let c = catalog();
     let mut shop = shop_at_level(&c, 2, 1);
-    assert_eq!(shop.level_stars(&c), Some((0, 6)));
+    assert_eq!(shop.level_stars(&c), Some((0, 8)));
     let order = shop.orders().iter().find(|order| order.effort == Effort::Hard).unwrap().clone();
     buy_tools(&mut shop, &c, &order);
     let event = play_order(&mut shop, &c, &order, 90, all_wishes(&order));
-    // Three stars count three times. The level needs six.
+    // Three stars count three times. The level needs eight.
     let ShopEvent::Delivered { stars: 3, new_level: Some(3), .. } = event else {
         panic!("{event:?}")
     };
-    assert_eq!((shop.level(), shop.level_stars(&c)), (3, Some((3, 8))));
+    assert_eq!((shop.level(), shop.level_stars(&c)), (3, Some((1, 12))));
     let last = shop_at_level(&c, c.last_level(), 1);
     assert_eq!(last.level_stars(&c), None);
     for level in 1..=c.last_level() {

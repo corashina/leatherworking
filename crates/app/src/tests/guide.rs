@@ -6,7 +6,7 @@ use game_ui::guide::{GuideView, LevelResult, Levels, NextPlace, StepResult, Step
 use leather_core::ecs::{Example, RoomThings};
 use leather_data::StepKind;
 
-use super::trade::{CAREFUL, make, sell, shop_game};
+use super::trade::{CAREFUL, shop_game};
 use super::*;
 
 fn game_with_levels() -> App {
@@ -112,7 +112,6 @@ fn each_step_gives_a_score() {
     play_to(&mut app, "cut");
     let result = app.world().resource::<StepResult>();
     assert_eq!((result.count, &*result.name, result.score), (2, "Mark", 100));
-    assert_eq!(result.lost_star, None);
     let steps = &view(&app).steps;
     assert_eq!(steps.len(), 10);
     assert_eq!((steps[1].state, steps[1].score), (StepState::Done, Some(100)));
@@ -129,49 +128,63 @@ fn each_step_gives_a_score() {
 }
 
 #[test]
-fn a_finished_level_gives_stars_and_opens_the_next_group() {
+fn a_finished_item_gives_stars_and_they_stay() {
     let mut app = game_with_levels();
-    app.world_mut().resource_mut::<Stages>().things = true;
     let groups = &levels(&app).groups;
     assert_eq!(groups.len(), 6);
     assert_eq!(groups.iter().map(|g| g.levels.len()).sum::<usize>(), crate::views::ITEMS.len());
-    assert!(groups[0].locked.is_none() && groups[1..].iter().all(|g| g.locked.is_some()));
-    let catalog = app.world().resource::<Catalog>();
-    assert_eq!(catalog.item("card_holder").unwrap().locked, groups[1].locked);
+    assert!(app.world().resource::<Catalog>().items.iter().all(|item| item.locked.is_none()));
     assert_eq!(levels(&app).next.as_deref(), Some("key_fob"));
 
     finish_item(&mut app, "key_fob", Player::PERFECT);
     let result = app.world().resource::<LevelResult>().clone();
     assert_eq!((result.id.as_deref(), result.new_stars), (Some("key_fob"), 3), "{result:?}");
-    assert_eq!((result.best_before, result.opened.len()), (None, 0));
-    assert_eq!(result.new_things, ["a small plant"]);
-    assert_eq!(app.world().resource::<RoomThings>().0, ["small_plant"]);
-    assert_eq!(levels(&app).next_thing().unwrap().name, "a mug");
+    assert_eq!((result.best_before, &result.new_level), (None, &None));
     assert_eq!(result.next.as_deref(), Some("bookmark"));
 
-    finish_item(&mut app, "bookmark", Player::PERFECT);
-    let result = app.world().resource::<LevelResult>().clone();
-    assert!(result.opened.contains(&"Card holder".into()), "{result:?}");
-    assert_eq!(result.next.as_deref(), Some("card_holder"));
-
-    // The stars stay after a restart, and a worse item does not remove them.
+    // A worse item does not remove the stars.
     let mut app = restart(app);
-    let mut stages = app.world_mut().resource_mut::<Stages>();
-    (stages.levels, stages.things) = (true, true);
+    app.world_mut().resource_mut::<Stages>().levels = true;
     settle(&mut app);
-    assert_eq!(app.world().resource::<RoomThings>().0, ["small_plant"]);
-    go(&mut app, Place::Choose);
-    assert!(levels(&app).groups[1].locked.is_none());
-    assert_eq!(app.world().resource::<Catalog>().item("card_holder").unwrap().locked, None);
-    finish_item(&mut app, "key_fob", Player { error_mm: 2.0, tension: 1.0 });
+    finish_item(&mut app, "key_fob", Player { error_mm: 4.0, tension: 2.0 });
     let result = app.world().resource::<LevelResult>().clone();
-    assert!(!result.stars[1].earned && result.new_stars == 0, "{result:?}");
+    assert!(!result.stars[2].earned && result.new_stars == 0, "{result:?}");
     assert!(result.best_before.unwrap() >= 95);
     assert_eq!(levels(&app).groups[0].levels[0].earned(), 3);
 }
 
+/// Without a customer, the player makes only items that a customer already has.
 #[test]
-fn the_names_of_the_tools_always_show_only_in_the_first_group() {
+fn the_list_for_own_items_grows_with_the_orders() {
+    let mut app = super::progress::full_game();
+    let ids = |app: &App| -> Vec<String> {
+        levels(app).groups.iter().flat_map(|g| &g.levels).map(|level| level.id.clone()).collect()
+    };
+    assert_eq!(ids(&app), [""; 0]);
+    let first = super::orders::orders(&app).orders[0].id.clone();
+    super::orders::finish_order(&mut app, &first, CAREFUL);
+    go(&mut app, Place::Items);
+    assert_eq!(ids(&app), ["key_fob"]);
+    assert_eq!(levels(&app).next, None);
+    // An item that is not finished shows here, but an order does not.
+    act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
+    play_to(&mut app, "cut");
+    go(&mut app, Place::Items);
+    assert!(levels(&app).groups[0].levels[0].started.is_some());
+}
+
+#[test]
+fn the_level_of_the_workshop_brings_things() {
+    use super::progress::{edit, full_game};
+    let things = |app: &App| app.world().resource::<RoomThings>().0.clone();
+    let mut app = full_game();
+    assert_eq!(things(&app), [""; 0]);
+    edit(&mut app, |shop| shop["level"] = 4.into());
+    assert_eq!(things(&app), ["small_plant", "mug", "brass_lamp"]);
+}
+
+#[test]
+fn the_names_of_the_tools_always_show_only_for_the_easy_items() {
     let mut app = game_with_levels();
     start(&mut app, "key_fob", "veg_tan");
     assert!(!view(&app).names_on_mouse);
@@ -182,26 +195,17 @@ fn the_names_of_the_tools_always_show_only_in_the_first_group() {
 }
 
 #[test]
-fn a_wrong_tool_costs_the_tool_star() {
+fn a_wrong_tool_costs_no_star() {
     let mut app = game_with_levels();
     start(&mut app, "key_fob", "veg_tan");
     play_to(&mut app, "mark");
     take(&mut app, "wool_dauber");
-    // The game remembers it after a restart.
-    let mut app = restart(app);
-    app.world_mut().resource_mut::<Stages>().levels = true;
-    settle(&mut app);
     finish_item(&mut app, "key_fob", Player::PERFECT);
-    let result = app.world().resource::<LevelResult>().clone();
-    assert_eq!(result.stars.iter().map(|s| s.earned).collect::<Vec<_>>(), [true, true, false]);
-
-    // New work starts with a clean record.
-    finish_item(&mut app, "key_fob", Player::PERFECT);
-    assert_eq!(app.world().resource::<LevelResult>().new_stars, 1);
+    assert!(app.world().resource::<LevelResult>().stars.iter().all(|star| star.earned));
 }
 
 #[test]
-fn an_old_save_keeps_its_items_as_levels() {
+fn an_old_save_gets_the_stars_of_its_items() {
     let mut app = game();
     finish_item(&mut app, "key_fob", Player::PERFECT);
     finish_item(&mut app, "bookmark", Player::PERFECT);
@@ -210,8 +214,7 @@ fn an_old_save_keeps_its_items_as_levels() {
     app.world_mut().resource_mut::<Stages>().levels = true;
     settle(&mut app);
     let levels = levels(&app);
-    assert_eq!(levels.groups[0].levels[0].earned(), 2);
-    assert!(levels.groups[1].locked.is_none());
+    assert_eq!(levels.groups[0].levels[0].earned(), 3);
 }
 
 #[test]
@@ -280,14 +283,14 @@ fn a_setting_turns_off_the_help_that_opens_by_itself() {
 }
 
 #[test]
-fn a_new_player_can_start_each_level_of_the_first_group_that_has_tools() {
+fn a_new_player_has_the_leather_for_a_key_fob() {
     let mut app = shop_game();
     app.world_mut().resource_mut::<Stages>().levels = true;
     settle(&mut app);
     let ready =
         |app: &App, item: &str| app.world().resource::<Catalog>().item(item).unwrap().ready.clone();
     assert_eq!(ready(&app, "key_fob"), ["veg_tan/scrap"]);
-    assert!(ready(&app, "card_holder").is_empty(), "the second group is locked");
+    assert!(ready(&app, "card_holder").is_empty(), "the third level of the workshop opens it");
     // The choice before was a leather that the player does not have.
     let choice =
         |leather: &str| Choice { item: Some("key_fob".into()), leather: Some(leather.into()) };
@@ -297,44 +300,9 @@ fn a_new_player_can_start_each_level_of_the_first_group_that_has_tools() {
 }
 
 #[test]
-fn with_the_shop_the_same_item_two_times_opens_the_next_group() {
-    let mut app = shop_game();
-    app.world_mut().resource_mut::<Stages>().levels = true;
-    settle(&mut app);
-    let second = |app: &App| {
-        let group = &levels(app).groups[1];
-        (group.locked.is_some(), group.open_done)
-    };
-    assert_eq!(second(&app), (true, 0));
-    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    sell(&mut app);
-    go(&mut app, Place::Choose);
-    assert_eq!(second(&app), (true, 1));
-    // An item that is not finished shows on its level.
-    act(&mut app, UiAction::Start { item: "key_fob".into(), leather: "veg_tan/scrap".into() });
-    play_to(&mut app, "cut");
-    go(&mut app, Place::Choose);
-    assert!(levels(&app).groups[0].levels[0].started.is_some());
-    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    go(&mut app, Place::Choose);
-    assert_eq!(second(&app), (false, 2));
-}
-
-#[test]
-fn one_button_buys_all_that_a_level_needs() {
-    let mut app = shop_game();
-    app.world_mut().resource_mut::<Stages>().levels = true;
-    settle(&mut app);
-    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    sell(&mut app);
-    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    assert_eq!(notice(&app), "", "the result has the news");
-    let result = app.world().resource::<LevelResult>();
-    assert!(result.opened.contains(&"Card holder".to_string()), "{result:?}");
-    assert!(result.news.as_ref().unwrap().contains("Customers"));
-    sell(&mut app);
-
-    go(&mut app, Place::Choose);
+fn one_button_buys_all_that_an_own_item_needs() {
+    let mut app = super::progress::full_game();
+    super::progress::edit(&mut app, |shop| (shop["level"], shop["coins"]) = (3.into(), 200.into()));
     let choice = Choice { item: Some("card_holder".into()), leather: Some("veg_tan/scrap".into()) };
     app.insert_resource(choice);
     settle(&mut app);
@@ -344,19 +312,13 @@ fn one_button_buys_all_that_a_level_needs() {
         list.text.starts_with("You need: ") && list.text.contains("stitching chisel"),
         "{list:?}"
     );
-    let before = super::trade::coins(&app);
-    assert_eq!(list.can_pay, list.price <= before);
-    assert!(list.can_pay, "two key fobs are enough: {list:?}, {before} coins");
+    assert!(list.can_pay, "{list:?}");
     act(&mut app, UiAction::BuyAll(list.offers));
     settle(&mut app);
-    assert_eq!(super::trade::coins(&app), before - list.price);
+    assert_eq!(super::trade::coins(&app), 200 - list.price);
     assert_eq!(to_buy(&app), None);
     let (choice, catalog) = (app.world().resource::<Choice>(), app.world().resource::<Catalog>());
     assert!(choice.check(catalog).is_ok(), "the work can start: {choice:?}");
-
-    // The third key fob opens nothing new.
-    make(&mut app, "key_fob", "veg_tan/scrap", CAREFUL);
-    assert!(app.world().resource::<LevelResult>().opened.is_empty());
 }
 
 #[test]
@@ -367,8 +329,8 @@ fn practice_gives_no_stars() {
     act(&mut app, UiAction::StartPractice { item: "key_fob".into(), leather: "veg_tan".into() });
     play_to(&mut app, "end");
     assert_eq!(app.world().resource::<LevelResult>().id, None);
-    go(&mut app, Place::Choose);
-    assert_eq!(levels(&app).groups[0].levels[0].earned(), 0);
+    go(&mut app, Place::Items);
+    assert!(levels(&app).groups.is_empty(), "the item is not in the list");
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 use game_ui::goals::GoalShown;
+use game_ui::guide::CustomerCame;
 use game_ui::{Panel, Place, RevealCue, Screens, UiAction};
 use shop::ecs::ShopOutput;
 use shop::{ShopError, ShopEvent};
@@ -68,10 +69,17 @@ pub fn shop_sounds(mut outputs: MessageReader<ShopOutput>, mut play: Play) {
             Ok(ShopEvent::SheetDiscarded { .. } | ShopEvent::GaveUp { .. }) => {
                 play.once(Sound::SheetAway);
             }
-            Ok(ShopEvent::Sold { .. } | ShopEvent::Delivered { .. }) => play.once(Sound::CoinsIn),
+            // The coins of a customer come with `RevealCue::Paid`.
+            Ok(ShopEvent::Sold { .. }) => play.once(Sound::CoinsIn),
             Err(ShopError::NotEnoughCoins { .. }) => play.once(Sound::CoinsNone),
             _ => {}
         }
+    }
+}
+
+pub fn customer_sounds(mut came: MessageReader<CustomerCame>, mut play: Play) {
+    if came.read().count() > 0 {
+        play.once(Sound::DoorBell);
     }
 }
 
@@ -95,6 +103,7 @@ pub fn reveal_sounds(mut cues: MessageReader<RevealCue>, mut play: Play) {
                     play.tone(Sound::NewThing, 1.0, 0.1);
                 }
             }
+            RevealCue::Paid => play.once(Sound::CoinsIn),
             RevealCue::NewBest => play.once(Sound::SnapSet),
             RevealCue::New => play.tone(Sound::NewThing, 1.0, 0.0),
             RevealCue::Opened => play.once(Sound::TierOpen),

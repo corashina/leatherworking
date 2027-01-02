@@ -52,17 +52,17 @@ impl Plugin for GoalsPlugin {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
-    Levels,
+    Items,
     Combos,
     Rush,
 }
 
 impl Group {
-    const ALL: [Self; 3] = [Self::Levels, Self::Combos, Self::Rush];
+    const ALL: [Self; 3] = [Self::Items, Self::Combos, Self::Rush];
 
     fn name(self) -> &'static str {
         match self {
-            Self::Levels => "Levels",
+            Self::Items => "Items",
             Self::Combos => "Combos",
             Self::Rush => "Rush",
         }
@@ -92,7 +92,7 @@ const fn goal(
 
 const ITEMS: &str = "items";
 const STARS: &str = "stars";
-const FULL_LEVELS: &str = "full_levels";
+const FULL_ITEMS: &str = "full_levels";
 const LEATHERS: &str = "leathers";
 const COMBO: &str = "combo";
 const PERFECT: &str = "perfect";
@@ -106,10 +106,10 @@ const DAYS: &str = "days";
 const GOALS: [Goal; 12] = {
     use Group::*;
     [
-        goal(ITEMS, Levels, [3, 8, 20, 40], "Finish # levels", ""),
-        goal(STARS, Levels, [6, 25, 60, 120], "Earn # stars", ""),
-        goal(FULL_LEVELS, Levels, [2, 6, 15, 40], "All 3 stars in # levels", ""),
-        goal(LEATHERS, Levels, [3, 8, 16, 24], "Use # different leathers", ""),
+        goal(ITEMS, Items, [3, 8, 20, 40], "Make # different items", ""),
+        goal(STARS, Items, [6, 25, 60, 120], "Earn # stars", ""),
+        goal(FULL_ITEMS, Items, [2, 6, 15, 40], "All 3 stars with # items", ""),
+        goal(LEATHERS, Items, [3, 8, 16, 24], "Use # different leathers", ""),
         goal(COMBO, Combos, [30, 120, 400, 1_000], "Make a combo of #", ""),
         goal(PERFECT, Combos, [100, 1_000, 5_000, 20_000], "Do # perfect moves", ""),
         goal(CLEAN, Combos, [10, 40, 150, 400], "Complete # clean steps", ""),
@@ -268,7 +268,7 @@ fn count_levels(
     let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
     goals.reach(ITEMS, count(progress.finished()));
     goals.reach(STARS, count(progress.stars()));
-    goals.reach(FULL_LEVELS, count(progress.full_levels()));
+    goals.reach(FULL_ITEMS, count(progress.full_levels()));
     goals.reach(LEATHERS, count(finds::used_leathers(&save.0, &made).len()));
     goals.reach(ITEM_POINTS, progress.most_points());
 }
@@ -408,7 +408,7 @@ mod tests {
         }
         let last = |id| GOALS.iter().find(|goal| goal.id == id).unwrap().steps[STEPS - 1] as usize;
         let items = crate::views::ITEMS.len();
-        assert_eq!((last(ITEMS), last(FULL_LEVELS)), (items, items));
+        assert_eq!((last(ITEMS), last(FULL_ITEMS)), (items, items));
         assert_eq!(last(STARS), items * levels::STARS);
         assert_eq!(last(LEATHERS), crate::views::LEATHERS.len());
         assert!(LOOKS.iter().all(|(needed, _)| *needed <= GOALS.len() * STEPS));
