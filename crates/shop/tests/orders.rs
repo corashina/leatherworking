@@ -1,4 +1,4 @@
-//! The orders of the customers.
+//! The orders of the customers, and the levels of the workshop.
 
 mod common;
 
@@ -7,40 +7,6 @@ use std::collections::BTreeSet;
 use common::*;
 use leather_data::ColorUse;
 use shop::*;
-
-/// Refuses orders until the list has one that `wanted` accepts.
-fn find_order(shop: &mut Shop, c: &Catalog, wanted: impl Fn(&Order) -> bool) -> Order {
-    for count in 0..2000 {
-        if let Some(order) = shop.orders().iter().find(|order| wanted(order)) {
-            return order.clone();
-        }
-        // Each of them in turn: two open orders are never for the same item.
-        let order = shop.orders()[count % shop.orders().len()].id;
-        shop.act(c, ShopAction::RefuseOrder { order }).unwrap();
-    }
-    panic!("this order never comes");
-}
-
-/// A shop where the player made two good items of each tier before this one.
-fn shop_at_tier(c: &Catalog, tier: u8, seed: u64) -> Shop {
-    let mut save = SaveGame::new(c, seed);
-    for tier in 1..tier {
-        let item = c.facts().items.iter().find(|(_, item)| item.tier == tier).unwrap().0;
-        for _ in 0..2 {
-            save.add_old_item(c, item, "veg_tan", parts(80), Details::default(), "text".into());
-        }
-    }
-    assert_eq!(save.shop().open_tier(), tier);
-    save.shop().clone()
-}
-
-fn is_easy(shop: &Shop, c: &Catalog, order: &Order) -> bool {
-    let mut leathers = c.facts().items[&order.item].leathers.keys();
-    leathers.any(|leather| {
-        order.leather().is_none_or(|wish| wish == leather)
-            && shop.check_start(c, &order.item, leather).is_ok()
-    })
-}
 
 #[test]
 fn customers_are_complete() {
@@ -59,158 +25,253 @@ fn customers_are_complete() {
 }
 
 #[test]
-fn orders_are_for_open_items_and_one_can_always_start() {
+fn a_new_player_has_one_small_order_and_then_three_customers_come() {
     let c = catalog();
-    for tier in 1..=LAST_TIER {
-        for seed in 0..20 {
-            let mut shop = shop_at_tier(&c, tier, seed);
-            for turn in 0..30 {
+    let mut shop = Shop::new(&c, 5);
+    let [first] = shop.orders() else { panic!("{:?}", shop.orders()) };
+    let first = first.clone();
+    assert_eq!((&*first.customer, &*first.item, &*first.leather), ("rosa", "key_fob", "veg_tan"));
+    assert!(first.wishes.is_empty() && first.effort == Effort::Easy);
+    assert_eq!(shop.act(&c, ShopAction::AddCustomer), Err(ShopError::NoPlace), "nobody disturbs");
+    play_order(&mut shop, &c, &first, 50, Details::default());
+    assert_eq!(shop.waiting().count(), 3);
+    assert!(shop.orders().iter().all(|order| order.item != "key_fob" && order.customer != "rosa"));
+}
+
+#[test]
+fn the_customers_suit_the_level_of_the_workshop() {
+    let c = catalog();
+    let mut wishes = [0; 3];
+    for level in 1..=c.last_level() {
+        for seed in 0..12 {
+            let mut shop = shop_at_level(&c, level, seed);
+            for turn in 0..12 {
                 let orders = shop.orders().to_vec();
-                assert!(orders.iter().all(|order| order.goal.is_some()), "{orders:?}");
-                assert_eq!(orders.len(), c.prices().orders.open);
-                assert!(orders.iter().any(|order| is_easy(&shop, &c, order)), "{orders:?}");
+                assert_eq!(orders.len(), c.prices().orders.places(shop.level()));
+                let can_start = |order: &&Order| {
+                    tools_cost(&shop, &c, order) == 0 && order.effort == Effort::Easy
+                };
+                assert!(orders.iter().any(|order| can_start(&order)), "{orders:?}");
+                let is_hard = |order: &Order| order.effort == Effort::Hard;
+                assert_eq!(orders.iter().any(is_hard), shop.level() > 1, "{orders:?}");
                 let people: BTreeSet<_> = orders.iter().map(|order| &order.customer).collect();
                 let items: BTreeSet<_> = orders.iter().map(|order| &order.item).collect();
                 assert_eq!((people.len(), items.len()), (orders.len(), orders.len()));
                 for order in &orders {
                     let item = &c.facts().items[&order.item];
-                    assert!(item.tier <= tier && (1..=3).contains(&order.wishes.len()));
-                    for (leather, needs) in &item.leathers {
-                        // The customer names the leather, or all leathers can have the work.
-                        let suits = order.leather().is_none_or(|wish| wish == leather);
-                        for wish in order.wishes.iter().filter(|_| suits) {
-                            let possible = match wish {
-                                Wish::Letters(_) => needs.letters,
-                                Wish::Part(part) => needs.parts.contains(part),
-                                Wish::Color(what, _) => needs.colors.contains(what),
-                                Wish::Design(id) => needs.designs.contains(id),
-                                Wish::Leather(_) | Wish::Grade(_) => true,
-                            };
-                            assert!(possible, "{order:?} in {leather}");
-                        }
-                    }
-                    if let Some(leather) = order.leather() {
-                        assert!(item.leathers.contains_key(leather), "{order:?}");
-                        assert!(c.facts().leathers[leather] <= tier, "{order:?}");
+                    assert!(c.item_level(&order.item) <= Some(shop.level()), "{order:?}");
+                    assert!(c.facts().leathers[&order.leather] <= shop.open_tier(&c), "{order:?}");
+                    let needs = &item.leathers[&order.leather];
+                    wishes[order.wishes.len()] += 1;
+                    assert!(order.effort != Effort::Easy || order.wishes.is_empty());
+                    for wish in &order.wishes {
+                        let possible = match wish {
+                            Wish::Letters(_) => needs.letters,
+                            Wish::Part(part) => needs.parts.contains(part),
+                            Wish::Design(id) | Wish::Goal(Goal::Riddle(Answer::Design(id))) => {
+                                needs.designs.contains(id)
+                            }
+                            Wish::Color(what, _)
+                            | Wish::Goal(
+                                Goal::Surprise(what) | Goal::Riddle(Answer::Color(what, _)),
+                            ) => needs.colors.contains(what),
+                            Wish::Goal(Goal::Clean(work)) => needs.clean.contains(work),
+                            Wish::Goal(Goal::Row(count) | Goal::Perfect(count)) => {
+                                let beats = craft::beats_of(&order.item, &order.leather);
+                                (15..=250).contains(count) && count * 2 <= beats
+                            }
+                        };
+                        assert!(possible, "{order:?}");
                     }
                 }
-                let order = orders[turn % orders.len()].id;
-                shop.act(&c, ShopAction::RefuseOrder { order }).unwrap();
+                let ready: Vec<_> =
+                    orders.iter().filter(|o| tools_cost(&shop, &c, o) == 0).collect();
+                play_order(&mut shop, &c, ready[turn % ready.len()], 70, Details::default());
             }
         }
     }
+    assert!(wishes.iter().all(|count| *count > 300), "{wishes:?}");
 }
 
 #[test]
-fn a_refusal_costs_nothing_and_changes_only_that_order() {
+fn all_kinds_of_wishes_come_and_work_that_meets_them_gets_three_stars() {
     let c = catalog();
-    let mut shop = Shop::new(&c, 5);
-    let before = shop.orders().to_vec();
-    shop.act(&c, ShopAction::ChooseOrder { order: Some(before[1].id) }).unwrap();
-    assert_eq!(shop.chosen_order(), Some(&before[1]));
-    let event = shop.act(&c, ShopAction::RefuseOrder { order: before[1].id });
-    assert_eq!(event, Ok(ShopEvent::OrderRefused { order: before[1].id }));
-    let after = shop.orders();
-    assert_eq!((&after[0], &after[2]), (&before[0], &before[2]));
-    assert_ne!((&after[1].item, &after[1].customer), (&before[1].item, &before[1].customer));
-    assert_eq!((shop.coins(), shop.chosen_order()), (50, None));
-    let refused = shop.act(&c, ShopAction::RefuseOrder { order: before[1].id });
-    assert_eq!(refused, Err(ShopError::NoOrder));
-    let chosen = shop.act(&c, ShopAction::ChooseOrder { order: Some(before[1].id) });
-    assert_eq!(chosen, Err(ShopError::NoOrder));
-}
-
-#[test]
-fn a_customer_pays_more_for_each_wish_and_never_less_than_the_shop() {
-    let c = catalog();
-    let mut save = SaveGame::new(&c, 4);
-    let letters = Details { letters: Some("AB".into()), ..Details::default() };
-    let made = save.add_old_item(&c, "key_fob", "veg_tan", parts(80), letters, "text".into());
-    let mut shop = save.shop().clone();
-    let price = shop.offer(&c, made).unwrap();
-    let mut prices = BTreeSet::new();
-    for _ in 0..200 {
-        let order = find_order(&mut shop, &c, |order| order.item == "key_fob");
-        let offer = shop.order_offer(&c, order.id, made).unwrap();
-        for (wish, met) in order.wishes.iter().zip(&offer.met) {
-            let expected = match wish {
-                Wish::Leather(leather) => leather == "veg_tan",
-                // The letters are not the letters of this customer. The leather is standard.
-                Wish::Letters(_) | Wish::Grade(_) | Wish::Color(..) | Wish::Design(_) => false,
-                Wish::Part(_) => true,
+    let mut kinds = BTreeSet::new();
+    for seed in 0..40 {
+        for order in shop_at_level(&c, 12, seed).orders() {
+            let mut shop = rich(&shop_at_level(&c, 12, seed), &c);
+            buy_tools(&mut shop, &c, order);
+            for wish in &order.wishes {
+                kinds.insert(match wish {
+                    Wish::Goal(goal) => format!("{:?}", goal.kind()),
+                    other => format!("{other:?}").split('(').next().unwrap().to_owned(),
+                });
+            }
+            let mut none = shop.clone();
+            let event = play_order(&mut shop, &c, order, 90, all_wishes(order));
+            let ShopEvent::Delivered { stars: 3, price, met, .. } = event else {
+                panic!("{order:?} {event:?}")
             };
-            assert_eq!(*met, expected, "{wish:?}");
+            assert!(price == order.price && met.iter().all(|met| *met), "{order:?}");
+            // The score of 90 meets the wish for a part.
+            let missed = order.wishes.iter().filter(|w| !matches!(w, Wish::Part(_))).count();
+            let event = play_order(&mut none, &c, order, 90, Details::default());
+            let ShopEvent::Delivered { stars, price, .. } = event else { panic!() };
+            assert_eq!(usize::from(stars), 3 - missed, "{order:?}");
+            assert_eq!(price < order.price, missed > 0);
         }
-        assert!(offer.price >= price);
-        assert!(!offer.goal, "nobody knows how the player made this item");
-        assert_eq!(offer.price == price, offer.met.iter().all(|met| !met), "{offer:?}");
-        prices.insert(offer.price);
-        shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
     }
-    assert!(prices.len() > 2, "{prices:?}");
+    let all = "Clean Color Design Letters Part Perfect Riddle Row Surprise";
+    assert_eq!(kinds.into_iter().collect::<Vec<_>>().join(" "), all);
+}
+
+fn rich(shop: &Shop, c: &Catalog) -> Shop {
+    let mut shop = shop.clone();
+    shop.act(c, ShopAction::TakeGift(Gift::Coins(5000))).unwrap();
+    shop
 }
 
 #[test]
-fn the_letters_of_the_customer_count() {
+fn the_quality_gives_the_stars_and_the_coins() {
+    let c = catalog();
+    let orders = &c.prices().orders;
+    let stars = |quality| orders.stars(quality, 0);
+    assert_eq!([0, 59, 60, 79, 80, 100].map(stars), [1, 1, 2, 2, 3, 3]);
+    assert_eq!(
+        [(100, 1), (100, 2), (70, 1), (0, 2)].map(|(q, m)| orders.stars(q, m)),
+        [2, 1, 1, 1]
+    );
+    assert_eq!([1, 2, 3].map(|stars| orders.pay(100, stars)), [50, 75, 100]);
+    let price = |effort| c.order_price("card_holder", "veg_tan", effort).unwrap();
+    assert!(
+        price(Effort::Easy) < price(Effort::Normal) && price(Effort::Normal) < price(Effort::Hard)
+    );
+}
+
+#[test]
+fn an_order_uses_the_leather_of_the_customer_and_goes_to_the_customer() {
     let c = catalog();
     let mut save = SaveGame::new(&c, 4);
-    let made =
-        save.add_old_item(&c, "key_fob", "veg_tan", parts(80), Details::default(), "".into());
-    let mut shop = save.shop().clone();
-    let has_letters = |order: &Order| order.item == "key_fob" && order.letters().is_some();
-    let order = find_order(&mut shop, &c, has_letters);
-    let letters = order.customer().unwrap().letters.clone();
-    assert_eq!(order.letters(), Some(letters.as_str()));
-    let without = shop.order_offer(&c, order.id, made).unwrap().price;
-    shop.act(&c, start("key_fob", "veg_tan")).unwrap();
-    shop.act(&c, use_leather(shop.scrap().id, square(0.0, 0.0, 20.0))).unwrap();
-    let details = Details { letters: Some(letters), ..Details::default() };
-    let done = ShopAction::Finish { mode: Mode::Shop, parts: parts(80), details };
-    let ShopEvent::Finished { made, .. } = shop.act(&c, done).unwrap() else { panic!() };
-    let with = shop.order_offer(&c, order.id, made).unwrap();
-    // Scrap has a lower price, but the letters pay for it.
-    assert!(with.met.contains(&true) && with.price + 2 > without, "{with:?} {without}");
+    let order = save.shop().orders()[0].clone();
+    let scrap = save.shop().scrap().clone();
+    save.act(&c, ShopAction::StartOrder { order: order.id }).unwrap();
+    assert_eq!(save.shop().order_on_bench(), Some(&order));
+    assert_eq!(save.shop().waiting().count(), 0);
+    let busy = save.act(&c, ShopAction::StartOrder { order: order.id });
+    assert_eq!(busy, Err(ShopError::BenchFull));
+    let other = save.act(&c, use_leather(scrap.id, square(0.0, 0.0, 20.0)));
+    assert_eq!(other, Err(ShopError::NoSheet), "the leather of the player stays");
+    let sheet = save.shop().job_sheets(Mode::Shop).next().unwrap().clone();
+    assert_eq!((&*sheet.leather, sheet.grade), ("veg_tan", Grade::Select));
+    // The save keeps the sheet.
+    save = SaveGame::import(&c, &save.export()).unwrap();
+    save.act(&c, use_leather(sheet.id, square(0.0, 0.0, 20.0))).unwrap();
+    save.set_part(work_part(Mode::Shop), "records".into());
+    let ShopEvent::Finished { made, .. } = save.act(&c, finish(85)).unwrap() else { panic!() };
+    assert_eq!(save.part(&item_part(made)), Some("records"));
+    assert_eq!(save.act(&c, ShopAction::Deliver { order: 99, made }), Err(ShopError::NoOrder));
+    let event = save.act(&c, ShopAction::Deliver { order: order.id, made }).unwrap();
+    let price = order.price;
+    let expected = ShopEvent::Delivered {
+        order: order.id,
+        made,
+        price,
+        stars: 3,
+        met: vec![],
+        is_first: true,
+        new_level: Some(2),
+    };
+    assert_eq!(event, expected);
+    let shop = save.shop();
+    assert_eq!((shop.coins(), shop.scrap()), (50 + price, &scrap));
+    let item = &shop.made()[0];
+    assert_eq!((item.sold_for, item.stars, item.happy), (Some(price), 3, true));
+    assert_eq!(item.customer.as_ref(), Some(&order.customer));
+    assert_eq!(shop.happy_customers().into_iter().collect::<Vec<_>>(), ["rosa"]);
+    assert_eq!(save.part(&item_part(made)), None, "the records go away, as after a sale");
+    assert!(save.shop().orders().iter().all(|open| open.id != order.id));
 }
 
 #[test]
-fn a_colour_counts_only_on_the_correct_work() {
+fn an_order_that_the_player_stops_comes_back() {
     let c = catalog();
-    let wants_metal =
-        |order: &Order| order.item == "key_fob" && order.color(ColorUse::Metal).is_some();
-    let price = |what: Option<ColorUse>| {
-        let mut shop = Shop::new(&c, 4);
-        let order = find_order(&mut shop, &c, wants_metal);
-        let id = order.color(ColorUse::Metal).unwrap().to_owned();
-        let mut save = SaveGame::new(&c, 4);
-        let colors = what.map(|what| (what, id)).into_iter().collect();
-        let details = Details { colors, ..Details::default() };
-        let made = save.add_old_item(&c, "key_fob", "veg_tan", parts(80), details, "".into());
-        let mut shop = save.shop().clone();
-        assert_eq!(find_order(&mut shop, &c, wants_metal), order);
-        shop.order_offer(&c, order.id, made).unwrap().price
-    };
-    let none = price(None);
-    assert!(price(Some(ColorUse::Metal)) > none);
-    assert_eq!(price(Some(ColorUse::Thread)), none);
+    let mut shop = shop_at_level(&c, 1, 3);
+    let order = shop.orders()[0].clone();
+    shop.act(&c, ShopAction::StartOrder { order: order.id }).unwrap();
+    let sheet = shop.job_sheets(Mode::Shop).next().unwrap().id;
+    shop.act(&c, use_leather(sheet, square(0.0, 0.0, 20.0))).unwrap();
+    shop.act(&c, ShopAction::GiveUp { mode: Mode::Shop }).unwrap();
+    assert_eq!((shop.orders()[0].clone(), shop.waiting().count()), (order.clone(), 3));
+    play_order(&mut shop, &c, &order, 60, Details::default());
 }
 
 #[test]
-fn a_customer_pays_for_the_correct_design() {
+fn a_customer_comes_during_the_work_and_one_leaves_after_three_orders() {
     let c = catalog();
-    let wants_design = |order: &Order| order.item == "coaster" && order.design().is_some();
-    let price = |design: Option<&str>| {
-        let mut save = SaveGame::new(&c, 4);
-        let designs = design.map(String::from).into_iter().collect();
-        let details = Details { designs, ..Details::default() };
-        let made = save.add_old_item(&c, "coaster", "veg_tan", parts(80), details, "".into());
-        let mut shop = save.shop().clone();
-        let order = find_order(&mut shop, &c, wants_design);
-        (order.design().unwrap().to_owned(), shop.order_offer(&c, order.id, made).unwrap().price)
+    let mut shop = shop_at_level(&c, 3, 8);
+    assert_eq!(shop.act(&c, ShopAction::AddCustomer), Err(ShopError::NoPlace));
+    let mut seen = BTreeSet::new();
+    for _ in 0..20 {
+        let order = shop.orders().iter().find(|o| tools_cost(&shop, &c, o) == 0).unwrap().clone();
+        let before = shop.orders().to_vec();
+        shop.act(&c, ShopAction::StartOrder { order: order.id }).unwrap();
+        let event = shop.act(&c, ShopAction::AddCustomer).unwrap();
+        let ShopEvent::CustomerCame { order: new } = event else { panic!("{event:?}") };
+        assert_eq!(shop.act(&c, ShopAction::AddCustomer), Err(ShopError::NoPlace));
+        let waiting: Vec<u32> = shop.waiting().map(|order| order.id).collect();
+        assert!(waiting.contains(&new) && !waiting.contains(&order.id));
+        shop.act(&c, ShopAction::GiveUp { mode: Mode::Shop }).unwrap();
+        play_order(&mut shop, &c, &order, 30, Details::default());
+        for old in before.iter().filter(|old| old.id != order.id) {
+            let now = shop.orders().iter().find(|now| now.id == old.id);
+            assert_eq!(now.map_or(0, |now| now.stay), old.stay - 1, "{old:?}");
+            if now.is_none() {
+                seen.insert(old.id);
+            }
+        }
+        assert_eq!(shop.orders().len(), c.prices().orders.places(shop.level()));
+    }
+    assert!(!seen.is_empty(), "some customers left");
+}
+
+#[test]
+fn hard_orders_fill_the_level_faster_and_a_new_level_brings_new_items() {
+    let c = catalog();
+    let mut shop = shop_at_level(&c, 2, 1);
+    assert_eq!(shop.level_stars(&c), Some((0, 6)));
+    let order = shop.orders().iter().find(|order| order.effort == Effort::Hard).unwrap().clone();
+    buy_tools(&mut shop, &c, &order);
+    let event = play_order(&mut shop, &c, &order, 90, all_wishes(&order));
+    // Three stars count three times. The level needs six.
+    let ShopEvent::Delivered { stars: 3, new_level: Some(3), .. } = event else {
+        panic!("{event:?}")
     };
-    let (wanted, none) = price(None);
-    assert!(price(Some(&wanted)).1 > none);
-    let other = leather_data::DESIGNS.iter().find(|design| design.id != wanted).unwrap();
-    assert_eq!(price(Some(other.id)).1, none);
+    assert_eq!((shop.level(), shop.level_stars(&c)), (3, Some((3, 8))));
+    let last = shop_at_level(&c, c.last_level(), 1);
+    assert_eq!(last.level_stars(&c), None);
+    for level in 1..=c.last_level() {
+        assert!(!c.prices().levels[usize::from(level) - 1].items.is_empty());
+        assert_eq!(c.tier_at(level), level.div_ceil(2), "two levels for each group");
+    }
+    assert_eq!(c.item_level("jacket"), Some(12));
+}
+
+#[test]
+fn the_player_meets_all_customers() {
+    let c = catalog();
+    let count = customers().customers.len();
+    let first = c.prices().orders.people;
+    assert!(first + usize::from(c.last_level()) > count, "the last levels have all of them");
+    let mut met = BTreeSet::new();
+    for seed in 0..30 {
+        for order in shop_at_level(&c, 12, seed).orders() {
+            met.insert(order.customer.clone());
+        }
+        for order in shop_at_level(&c, 1, seed).orders() {
+            assert!(customers().index(&order.customer).unwrap() < first);
+        }
+    }
+    assert_eq!(met.len(), count);
 }
 
 #[test]
@@ -228,87 +289,24 @@ fn only_leather_that_keeps_a_design_has_designs() {
 }
 
 #[test]
-fn a_delivery_pays_once_and_a_new_order_comes() {
-    let c = catalog();
-    let mut save = SaveGame::new(&c, 4);
-    let mut made_items = Vec::new();
-    for item in ["key_fob", "key_fob", "card_holder"] {
-        let text = "records".into();
-        made_items.push(save.add_old_item(
-            &c,
-            item,
-            "veg_tan",
-            parts(90),
-            Details::default(),
-            text,
-        ));
-    }
-    let mut order = None;
-    while order.is_none() {
-        order = save.shop().orders().iter().find(|order| order.item == "key_fob").cloned();
-        let first = save.shop().orders()[0].id;
-        if order.is_none() {
-            save.act(&c, ShopAction::RefuseOrder { order: first }).unwrap();
-        }
-    }
-    let order = order.unwrap();
-    let [first, second, other] = made_items[..] else { panic!() };
-    save.act(&c, ShopAction::ChooseOrder { order: Some(order.id) }).unwrap();
-    let deliver = |made| ShopAction::Deliver { order: order.id, made };
-    let before = save.clone();
-    assert_eq!(save.act(&c, deliver(other)), Err(ShopError::OtherItem));
-    assert_eq!(save.act(&c, deliver(99)), Err(ShopError::NoItem));
-    assert_eq!(save, before);
-
-    let offer = save.shop().order_offer(&c, order.id, first).unwrap();
-    let (price, all_met) = (offer.price, offer.all_met());
-    let event = save.act(&c, deliver(first));
-    let (order_id, goal_met, is_first) = (order.id, false, false);
-    let expected =
-        ShopEvent::Delivered { order: order_id, made: first, price, all_met, goal_met, is_first };
-    assert_eq!(event, Ok(expected));
-    let shop = save.shop();
-    assert_eq!((shop.coins(), shop.chosen_order()), (50 + price, None));
-    let made = &shop.made()[0];
-    assert_eq!((made.sold_for, made.customer.as_ref()), (Some(price), Some(&order.customer)));
-    assert_eq!(save.part(&item_part(first)), None, "the records go away, as after a sale");
-    assert!(shop.orders().len() == 3 && shop.orders().iter().all(|open| open.id != order.id));
-    assert_eq!(save.act(&c, deliver(second)), Err(ShopError::NoOrder));
-    let again = ShopAction::Deliver { order: save.shop().orders()[0].id, made: first };
-    assert_eq!(save.act(&c, again), Err(ShopError::AlreadySold));
-}
-
-#[test]
-fn skill_changes_the_price_more_than_all_wishes() {
-    let c = catalog();
-    let o = &c.prices().orders;
-    // An order has three wishes or less.
-    let mut bonuses = [
-        o.leather_bonus,
-        o.letters_bonus,
-        o.grade_bonus,
-        o.part_bonus,
-        o.color_bonus,
-        o.design_bonus,
-    ];
-    bonuses.sort_by(|a, b| b.total_cmp(a));
-    let most: f32 = 1.0 + bonuses[..3].iter().sum::<f32>();
-    let curve = &c.prices().quality_factor;
-    let skill = factor_at(curve, 95) / factor_at(curve, 50);
-    assert!(most < skill, "{most} {skill}");
-}
-
-#[test]
 fn the_orders_stay_in_the_save() {
     let c = catalog();
-    let mut save = SaveGame::new(&c, 9);
-    let order = save.shop().orders()[2].id;
-    save.act(&c, ShopAction::ChooseOrder { order: Some(order) }).unwrap();
+    let text = {
+        let shop = shop_at_level(&c, 6, 9);
+        let mut file: serde_json::Value =
+            serde_json::from_str(&SaveGame::new(&c, 9).export()).unwrap();
+        file["shop"] = serde_json::to_value(&shop).unwrap();
+        file.to_string()
+    };
+    let mut save = SaveGame::import(&c, &text).unwrap();
     let mut loaded = SaveGame::import(&c, &save.export()).unwrap();
     assert_eq!(loaded.shop(), save.shop());
-    // The next order is also the same.
+    // The next customer is also the same.
+    let order = save.shop().orders().iter().find(|o| tools_cost(save.shop(), &c, o) == 0);
+    let order = order.unwrap().id;
     for save in [&mut save, &mut loaded] {
-        save.act(&c, ShopAction::RefuseOrder { order }).unwrap();
+        save.act(&c, ShopAction::StartOrder { order }).unwrap();
+        save.act(&c, ShopAction::AddCustomer).unwrap();
     }
     assert_eq!(loaded.shop(), save.shop());
 }
@@ -316,69 +314,43 @@ fn the_orders_stay_in_the_save() {
 #[test]
 fn an_order_that_the_data_does_not_know_is_replaced() {
     let c = catalog();
-    let save = SaveGame::new(&c, 9);
-    let customer = save.shop().orders()[0].customer.clone();
-    let text = save.export().replace(&format!("\"customer\":\"{customer}\""), "\"customer\":\"x\"");
-    let loaded = SaveGame::import(&c, &text).unwrap();
+    let mut file: serde_json::Value = serde_json::from_str(&SaveGame::new(&c, 9).export()).unwrap();
+    file["shop"] = serde_json::to_value(shop_at_level(&c, 2, 9)).unwrap();
+    file["shop"]["orders"]["open"][0]["customer"] = "x".into();
+    // An order of the version with a list of levels.
+    file["shop"]["orders"]["open"][1] = serde_json::json!({
+        "id": 7, "customer": "rosa", "item": "key_fob", "goal": { "row": 20 },
+        "wishes": [{ "leather": "pull_up" }, { "grade": "select" }]
+    });
+    let loaded = SaveGame::import(&c, &file.to_string()).unwrap();
     assert_eq!(loaded.shop().orders().len(), 3);
     assert!(loaded.shop().orders().iter().all(|order| order.customer().is_some()));
 }
 
-/// Work that meets the goal, and no other work.
-fn details_for(goal: &Goal) -> Details {
-    let mut details = Details::default();
-    match goal {
-        Goal::Row(count) => details.feats.row = *count,
-        Goal::Perfect(count) => details.feats.perfect = *count,
-        Goal::Clean(work) => details.feats.clean = vec![*work],
-        Goal::Riddle(Answer::Color(what, id)) => {
-            details.colors.insert(*what, id.clone());
-        }
-        Goal::Riddle(Answer::Design(id)) => details.designs = vec![id.clone()],
-        Goal::Surprise(what) => {
-            let color = &leather_data::catalog().colors_for(*what)[1];
-            details.colors.insert(*what, color.id.clone());
-        }
-    }
-    details
-}
-
+/// All that was open in an old save stays open.
 #[test]
-fn each_goal_is_possible_and_is_not_one_of_the_wishes() {
+fn an_old_save_gets_a_level() {
     let c = catalog();
-    let mut kinds = [0; 5];
-    for tier in 1..=LAST_TIER {
-        let mut shop = shop_at_tier(&c, tier, u64::from(tier));
-        for turn in 0..300 {
-            let order = shop.orders()[turn % 3].clone();
-            let goal = order.goal.clone().unwrap();
-            kinds[GoalKind::ALL.iter().position(|kind| *kind == goal.kind()).unwrap()] += 1;
-            assert!(goal.is_met(&details_for(&goal)) && !goal.is_met(&Details::default()));
-            for (leather, needs) in &c.facts().items[&order.item].leathers {
-                if order.leather().is_some_and(|wish| wish != leather) {
-                    continue;
-                }
-                let possible = match &goal {
-                    Goal::Row(_) | Goal::Perfect(_) => true,
-                    Goal::Clean(work) => needs.clean.contains(work),
-                    Goal::Riddle(Answer::Design(id)) => needs.designs.contains(id),
-                    Goal::Riddle(Answer::Color(what, _)) | Goal::Surprise(what) => {
-                        needs.colors.contains(what)
-                    }
-                };
-                assert!(possible, "{order:?} in {leather}");
-            }
-            match &goal {
-                Goal::Riddle(Answer::Design(_)) => assert_eq!(order.design(), None),
-                Goal::Riddle(Answer::Color(what, _)) | Goal::Surprise(what) => {
-                    assert_eq!(order.color(*what), None);
-                }
-                _ => {}
-            }
-            shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
+    let old = |tier: u8, items: &[&str]| {
+        let mut save = SaveGame::new(&c, 2);
+        for item in items {
+            let text = "text".into();
+            save.add_old_item(&c, item, "veg_tan", parts(70), Details::default(), text);
         }
-    }
-    assert!(kinds.iter().all(|count| *count > 100), "all kinds come often: {kinds:?}");
+        let mut file: serde_json::Value = serde_json::from_str(&save.export()).unwrap();
+        let shop = file["shop"].as_object_mut().unwrap();
+        shop.remove("level");
+        shop.remove("stars");
+        shop.insert("open_tier".into(), tier.into());
+        SaveGame::import(&c, &file.to_string()).unwrap().shop().clone()
+    };
+    assert_eq!([1, 2, 3, 4, 5, 6].map(|tier| old(tier, &[]).level()), [1, 3, 5, 7, 9, 11]);
+    let shop = old(2, &["key_fob", "glasses_case"]);
+    assert_eq!((shop.level(), shop.orders().len()), (4, 3));
+    assert!(shop.coins() == 50 && shop.made().len() == 2);
+    // The level does not fall at the next load.
+    let again: Shop = serde_json::from_value(serde_json::to_value(&shop).unwrap()).unwrap();
+    assert_eq!(again, shop);
 }
 
 #[test]
@@ -423,60 +395,15 @@ fn customers_say_only_short_things() {
 }
 
 #[test]
-fn a_reached_goal_pays_more_and_the_customer_is_happy_one_time() {
+fn each_player_reaches_the_last_level() {
     let c = catalog();
-    let mut save = SaveGame::new(&c, 4);
-    let mut happy = BTreeSet::new();
-    for _ in 0..60 {
-        let order = save.shop().orders()[0].clone();
-        let mut offer = |details: Details| {
-            let made = save.add_old_item(&c, &order.item, "veg_tan", parts(80), details, "".into());
-            (made, save.shop().order_offer(&c, order.id, made).unwrap())
-        };
-        let (_, without) = offer(Details::default());
-        let (made, with) = offer(details_for(order.goal.as_ref().unwrap()));
-        assert!(!without.goal && with.goal && with.price > without.price);
-        let event = save.act(&c, ShopAction::Deliver { order: order.id, made }).unwrap();
-        let ShopEvent::Delivered { goal_met: true, is_first, .. } = event else {
-            panic!("{event:?}");
-        };
-        assert_eq!(is_first, happy.insert(order.customer.clone()), "{}", order.customer);
-        let known: BTreeSet<_> = happy.iter().map(String::as_str).collect();
-        assert_eq!(save.shop().happy_customers(), known);
-    }
-    assert!(happy.len() > 10);
-}
-
-#[test]
-fn orders_of_an_old_save_get_a_goal_and_stay_the_same() {
-    let c = catalog();
-    let save = SaveGame::new(&c, 9);
-    let mut text: serde_json::Value = serde_json::from_str(&save.export()).unwrap();
-    for order in text.pointer_mut("/shop/orders/open").unwrap().as_array_mut().unwrap() {
-        order.as_object_mut().unwrap().remove("goal").unwrap();
-    }
-    let loaded = SaveGame::import(&c, &text.to_string()).unwrap();
-    for (old, new) in save.shop().orders().iter().zip(loaded.shop().orders()) {
-        assert!(new.goal.is_some());
-        assert_eq!(&Order { goal: old.goal.clone(), ..new.clone() }, old);
-    }
-    let again = SaveGame::import(&c, &loaded.export()).unwrap();
-    assert_eq!(again.shop(), loaded.shop(), "the goal stays");
-}
-
-#[test]
-fn a_perfect_player_can_reach_the_numbers_of_each_item() {
-    let c = catalog();
-    for tier in 1..=LAST_TIER {
-        let mut shop = shop_at_tier(&c, tier, 3);
-        for turn in 0..60 {
-            let order = shop.orders()[turn % 3].clone();
-            let leather = c.facts().items[&order.item].leathers.keys().next().unwrap();
-            let beats = craft::beats_of(&order.item, leather);
-            if let Some(Goal::Row(count) | Goal::Perfect(count)) = order.goal {
-                assert!((15..=250).contains(&count) && count * 2 <= beats, "{order:?}: {beats}");
-            }
-            shop.act(&c, ShopAction::RefuseOrder { order: order.id }).unwrap();
-        }
+    let mut slower = usize::MAX;
+    for quality in [0, 65, 85] {
+        let runs: Vec<usize> =
+            (0..8).map(|seed| play_to_level(&mut Shop::new(&c, seed), &c, 12, quality)).collect();
+        let most = runs.iter().copied().max().unwrap();
+        println!("quality {quality}: orders: {runs:?}");
+        assert!(most < slower && most <= 80, "{runs:?}");
+        slower = most;
     }
 }

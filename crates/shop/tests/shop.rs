@@ -36,7 +36,7 @@ fn refuses(shop: &mut Shop, c: &Catalog, action: ShopAction, error: ShopError) {
 #[test]
 fn a_new_player_has_basic_tools_scrap_and_50_coins() {
     let (c, shop) = new_shop();
-    assert_eq!((shop.coins(), shop.open_tier()), (50, 1));
+    assert_eq!((shop.coins(), shop.level()), (50, 1));
     assert_eq!(shop.tool_level("craft_knife"), Some(ToolLevel::Basic));
     assert_eq!(shop.tool_level("stitching_pony"), None);
     assert_eq!(shop.scrap().leather, "veg_tan");
@@ -67,7 +67,7 @@ fn a_better_tool_costs_coins_and_helps_more() {
         &mut shop,
         &c,
         buy_tool("stitching_pony", ToolLevel::Basic),
-        ShopError::TierClosed { tier: 2 },
+        ShopError::LevelClosed { level: 3 },
     );
     refuses(&mut shop, &c, buy_tool("spoon", ToolLevel::Basic), ShopError::Unknown("spoon".into()));
 }
@@ -164,25 +164,21 @@ fn a_sold_item_leaves_the_shelf() {
 }
 
 #[test]
-fn two_good_items_open_the_next_tier() {
+fn a_level_opens_items_leathers_and_tools() {
     let (c, mut shop) = new_shop();
-    refuses(&mut shop, &c, start("card_holder", "veg_tan"), ShopError::TierClosed { tier: 2 });
-    make_key_fob(&mut shop, &c, 60);
-    make_key_fob(&mut shop, &c, 59);
-    assert_eq!((shop.open_tier(), shop.unlock_progress(&c)), (1, Some((1, 2))));
-    make_key_fob(&mut shop, &c, 60);
-    assert_eq!((shop.open_tier(), shop.unlock_progress(&c)), (2, Some((0, 2))));
-    // More tier 1 items do not open tier 3.
-    make_key_fob(&mut shop, &c, 100);
-    make_key_fob(&mut shop, &c, 100);
-    assert_eq!(shop.open_tier(), 2);
+    for _ in 0..3 {
+        make_key_fob(&mut shop, &c, 100);
+    }
+    assert_eq!(shop.level(), 1, "only customers give stars");
+    refuses(&mut shop, &c, start("luggage_tag", "veg_tan"), ShopError::LevelClosed { level: 2 });
+    let shop = shop_at_level(&c, 3, 7);
     match shop.check_start(&c, "card_holder", "veg_tan") {
         Err(ShopError::MissingTools(tools)) => assert!(tools.contains(&"stitching_pony".into())),
         other => panic!("{other:?}"),
     }
-    assert_eq!(shop.check_start(&c, "belt", "carpincho"), Err(ShopError::TierClosed { tier: 3 }));
-    // The screen with the levels has the same word.
-    assert_eq!(ShopError::TierClosed { tier: 3 }.to_string(), "Group 3 is not open yet.");
+    let closed = ShopError::LevelClosed { level: 5 };
+    assert_eq!(shop.check_start(&c, "belt", "carpincho"), Err(closed.clone()));
+    assert_eq!(closed.to_string(), "It opens at workshop level 5.");
 }
 
 #[test]
@@ -222,7 +218,7 @@ fn practice_has_all_open_and_changes_nothing() {
         Ok(ShopEvent::PracticeFinished { quality: 90 })
     );
     assert!(shop.made().is_empty());
-    assert_eq!((shop.coins(), shop.open_tier()), (50, 1));
+    assert_eq!((shop.coins(), shop.level()), (50, 1));
     assert!(shop.job(Mode::Practice).is_none());
     assert_eq!(shop.job(Mode::Shop).unwrap().item, "key_fob");
     refuses(&mut shop, &c, new_sheet, ShopError::NoJob);
@@ -331,22 +327,12 @@ fn a_layout_stays_away_from_flaws_and_uses_the_rest_of_a_sheet() {
 }
 
 #[test]
-fn old_items_can_be_sold_and_open_tiers() {
+fn old_items_can_be_sold_and_made_again() {
     let c = catalog();
     let mut save = SaveGame::new(&c, 1);
-    for item in ["card_holder", "card_holder", "key_fob"] {
-        save.add_old_item(&c, item, "veg_tan", parts(90), Details::default(), "records".into());
-        assert_eq!(save.shop().open_tier(), 1);
-    }
-    let id = save.add_old_item(
-        &c,
-        "key_fob",
-        "veg_tan",
-        parts(60),
-        Details::default(),
-        "records".into(),
-    );
-    assert_eq!(save.shop().open_tier(), 3, "the card holders count also");
+    let (scores, details) = (parts(90), Details::default());
+    let id = save.add_old_item(&c, "clutch", "veg_tan", scores, details, "records".into());
+    assert!(save.shop().is_item_open(&c, "clutch") && !save.shop().is_item_open(&c, "jacket"));
     assert_eq!(save.part(&item_part(id)), Some("records"));
     save.act(&c, ShopAction::Sell { made: id }).unwrap();
     assert!(save.shop().coins() > 50 && save.part(&item_part(id)).is_none());
@@ -371,5 +357,5 @@ fn a_gift_costs_nothing_and_holds_an_open_item() {
     assert_eq!(shop.sheets().last().unwrap().grade, Grade::Prime);
     // A leather of a later group cannot be a gift.
     assert_eq!(shop.gift_size(&c, "shell_cordovan"), None);
-    refuses(&mut shop, &c, sheet("shell_cordovan", &size), ShopError::TierClosed { tier: 5 });
+    refuses(&mut shop, &c, sheet("shell_cordovan", &size), ShopError::LevelClosed { level: 9 });
 }

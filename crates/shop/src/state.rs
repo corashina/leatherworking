@@ -4,7 +4,7 @@ use leather_core::Point;
 use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Catalog, Grade, LAST_TIER, ToolLevel};
+use crate::catalog::{Catalog, Grade, ToolLevel};
 use crate::goals::Feats;
 use crate::orders::Orders;
 use crate::quality::PartScores;
@@ -19,6 +19,18 @@ pub struct Job {
     pub grade: Option<Grade>,
     /// The free sheet and the tool level. Only a practice job has this.
     pub practice: Option<Practice>,
+    /// The order of a customer. `None`: the player makes it for the shelf.
+    #[serde(default)]
+    pub order: Option<u32>,
+    /// The leather that the customer brought.
+    #[serde(default)]
+    pub sheets: Vec<Sheet>,
+}
+
+impl Job {
+    pub(crate) fn new(item: String, leather: String) -> Self {
+        Self { item, leather, grade: None, practice: None, order: None, sheets: Vec::new() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -55,9 +67,12 @@ pub struct MadeItem {
     /// The customer who ordered it. See `Order`.
     #[serde(default)]
     pub customer: Option<String>,
-    /// The item met the bonus goal of this customer.
+    /// The stars from the customer: 1 to 3. 0: no customer, or an item of an old version.
     #[serde(default)]
-    pub goal_met: bool,
+    pub stars: u8,
+    /// This item made the customer happy. In an old version, it met the bonus goal.
+    #[serde(default, rename = "goal_met")]
+    pub happy: bool,
     /// The sale price. `None` when the player still has the item.
     pub sold_for: Option<u32>,
 }
@@ -66,8 +81,15 @@ pub struct MadeItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shop {
     coins: u32,
-    /// The highest open item tier.
-    open_tier: u8,
+    /// The level of the workshop. 0: the save is from a version without levels.
+    #[serde(default)]
+    level: u8,
+    /// The stars for the next level.
+    #[serde(default)]
+    stars: u32,
+    /// Only in an old save: the highest open tier.
+    #[serde(default, rename = "open_tier", skip_serializing)]
+    old_tier: u8,
     tools: BTreeMap<String, ToolLevel>,
     /// The sheets that the player bought.
     sheets: Vec<Sheet>,
@@ -138,14 +160,12 @@ pub enum ShopAction {
     Sell {
         made: u32,
     },
-    /// The player makes this order now. `None`: no order.
-    ChooseOrder {
-        order: Option<u32>,
-    },
-    /// Closes an order at no cost. A new one comes immediately.
-    RefuseOrder {
+    /// Puts the order of a customer on the bench.
+    StartOrder {
         order: u32,
     },
+    /// The next customer comes in. Use it during the work.
+    AddCustomer,
     /// Gives an item to the customer who ordered it.
     Deliver {
         order: u32,
@@ -198,7 +218,8 @@ pub enum ShopEvent {
         made: u32,
         quality: u8,
         price: u32,
-        opened_tier: Option<u8>,
+        /// The order that this item is for. Use `Deliver` next.
+        order: Option<u32>,
     },
     PracticeFinished {
         quality: u8,
@@ -207,22 +228,24 @@ pub enum ShopEvent {
         made: u32,
         price: u32,
     },
-    OrderChosen {
-        order: Option<u32>,
+    OrderStarted {
+        order: u32,
     },
-    OrderRefused {
+    CustomerCame {
         order: u32,
     },
     Delivered {
         order: u32,
         made: u32,
         price: u32,
-        /// The item met all wishes.
-        all_met: bool,
-        /// It also met the bonus goal.
-        goal_met: bool,
+        /// One to three.
+        stars: u8,
+        /// One for each wish.
+        met: Vec<bool>,
         /// This customer is happy for the first time. See `Shop::happy_customers`.
         is_first: bool,
+        /// The workshop has a new level.
+        new_level: Option<u8>,
     },
     GiftTaken(Gift),
 }
@@ -235,8 +258,9 @@ pub enum ShopError {
         cost: u32,
         coins: u32,
     },
-    TierClosed {
-        tier: u8,
+    /// This level of the workshop opens it.
+    LevelClosed {
+        level: u8,
     },
     AlreadyOwned,
     NotForSale,
@@ -255,6 +279,8 @@ pub enum ShopError {
     NoOrder,
     /// The customer ordered a different item.
     OtherItem,
+    /// No more customers can wait.
+    NoPlace,
 }
 
 impl std::fmt::Display for ShopError {
@@ -264,7 +290,7 @@ impl std::fmt::Display for ShopError {
             Self::NotEnoughCoins { cost, coins } => {
                 return write!(f, "You need {} more coins.", cost.saturating_sub(*coins));
             }
-            Self::TierClosed { tier } => return write!(f, "Group {tier} is not open yet."),
+            Self::LevelClosed { level } => return write!(f, "It opens at workshop level {level}."),
             Self::AlreadyOwned => "You have this tool.",
             Self::NotForSale => "The shop does not sell this.",
             Self::MissingTools(_) => "You need more tools for this item.",
@@ -282,6 +308,7 @@ impl std::fmt::Display for ShopError {
             Self::AlreadySold => "This item is sold.",
             Self::NoOrder => "This order is not open.",
             Self::OtherItem => "The customer wants a different item.",
+            Self::NoPlace => "Enough customers wait.",
         })
     }
 }
@@ -293,7 +320,9 @@ impl Shop {
     pub fn new(catalog: &Catalog, seed: u64) -> Self {
         let mut shop = Self {
             coins: catalog.prices().start_coins,
-            open_tier: 1,
+            level: 1,
+            stars: 0,
+            old_tier: 0,
             tools: BTreeMap::new(),
             sheets: Vec::new(),
             scrap: Sheet {
@@ -321,7 +350,11 @@ impl Shop {
         for tool in catalog.start_tools() {
             self.tools.entry(tool.into()).or_insert(ToolLevel::Basic);
         }
-        self.open_tier = self.open_tier.clamp(1, LAST_TIER);
+        if self.level == 0 {
+            self.level = self.old_level(catalog);
+        }
+        self.old_tier = 0;
+        self.level = self.level.clamp(1, catalog.last_level());
         let prices = catalog.prices();
         if self.scrap.leather != prices.scrap_leather || self.scrap.size_mm != prices.scrap_mm {
             self.scrap = self.new_scrap(catalog);
@@ -337,8 +370,52 @@ impl Shop {
         self.coins
     }
 
-    pub fn open_tier(&self) -> u8 {
-        self.open_tier
+    /// The level of the workshop.
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// The stars in this level, and the stars that open the next one. `None` at the last level.
+    pub fn level_stars(&self, catalog: &Catalog) -> Option<(u32, u32)> {
+        let need = catalog.prices().levels.get(usize::from(self.level) - 1)?.stars;
+        (self.level < catalog.last_level()).then_some((self.stars, need))
+    }
+
+    /// The tier of the leathers and the tools that are open.
+    pub fn open_tier(&self, catalog: &Catalog) -> u8 {
+        catalog.tier_at(self.level)
+    }
+
+    /// The level opens this item, or the player already made it.
+    pub fn is_item_open(&self, catalog: &Catalog, item: &str) -> bool {
+        catalog.item_level(item).is_some_and(|level| level <= self.level)
+            || self.made.iter().any(|made| made.item == item)
+    }
+
+    /// The level of a player from a version without levels: all that was open stays open.
+    fn old_level(&self, catalog: &Catalog) -> u8 {
+        let made = self.made.iter().filter_map(|made| catalog.item_level(&made.item)).max();
+        catalog.level_of_tier(self.old_tier.max(1)).max(made.unwrap_or(1))
+    }
+
+    /// Gives the new level, if there is one.
+    pub(crate) fn add_stars(&mut self, catalog: &Catalog, stars: u32) -> Option<u8> {
+        let before = self.level;
+        self.stars += stars;
+        while let Some((_, need)) = self.level_stars(catalog).filter(|(now, need)| now >= need) {
+            self.stars -= need;
+            self.level += 1;
+        }
+        (self.level > before).then_some(self.level)
+    }
+
+    /// The item of the player. `Mode::Practice` has a different one.
+    pub(crate) fn own_job(&self) -> Option<&Job> {
+        self.job.as_ref()
+    }
+
+    pub(crate) fn set_job(&mut self, job: Job) {
+        self.job = Some(job);
     }
 
     /// The level of a tool. `None` when the player does not have it.
@@ -376,10 +453,13 @@ impl Shop {
 
     /// The sheets that the player can use for the job.
     pub fn job_sheets(&self, mode: Mode) -> impl Iterator<Item = &Sheet> {
-        let own = self.job(mode).and_then(|job| job.practice.as_ref()).map(|p| &p.sheet);
-        let leather = self.job(mode).filter(|_| mode == Mode::Shop).map(|job| &job.leather);
+        let job = self.job(mode);
+        let free = job.and_then(|job| job.practice.as_ref()).map(|p| &p.sheet);
+        let brought = job.into_iter().flat_map(|job| &job.sheets);
+        let own = job.filter(|job| mode == Mode::Shop && job.order.is_none());
         let stock = self.sheets.iter().chain([&self.scrap]);
-        own.into_iter().chain(stock.filter(move |sheet| Some(&sheet.leather) == leather))
+        let stock = stock.filter(move |s| own.is_some_and(|job| job.leather == s.leather));
+        free.into_iter().chain(brought).chain(stock)
     }
 
     /// The items that the player made and still has.
@@ -403,29 +483,6 @@ impl Shop {
             .ok_or_else(|| ShopError::Unknown(m.item.clone()))
     }
 
-    /// The number of good items of the highest open tier, and the number that opens the next tier.
-    /// `None` when all tiers are open.
-    pub fn unlock_progress(&self, catalog: &Catalog) -> Option<(usize, usize)> {
-        if self.open_tier >= LAST_TIER {
-            return None;
-        }
-        let prices = catalog.prices();
-        let good = |m: &&MadeItem| m.quality >= prices.unlock_quality;
-        Some((self.made_in_open_tier(catalog).filter(good).count(), prices.unlock_items))
-    }
-
-    fn made_in_open_tier(&self, catalog: &Catalog) -> impl Iterator<Item = &MadeItem> {
-        let tier = |m: &MadeItem| catalog.facts().items.get(&m.item).map(|item| item.tier);
-        self.made.iter().filter(move |m| tier(m) == Some(self.open_tier))
-    }
-
-    /// Two good items open the next tier, or more items of any quality.
-    fn opens_next_tier(&self, catalog: &Catalog) -> bool {
-        self.unlock_progress(catalog).is_some_and(|(good, need)| {
-            good >= need || self.made_in_open_tier(catalog).count() >= catalog.prices().unlock_tries
-        })
-    }
-
     /// Tells if `Start` works now. The error tells the player why it does not work.
     pub fn check_start(
         &self,
@@ -434,14 +491,18 @@ impl Shop {
         leather: &str,
     ) -> Result<(), ShopError> {
         let facts = catalog.facts();
-        let item = facts.items.get(item).ok_or_else(|| ShopError::Unknown(item.into()))?;
+        let needs = facts.items.get(item).ok_or_else(|| ShopError::Unknown(item.into()))?;
         let leather_tier =
             *facts.leathers.get(leather).ok_or_else(|| ShopError::Unknown(leather.into()))?;
-        self.check_tier(item.tier)?;
-        let tools = &item.leathers.get(leather).ok_or(ShopError::UnsuitableLeather)?.tools;
-        self.check_tier(leather_tier)?;
-        let missing: Vec<_> =
-            tools.iter().filter(|tool| !self.tools.contains_key(*tool)).cloned().collect();
+        if !self.is_item_open(catalog, item) {
+            let level = catalog.item_level(item).unwrap_or(1);
+            return Err(ShopError::LevelClosed { level });
+        }
+        if !needs.leathers.contains_key(leather) {
+            return Err(ShopError::UnsuitableLeather);
+        }
+        self.check_tier(catalog, leather_tier)?;
+        let missing = self.missing_tools(catalog, item, leather);
         if missing.is_empty() { Ok(()) } else { Err(ShopError::MissingTools(missing)) }
     }
 
@@ -463,7 +524,7 @@ impl Shop {
                     return Err(ShopError::BenchFull);
                 }
                 self.check_start(catalog, &item, &leather)?;
-                self.job = Some(Job { item, leather, grade: None, practice: None });
+                self.job = Some(Job::new(item, leather));
                 Ok(ShopEvent::Started { mode: Mode::Shop })
             }
             ShopAction::StartPractice { item, leather, tools } => {
@@ -481,11 +542,11 @@ impl Shop {
             }
             ShopAction::Sell { made } => {
                 let price = self.offer(catalog, made)?;
-                self.sell_to(made, price, None, false)?;
+                self.sell_to(made, price, None, 0)?;
                 Ok(ShopEvent::Sold { made, price })
             }
-            ShopAction::ChooseOrder { order } => self.choose_order(order),
-            ShopAction::RefuseOrder { order } => self.refuse_order(catalog, order),
+            ShopAction::StartOrder { order } => self.start_order(catalog, order),
+            ShopAction::AddCustomer => self.add_customer(catalog),
             ShopAction::Deliver { order, made } => self.deliver(catalog, order, made),
             ShopAction::TakeGift(gift) => self.take_gift(catalog, gift),
         }
@@ -497,10 +558,11 @@ impl Shop {
         made: u32,
         price: u32,
         customer: Option<String>,
-        goal_met: bool,
+        stars: u8,
     ) -> Result<(), ShopError> {
         let item = self.made.iter_mut().find(|m| m.id == made).ok_or(ShopError::NoItem)?;
-        (item.sold_for, item.customer, item.goal_met) = (Some(price), customer, goal_met);
+        (item.sold_for, item.customer) = (Some(price), customer);
+        (item.stars, item.happy) = (stars, stars == 3);
         self.coins = self.coins.saturating_add(price);
         Ok(())
     }
@@ -512,7 +574,7 @@ impl Shop {
         level: ToolLevel,
     ) -> Result<ShopEvent, ShopError> {
         let unknown = || ShopError::Unknown(tool.clone());
-        self.check_tier(catalog.tool_tier(&tool).ok_or_else(unknown)?)?;
+        self.check_tier(catalog, catalog.tool_tier(&tool).ok_or_else(unknown)?)?;
         if self.tool_level(&tool).is_some_and(|owned| owned >= level) {
             return Err(ShopError::AlreadyOwned);
         }
@@ -530,7 +592,7 @@ impl Shop {
         grade: Grade,
     ) -> Result<ShopEvent, ShopError> {
         let tier = catalog.facts().leathers.get(&leather);
-        self.check_tier(*tier.ok_or_else(|| ShopError::Unknown(leather.clone()))?)?;
+        self.check_tier(catalog, *tier.ok_or_else(|| ShopError::Unknown(leather.clone()))?)?;
         let cost = catalog.sheet_cost(&leather, size, grade).ok_or(ShopError::NotForSale)?;
         let size_mm = catalog.prices().sheets[size];
         self.pay(cost)?;
@@ -545,7 +607,10 @@ impl Shop {
             Gift::Coins(coins) => self.coins = self.coins.saturating_add(*coins),
             Gift::Sheet { leather, size } => {
                 let tier = catalog.facts().leathers.get(leather);
-                self.check_tier(*tier.ok_or_else(|| ShopError::Unknown(leather.clone()))?)?;
+                self.check_tier(
+                    catalog,
+                    *tier.ok_or_else(|| ShopError::Unknown(leather.clone()))?,
+                )?;
                 let size = *catalog.prices().sheets.get(size).ok_or(ShopError::NotForSale)?;
                 let sheet = self.new_sheet(catalog, leather.clone(), Grade::Prime, size);
                 self.sheets.push(sheet);
@@ -558,11 +623,11 @@ impl Shop {
     /// item can use this leather.
     pub fn gift_size<'a>(&self, catalog: &'a Catalog, leather: &str) -> Option<&'a str> {
         let facts = catalog.facts();
-        if *facts.leathers.get(leather)? > self.open_tier {
+        if *facts.leathers.get(leather)? > self.open_tier(catalog) {
             return None;
         }
-        let open = facts.items.iter().filter(|(_, item)| item.tier <= self.open_tier);
-        let open: Vec<&String> = open.map(|(id, _)| id).collect();
+        let open = facts.items.keys().filter(|item| self.is_item_open(catalog, item));
+        let open: Vec<&String> = open.collect();
         let area =
             |size: &&String| catalog.prices().sheets.get(*size).map_or(f32::MAX, |[w, h]| w * h);
         let sizes = catalog.prices().leathers.get(leather)?.sheets.iter();
@@ -616,7 +681,7 @@ impl Shop {
             .ok_or_else(|| ShopError::Unknown(leather.clone()))?;
         let sheet = self.new_sheet(catalog, leather.clone(), Grade::Standard, largest);
         let practice = Some(Practice { sheet, tools });
-        self.practice = Some(Job { item, leather, grade: None, practice });
+        self.practice = Some(Job { practice, ..Job::new(item, leather) });
         Ok(ShopEvent::Started { mode: Mode::Practice })
     }
 
@@ -630,9 +695,10 @@ impl Shop {
             Mode::Shop => self.job.as_mut(),
             Mode::Practice => self.practice.as_mut(),
         };
-        let Job { leather, grade, practice, .. } = job.ok_or(ShopError::NoJob)?;
+        let Job { leather, grade, practice, order, sheets, .. } = job.ok_or(ShopError::NoJob)?;
         let sheet = match practice {
             Some(practice) => Some(&mut practice.sheet).filter(|sheet| sheet.id == id),
+            None if order.is_some() => sheets.iter_mut().find(|sheet| sheet.id == id),
             None => self.sheets.iter_mut().chain([&mut self.scrap]).find(|sheet| sheet.id == id),
         };
         let sheet = sheet.ok_or(ShopError::NoSheet)?;
@@ -671,12 +737,12 @@ impl Shop {
         let price = catalog
             .sale_price(&job.item, &job.leather, grade, quality)
             .ok_or_else(|| ShopError::Unknown(job.item.clone()))?;
-        let Job { item, leather, .. } = self.job.take().ok_or(ShopError::NoJob)?;
-        let (id, opened_tier) = self.add_made(catalog, item, leather, grade, parts, details);
-        Ok(ShopEvent::Finished { made: id, quality, price, opened_tier })
+        let Job { item, leather, order, .. } = self.job.take().ok_or(ShopError::NoJob)?;
+        let made = self.add_made(catalog, item, leather, grade, parts, details);
+        Ok(ShopEvent::Finished { made, quality, price, order })
     }
 
-    /// Puts a complete item on the shelf. Gives its id, and the tier that it opens.
+    /// Puts a complete item on the shelf. Gives its id.
     pub(crate) fn add_made(
         &mut self,
         catalog: &Catalog,
@@ -685,7 +751,7 @@ impl Shop {
         grade: Grade,
         parts: PartScores,
         details: Details,
-    ) -> (u32, Option<u8>) {
+    ) -> u32 {
         let id = self.take_id();
         let quality = catalog.prices().part_weights.quality(&parts);
         self.made.push(MadeItem {
@@ -697,15 +763,11 @@ impl Shop {
             quality,
             details,
             customer: None,
-            goal_met: false,
+            stars: 0,
+            happy: false,
             sold_for: None,
         });
-        let before = self.open_tier;
-        // Old items can already be sufficient for more than one tier.
-        while self.opens_next_tier(catalog) {
-            self.open_tier += 1;
-        }
-        (id, (self.open_tier > before).then_some(self.open_tier))
+        id
     }
 
     fn job_mut(&mut self, mode: Mode) -> &mut Option<Job> {
@@ -715,8 +777,11 @@ impl Shop {
         }
     }
 
-    fn check_tier(&self, tier: u8) -> Result<(), ShopError> {
-        if tier <= self.open_tier { Ok(()) } else { Err(ShopError::TierClosed { tier }) }
+    fn check_tier(&self, catalog: &Catalog, tier: u8) -> Result<(), ShopError> {
+        if tier <= self.open_tier(catalog) {
+            return Ok(());
+        }
+        Err(ShopError::LevelClosed { level: catalog.level_of_tier(tier) })
     }
 
     fn pay(&mut self, cost: u32) -> Result<(), ShopError> {
@@ -735,7 +800,7 @@ impl Shop {
         self.new_sheet(catalog, prices.scrap_leather.clone(), Grade::Scrap, prices.scrap_mm)
     }
 
-    fn new_sheet(
+    pub(crate) fn new_sheet(
         &mut self,
         catalog: &Catalog,
         leather: String,

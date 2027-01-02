@@ -1,6 +1,4 @@
-//! The bonus goal of an order. It makes each order a small mission with its own twist.
-//!
-//! A goal is always extra: without it, the customer still takes the item and pays for the wishes.
+//! The goal is a wish with a twist: a good way to work, a riddle or a surprise. See `Wish::Goal`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -118,18 +116,6 @@ impl Goal {
                 exists && self.riddle().is_some()
             }
             _ => true,
-        }
-    }
-
-    /// True when an item in this leather can reach the goal.
-    pub(crate) fn is_possible(&self, needs: &LeatherNeeds) -> bool {
-        match self {
-            Self::Row(_) | Self::Perfect(_) => true,
-            Self::Clean(work) => needs.clean.contains(work),
-            Self::Surprise(what) | Self::Riddle(Answer::Color(what, _)) => {
-                needs.colors.contains(what)
-            }
-            Self::Riddle(Answer::Design(id)) => needs.designs.contains(id),
         }
     }
 }

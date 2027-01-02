@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::goals::CleanWork;
 use crate::help::MAX_HELP_POINTS;
-use crate::orders::{Wish, WorkPart};
+use crate::orders::WorkPart;
 use crate::quality::{PartWeights, factor_at};
 use crate::sheet::{fits, pack};
 
@@ -70,24 +70,45 @@ pub struct LeatherPrice {
     pub sheets: Vec<String>,
 }
 
-/// The orders of the customers. A bonus is a part of the price: 0.1 adds 10 percent.
+/// How much work an order is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effort {
+    Easy,
+    Normal,
+    Hard,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffortPrice {
+    /// Multiplies the price of the item.
+    pub price: f32,
+    /// Multiplies the stars that fill the level of the workshop.
+    pub points: u32,
+    /// From each of these levels, the customer has one more wish.
+    pub wishes: Vec<u8>,
+}
+
+/// The orders of the customers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OrderPrices {
-    /// The number of open orders.
-    pub open: usize,
-    /// The grade that a customer asks for.
-    pub grade: Grade,
+    /// Pairs of a level and the number of customers who wait from this level. The first is level 1.
+    pub places: Vec<(u8, usize)>,
+    /// The number of different customers at level 1. Each level adds one.
+    pub people: usize,
+    /// A customer leaves after this number of finished orders.
+    pub stay: u8,
+    /// The quality for the second and the third star.
+    pub stars: [u8; 2],
+    /// The part of the price for one, two and three stars.
+    pub pay: [f32; 3],
     /// The score that a part of the work needs.
     pub part_score: u8,
-    pub leather_bonus: f32,
-    pub letters_bonus: f32,
-    pub grade_bonus: f32,
-    pub part_bonus: f32,
-    pub color_bonus: f32,
-    pub design_bonus: f32,
-    /// For the bonus goal. It is not one of the wishes.
-    pub goal_bonus: f32,
+    pub easy: EffortPrice,
+    pub normal: EffortPrice,
+    pub hard: EffortPrice,
     /// The combo that a customer asks for, for an item with one beat. The number goes up with the
     /// square root of the beats, because a mistake comes after some beats in each item.
     pub goal_row: f32,
@@ -98,16 +119,40 @@ pub struct OrderPrices {
 }
 
 impl OrderPrices {
-    pub fn bonus(&self, wish: &Wish) -> f32 {
-        match wish {
-            Wish::Leather(_) => self.leather_bonus,
-            Wish::Letters(_) => self.letters_bonus,
-            Wish::Grade(_) => self.grade_bonus,
-            Wish::Part(_) => self.part_bonus,
-            Wish::Color(..) => self.color_bonus,
-            Wish::Design(_) => self.design_bonus,
+    pub fn effort(&self, effort: Effort) -> &EffortPrice {
+        match effort {
+            Effort::Easy => &self.easy,
+            Effort::Normal => &self.normal,
+            Effort::Hard => &self.hard,
         }
     }
+
+    /// The number of customers who wait at this level.
+    pub fn places(&self, level: u8) -> usize {
+        self.places.iter().rfind(|(from, _)| *from <= level).map_or(1, |(_, count)| *count)
+    }
+
+    /// How happy the customer is: 1 to 3. Each missed wish takes one star away.
+    pub fn stars(&self, quality: u8, missed: usize) -> u8 {
+        let earned = 1 + self.stars.iter().filter(|need| quality >= **need).count();
+        earned.saturating_sub(missed).max(1) as u8
+    }
+
+    /// What the customer pays of this price.
+    pub fn pay(&self, price: u32, stars: u8) -> u32 {
+        let part = self.pay[usize::from(stars.clamp(1, 3)) - 1];
+        coins(price as f32 * part)
+    }
+}
+
+/// A level of the workshop.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkshopLevel {
+    /// The stars that open the next level. A harder order counts more. See `EffortPrice::points`.
+    pub stars: u32,
+    /// The items that customers ask for from this level.
+    pub items: Vec<String>,
 }
 
 /// All numbers that we can tune.
@@ -117,11 +162,6 @@ pub struct Prices {
     pub start_coins: u32,
     pub scrap_leather: String,
     pub scrap_mm: SizeMm,
-    /// This number of items at `unlock_quality` or more opens the next tier.
-    pub unlock_items: usize,
-    pub unlock_quality: u8,
-    /// This number of items at any quality also opens the next tier. So a weak player goes on.
-    pub unlock_tries: usize,
     /// Pairs of quality and factor. The lowest quality is first.
     pub quality_factor: Vec<[f32; 2]>,
     pub part_weights: PartWeights,
@@ -134,6 +174,8 @@ pub struct Prices {
     /// The price of each tool at the basic level.
     pub tools: BTreeMap<String, u32>,
     pub orders: OrderPrices,
+    /// Level 1 is first.
+    pub levels: Vec<WorkshopLevel>,
 }
 
 impl Prices {
@@ -263,18 +305,44 @@ impl Catalog {
         Some(coins(base * leather * grade * factor_at(&self.prices.quality_factor, quality)))
     }
 
-    /// The price of the shop, and more for each wish that the item meets.
-    /// `goal`: the item also meets the bonus goal.
-    pub fn order_price<'a>(
-        &self,
-        price: u32,
-        met: impl Iterator<Item = &'a Wish>,
-        goal: bool,
-    ) -> u32 {
+    /// The last level of the workshop.
+    pub fn last_level(&self) -> u8 {
+        self.prices.levels.len() as u8
+    }
+
+    /// The level that opens this item for the customers.
+    pub fn item_level(&self, item: &str) -> Option<u8> {
+        let has = |level: &WorkshopLevel| level.items.iter().any(|id| id == item);
+        self.prices.levels.iter().position(has).map(|i| i as u8 + 1)
+    }
+
+    /// The tier of the leathers and the tools that are open at this level.
+    pub fn tier_at(&self, level: u8) -> u8 {
+        let open = self.prices.levels.iter().take(level.into()).flat_map(|level| &level.items);
+        open.filter_map(|item| Some(self.facts.items.get(item)?.tier)).max().unwrap_or(1)
+    }
+
+    /// The first level with this tier.
+    pub fn level_of_tier(&self, tier: u8) -> u8 {
+        (1..=self.last_level()).find(|level| self.tier_at(*level) >= tier).unwrap_or(1)
+    }
+
+    /// What a customer pays for three stars.
+    pub fn order_price(&self, item: &str, leather: &str, effort: Effort) -> Option<u32> {
         let orders = &self.prices.orders;
-        let bonus: f32 = met.map(|wish| orders.bonus(wish)).sum();
-        let bonus = bonus + if goal { orders.goal_bonus } else { 0.0 };
-        coins(price as f32 * (1.0 + bonus))
+        let price = self.sale_price(item, leather, Grade::Standard, orders.stars[1])?;
+        Some(coins(price as f32 * orders.effort(effort).price))
+    }
+
+    /// The fewest coins for the sheets of one size that hold all pieces.
+    pub fn cheapest_size(&self, item: &str, leather: &str) -> Option<(&str, usize)> {
+        let sizes = self.prices.leathers.get(leather)?.sheets.iter();
+        let options = sizes.filter_map(|size| {
+            let count = self.sheets_needed(item, leather, size)?;
+            let cost = self.sheet_cost(leather, size, Grade::Standard)? * count as u32;
+            Some((cost, count, size.as_str()))
+        });
+        options.min().map(|(_, count, size)| (size, count))
     }
 
     /// How many sheets of this size an item needs in a leather. The player can possibly use fewer.
@@ -353,27 +421,45 @@ impl Catalog {
         let positive = p.quality_factor.first().is_some_and(|first| above_0(first[1]));
         need(rising && positive, "quality_factor: the numbers must rise and be more than 0".into());
         need(p.part_weights.total() > 0, "part_weights: all are 0".into());
-        need(p.unlock_quality <= 100, "unlock_quality: more than 100".into());
-        need(p.unlock_tries >= p.unlock_items, "unlock_tries: less than unlock_items".into());
         let o = &p.orders;
-        let bonuses = [
-            o.leather_bonus,
-            o.letters_bonus,
-            o.grade_bonus,
-            o.part_bonus,
-            o.color_bonus,
-            o.design_bonus,
-            o.goal_bonus,
-        ];
+        let efforts = [&o.easy, &o.normal, &o.hard];
+        let places = o.places.first().is_some_and(|(level, _)| *level == 1)
+            && o.places.is_sorted()
+            && o.places.iter().all(|(_, count)| *count > 0);
         need(
-            o.part_score <= 100
-                && o.grade > Grade::Scrap
+            places
+                && o.stay > 0
+                && o.part_score <= 100
+                && o.stars[0] < o.stars[1]
+                && o.stars[1] <= 100
+                && o.pay[0] > 0.0
+                && o.pay.is_sorted()
                 && o.goal_row > 0.0
                 && o.goal_perfect > 0.0
                 && o.goal_row_most > 0
-                && bonuses.iter().all(|bonus| (0.0..=0.5).contains(bonus)),
+                && efforts.iter().all(|e| above_0(e.price) && e.points > 0),
             "orders: a number is wrong".into(),
         );
+        need(!p.levels.is_empty(), "levels: there is no level".into());
+        let mut tier = 1;
+        for (i, level) in p.levels.iter().enumerate() {
+            let number = i + 1;
+            let is_last = number == p.levels.len();
+            need(is_last || level.stars > 0, format!("level {number}: needs no stars"));
+            for id in &level.items {
+                match self.facts.items.get(id) {
+                    Some(item) => {
+                        need(item.tier >= tier, format!("level {number}: {id} comes too late"));
+                        tier = tier.max(item.tier);
+                    }
+                    None => need(false, format!("level {number}: no item {id}")),
+                }
+            }
+        }
+        for id in self.facts.items.keys() {
+            let count = p.levels.iter().flat_map(|level| &level.items).filter(|i| *i == id).count();
+            need(count == 1, format!("item {id}: it is in {count} levels"));
+        }
 
         // The rule that keeps the player out of a dead end.
         let free = self.facts.items.values().any(|item| {

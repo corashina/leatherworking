@@ -103,6 +103,7 @@ impl SaveGame {
             ShopEvent::Started { mode } | ShopEvent::GaveUp { mode } => {
                 self.remove_part(work_part(*mode));
             }
+            ShopEvent::OrderStarted { .. } => self.remove_part(work_part(Mode::Shop)),
             ShopEvent::PracticeFinished { .. } => self.remove_part(work_part(Mode::Practice)),
             ShopEvent::Finished { made, .. } => {
                 if let Some(work) = self.parts.get(work_part(Mode::Shop)).cloned() {
@@ -130,7 +131,7 @@ impl SaveGame {
     ) -> u32 {
         let (item, leather) = (item.to_owned(), leather.to_owned());
         let grade = Grade::Standard;
-        let (id, _) = self.shop.add_made(catalog, item, leather, grade, parts, details);
+        let id = self.shop.add_made(catalog, item, leather, grade, parts, details);
         self.changed.insert(SHOP_KEY.into());
         self.set_part(&item_part(id), records);
         id
