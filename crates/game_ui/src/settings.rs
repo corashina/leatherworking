@@ -41,6 +41,9 @@ pub struct Settings {
     /// A complete step goes to the next one by itself. Patterns that the player knows go to their
     /// places by themselves. Only with `Stages::quick`.
     pub quick_steps: bool,
+    /// The game gives the correct tool in each step, and the ruler for straight lines. `false`: the
+    /// player takes the tools. A new player starts with it, see `app::save`.
+    pub auto_tools: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +62,7 @@ impl Default for Settings {
             shake: 0.7,
             fewer_flashes: false,
             quick_steps: true,
+            auto_tools: false,
         }
     }
 }

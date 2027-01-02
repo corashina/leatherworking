@@ -47,6 +47,9 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 &easy,
             );
             if v.stages.levels {
+                let auto = on_off(now.auto_tools, SetTo::AutoTools);
+                let about = "The game gives you the correct tool in each step.";
+                choices(p, v, "Automatic tools", about, &auto);
                 let help = on_off(now.first_help, SetTo::FirstHelp);
                 let about = "Signs show what to do at each new kind of step.";
                 choices(p, v, "First-time help", about, &help);

@@ -71,6 +71,7 @@ pub enum SetTo {
     Glow(bool),
     FewerFlashes(bool),
     FirstHelp(bool),
+    AutoTools(bool),
     QuickSteps(bool),
     Units(Units),
     /// Adds this letter to the initials.
@@ -359,6 +360,7 @@ pub(crate) fn on_activate(
                 SetTo::FewerFlashes(on) => settings.fewer_flashes = on,
                 SetTo::FirstHelp(on) => settings.first_help = on,
                 SetTo::QuickSteps(on) => settings.quick_steps = on,
+                SetTo::AutoTools(on) => settings.auto_tools = on,
                 SetTo::Units(units) => settings.units = units,
                 SetTo::Letter(letter) => settings.add_letter(letter),
                 SetTo::NoInitials => settings.initials.clear(),
