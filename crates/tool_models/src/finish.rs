@@ -41,7 +41,7 @@ const fn finish(
 }
 
 /// Keep the ids: the save has them.
-pub const FINISHES: [Finish; 8] = [
+pub const FINISHES: [Finish; 12] = [
     finish(
         "brass",
         "Brass and walnut",
@@ -70,6 +70,25 @@ pub const FINISHES: [Finish; 8] = [
     finish("emerald", "Emerald", [[78, 164, 122], [26, 70, 52]], [[66, 40, 26], [30, 16, 10]]),
     finish("violet", "Violet steel", [[150, 104, 196], [66, 40, 98]], [[74, 66, 78], [36, 30, 40]]),
     finish("gold", "Pure gold", [[255, 204, 92], [168, 112, 32]], [[44, 30, 26], [18, 12, 10]]),
+    finish(
+        "ocean",
+        "Ocean blue",
+        [[58, 178, 190], [18, 74, 90]],
+        [[224, 192, 142], [180, 142, 94]],
+    ),
+    finish("ruby", "Ruby red", [[204, 48, 66], [92, 16, 28]], [[56, 42, 38], [26, 18, 16]]),
+    finish(
+        "sunset",
+        "Sunset orange",
+        [[255, 140, 54], [150, 58, 20]],
+        [[92, 42, 76], [48, 18, 40]],
+    ),
+    finish(
+        "ice",
+        "White ice",
+        [[206, 230, 240], [110, 142, 162]],
+        [[238, 236, 228], [196, 198, 196]],
+    ),
 ];
 
 impl Finish {

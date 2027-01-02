@@ -70,7 +70,6 @@ fn a_new_player_can_start_each_item_in_each_leather_that_suits_it() {
 #[test]
 fn a_hard_item_can_be_finished_and_the_normal_game_does_not_change() {
     let mut app = full_game();
-    let start_coins = coins(&app);
     open(&mut app, "key_fob", "veg_tan/scrap");
     play(&mut app, "end", CAREFUL);
     go(&mut app, Place::Choose);
@@ -104,7 +103,7 @@ fn a_hard_item_can_be_finished_and_the_normal_game_does_not_change() {
     set_free(&mut app, false);
     assert_eq!(*save(&app).shop(), before);
     assert_eq!((shelf(&app), levels(&app).earned()), (vec!["Key fob"], stars));
-    assert_eq!(coins(&app), start_coins);
+    assert_eq!(coins(&app), before.coins());
     assert!(levels(&app).groups[1].locked.is_some());
     reload_page(&mut app);
     assert!(!app.world().resource::<Stages>().free);

@@ -118,7 +118,7 @@ fn finish(p: &mut ChildSpawnerCommands, theme: &Theme, finish: &FinishView) {
 }
 
 /// A chisel in the two colours of the finish. A finish that the player does not have is dark.
-pub(super) fn small_tool(p: &mut ChildSpawnerCommands, finish: &FinishView, size: f32) {
+pub(crate) fn small_tool(p: &mut ChildSpawnerCommands, finish: &FinishView, size: f32) {
     let color = |color: Color, light: f32| {
         let c = color.to_linear();
         let light = if finish.owned { light } else { light * 0.16 };

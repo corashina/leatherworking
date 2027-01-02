@@ -1,5 +1,6 @@
 //! Plays the game with the shop.
 
+use game_ui::goals::GoalsView;
 use game_ui::view::{Offer, ShopView};
 use game_ui::{Panel, nav::Question};
 use leather_core::ecs::SceneReady;
@@ -317,6 +318,7 @@ fn practice_is_free_and_leaves_nothing() {
     let result = app.world().resource::<ResultView>();
     assert!(result.practice && result.price.is_none() && result.quality > 0);
     assert_eq!(coins(&app), 50);
+    assert_eq!(app.world().resource::<GoalsView>().count().0, 0, "practice gives no badges");
     assert!(app.world().resource::<Shelf>().items.is_empty());
     act(&mut app, UiAction::MakeAgain);
     assert_eq!((place(&app), work(&app).item()), (Place::Bench, "folding_wallet"));

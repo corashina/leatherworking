@@ -9,11 +9,12 @@ use crate::action::UiAction;
 use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::MouseGoesThrough;
+use crate::guide::FindView;
 use crate::nav::SceneChange;
 use crate::screen::{Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Ground, Skin};
-use crate::theme::{TextStyle, Theme};
+use crate::theme::{TextStyle, Theme, Weight};
 use crate::widgets::{column, dark_panel};
 
 /// The clock becomes red when it has this many seconds, and each of them has a small jump.
@@ -61,6 +62,35 @@ pub struct RushView {
     pub best: Option<RushBest>,
     /// The round that ended last.
     pub result: Option<RushResult>,
+    /// The challenge of today.
+    pub daily: DailyView,
+    /// The open round is the challenge of today.
+    pub is_daily: bool,
+}
+
+/// The challenge of today: one round with the same pieces for the full day, and two rules.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DailyView {
+    pub rules: Vec<RushTwist>,
+    /// The names of the rules of tomorrow, for example `Gift day and Fast hands`.
+    pub tomorrow: String,
+    /// The best points of today.
+    pub best: Option<u32>,
+    pub stars: u8,
+    /// The card gets one stamp for each day with a round. A day without a round changes nothing.
+    pub stamps: u32,
+    pub stamps_all: u32,
+    /// What a full card gives.
+    pub reward: String,
+}
+
+/// What a round of the challenge gave.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DailyGain {
+    /// The first round of this day: a stamp, and these coins.
+    pub stamp_coins: Option<u32>,
+    /// The card is full.
+    pub reward: Option<FindView>,
 }
 
 /// The colour of a special piece. It is also the colour of its leather.
@@ -96,6 +126,8 @@ pub struct RushGain {
     pub is_fast: bool,
     /// Why the points are higher than usual, for example `Gold ×5`.
     pub extra: String,
+    /// The points more than in the best round of today, after the same number of pieces.
+    pub lead: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,6 +152,8 @@ pub struct RushResult {
     pub seconds: f32,
     /// The best points before this round. `None`: this was the first round.
     pub best_before: Option<u32>,
+    /// It was the challenge of today.
+    pub daily: Option<DailyGain>,
 }
 
 impl RushResult {
@@ -130,6 +164,15 @@ impl RushResult {
 }
 
 impl RushView {
+    /// Starts the same kind of round again.
+    pub fn again(&self) -> UiAction {
+        if self.result.as_ref().is_some_and(|result| result.daily.is_some()) {
+            UiAction::StartDaily
+        } else {
+            UiAction::StartRush
+        }
+    }
+
     /// Different for each piece on the bench. 1 is the first piece. The time can end in the middle of
     /// a piece, so the final piece has its own number.
     pub(crate) fn piece_number(&self) -> u32 {
@@ -321,7 +364,22 @@ pub(crate) fn show_words(
                     let line = format!("+{:.1} seconds", gain.seconds);
                     p.spawn(theme.light_text(TextStyle::Name, line));
                 }
+                if let Some(lead) = gain.lead {
+                    let color = if lead >= 0 { gold.0 } else { theme.palette.cream };
+                    let line = lead_line(lead);
+                    p.spawn(theme.light_text_in(TextStyle::Name, Weight::Strong, color, line));
+                }
             });
+    }
+}
+
+/// The challenge has the same pieces in each round of the day, so the player can race the best one.
+fn lead_line(lead: i32) -> String {
+    let points = with_spaces(lead.unsigned_abs());
+    if lead >= 0 {
+        format!("{points} ahead of your best")
+    } else {
+        format!("{points} to your best")
     }
 }
 
@@ -351,13 +409,13 @@ pub(crate) fn fade(
     }
 }
 
-/// Enter, Space or R starts a round.
+/// Enter, Space or R starts a round of the same kind as the last one.
 #[expect(clippy::too_many_arguments, reason = "a key must not start a round behind a panel")]
 pub(crate) fn start_with_keys(
     time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
     focus: Res<InputFocus>,
-    keyboard: Res<InputFocusVisible>,
+    (keyboard, view): (Res<InputFocusVisible>, Res<RushView>),
     mut screens: ResMut<Screens>,
     mut open: ResMut<OpenFor>,
     mut scene: SceneChange,
@@ -375,7 +433,7 @@ pub(crate) fn start_with_keys(
         || !on_button
             && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
     if start && was_ready && screens.panels().is_empty() {
-        scene.start_rush(&mut screens, &mut actions);
+        scene.start_rush(&mut screens, &mut actions, view.again());
     }
 }
 
@@ -402,6 +460,23 @@ mod tests {
             _ => unreachable!(),
         };
         assert_eq!([8.0, 4.0, 0.1, 0.0].map(done), [16, 8, 1, 0]);
+    }
+
+    #[test]
+    fn the_same_kind_of_round_comes_again() {
+        let view = |daily| {
+            let result = Some(RushResult { daily, ..default() });
+            RushView { result, ..default() }.again()
+        };
+        assert_eq!(RushView::default().again(), UiAction::StartRush);
+        assert_eq!(view(None), UiAction::StartRush);
+        assert_eq!(view(Some(DailyGain::default())), UiAction::StartDaily);
+    }
+
+    #[test]
+    fn the_lead_has_two_lines() {
+        assert_eq!(lead_line(1_200), "1 200 ahead of your best");
+        assert_eq!(lead_line(-800), "800 to your best");
     }
 
     #[test]
