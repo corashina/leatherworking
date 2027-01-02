@@ -44,11 +44,11 @@ struct Changes(usize);
 struct Outputs(Vec<CraftOutput>);
 
 fn game() -> App {
-    game_with(Stages::default())
+    game_with(|_| {})
 }
 
 /// These stages are open before the first load of the save.
-fn game_with(stages: Stages) -> App {
+fn game_with(open: fn(&mut Stages)) -> App {
     let mut app = App::new();
     let no_graphics = RenderPlugin {
         render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
@@ -73,7 +73,7 @@ fn game_with(stages: Stages) -> App {
                 outputs.0.extend(new.read().cloned());
             },
         );
-    app.insert_resource(stages);
+    open(&mut app.world_mut().resource_mut::<Stages>());
     app.finish();
     app.cleanup();
     settle(&mut app);
