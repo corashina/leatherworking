@@ -275,7 +275,7 @@ impl Shop {
 
     /// The game starts with one customer. The others come after the first item.
     fn is_first_order(&self) -> bool {
-        self.made().is_empty() && self.orders.open.first().is_some_and(|order| order.id == 1)
+        self.orders.last_id == 1 && !self.orders.open.is_empty()
     }
 
     /// Removes orders that the data does not know, then fills the places.
