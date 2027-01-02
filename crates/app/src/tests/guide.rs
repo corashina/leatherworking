@@ -58,24 +58,26 @@ fn the_player_selects_the_tool() {
     play_to(&mut app, "mark");
     let guide = view(&app);
     assert_eq!(guide.job, "Draw the outline of each piece on the leather.");
-    assert_eq!((guide.tools.len(), guide.fingers), (9, false));
-    assert_eq!(guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(), (1..=9).collect::<Vec<_>>());
+    assert_eq!((guide.tools.len(), guide.fingers), (craft::TRAY, false));
+    assert_eq!(guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(), (1..=craft::TRAY as u8).collect::<Vec<_>>());
     assert!(guide.tools.iter().all(|slot| slot.state == ToolState::Free));
     assert_eq!(app.world().resource::<HeldTool>().0, None);
 
-    take(&mut app, "bone_folder");
-    assert_eq!(state(&app, "bone_folder"), ToolState::InHand);
+    // Each other tool on the tray is wrong here.
+    let other = guide.tools.iter().map(|t| t.id.clone()).find(|id| id != "scratch_awl").unwrap();
+    take(&mut app, &other);
+    assert_eq!(state(&app, &other), ToolState::InHand);
     assert!(view(&app).wrong.as_ref().unwrap().starts_with("Not this tool."));
 
     take(&mut app, "scratch_awl");
-    assert_eq!(state(&app, "bone_folder"), ToolState::Wrong);
+    assert_eq!(state(&app, &other), ToolState::Wrong);
     assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
     assert_eq!(view(&app).wrong, None);
     assert_eq!(app.world().resource::<HeldTool>().0.as_deref(), Some("scratch_awl"));
 
     // The next step forgets the wrong tools, but the hand keeps its tool.
     play_to(&mut app, "cut");
-    assert_eq!(state(&app, "bone_folder"), ToolState::Free);
+    assert_eq!(state(&app, &other), ToolState::Free);
     assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
 }
 

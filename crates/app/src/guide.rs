@@ -396,7 +396,6 @@ fn show_guide(
             true => sign(),
         },
         can_finish,
-        auto_tools: settings.auto_tools,
     });
 }
 
