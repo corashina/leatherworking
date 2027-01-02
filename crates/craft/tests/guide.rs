@@ -27,8 +27,12 @@ fn the_tray_always_has_the_correct_tool() {
     for work in works() {
         let mut trays: Vec<Vec<&str>> = Vec::new();
         let item = work.item().to_string();
+        let (mut last, mut changes) = (None, 0);
         each_part(work, |work| {
             let tray = work.tray();
+            if last != work.tool() && work.tool().is_some() {
+                (last, changes) = (work.tool(), changes + 1);
+            }
             assert!(tray.len() <= TRAY, "{item}: {tray:?}");
             assert!(tray.len() >= 4, "{item}: {tray:?}");
             if let Some(tool) = work.tool() {
@@ -41,8 +45,8 @@ fn the_tray_always_has_the_correct_tool() {
                 trays.push(tray);
             }
         });
-        // A small item keeps one tray. The largest item has 22 tools.
-        assert!(trays.len() <= 8, "{item}: {} trays", trays.len());
+        // The player uses a tray for three tools or more, then a new one comes.
+        assert!(trays.len() * 3 <= changes, "{item}: {} trays, {changes} tools", trays.len());
     }
 }
 

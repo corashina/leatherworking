@@ -532,7 +532,7 @@ fn a_volume_change_is_sent_and_the_slider_is_not_built_again() {
     click(&mut app, "Music");
     let value = app.world().get::<SliderValue>(slider).expect("it is the same slider").0;
     assert!((45.0..=55.0).contains(&value), "{value}");
-    let right = middle(&mut app, slider) + Vec2::new(200.0, 0.0);
+    let right = middle(&mut app, slider) + Vec2::new(100.0, 0.0);
     move_mouse(&mut app, right);
     mouse_button(&mut app, ButtonState::Pressed);
     mouse_button(&mut app, ButtonState::Released);
@@ -1219,6 +1219,8 @@ fn with_quick_steps_one_button_buys_the_leather_and_starts() {
     assert!(control(&mut app, "Buy for 8 and make it").is_none());
     app.world_mut().resource_mut::<Catalog>().to_buy = Some(buy(true));
     settle(&mut app);
+    assert!(control(&mut app, "Plan leather").is_none(), "one button is sufficient");
+    click(&mut app, "More");
     assert!(control(&mut app, "Plan leather").is_some());
     click(&mut app, "Buy for 8 and make it");
     let start = UiAction::BuyAndStart { item: "fob".into(), leather: "veg".into(), offers };
@@ -1395,6 +1397,7 @@ fn the_goals_open_from_the_levels() {
     let mut app = game();
     app.world_mut().resource_mut::<Stages>().levels = true;
     add_goals(&mut app);
+    click(&mut app, "Menu");
     click(&mut app, "Goals");
     assert!(screens(&app).is_open(Panel::Goals));
     let texts = texts(&mut app);

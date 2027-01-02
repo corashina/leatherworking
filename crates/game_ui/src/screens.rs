@@ -176,6 +176,7 @@ impl Views<'_> {
                     || self.guide.is_changed()
                     || self.settings.is_changed()
                     || self.screens.is_changed()
+                    || self.stages.is_changed()
                     || self.canvas.is_changed()
             }
             ScreenRoot::Place(Place::Result) => {
