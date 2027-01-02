@@ -1291,3 +1291,42 @@ fn the_pause_of_a_round_has_its_own_buttons() {
     press_key(&mut app, KeyCode::Escape);
     assert!(screens(&app).bench_is_active());
 }
+
+/// "Level 2" comes at the same place as the small words of the work.
+#[test]
+fn a_large_word_of_a_round_takes_the_place_of_the_small_words() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<rush::RushView>().on = true;
+    settle(&mut app);
+    let hit = |app: &mut App| {
+        let praise = game_ui::guide::Praise::Perfect;
+        let at = vec2(600.0, 300.0);
+        let pop = game_ui::guide::ScorePop {
+            at,
+            praise,
+            points: 300,
+            new_multiplier: None,
+            ended: 0,
+            flows: false,
+        };
+        app.world_mut().write_message(pop);
+        app.update();
+        app.update();
+    };
+    hit(&mut app);
+    assert!(has_text(&mut app, "+300"));
+    app.world_mut().resource_mut::<rush::RushView>().word = (1, "Level 2".into());
+    hit(&mut app);
+    app.update();
+    assert!(has_text(&mut app, "Level 2"));
+    assert!(!has_text(&mut app, "+300"), "two words at one place");
+    for _ in 0..300 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.update();
+        if !has_text(&mut app, "Level 2") {
+            break;
+        }
+    }
+    hit(&mut app);
+    assert!(has_text(&mut app, "+300"), "the small words come back");
+}

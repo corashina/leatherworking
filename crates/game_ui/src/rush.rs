@@ -327,7 +327,7 @@ pub(crate) fn show_words(
 
 /// `true`: the gain. `false`: the large word.
 #[derive(Component)]
-pub(crate) struct IsGain(bool);
+pub(crate) struct IsGain(pub(crate) bool);
 
 pub(crate) fn fade(
     mut commands: Commands,

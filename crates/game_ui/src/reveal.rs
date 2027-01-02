@@ -7,6 +7,7 @@
 use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, Val2};
 
+use crate::combo::with_spaces;
 use crate::guide::LevelResult;
 use crate::screen::{Place, Screens};
 use crate::settings::Settings;
@@ -301,8 +302,7 @@ pub(crate) fn play(reveal: Res<Reveal>, mut parts: Query<Moving>) {
             Act::Count(to) => {
                 if let Some(mut text) = text {
                     let now = (to as f32 * slow_down(part(0.8))).round() as u32;
-                    let words = text.0.trim_start_matches(|c: char| c.is_ascii_digit());
-                    let line = format!("{now}{words}");
+                    let line = with_number(&text.0, now);
                     if text.0 != line {
                         text.0 = line;
                     }
@@ -320,6 +320,13 @@ pub(crate) fn play(reveal: Res<Reveal>, mut parts: Query<Moving>) {
         }
         place.set_if_neq(new);
     }
+}
+
+/// Changes the number at the start of a text. The words after it stay: `39 040 points`.
+fn with_number(text: &str, number: u32) -> String {
+    let words = text.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ');
+    let space = if words.is_empty() { "" } else { " " };
+    format!("{}{space}{words}", with_spaces(number))
 }
 
 /// The coins that the screens show. They follow the coins of the player and count up or down.
@@ -428,7 +435,7 @@ pub(crate) fn count_purse(
 }
 
 pub fn coins_text(coins: u32) -> String {
-    if coins == 1 { "1 coin".into() } else { format!("{coins} coins") }
+    if coins == 1 { "1 coin".into() } else { format!("{} coins", with_spaces(coins)) }
 }
 
 /// Some coins that start at `from`, seen from the purse.
@@ -515,6 +522,13 @@ mod tests {
         assert!(plan.finds[1] + PARCEL_SECONDS < plan.end);
         assert!(plan.end < 8.0, "{}", plan.end);
         assert!(Plan::new(&result(1)).end < 3.5, "a small result is short");
+    }
+
+    #[test]
+    fn a_number_that_counts_keeps_its_words() {
+        assert_eq!(with_number("0 points", 39_040), "39 040 points");
+        assert_eq!(with_number("39 040 points", 7), "7 points");
+        assert_eq!(with_number("0", 94), "94");
     }
 
     #[test]
