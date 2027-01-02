@@ -1395,8 +1395,14 @@ fn a_reached_goal_shows_after_the_round_and_goes_away() {
     app.world_mut().write_message(reached);
     settle(&mut app);
     let shows = |app: &mut App| texts(app).contains(&text);
+    let mut cursor = app.world().resource::<Messages<goals::GoalShown>>().get_cursor();
+    let mut sounds =
+        |app: &App| cursor.read(app.world().resource::<Messages<goals::GoalShown>>()).count();
     assert!(!shows(&mut app), "a round has no time for it");
     app.world_mut().resource_mut::<rush::RushView>().on = false;
+    app.update();
+    app.update();
+    assert_eq!(sounds(&app), 1, "the sound comes with the note");
     settle(&mut app);
     assert!(shows(&mut app));
     let world = app.world_mut();

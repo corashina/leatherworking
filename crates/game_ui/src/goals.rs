@@ -72,6 +72,13 @@ pub struct GoalReached {
     pub look: Option<FinishView>,
 }
 
+/// The note of a reached goal shows now. It can be many seconds after `GoalReached`. Other crates
+/// use it, for example to play a sound.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoalShown {
+    pub has_coins: bool,
+}
+
 const NOTE_SECONDS: f32 = 2.8;
 const LOOK_SECONDS: f32 = 4.4;
 /// More notes than this become one note. An old save can reach many goals at once.
@@ -155,7 +162,7 @@ pub(crate) fn show_reached(
     theme: Res<Theme>,
     settings: Res<Settings>,
     (cover, reveal, rush): (Res<Cover>, Res<Reveal>, Res<RushView>),
-    mut new: MessageReader<GoalReached>,
+    (mut new, mut shown): (MessageReader<GoalReached>, MessageWriter<GoalShown>),
     mut waiting: Local<VecDeque<GoalReached>>,
     mut notes: Query<(Entity, &mut Note, &mut UiTransform)>,
 ) {
@@ -174,6 +181,7 @@ pub(crate) fn show_reached(
     join(&mut waiting);
     if let Some(note) = waiting.pop_front() {
         spawn_note(&mut commands, &theme, &note);
+        shown.write(GoalShown { has_coins: note.coins > 0 });
     }
 }
 

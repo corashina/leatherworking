@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
+use game_ui::goals::GoalShown;
 use game_ui::{Panel, Place, RevealCue, Screens, UiAction};
 use shop::ecs::ShopOutput;
 use shop::{ShopError, ShopEvent};
@@ -70,6 +71,16 @@ pub fn shop_sounds(mut outputs: MessageReader<ShopOutput>, mut play: Play) {
             Ok(ShopEvent::Sold { .. } | ShopEvent::Delivered { .. }) => play.once(Sound::CoinsIn),
             Err(ShopError::NotEnoughCoins { .. }) => play.once(Sound::CoinsNone),
             _ => {}
+        }
+    }
+}
+
+/// The note of a goal waits for the end of the reveal, so its sound waits too.
+pub fn goal_sounds(mut notes: MessageReader<GoalShown>, mut play: Play) {
+    for note in notes.read() {
+        play.tone(Sound::NewThing, 1.0, 0.0);
+        if note.has_coins {
+            play.after(Sound::CoinsIn, 0.25);
         }
     }
 }

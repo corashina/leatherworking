@@ -129,6 +129,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<screens::Revealed>()
             .init_resource::<goals::GoalsView>()
             .add_message::<goals::GoalReached>()
+            .add_message::<goals::GoalShown>()
             .add_plugins((guide::GuidePlugin, skin::SkinPlugin, reveal::RevealPlugin))
             .add_message::<UiAction>()
             .add_observer(nav::on_activate)
