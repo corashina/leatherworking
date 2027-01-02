@@ -12,6 +12,7 @@ mod goals;
 mod guide;
 mod levels;
 mod measure;
+mod missions;
 mod model;
 mod orders;
 mod own_sheet;
@@ -113,7 +114,12 @@ impl Plugin for GamePlugin {
                     finds::FindsPlugin,
                     plan::PlanPlugin,
                     measure::MeasurePlugin,
-                    (rush::RushPlugin, daily::DailyPlugin, goals::GoalsPlugin),
+                    (
+                        rush::RushPlugin,
+                        daily::DailyPlugin,
+                        goals::GoalsPlugin,
+                        missions::MissionsPlugin,
+                    ),
                 ),
                 model::ModelPlugin,
                 probe::ProbePlugin,

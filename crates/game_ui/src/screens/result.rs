@@ -8,7 +8,7 @@ use crate::enter::{Enter, Way};
 use crate::follow::praise;
 use crate::guide::{FindPicture, FindView, NearGoal, NewSwatch, Star};
 use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show, coins_text};
-use crate::widgets::{bar, coin, coins, number, picture, rivet, star};
+use crate::widgets::{bar, coin, coins, face, number, picture, rivet, star};
 
 /// The width of the side with the numbers. The 3D item is in the middle of the space at its left.
 pub const SIDE: f32 = 452.0;
@@ -19,11 +19,13 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let result = &v.result;
     let plan = &v.reveal.plan;
+    // With large text, what the customer says needs the space of the less important things.
+    let is_short = result.order.is_some() && v.grow() > 1.3;
     // Without a picture, the left side is open and shows the 3D item.
     if result.picture.is_some() {
         p.spawn((full_screen(), Skin::Wood));
     }
-    if v.reveal.is_running() {
+    if v.reveal.is_running() && plan.gift.is_none() {
         let color = BackgroundColor(theme.palette.shade.with_alpha(1.0));
         p.spawn((full_screen(), color, Show::new(Act::Veil, 0.3), Pickable::IGNORE));
     }
@@ -57,14 +59,14 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let (text, mut font, color) = text;
             // Large text needs the space for the item.
             font.font_size = FontSize::Rem(if v.grow() > 1.3 { 1.6 } else { 2.6 });
-            p.spawn((text, font, color, shadow, Show::new(Act::Pop, 0.1), Pickable::IGNORE));
+            p.spawn((text, font, color, shadow, Show::new(Act::Pop, plan.title), Pickable::IGNORE));
             news(p, v);
-            if let Some(line) = &v.leather_used.0 {
+            if let Some(line) = v.leather_used.0.as_ref().filter(|_| !is_short) {
                 let text = theme.light_text(TextStyle::Body, line.clone());
                 p.spawn((text, Show::new(Act::Appear, plan.goals), Pickable::IGNORE));
             }
         });
-        if result.picture.is_some() {
+        if result.picture.is_some() && !is_short {
             let mut picture =
                 p.spawn(picture(theme, result.picture.as_ref(), percent(100), px(440)));
             // With large text, the picture gives its space to the text.
@@ -369,7 +371,9 @@ fn news(p: &mut ChildSpawnerCommands, v: &Views) {
         });
     }
     // Two cards or more need the space of this line.
-    let cards = result.finds.len() + usize::from(!result.opened.is_empty());
+    let has_order = v.result.order.is_some();
+    let cards =
+        result.finds.len() + usize::from(!result.opened.is_empty()) + usize::from(has_order);
     let badge = v.goals.near.first().filter(|_| cards < 2);
     for goal in result.goals.iter().chain(badge) {
         p.spawn((line(), Show::new(Act::Appear, plan.goals)))
@@ -446,11 +450,25 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
     let plan = &v.reveal.plan;
     let node = Node { align_items: AlignItems::FlexEnd, flex_shrink: 0.0, ..wrapped_row(14.0) };
     p.spawn((node, Pickable::IGNORE)).with_children(|p| {
+        // The parcel of a customer takes the place of the other papers.
+        if let Some(gift) = v.result.sale.as_ref().and_then(|sale| sale.gift.as_ref()) {
+            // The thanks stay where the price was.
+            worth(p, v);
+            return self::find(p, v, gift, plan.gift.unwrap_or(0.0));
+        }
+        // The customer is first, so the price is visible in a small window too.
+        let has_order = v.result.order.is_some();
+        if has_order {
+            worth(p, v);
+        }
         for (i, find) in level.finds.iter().enumerate() {
             self::find(p, v, find, plan.finds.get(i).copied().unwrap_or(0.0));
         }
         if !level.opened.is_empty() {
             opened(p, v, plan.opened.unwrap_or(0.0));
+        }
+        if has_order {
+            return;
         }
         if level.finds.is_empty() && level.opened.is_empty() {
             practise(p, v);
@@ -478,29 +496,58 @@ fn practise(p: &mut ChildSpawnerCommands, v: &Views) {
 fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let result = &v.result;
+    let plan = &v.reveal.plan;
     let price_row = |p: &mut ChildSpawnerCommands, price: u32| {
         p.spawn(row(9.0)).with_children(|p| {
             p.spawn(coin(30.0));
             let text = theme.text(TextStyle::Title, "0 coins");
-            p.spawn((text, Show::new(Act::Count(price), v.reveal.plan.price + 0.1)));
+            p.spawn((text, Show::new(Act::Count(price), plan.pay)));
         });
     };
     let mut card = if let Some(sale) = &result.sale {
-        let width = if sale.thanks.is_some() { 300.0 } else { 200.0 };
+        let width = if sale.thanks.is_some() { 340.0 } else { 200.0 };
         note(p, theme, width, "Sold".into(), |p| {
             price_row(p, sale.price);
             if let Some(thanks) = &sale.thanks {
-                p.spawn(theme.text(TextStyle::Body, thanks.clone()));
+                p.spawn(row(12.0)).with_children(|p| {
+                    let mut face = p.spawn(face(sale.face.as_ref(), sale.happy, 72.0));
+                    if sale.happy {
+                        face.insert(Arrive::new(Way::Hop, 0.0));
+                    }
+                    p.spawn(Node { flex_shrink: 1.0, ..default() })
+                        .with_child(theme.text(TextStyle::Name, thanks.clone()));
+                });
             }
         })
     } else if let Some(order) = &result.order {
-        note(p, theme, 300.0, format!("{} pays", order.customer), |p| {
-            price_row(p, order.price);
-            super::orders::wish_list(p, theme, &order.wishes);
-            if let Some(price) = result.price {
-                p.spawn(
-                    theme.text(TextStyle::Body, format!("The shop pays {}.", coins_text(price))),
-                );
+        let width = if v.grow() > 1.3 { 440.0 } else { 300.0 };
+        note(p, theme, width, format!("{} pays", order.customer), |p| {
+            p.spawn(row(14.0)).with_children(|p| {
+                let happy = order.goal.as_ref().is_some_and(|goal| goal.met == Some(true));
+                p.spawn(Node { width: px(72), height: px(72), ..default() }).with_children(|p| {
+                    p.spawn(face(order.face.as_ref(), false, 72.0));
+                    // The customer smiles when the bonus goal lands.
+                    if let Some(at) = plan.wishes.last().filter(|_| happy) {
+                        let mut smile = p.spawn(face(order.face.as_ref(), true, 72.0));
+                        smile.insert(Show::new(Act::Pop, *at));
+                        smile
+                            .entry::<Node>()
+                            .and_modify(|mut node| node.position_type = PositionType::Absolute);
+                    }
+                });
+                p.spawn(column(0.0)).with_children(|p| {
+                    price_row(p, order.price);
+                    if let Some(price) = result.price.filter(|price| *price < order.price) {
+                        p.spawn(theme.soft_text(TextStyle::Small, format!("The shop: {price}")));
+                    }
+                });
+            });
+            super::orders::wish_list(p, theme, &order.wishes, &plan.wishes);
+            if let Some(goal) = &order.goal {
+                let mut goal = super::orders::goal(p, theme, goal);
+                if let Some(at) = plan.wishes.last() {
+                    goal.insert(Show::new(Act::Land, *at));
+                }
             }
         })
     } else if let Some(price) = result.price {
@@ -508,7 +555,7 @@ fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
     } else {
         return;
     };
-    card.insert((CoinSource, Show::new(Act::Appear, v.reveal.plan.price)));
+    card.insert((CoinSource, Show::new(Act::Appear, plan.price)));
 }
 
 /// The new levels, as patches that come one after the other.
@@ -521,7 +568,8 @@ fn opened(p: &mut ChildSpawnerCommands, v: &Views, at: f32) {
         || "New levels are open".into(),
         |group| format!("Open now: {}", group.to_lowercase()),
     );
-    note(p, theme, 270.0, title, |p| {
+    let is_tight = v.result.order.is_some() && !level.finds.is_empty();
+    note(p, theme, if is_tight { 200.0 } else { 270.0 }, title, |p| {
         p.spawn(Node { padding: UiRect::vertical(px(4)), ..wrapped_row(8.0) }).with_children(|p| {
             for (i, id) in level.opened_items.iter().take(MOST).enumerate() {
                 let node = Node {
@@ -676,7 +724,10 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
                 Some(item) => (format!("Next: {}", item.name), Do::NextLevel(item.id.clone())),
                 None => ("All levels".into(), Do::Go(Place::Choose)),
             };
-            if let Some(order) = &result.order {
+            if result.sale.as_ref().is_some_and(|sale| sale.face.is_some()) {
+                normal(&next.0, next.1);
+                main.push(("Next order".into(), Do::Go(Place::Orders)));
+            } else if let Some(order) = &result.order {
                 normal(&next.0, next.1);
                 main.push((format!("Give to {}", order.customer), Do::Send(order.action())));
             } else {

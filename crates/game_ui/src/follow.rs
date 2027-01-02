@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use bevy::ui::Val2;
 
-use crate::combo::{ScorePlate, with_spaces};
+use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::guide::{GuideView, Levels, NextPlace, Sign, StepResult};
 use crate::nav::GoalsOf;
@@ -352,17 +352,23 @@ fn patch(seconds: f32) -> impl Bundle {
     };
     let patch = ScorePatch { left: seconds };
     let mouse = (MouseGoesThrough, Pickable::IGNORE);
-    (dark_panel(place), patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
+    (dark_panel(place), patch, InStack::Patch, Enter::new(Way::Pop, 0.0), GlobalZIndex(1), mouse)
 }
 
-type IsPatch = (With<ScorePatch>, Without<ScorePlate>);
+/// The parts at the left of the bench. Each one is below the one before.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum InStack {
+    Score,
+    Customer,
+    Line,
+    Patch,
+}
 
-/// The score is in the top left corner, beside the job, and the patch is below it. They stay below
-/// the colours and the designs, and in a small window below the job.
-pub(crate) fn place_patch(
-    parts: Query<Part, (Without<ScorePatch>, Without<ScorePlate>)>,
-    mut plates: Query<(&ComputedNode, &mut Node), With<ScorePlate>>,
-    mut patches: Query<&mut Node, IsPatch>,
+/// The score is in the top left corner, beside the job, and the other parts are below it. They stay
+/// below the colours and the designs, and in a small window below the job.
+pub(crate) fn place_stack(
+    parts: Query<Part, Without<InStack>>,
+    mut stack: Query<(&InStack, &ComputedNode, &mut Node)>,
 ) {
     let mut low = 0.0_f32;
     for (side, node, place) in &parts {
@@ -377,18 +383,20 @@ pub(crate) fn place_patch(
             low = low.max(middle.y + half.y);
         }
     }
-    let mut top = low + EDGE;
-    for (size, mut plate) in &mut plates {
-        if plate.top != px(top) {
-            plate.top = px(top);
+    let mut stack: Vec<_> = stack.iter_mut().collect();
+    stack.sort_by_key(|(part, ..)| **part);
+    let (mut top, mut next, mut last) = (low + EDGE, low + EDGE, None);
+    for (part, size, mut node) in stack {
+        // The old patch is in the same place as the new one.
+        if last != Some(*part) {
+            (top, last) = (next, Some(*part));
         }
-        if plate.display != Display::None {
-            top += size.size().y * size.inverse_scale_factor + EDGE;
+        if node.top != px(top) {
+            node.top = px(top);
         }
-    }
-    for mut patch in &mut patches {
-        if patch.top != px(top) {
-            patch.top = px(top);
+        if node.display != Display::None {
+            let gap = if *part == InStack::Customer { 6.0 } else { EDGE };
+            next = next.max(top + size.size().y * size.inverse_scale_factor + gap);
         }
     }
 }

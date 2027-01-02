@@ -45,6 +45,10 @@ pub struct Score<'w> {
 }
 
 impl Score<'_> {
+    pub fn run(&self) -> &Run {
+        &self.live.run
+    }
+
     pub fn follow(&mut self, work: &ItemWork, gesture: &Gesture, change: Change) {
         let by_hand = !self.quick.on || self.quick.keeps_combo;
         let live = self.live.bypass_change_detection();

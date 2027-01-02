@@ -55,7 +55,7 @@ pub enum UiAction {
     NewGame,
     /// Start an exercise on a scrap of leather. The bench is open now.
     StartExercise(Id),
-    /// Make this order. The first screen is open now.
+    /// Make this order. The first screen is open now, or the bench when `OrderView::starts` is true.
     MakeOrder(Id),
     /// The player does not make the selected order now. It stays in the list.
     PutBackOrder,

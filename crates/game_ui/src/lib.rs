@@ -22,6 +22,7 @@ pub mod action;
 pub mod amount;
 mod combo;
 pub mod cover;
+mod customer;
 pub mod enter;
 mod focus;
 pub mod follow;
@@ -176,7 +177,8 @@ impl Plugin for GameUiPlugin {
                         combo::show_plate,
                         combo::show_pops,
                         combo::move_pops,
-                        follow::place_patch,
+                        (customer::show_lines, customer::show_card).chain(),
+                        follow::place_stack,
                         follow::let_mouse_through,
                     )
                         .chain(),

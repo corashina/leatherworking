@@ -5,7 +5,7 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
-use crate::view::Id;
+use crate::view::{Face, Id};
 
 pub struct GuidePlugin;
 
@@ -20,6 +20,8 @@ impl Plugin for GuidePlugin {
             .init_resource::<CollectionView>()
             .init_resource::<ScoreView>()
             .init_resource::<ScoreResult>()
+            .init_resource::<CustomerView>()
+            .add_message::<CustomerSays>()
             .add_message::<ScorePop>();
     }
 }
@@ -261,6 +263,31 @@ pub struct ScoreView {
     pub next: Option<u32>,
 }
 
+/// The customer who gets the item on the bench, and the bonus goal.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CustomerView {
+    /// `false`: nobody ordered the item on the bench.
+    pub on: bool,
+    pub name: String,
+    pub face: Option<Face>,
+    /// The name and the text of the goal. See `view::BonusView`.
+    pub goal: String,
+    pub text: String,
+    /// How near the goal is, for example 12 of 20. `all` is 0 for a goal without a number.
+    pub done: u32,
+    pub all: u32,
+    /// The player reached the goal.
+    pub met: bool,
+}
+
+/// The customer says one short line to the player.
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
+pub struct CustomerSays {
+    pub text: String,
+    /// The customer smiles during the line.
+    pub happy: bool,
+}
+
 /// A short word at the tool, for example `Perfect +300`.
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct ScorePop {
@@ -346,6 +373,9 @@ pub struct LevelResult {
     pub finds: Vec<FindView>,
     /// What is near now. The nearest is first.
     pub goals: Vec<NearGoal>,
+    /// For each wish of the customer, then for the bonus goal: the item meets it. Empty without an
+    /// order.
+    pub order: Vec<bool>,
 }
 
 impl LevelResult {
@@ -377,6 +407,13 @@ pub struct FindView {
     pub title: String,
     pub text: String,
     pub picture: FindPicture,
+}
+
+impl FindView {
+    /// All of it in one line.
+    pub fn line(&self) -> String {
+        format!("{}. {}", self.title, self.text)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

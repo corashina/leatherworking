@@ -5,6 +5,7 @@ use leather_data::ColorUse;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Grade, LAST_TIER, ToolLevel};
+use crate::goals::Feats;
 use crate::orders::Orders;
 use crate::quality::PartScores;
 use crate::sheet::{PlaceError, Sheet, make_flaws};
@@ -36,6 +37,8 @@ pub struct Details {
     pub colors: BTreeMap<ColorUse, String>,
     /// The ids of the designs on the item.
     pub designs: Vec<String>,
+    /// How the player made it.
+    pub feats: Feats,
 }
 
 /// A complete item. It stays in the list after the sale, but it is not on the shelf then.
@@ -52,6 +55,9 @@ pub struct MadeItem {
     /// The customer who ordered it. See `Order`.
     #[serde(default)]
     pub customer: Option<String>,
+    /// The item met the bonus goal of this customer.
+    #[serde(default)]
+    pub goal_met: bool,
     /// The sale price. `None` when the player still has the item.
     pub sold_for: Option<u32>,
 }
@@ -213,6 +219,10 @@ pub enum ShopEvent {
         price: u32,
         /// The item met all wishes.
         all_met: bool,
+        /// It also met the bonus goal.
+        goal_met: bool,
+        /// This customer is happy for the first time. See `Shop::happy_customers`.
+        is_first: bool,
     },
     GiftTaken(Gift),
 }
@@ -471,7 +481,7 @@ impl Shop {
             }
             ShopAction::Sell { made } => {
                 let price = self.offer(catalog, made)?;
-                self.sell_to(made, price, None)?;
+                self.sell_to(made, price, None, false)?;
                 Ok(ShopEvent::Sold { made, price })
             }
             ShopAction::ChooseOrder { order } => self.choose_order(order),
@@ -487,9 +497,10 @@ impl Shop {
         made: u32,
         price: u32,
         customer: Option<String>,
+        goal_met: bool,
     ) -> Result<(), ShopError> {
         let item = self.made.iter_mut().find(|m| m.id == made).ok_or(ShopError::NoItem)?;
-        (item.sold_for, item.customer) = (Some(price), customer);
+        (item.sold_for, item.customer, item.goal_met) = (Some(price), customer, goal_met);
         self.coins = self.coins.saturating_add(price);
         Ok(())
     }
@@ -686,6 +697,7 @@ impl Shop {
             quality,
             details,
             customer: None,
+            goal_met: false,
             sold_for: None,
         });
         let before = self.open_tier;

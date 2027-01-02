@@ -3,9 +3,13 @@
 //! An order does not hold the bench. The player selects an order, makes the item in the usual way,
 //! and then gives an item to the customer. Any item of the correct kind is possible.
 
+use std::collections::BTreeSet;
+
 use bevy::prelude::*;
-use craft::{ItemWork, Target};
-use game_ui::view::{Choice, OrderOffer, OrderView, OrdersView, ResultView, Stages, WishView};
+use craft::{ItemWork, Run, Target};
+use game_ui::view::{
+    BonusView, Choice, OrderOffer, OrderView, OrdersView, ResultView, Stages, WishView,
+};
 use game_ui::{Place, Screens};
 use leather_data::{ColorUse, catalog as data, find_design};
 use shop::ecs::{ShopCatalog, ShopOutput};
@@ -14,6 +18,8 @@ use shop::{
     WorkPart, customers,
 };
 
+use crate::finds::Finds;
+use crate::missions::{self, Faces, goal_view};
 use crate::pictures::Pictures;
 use crate::shop_views::Known;
 use crate::trade::{self, OnBench, Trade, explain, item_name, leather_id};
@@ -22,12 +28,14 @@ use crate::trade::{self, OnBench, Trade, explain, item_name, leather_id};
 const SHOWN_QUALITY: u8 = 80;
 
 /// What the shop must know about a finished item, for the wishes of the customers.
-pub fn details(work: &ItemWork) -> Details {
+/// `run`: the live score of this item. Without it, the item cannot meet a goal of skill.
+pub fn details(work: &ItemWork, run: Option<&Run>) -> Details {
     let color = |what| Some((what, work.color(what)?.to_owned()));
     Details {
         letters: work.stamped_letters().map(String::from),
         colors: ColorUse::ALL.into_iter().filter_map(color).collect(),
         designs: work.decorations().into_iter().map(String::from).collect(),
+        feats: run.map(missions::feats).unwrap_or_default(),
     }
 }
 
@@ -36,6 +44,11 @@ impl Trade<'_> {
     fn order_for<'a>(&self, save: &'a SaveGame, item: &str, mode: Mode) -> Option<&'a Order> {
         let order = save.shop().chosen_order().filter(|order| order.item == item);
         order.filter(|_| self.is_open() && mode == Mode::Shop)
+    }
+
+    /// The order that the item on the bench is for.
+    pub fn order_of<'a>(&self, save: &'a SaveGame, work: &ItemWork) -> Option<&'a Order> {
+        self.order_for(save, work.item(), self.mode()).filter(|_| self.has(work))
     }
 
     /// The letters that the customer wants on this item.
@@ -52,12 +65,13 @@ impl Trade<'_> {
     /// A line for the step where the player selects a colour or a design that the customer wants.
     pub fn wish_line(&self, save: &SaveGame, work: &ItemWork) -> Option<String> {
         let order = self.order_for(save, work.item(), self.mode())?;
-        let wish = if matches!(work.target(), Target::Design { .. }) {
-            format!("the {}", design_text(order.design()?))
-        } else {
-            let what = work.open_color()?;
-            color_text(what, order.color(what)?)
+        let is_design = matches!(work.target(), Target::Design { .. });
+        let what = if is_design { None } else { Some(work.open_color()?) };
+        let wish = match what {
+            None => order.design().map(|design| format!("the {}", design_text(design))),
+            Some(what) => order.color(what).map(|color| color_text(what, color)),
         };
+        let Some(wish) = wish else { return missions::choice_line(order, what) };
         Some(format!("{} wants {}.", order.customer()?.name, wish.to_lowercase()))
     }
 
@@ -93,10 +107,19 @@ impl Trade<'_> {
         save: &mut SaveGame,
         order: &str,
         made: &str,
+        finds: &mut Finds,
+        used: &BTreeSet<String>,
+        pictures: &Pictures,
     ) -> Result<(), String> {
         let order = read_id(order, ShopError::NoOrder)?;
         let made = read_id(made, ShopError::NoItem)?;
-        self.act(save, ShopAction::Deliver { order, made }).map(drop).map_err(|e| explain(&e))
+        let event = self.act(save, ShopAction::Deliver { order, made }).map_err(|e| explain(&e))?;
+        self.on_bench.gift = None;
+        if let ShopEvent::Delivered { is_first: true, .. } = event {
+            let gift = finds.add_gift(save, &self.catalog.0, made, used, pictures);
+            self.on_bench.gift = gift.map(|gift| (made, gift));
+        }
+        Ok(())
     }
 }
 
@@ -104,34 +127,45 @@ fn read_id(id: &str, error: ShopError) -> Result<u32, String> {
     id.parse().map_err(|_| error.to_string())
 }
 
-/// The leather for the first screen. It is one that the player has, if possible.
-fn best_leather(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
-    let facts = catalog.facts().items.get(&order.item)?;
+/// The leathers that the customer accepts.
+fn leathers_for<'a>(
+    catalog: &'a Catalog,
+    order: &'a Order,
+) -> impl Iterator<Item = &'static str> + use<'a> {
+    let facts = catalog.facts().items.get(&order.item);
+    let leathers = crate::views::LEATHERS.into_iter();
+    let leathers =
+        leathers.filter(move |l| facts.is_some_and(|facts| facts.leathers.contains_key(*l)));
+    leathers.filter(|leather| order.leather().is_none_or(|wish| wish == *leather))
+}
+
+/// A leather that the player has, when the player also has the tools. Then the work can start.
+fn leather_in_stock(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let wanted_grade = order.grade();
-    let suits = |leather: &&str| order.leather().is_none_or(|wish| wish == *leather);
-    let mut leathers = crate::views::LEATHERS
-        .into_iter()
-        .filter(|l| facts.leathers.contains_key(*l))
-        .filter(&suits);
-    let in_stock = leathers.clone().find_map(|leather| {
+    leathers_for(catalog, order).find_map(|leather| {
         let fits = |g: &Grade| trade::has_leather(shop, catalog, &order.item, leather, *g);
         let grades: Vec<_> = trade::grades(shop, leather).filter(fits).collect();
         // The lowest grade that is good enough costs the player the least.
         let good = grades.iter().find(|grade| wanted_grade.is_none_or(|wanted| **grade >= wanted));
         let grade = good.or(grades.last())?;
         shop.check_start(catalog, &order.item, leather).is_ok().then(|| leather_id(leather, *grade))
-    });
+    })
+}
+
+/// The leather for the first screen. It is one that the player has, if possible.
+fn best_leather(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
+    let suits = |leather: &&str| order.leather().is_none_or(|wish| wish == *leather);
     // If not, it is one that the shop sells. The first screen tells what is missing.
-    in_stock.or_else(|| {
+    leather_in_stock(shop, catalog, order).or_else(|| {
         let mut sold = trade::leathers_to_buy(shop, catalog, &order.item).into_iter();
-        let leather = sold.find(suits).or_else(|| leathers.next())?;
+        let leather = sold.find(suits).or_else(|| leathers_for(catalog, order).next())?;
         let grade = trade::grades(shop, leather).last();
         Some(grade.map_or_else(|| leather.into(), |grade| leather_id(leather, grade)))
     })
 }
 
 /// For example `Blue thread`.
-fn color_text(what: ColorUse, id: &str) -> String {
+pub fn color_text(what: ColorUse, id: &str) -> String {
     let work = match what {
         ColorUse::Dye => "dye",
         ColorUse::Thread => "thread",
@@ -142,7 +176,7 @@ fn color_text(what: ColorUse, id: &str) -> String {
 }
 
 /// For example `Star design`.
-fn design_text(id: &str) -> String {
+pub fn design_text(id: &str) -> String {
     find_design(id).map_or_else(String::new, |design| format!("{} design", design.name))
 }
 
@@ -174,8 +208,27 @@ fn wish_views(catalog: &Catalog, order: &Order, met: Option<&[bool]>) -> Vec<Wis
     order.wishes.iter().enumerate().map(wish).collect()
 }
 
+fn goal_of(catalog: &Catalog, order: &Order, met: Option<bool>) -> Option<BonusView> {
+    let bonus = (catalog.prices().orders.goal_bonus * 100.0).round() as u32;
+    order.goal.as_ref().map(|goal| goal_view(goal, bonus, met))
+}
+
+/// For each wish, then for the goal: the best order of this item is met. For the reveal.
+pub fn order_marks(shop: &Shop, catalog: &Catalog, made: u32) -> Vec<bool> {
+    let Some(order) = best_order(shop, catalog, None, made) else { return Vec::new() };
+    let wishes = order.wishes.iter().map(|wish| wish.met);
+    let goal = order.goal.as_ref().map(|goal| goal.met);
+    wishes.chain(goal).map(|met| met == Some(true)).collect()
+}
+
 /// What the customer pays for this item. `None` when the order is for a different item.
-fn offer_view(shop: &Shop, catalog: &Catalog, order: &Order, made: u32) -> Option<OrderOffer> {
+fn offer_view(
+    shop: &Shop,
+    catalog: &Catalog,
+    faces: Option<&Faces>,
+    order: &Order,
+    made: u32,
+) -> Option<OrderOffer> {
     let offer = shop.order_offer(catalog, order.id, made).ok()?;
     let quality = shop.made().iter().find(|m| m.id == made)?.quality;
     Some(OrderOffer {
@@ -185,19 +238,26 @@ fn offer_view(shop: &Shop, catalog: &Catalog, order: &Order, made: u32) -> Optio
         price: offer.price,
         quality,
         wishes: wish_views(catalog, order, Some(&offer.met)),
+        goal: goal_of(catalog, order, Some(offer.goal)),
+        face: faces.and_then(|faces| faces.get(&order.customer)),
     })
 }
 
 /// The best price of all orders for this item. The order that the player selected comes first.
-fn best_order(shop: &Shop, catalog: &Catalog, made: u32) -> Option<OrderOffer> {
+fn best_order(
+    shop: &Shop,
+    catalog: &Catalog,
+    faces: Option<&Faces>,
+    made: u32,
+) -> Option<OrderOffer> {
     let offers = shop.orders().iter().filter_map(|order| {
         let is_chosen = shop.chosen_order() == Some(order);
-        Some((is_chosen, offer_view(shop, catalog, order, made)?))
+        Some((is_chosen, offer_view(shop, catalog, faces, order, made)?))
     });
     offers.max_by_key(|(is_chosen, offer)| (*is_chosen, offer.price)).map(|(_, offer)| offer)
 }
 
-/// The price when the item meets all wishes, and the price of the shop for the same item.
+/// The price of good work that meets all wishes and the goal, and the price of the shop for it.
 fn price_line(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let facts = catalog.facts();
     let is_open = |leather: &&str| facts.leathers.get(*leather) <= Some(&shop.open_tier());
@@ -207,14 +267,14 @@ fn price_line(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<String> {
     let price = |leather| catalog.sale_price(&order.item, leather, grade, SHOWN_QUALITY);
     let price = leathers.filter_map(price).min()?;
     let more = if order.leather().is_some() { "" } else { " or more" };
-    let pays = catalog.order_price(price, order.wishes.iter());
-    let line = format!("Quality {SHOWN_QUALITY} and all wishes: {pays} coins{more}.");
-    Some(format!("{line} The shop pays {price}."))
+    let pays = catalog.order_price(price, order.wishes.iter(), true);
+    Some(format!("Pays {pays} coins{more}. The shop: {price}."))
 }
 
-fn order_view(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<OrderView> {
+fn order_view(shop: &Shop, catalog: &Catalog, faces: &Faces, order: &Order) -> Option<OrderView> {
     let customer = order.customer()?;
-    let offers = shop.shelf().filter_map(|made| offer_view(shop, catalog, order, made.id));
+    let offers =
+        shop.shelf().filter_map(|made| offer_view(shop, catalog, Some(faces), order, made.id));
     let mut leathers = catalog.facts().items.get(&order.item)?.leathers.keys();
     let starts = leathers.clone().filter(|l| order.leather().is_none_or(|o| o == *l));
     let mut starts = starts.map(|leather| shop.check_start(catalog, &order.item, leather));
@@ -234,8 +294,11 @@ fn order_view(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<OrderView
         item: item_name(&order.item),
         picture: None,
         customer: format!("{}, {}", customer.name, customer.work),
+        face: faces.get(&order.customer),
         reason: order.reason().into(),
         wishes: wish_views(catalog, order, None),
+        goal: goal_of(catalog, order, None),
+        starts: leather_in_stock(shop, catalog, order).is_some(),
         price: price_line(shop, catalog, order).unwrap_or_default(),
         need,
         chosen: shop.chosen_order() == Some(order),
@@ -246,7 +309,9 @@ fn order_view(shop: &Shop, catalog: &Catalog, order: &Order) -> Option<OrderView
 /// The line on the first screen about the selected order.
 pub fn order_line(shop: &Shop, catalog: &Catalog) -> Option<(String, String)> {
     let order = shop.chosen_order()?;
-    let wishes: Vec<_> = order.wishes.iter().map(|wish| wish_text(catalog, wish)).collect();
+    let goal = order.goal.as_ref().map(|goal| goal_view(goal, 0, None).name);
+    let wishes: Vec<_> =
+        order.wishes.iter().map(|wish| wish_text(catalog, wish)).chain(goal).collect();
     let line = format!("For {}: {}.", order.customer()?.name, wishes.join(", "));
     Some((order.item.clone(), line))
 }
@@ -255,7 +320,8 @@ pub fn order_line(shop: &Shop, catalog: &Catalog) -> Option<(String, String)> {
 pub fn show_orders(
     known: Res<Known>,
     catalog: Res<ShopCatalog>,
-    pictures: Res<Pictures>,
+    (pictures, faces): (Res<Pictures>, Res<Faces>),
+    on_bench: Res<OnBench>,
     screens: Res<Screens>,
     mut outputs: MessageReader<ShopOutput>,
     mut view: ResMut<OrdersView>,
@@ -264,31 +330,38 @@ pub fn show_orders(
     let mut thanks = view.thanks.clone().filter(|_| screens.place() == Place::Orders);
     for ShopOutput(result) in outputs.read() {
         if let Ok(ShopEvent::Delivered { made, price, all_met, .. }) = result {
-            thanks = thanks_line(shop, *made, *price, *all_met);
+            thanks = thanks_line(shop, *made, *all_met).map(|(name, words)| {
+                let gift = on_bench.gift_for(*made);
+                let gift = gift.map_or(String::new(), |gift| format!(" A parcel! {}", gift.line()));
+                format!("{name} pays {price} coins: \"{words}\"{gift}")
+            });
         }
     }
     if known.is_changed() {
         let orders = shop.orders().iter().filter_map(|order| {
             let picture = pictures.get(&order.item);
-            Some(OrderView { picture, ..order_view(shop, &catalog.0, order)? })
+            Some(OrderView { picture, ..order_view(shop, &catalog.0, &faces, order)? })
         });
         let done = shop.made().iter().filter(|made| made.customer.is_some()).count();
-        *view = OrdersView { coins: shop.coins(), done, orders: orders.collect(), thanks };
+        let orders = orders.collect();
+        *view =
+            OrdersView { coins: shop.coins(), done, orders, thanks, people: faces.people(shop) };
     } else if view.thanks != thanks {
         view.thanks = thanks;
     }
 }
 
-/// What the customer says about the item `made`.
-pub fn thanks_line(shop: &Shop, made: u32, price: u32, all_met: bool) -> Option<String> {
+/// What the customer says about the item `made`, after the name of the customer.
+pub fn thanks_line(shop: &Shop, made: u32, all_met: bool) -> Option<(String, String)> {
     let made = shop.made().iter().find(|m| m.id == made)?;
-    let name = &customers().get(made.customer.as_ref()?)?.name;
+    let customer = customers().get(made.customer.as_ref()?)?;
     let words = match made.quality {
+        _ if made.goal_met => &customer.lines.happy,
         _ if all_met => "It is exactly what I want. Thank you!",
-        75.. => "It is not all that I asked for, but the work is good. Thank you!",
-        _ => "It is not all that I asked for, but I can use it. Thank you.",
+        75.. => "Good work. Thank you!",
+        _ => "I can use it. Thank you!",
     };
-    Some(format!("{name} pays {price} coins: \"{words}\""))
+    Some((customer.name.clone(), words.into()))
 }
 
 /// The customer on the result screen.
@@ -296,11 +369,11 @@ pub fn show_order_offer(
     known: Res<Known>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
-    stages: Res<Stages>,
+    (stages, faces): (Res<Stages>, Res<Faces>),
     mut view: ResMut<ResultView>,
 ) {
     let made = on_bench.made.zip(known.0.as_ref()).filter(|_| stages.orders);
-    let order = made.and_then(|(made, shop)| best_order(shop, &catalog.0, made));
+    let order = made.and_then(|(made, shop)| best_order(shop, &catalog.0, Some(&faces), made));
     if view.order != order {
         view.order = order;
     }

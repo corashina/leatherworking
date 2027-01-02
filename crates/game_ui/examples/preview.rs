@@ -35,7 +35,7 @@ use game_ui::*;
 /// The frames between the change of screen and the picture. Fonts and pictures load in this time.
 const WAIT: u32 = 60;
 const FRAME: Duration = Duration::from_millis(25);
-const REVEAL_FRAMES: u32 = 300;
+const REVEAL_FRAMES: u32 = 240;
 
 #[derive(Resource)]
 struct Capture {
@@ -91,6 +91,7 @@ fn main() {
         );
     }
     app.add_plugins(GameUiPlugin)
+        .init_resource::<Faces>()
         .insert_resource(ClearColor(Color::srgb_u8(58, 56, 50)))
         .add_systems(Startup, (fill, fill_shop, fill_orders, fill_levels, fill_plan))
         .insert_resource(ScoreView {
@@ -321,6 +322,7 @@ fn fill_levels(
         next: Some("folding_wallet".into()),
         number: 0,
         is_best: true,
+        order: Vec::new(),
         opened_items: vec!["folding_wallet".into(), "belt".into()],
         opened_group: Some(group_name(3)),
         swatch: Some(NewSwatch {
@@ -443,8 +445,31 @@ fn wish(text: &str, bonus: u32, met: Option<bool>) -> WishView {
     WishView { text: text.into(), bonus, met }
 }
 
+fn goal(name: &str, text: &str, met: Option<bool>) -> Option<BonusView> {
+    Some(BonusView { name: name.into(), text: text.into(), bonus: 25, met })
+}
+
+/// The pictures of the customers. The result screen has no access to the files.
+#[derive(Resource, Clone)]
+struct Faces(Option<Handle<Image>>);
+
+impl FromWorld for Faces {
+    fn from_world(world: &mut World) -> Self {
+        let files = world.resource::<AssetServer>();
+        Self(std::env::var("PICTURES").is_ok().then(|| files.load("customers.webp")))
+    }
+}
+
+impl Faces {
+    fn get(&self, column: usize) -> Option<Face> {
+        Some(Face { image: self.0.clone()?, column })
+    }
+}
+
 fn example_offer() -> OrderOffer {
     OrderOffer {
+        face: None,
+        goal: goal("Hot streak", "20 in a row", Some(true)),
         order: "2".into(),
         made: "1".into(),
         customer: "Hugo".into(),
@@ -458,7 +483,7 @@ fn example_offer() -> OrderOffer {
     }
 }
 
-fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
+fn fill_orders(files: Res<AssetServer>, faces: Res<Faces>, mut orders: ResMut<OrdersView>) {
     let has_pictures = std::env::var("PICTURES").is_ok();
     let picture = |name: &str| has_pictures.then(|| files.load(format!("{name}.webp")));
     let order = |id: &str, item: &str, image: &str, customer: &str, reason: &str| OrderView {
@@ -467,15 +492,20 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
         picture: picture(image),
         customer: customer.into(),
         reason: reason.into(),
-        price: "Quality 80 and all wishes: 62 coins. The shop pays 48.".into(),
+        price: "Pays 62 coins. The shop: 48.".into(),
         ..default()
     };
     *orders = OrdersView {
         coins: 128,
         done: 4,
         thanks: None,
+        people: (0..16)
+            .map(|i| Person { name: "Rosa".into(), face: faces.get(i), happy: i % 3 == 0 })
+            .collect(),
         orders: vec![
             OrderView {
+                face: faces.get(0),
+                goal: goal("Hot streak", "20 in a row", None),
                 wishes: vec![
                     wish("Smooth veg-tan cowhide", 15, None),
                     wish("Letters RV", 10, None),
@@ -490,7 +520,9 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
                 )
             },
             OrderView {
-                offer: Some(example_offer()),
+                face: faces.get(7),
+                goal: example_offer().goal,
+                offer: Some(OrderOffer { face: faces.get(7), ..example_offer() }),
                 ..order(
                     "2",
                     "Card holder",
@@ -500,6 +532,9 @@ fn fill_orders(files: Res<AssetServer>, mut orders: ResMut<OrdersView>) {
                 )
             },
             OrderView {
+                face: faces.get(8),
+                goal: goal("Riddle", "\"The deep sea.\"", None),
+                starts: true,
                 wishes: vec![
                     wish("Select leather or better", 10, None),
                     wish("Edges 75 or more", 10, None),
@@ -715,13 +750,39 @@ const SCREENS: &[(&str, Setup)] = &[
     ("result_sold", |_, _, r, _, _, _| {
         (r.price, r.order) = (None, None);
         let thanks = "Rosa pays 41 coins: \"It is exactly what I want. Thank you!\"";
-        r.sale = Some(Sale { price: 41, thanks: Some(thanks.into()) });
+        r.sale = Some(Sale { price: 41, thanks: Some(thanks.into()), ..default() });
     }),
     // The parts come one after the other. This gives many pictures.
     ("reveal", |_, _, r, _, _, level| {
         (r.price, r.sale, r.picture) = (Some(34), None, None);
         level.number += 1;
     }),
+    ("reveal_order", |_, _, r, _, _, level| {
+        r.order = Some(OrderOffer { customer: "Hugo".into(), ..example_offer() });
+        (level.number, level.order) = (level.number + 1, vec![true, false, true, true]);
+        level.finds.truncate(1);
+        level.news = None;
+    }),
+    // The player gave the item, and a parcel comes.
+    ("reveal_gift", |_, _, r, _, _, _| {
+        (r.price, r.order) = (None, None);
+        r.sale = Some(Sale {
+            price: 73,
+            thanks: Some("Hugo: \"Every stitch in tune!\"".into()),
+            happy: true,
+            gift: Some(FindView {
+                title: "A free prime sheet".into(),
+                text: "Goatskin, panel".into(),
+                ..default()
+            }),
+            ..default()
+        });
+    }),
+    ("bench_customer", |s, _, r, _, _, _| {
+        r.sale = None;
+        s.go(Place::Bench);
+    }),
+    ("bench_happy", |_, _, _, _, _, _| {}),
     ("collection", |s, _, _, _, _, _| {
         s.go(Place::Choose);
         s.open(Panel::Collection);
@@ -783,6 +844,8 @@ fn capture(
     mut notice: ResMut<Notice>,
     (mut rush, mut clock): (ResMut<RushView>, ResMut<RushClock>),
     (mut pops, mut notes): (MessageWriter<ScorePop>, MessageWriter<GoalReached>),
+    (faces, mut customer): (Res<Faces>, ResMut<CustomerView>),
+    mut says: MessageWriter<CustomerSays>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let (index, part) = ((capture.frame / WAIT) as usize, capture.frame % WAIT);
@@ -800,6 +863,23 @@ fn capture(
         let text = "The last change is not saved. The browser has no more space.";
         notice.0 = (*name == "notice").then(|| text.into());
         (*rush, *clock) = example_rush(name);
+        result.order.iter_mut().for_each(|order| order.face = faces.get(7));
+        result.sale.iter_mut().for_each(|sale| sale.face = faces.get(7));
+        let met = *name == "bench_happy";
+        *customer = CustomerView {
+            on: met || *name == "bench_customer",
+            name: "Hugo".into(),
+            face: faces.get(7),
+            goal: "Hot streak".into(),
+            text: "20 in a row".into(),
+            done: if met { 20 } else { 13 },
+            all: 20,
+            met,
+        };
+    }
+    if customer.on && part == WAIT / 2 {
+        let text = if customer.met { "Every stitch in tune!" } else { "My cards need a home." };
+        says.write(CustomerSays { text: text.into(), happy: customer.met });
     }
     // These go away fast, so they come just before the picture.
     if rush.on && part == WAIT - 12 {
@@ -836,15 +916,17 @@ fn capture(
             .spawn(Screenshot::image(target.clone()))
             .observe(save_to_disk(folder.join(format!("{name}.png"))));
     };
-    if wanted && *name == "reveal" {
+    if wanted && name.starts_with("reveal") {
         // It needs more time than the other screens, so the clock of the pictures waits.
         let now = capture.reveal;
         capture.reveal += 1;
         if now % 6 == 0 {
-            save(format!("reveal_{:02}", now / 6));
+            save(format!("{name}_{:02}", now / 6));
         }
         if now < REVEAL_FRAMES {
             capture.frame = index as u32 * WAIT + 1;
+        } else {
+            capture.reveal = 0;
         }
     } else if wanted && part == WAIT - 2 {
         save((*name).into());
