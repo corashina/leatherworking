@@ -208,7 +208,9 @@ pub struct ToolSlot {
 impl GuideView {
     /// The player can work: the game gives the tools, the tool is in the hand, or no tool is necessary.
     pub fn has_tool(&self) -> bool {
-        self.auto_tools || self.fingers || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
+        self.auto_tools
+            || self.fingers
+            || self.tools.iter().any(|tool| tool.state == ToolState::InHand)
     }
 }
 

@@ -201,6 +201,22 @@ fn a_wrong_tool_costs_the_tool_star() {
 }
 
 #[test]
+fn after_two_wrong_tools_the_game_points_at_the_correct_one() {
+    let mut app = game_with_levels();
+    start(&mut app, "key_fob", "veg_tan");
+    play_to(&mut app, "mark");
+    take(&mut app, "wool_dauber");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::Free);
+    take(&mut app, "bone_folder");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::Shown);
+    take(&mut app, "scratch_awl");
+    assert_eq!(state(&app, "scratch_awl"), ToolState::InHand);
+    play_to(&mut app, "cut");
+    let tool = work(&app).tool().unwrap();
+    assert_eq!(state(&app, tool), ToolState::Free, "the next step is a new try");
+}
+
+#[test]
 fn an_old_save_keeps_its_items_as_levels() {
     let mut app = game();
     finish_item(&mut app, "key_fob", Player::PERFECT);

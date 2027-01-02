@@ -291,6 +291,9 @@ fn set_mode(
     stages.orders &= stages.shop;
 }
 
+/// `Settings::auto_tools` at the first start of the game. An old save keeps the choice by hand.
+const AUTO_FOR_NEW_PLAYER: bool = true;
+
 /// Reads all parts after the start, an import, a new game or a change of the mode.
 #[expect(clippy::too_many_arguments, reason = "each part of the save fills a different resource")]
 fn load(
@@ -308,7 +311,7 @@ fn load(
     mut finds: ResMut<Finds>,
     mut choice: ResMut<Choice>,
     mut trade: Trade,
-    stages: Res<Stages>,
+    (stages, mut was_loaded): (Res<Stages>, Local<bool>),
     mut actions: MessageWriter<UiAction>,
 ) {
     let mut loaded = false;
@@ -330,8 +333,14 @@ fn load(
     match read_part(save, SETTINGS, &mut notice, from_json::<Settings>) {
         Some(saved) => drop(settings.set_if_neq(saved.repaired())),
         // A new game keeps the settings.
-        None => store_settings(save, &settings),
+        None => {
+            if stages.quick && !*was_loaded {
+                settings.auto_tools = AUTO_FOR_NEW_PLAYER;
+            }
+            store_settings(save, &settings);
+        }
     }
+    *was_loaded = true;
     let free = is_free(save);
     let saved = read_part(save, CHARACTER, &mut notice, from_json::<Look>);
     let mut saved = saved.unwrap_or_default();
