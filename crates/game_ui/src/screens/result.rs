@@ -470,7 +470,7 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
         for (i, find) in level.finds.iter().enumerate() {
             self::find(p, v, find, plan.finds.get(i).copied().unwrap_or(0.0));
         }
-        if !level.opened.is_empty() && (v.more.0 || has_space_for_opened(v)) {
+        if !level.opened.is_empty() && has_space_for_opened(v) {
             opened(p, v, plan.opened.unwrap_or(0.0));
         }
         if has_order {

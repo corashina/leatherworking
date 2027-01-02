@@ -59,7 +59,10 @@ fn the_player_selects_the_tool() {
     let guide = view(&app);
     assert_eq!(guide.job, "Draw the outline of each piece on the leather.");
     assert_eq!((guide.tools.len(), guide.fingers), (craft::TRAY, false));
-    assert_eq!(guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(), (1..=craft::TRAY as u8).collect::<Vec<_>>());
+    assert_eq!(
+        guide.tools.iter().map(|t| t.key).collect::<Vec<_>>(),
+        (1..=craft::TRAY as u8).collect::<Vec<_>>()
+    );
     assert!(guide.tools.iter().all(|slot| slot.state == ToolState::Free));
     assert_eq!(app.world().resource::<HeldTool>().0, None);
 
