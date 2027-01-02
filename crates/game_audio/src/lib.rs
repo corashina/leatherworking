@@ -21,6 +21,7 @@ use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::WindowEvent;
 use craft::ecs::CraftPlugin;
+use game_ui::goals::GoalShown;
 use game_ui::{RevealCue, UiAction};
 use leather_core::ecs::{BenchSet, ImpactSet};
 use shop::ecs::ShopOutput;
@@ -37,11 +38,12 @@ impl Plugin for GameAudioPlugin {
         if !app.is_plugin_added::<CraftPlugin>() {
             app.add_plugins(CraftPlugin);
         }
-        // The game has these four, but a test with `MinimalPlugins` does not.
+        // The game has these five, but a test with `MinimalPlugins` does not.
         app.add_message::<WindowEvent>()
             .add_message::<UiAction>()
             .add_message::<ShopOutput>()
             .add_message::<RevealCue>()
+            .add_message::<GoalShown>()
             .add_message::<PlaySound>()
             .add_message::<PlayMusic>()
             .init_resource::<Volumes>()
@@ -60,6 +62,7 @@ impl Plugin for GameAudioPlugin {
                     screens::screen_sounds,
                     screens::shop_sounds,
                     screens::reveal_sounds,
+                    screens::goal_sounds,
                     music::next_piece,
                     music::be_quiet,
                 )

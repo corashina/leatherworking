@@ -3,10 +3,11 @@
 
 use super::*;
 use crate::action::UiAction;
+use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::praise;
 use crate::guide::{FindPicture, FindView, NearGoal, NewSwatch, Star};
-use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show};
+use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show, coins_text};
 use crate::widgets::{bar, coin, coins, face, number, picture, rivet, star};
 
 /// The width of the side with the numbers. The 3D item is in the middle of the space at its left.
@@ -63,7 +64,8 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             p.spawn((text, font, color, shadow, Show::new(Act::Pop, plan.title), Pickable::IGNORE));
             news(p, v);
             if let Some(line) = v.leather_used.0.as_ref().filter(|_| !is_short && v.more.0) {
-                p.spawn((theme.light_text(TextStyle::Body, line.clone()), Pickable::IGNORE));
+                let text = theme.light_text(TextStyle::Body, line.clone());
+                p.spawn((text, Show::new(Act::Appear, plan.goals), Pickable::IGNORE));
             }
         });
         if result.picture.is_some() && !is_short {
@@ -124,7 +126,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 }
                 None if is_full => {
                     parts(p, v);
-                    goals(p, theme, &v.level_result.stars);
+                    goals(p, theme, &v.level_result.stars, &plan.stars);
                 }
                 None => {}
             }
@@ -244,7 +246,7 @@ fn points(p: &mut ChildSpawnerCommands, v: &Views) {
     let is_best = score.best_before.is_some_and(|best| best < score.points);
     let line = match score.best_before {
         _ if is_best => "Your new best score".into(),
-        Some(best) => format!("Your best: {best}"),
+        Some(best) => format!("Your best: {}", with_spaces(best)),
         None => format!("{} of {} perfect", score.perfect, score.beats),
     };
     let node =
@@ -318,7 +320,9 @@ fn parts(p: &mut ChildSpawnerCommands, v: &Views) {
     });
 }
 
-fn goals(p: &mut ChildSpawnerCommands, theme: &Theme, stars: &[Star]) {
+/// The goals of the level. A goal gets its star together with the large one, and not before.
+fn goals(p: &mut ChildSpawnerCommands, theme: &Theme, stars: &[Star], times: &[f32]) {
+    let mut times = times.iter().copied();
     p.spawn(Node { flex_shrink: 0.0, ..column(4.0) }).with_children(|p| {
         for one in stars {
             let text = if one.earned {
@@ -326,7 +330,19 @@ fn goals(p: &mut ChildSpawnerCommands, theme: &Theme, stars: &[Star]) {
             } else {
                 theme.soft_light_text(TextStyle::Body, one.goal.clone())
             };
-            super::choose::goal(p, one, Ground::Dark, text);
+            const SIZE: f32 = 23.0;
+            p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|p| {
+                p.spawn(star(SIZE, false, Ground::Dark)).with_children(|p| {
+                    if one.earned {
+                        let mut gold = p.spawn(star(SIZE, true, Ground::Dark));
+                        gold.insert(Show::new(Act::Pop, times.next().unwrap_or(0.0)));
+                        gold.entry::<Node>().and_modify(|mut node| {
+                            node.position_type = PositionType::Absolute;
+                        });
+                    }
+                });
+                p.spawn(Node { flex_shrink: 1.0, ..default() }).with_child(text);
+            });
         }
     });
 }
@@ -710,7 +726,7 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
             // A sold item is not on the shelf.
             let is_here = result.sale.is_none();
             if let Some(price) = result.price.filter(|_| is_here && v.stages.shop) {
-                normal(&format!("Sell for {price} coins"), Do::Send(UiAction::Sell));
+                normal(&format!("Sell for {}", coins_text(price)), Do::Send(UiAction::Sell));
             }
             if v.more.0 {
                 if is_here {

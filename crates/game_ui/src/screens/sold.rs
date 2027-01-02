@@ -1,6 +1,7 @@
 //! The list of the items that the player sold. A button on the shelf opens it.
 
 use super::*;
+use crate::reveal::coins_text;
 use crate::widgets::picture;
 
 /// Opens the list. It shows only after the first sale.
@@ -18,7 +19,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     panel(p, v, "Sold items", Panel::Sold, (820.0, percent(86)), |p| {
         let coins: u32 = sold.iter().map(|item| item.price).sum();
         let items = if sold.len() == 1 { "item" } else { "items" };
-        let line = format!("You sold {} {items} for {coins} coins.", sold.len());
+        let line = format!("You sold {} {items} for {}.", sold.len(), coins_text(coins));
         p.spawn(Node { flex_shrink: 0.0, ..default() })
             .with_child(theme.text(TextStyle::Body, line));
         scroll_column(p, theme, "sold", 10.0, |p| {
@@ -46,7 +47,7 @@ fn entry(p: &mut ChildSpawnerCommands, theme: &Theme, item: &SoldItem) {
         });
         let price = Node { align_items: AlignItems::End, flex_shrink: 0.0, ..column(2.0) };
         p.spawn(price).with_children(|p| {
-            p.spawn(theme.text(TextStyle::Name, format!("{} coins", item.price)));
+            p.spawn(theme.text(TextStyle::Name, coins_text(item.price)));
             p.spawn(theme.soft_text(TextStyle::Body, format!("Sold to {}", item.buyer)));
         });
     });

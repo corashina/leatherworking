@@ -13,7 +13,8 @@ use crate::enter::{Enter, Way};
 use crate::follow::MouseGoesThrough;
 use crate::guide::{FinishView, NearGoal};
 use crate::reveal::Reveal;
-use crate::rush::RushView;
+use crate::rush::{OpenFor, RushView};
+use crate::screen::{Place, Screens};
 use crate::screens::small_tool;
 use crate::settings::Settings;
 use crate::theme::{GOLD, RED, TextStyle, Theme, Weight};
@@ -72,12 +73,21 @@ pub struct GoalReached {
     pub look: Option<FinishView>,
 }
 
+/// The note of a reached goal shows now. It can be many seconds after `GoalReached`. Other crates
+/// use it, for example to play a sound.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoalShown {
+    pub has_coins: bool,
+}
+
 const NOTE_SECONDS: f32 = 2.8;
 const LOOK_SECONDS: f32 = 4.4;
 /// More notes than this become one note. An old save can reach many goals at once.
 const MOST_NOTES: usize = 3;
 /// The note is below the tabs and below the clock.
 const TOP: f32 = 64.0;
+/// After a round, the stars are at that place. So the note is in front of the tabs.
+const RUSH_TOP: f32 = 2.0;
 
 /// The metal of a badge, from the first step to the last one.
 pub fn badge_color(number: usize) -> Color {
@@ -147,7 +157,8 @@ fn join(all: &mut VecDeque<GoalReached>) {
     *all = VecDeque::from([note]);
 }
 
-/// Shows one note after the other. They wait for a round, for the reveal and for the loading screen.
+/// Shows one note after the other. They wait for a round and its stars, for the reveal and for the
+/// loading screen.
 #[expect(clippy::too_many_arguments, reason = "a note waits for other parts of the screen")]
 pub(crate) fn show_reached(
     mut commands: Commands,
@@ -155,7 +166,8 @@ pub(crate) fn show_reached(
     theme: Res<Theme>,
     settings: Res<Settings>,
     (cover, reveal, rush): (Res<Cover>, Res<Reveal>, Res<RushView>),
-    mut new: MessageReader<GoalReached>,
+    (screens, open): (Res<Screens>, Res<OpenFor>),
+    (mut new, mut shown): (MessageReader<GoalReached>, MessageWriter<GoalShown>),
     mut waiting: Local<VecDeque<GoalReached>>,
     mut notes: Query<(Entity, &mut Note, &mut UiTransform)>,
 ) {
@@ -168,20 +180,23 @@ pub(crate) fn show_reached(
             place.translation = Val2::px(0.0, (note.left_s - 0.25) * 700.0);
         }
     }
-    if !notes.is_empty() || cover.is_on() || reveal.is_running() || rush.on {
+    let at_rush = screens.place() == Place::Rush;
+    let stars_fall = at_rush && !open.has_stars();
+    if !notes.is_empty() || cover.is_on() || reveal.is_running() || rush.on || stars_fall {
         return;
     }
     join(&mut waiting);
     if let Some(note) = waiting.pop_front() {
-        spawn_note(&mut commands, &theme, &note);
+        spawn_note(&mut commands, &theme, &note, if at_rush { RUSH_TOP } else { TOP });
+        shown.write(GoalShown { has_coins: note.coins > 0 });
     }
 }
 
-fn spawn_note(commands: &mut Commands, theme: &Theme, reached: &GoalReached) {
+fn spawn_note(commands: &mut Commands, theme: &Theme, reached: &GoalReached, top: f32) {
     let place = Node {
         position_type: PositionType::Absolute,
         width: percent(100),
-        top: px(TOP),
+        top: px(top),
         justify_content: JustifyContent::Center,
         ..default()
     };

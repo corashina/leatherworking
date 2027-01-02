@@ -10,6 +10,7 @@ use crate::FreeSpace;
 use crate::enter::{Enter, Way, pop, slow_down};
 use crate::follow::{EDGE, InStack, PATCH_LEFT, on_canvas};
 use crate::guide::{Praise, ScorePop, ScoreView};
+use crate::rush::IsGain;
 use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::skin::{Hide, Skin};
@@ -227,11 +228,12 @@ pub(crate) fn show_pops(
     screens: Res<Screens>,
     free: Res<FreeSpace>,
     scale: Res<UiScale>,
+    large: Query<&IsGain>,
     mut new: MessageReader<ScorePop>,
     mut waiting: Local<Waiting>,
 ) {
     waiting.pause -= time.delta_secs().min(0.1);
-    if screens.place() != Place::Bench {
+    if screens.place() != Place::Bench || has_large_word(&large) {
         new.clear();
         waiting.next = None;
         return;
@@ -261,6 +263,12 @@ pub(crate) fn show_pops(
         let middle = middle.clamp(space.min + half, space.max - half);
         spawn_pop(&mut commands, &theme, &pop, middle);
     }
+}
+
+/// The large word of a round, for example "Level 2", is at the same place as the work. So the small
+/// words wait until it goes away. The player could read neither of them.
+fn has_large_word(words: &Query<&IsGain>) -> bool {
+    words.iter().any(|word| !word.0)
 }
 
 /// The word, its colour and its size in rem.
@@ -324,10 +332,11 @@ pub(crate) fn move_pops(
     time: Res<Time<Real>>,
     screens: Res<Screens>,
     settings: Res<Settings>,
+    large: Query<&IsGain>,
     mut pops: Query<(Entity, &mut Pop, &mut UiTransform, &Children)>,
     mut texts: Query<(&mut TextColor, &mut TextShadow)>,
 ) {
-    let here = screens.place() == Place::Bench;
+    let here = screens.place() == Place::Bench && !has_large_word(&large);
     for (entity, mut word, mut place, children) in &mut pops {
         word.age += time.delta_secs().min(0.1);
         if word.age >= POP_SECONDS || !here {

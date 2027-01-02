@@ -3,6 +3,7 @@
 use super::*;
 use crate::action::UiAction;
 use crate::nav::{ShopPage, ShopTab};
+use crate::reveal::coins_text;
 use crate::widgets::{coins, list_choice, picture};
 
 /// The width of one column with prices.
@@ -127,7 +128,7 @@ fn prices(p: &mut ChildSpawnerCommands, v: &Views, goods: &Goods) {
                         let label = if offer.owned {
                             "You have it".to_string()
                         } else {
-                            format!("{} coins", offer.price)
+                            coins_text(offer.price)
                         };
                         let mut entity = button(p, theme, ButtonLook::Normal, &label);
                         entity.insert((
@@ -182,7 +183,7 @@ fn sell(p: &mut ChildSpawnerCommands, v: &Views) {
             ),
         );
         p.spawn(row(8.0)).with_children(|p| {
-            button(p, theme, ButtonLook::Main, &format!("Sell for {price} coins"))
+            button(p, theme, ButtonLook::Main, &format!("Sell for {}", coins_text(price)))
                 .insert((Do::Send(UiAction::SellItem(item.id.clone())), FocusKey("Sell".into())));
         });
     });

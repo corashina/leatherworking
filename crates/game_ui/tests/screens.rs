@@ -1309,6 +1309,45 @@ fn the_pause_of_a_round_has_its_own_buttons() {
     assert!(screens(&app).bench_is_active());
 }
 
+/// "Level 2" comes at the same place as the small words of the work.
+#[test]
+fn a_large_word_of_a_round_takes_the_place_of_the_small_words() {
+    let mut app = on_the_bench();
+    app.world_mut().resource_mut::<rush::RushView>().on = true;
+    settle(&mut app);
+    let hit = |app: &mut App| {
+        let praise = game_ui::guide::Praise::Perfect;
+        let at = vec2(600.0, 300.0);
+        let pop = game_ui::guide::ScorePop {
+            at,
+            praise,
+            points: 300,
+            new_multiplier: None,
+            ended: 0,
+            flows: false,
+        };
+        app.world_mut().write_message(pop);
+        app.update();
+        app.update();
+    };
+    hit(&mut app);
+    assert!(has_text(&mut app, "+300"));
+    app.world_mut().resource_mut::<rush::RushView>().word = (1, "Level 2".into());
+    hit(&mut app);
+    app.update();
+    assert!(has_text(&mut app, "Level 2"));
+    assert!(!has_text(&mut app, "+300"), "two words at one place");
+    for _ in 0..300 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.update();
+        if !has_text(&mut app, "Level 2") {
+            break;
+        }
+    }
+    hit(&mut app);
+    assert!(has_text(&mut app, "+300"), "the small words come back");
+}
+
 /// A card with the challenge of today beside the usual round.
 fn add_challenge(app: &mut App, daily: Option<rush::DailyGain>) {
     let mut view = app.world_mut().resource_mut::<rush::RushView>();
@@ -1373,8 +1412,14 @@ fn a_reached_goal_shows_after_the_round_and_goes_away() {
     app.world_mut().write_message(reached);
     settle(&mut app);
     let shows = |app: &mut App| texts(app).contains(&text);
+    let mut cursor = app.world().resource::<Messages<goals::GoalShown>>().get_cursor();
+    let mut sounds =
+        |app: &App| cursor.read(app.world().resource::<Messages<goals::GoalShown>>()).count();
     assert!(!shows(&mut app), "a round has no time for it");
     app.world_mut().resource_mut::<rush::RushView>().on = false;
+    app.update();
+    app.update();
+    assert_eq!(sounds(&app), 1, "the sound comes with the note");
     settle(&mut app);
     assert!(shows(&mut app));
     let world = app.world_mut();
@@ -1472,4 +1517,19 @@ fn the_result_shows_the_numbers_of_the_parts_when_the_player_asks() {
     assert!(has_text(&mut app, "Edges") && control(&mut app, "Photo").is_some());
     click(&mut app, "More");
     assert!(!has_text(&mut app, "Edges"));
+}
+
+#[test]
+fn the_note_of_a_goal_waits_for_the_stars_of_a_round() {
+    let mut app = at_rush();
+    let text = "Complete 20 pieces".to_string();
+    let reached = goals::GoalReached { text: text.clone(), badge: 1, coins: 10, look: None };
+    app.world_mut().write_message(reached);
+    settle(&mut app);
+    assert!(!texts(&mut app).contains(&text), "the stars come now");
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(101));
+        app.update();
+    }
+    assert!(texts(&mut app).contains(&text));
 }

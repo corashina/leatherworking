@@ -542,7 +542,8 @@ fn complete(
         rush.power_full_s = power_full_s;
         // No more words here, because the next piece comes at once.
         rush.say(format!("{}!", power_name(power)));
-        sounds.write(sound(Sound::Shine, 1.2, 0.0));
+        // After the sound of the gold for this piece, not together with it.
+        sounds.write(sound(Sound::Shine, 1.2, 0.15));
     } else if let Some(level) = gain.new_level {
         rush.say(format!("Level {level}"));
     }
