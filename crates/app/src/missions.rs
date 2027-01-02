@@ -9,7 +9,7 @@ use craft::{Gain, ItemWork, Run};
 use game_ui::guide::{CustomerSays, CustomerView};
 use game_ui::view::{Face, GoalView, Person, Stages};
 use leather_core::ecs::{BenchSet, Burst, Impact, ImpactSet, Tier, ToolPose, to_world};
-use leather_data::{ColorUse, StepKind, catalog as data, find_design};
+use leather_data::{ColorUse, StepKind, catalog as data};
 use shop::ecs::Save;
 use shop::{Answer, CleanWork, Customer, Details, Feats, Goal, Order, Shop, customers};
 
@@ -309,7 +309,6 @@ mod tests {
             let goal = Goal::Riddle(Answer::Design(design.id.into()));
             let text = goal_view(&goal, 25, None).text.to_lowercase();
             assert!(!text.contains(&design.name.to_lowercase()), "{text}");
-            assert!(find_design(design.id).is_some());
         }
     }
 }

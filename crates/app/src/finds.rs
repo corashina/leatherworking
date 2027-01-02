@@ -221,7 +221,7 @@ impl Finds {
         let sheet = || self.sheet(shop, catalog, tier, used, random(0));
         // Each fourth customer has a look for the tools, while there are new ones.
         let finish = || self.new_finish(random(1));
-        let find = if shop.happy_customers().len() % 4 == 0 {
+        let find = if shop.happy_customers().len().is_multiple_of(4) {
             finish().or_else(sheet)
         } else {
             sheet().or_else(finish)

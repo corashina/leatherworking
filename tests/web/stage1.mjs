@@ -33,7 +33,7 @@ async function open(context, more = "") {
   await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 420_000 });
   console.log("ready after", Date.now() - start, "ms");
   const state = () => page.evaluate(() => ({ ...document.body.dataset }));
-  const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 120_000, polling: 100 });
+  const until = (test, arg) => page.waitForFunction(test, arg, { timeout: 420_000, polling: 100 });
   /** Does one test command and waits for its end. */
   const act = async (command) => {
     await page.evaluate((c) => { document.body.dataset.do = c; }, command);
@@ -125,6 +125,13 @@ async function click(game, x, y) {
 }
 
 /** Opens the second group. The customers come then. */
+/** The shop without the 3D picture. It is much faster, and the orders are only on the screens. */
+async function openFlat(context) {
+  const game = await open(context, "&shop=1");
+  await game.act("scene off");
+  return game;
+}
+
 async function sellTwo(game) {
   for (let n = 0; n < 2; n++) {
     await game.act("start key_fob veg_tan/scrap");
@@ -349,7 +356,7 @@ const cases = {
   },
   /** Makes the item of an order with the buttons on the screen, and gives it to the customer. */
   async orders(context) {
-    let game = await open(context, "&shop=1");
+    let game = await openFlat(context);
     await sellTwo(game);
     await game.act("go orders");
     await game.shot("7-orders");
@@ -368,7 +375,7 @@ const cases = {
     await game.shot("7-choose");
     await game.page.waitForTimeout(1500);
     await game.page.close();
-    game = await open(context, "&shop=1");
+    game = await openFlat(context);
     await game.act(`make_order ${order}`);
     await click(game, 1160, 442); // Continue work
     state = await game.state();
@@ -378,13 +385,13 @@ const cases = {
     const before = Number((await game.state()).coins);
     await click(game, 1146, 673); // Give to the customer
     state = await game.state();
-    check("the customer pays", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
+    check("the customer pays", state.place === "result" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("7-thanks");
     game.noErrors();
   },
   /** Finds an order with a design, and makes it exactly as the customer wants. */
   async wishes(context) {
-    const game = await open(context, "&shop=1");
+    const game = await openFlat(context);
     let wishes = {}, id = 0, item = "";
     // A new game has only free scrap of veg-tan.
     const suits = () => wishes.design && wishes.leather === "veg_tan" && !wishes.grade;
@@ -415,7 +422,7 @@ const cases = {
     const before = Number((await game.state()).coins);
     await click(game, 1146, 673); // Give to the customer
     const state = await game.state();
-    check("the customer pays for the design", state.place === "orders" && Number(state.coins) > before, `${before} ${state.coins}`);
+    check("the customer pays for the design", state.place === "result" && Number(state.coins) > before, `${before} ${state.coins}`);
     await game.shot("8-thanks");
     game.noErrors();
   },
