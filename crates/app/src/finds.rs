@@ -250,7 +250,7 @@ impl Finds {
             (made, &item.customer, n).hash(&mut hasher);
             hasher.finish()
         };
-        let tier = shop.open_tier();
+        let tier = shop.open_tier(catalog);
         let sheet = || self.sheet(shop, catalog, tier, used, random(0));
         // Each fourth customer has a look for the tools, while there are new ones.
         let finish = || self.new_finish(random(1));

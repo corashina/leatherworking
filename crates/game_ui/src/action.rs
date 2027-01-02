@@ -55,17 +55,9 @@ pub enum UiAction {
     NewGame,
     /// Start an exercise on a scrap of leather. The bench is open now.
     StartExercise(Id),
-    /// Make this order. The first screen is open now, or the bench when `OrderView::starts` is true.
+    /// Buy the tools that are missing for this order, then make it or continue it. Other unfinished
+    /// work is lost, because the player said yes. The bench is open now.
     MakeOrder(Id),
-    /// The player does not make the selected order now. It stays in the list.
-    PutBackOrder,
-    /// Close this order. A new one comes.
-    RefuseOrder(Id),
-    /// Give an item to the customer. The orders are open now.
-    GiveOrder {
-        order: Id,
-        made: Id,
-    },
     /// Use this colour in the current step. This is the `id` of a `Swatch`.
     SelectColor(Id),
     /// Take this tool in the hand. This is the `id` of a `ToolSlot`.

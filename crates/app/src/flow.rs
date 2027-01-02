@@ -16,9 +16,8 @@ use shop::ecs::{Save, SaveInput, SaveOutput, ShopCatalog};
 
 use crate::designs;
 use crate::exercises::{self, Results, is_exercise};
-use crate::finds::{self, Finds};
+use crate::finds::Finds;
 use crate::levels::Progress;
-use crate::pictures::Pictures;
 use crate::rush::Rush;
 use crate::save::{self, Made};
 use crate::score::Score;
@@ -135,10 +134,7 @@ impl Game<'_, '_> {
 
     /// The same with the rules of the shop.
     fn start_job(&mut self, item: &str, leather: &str, mode: Mode) {
-        let letters = self.trade.order_letters(&self.save.0, item, mode);
-        let initials = letters.clone().unwrap_or_else(|| self.initials().to_owned());
-        let save = &mut self.save.0;
-        match self.trade.start(save, item, leather, mode) {
+        match self.trade.start(&mut self.save.0, item, leather, mode) {
             Ok(()) => {}
             Err(CannotStart::Reason(reason)) => {
                 self.notice.0 = Some(reason);
@@ -150,7 +146,25 @@ impl Game<'_, '_> {
                 return self.screens.open(Panel::Question);
             }
         }
-        let (leather, _) = trade::read_leather_id(leather);
+        self.open_job(item, trade::read_leather_id(leather).0, mode);
+    }
+
+    /// Starts this order, or continues it. The missing tools are bought first.
+    fn make_order(&mut self, id: &str) {
+        match self.trade.make_order(&mut self.save.0, id) {
+            Ok((item, leather)) => self.open_job(&item, &leather, Mode::Shop),
+            Err(reason) => {
+                self.notice.0 = Some(reason);
+                self.screens.go(Place::Choose);
+            }
+        }
+    }
+
+    /// Puts the work of the open job on the bench.
+    fn open_job(&mut self, item: &str, leather: &str, mode: Mode) {
+        let letters = self.trade.order_letters(&self.save.0, item, mode);
+        let initials = letters.clone().unwrap_or_else(|| self.initials().to_owned());
+        let save = &mut self.save.0;
         let mut saved = save::read_job(save, mode, &mut self.notice);
         if let (Some(work), Some(letters)) = (&mut saved, &letters) {
             // Letters that are already on the leather stay.
@@ -214,10 +228,13 @@ impl Game<'_, '_> {
     /// Stops the work on the bench and makes the same item from the beginning.
     fn start_over(&mut self, work: &ItemWork) {
         let (item, leather) = (work.item(), work.leather());
+        let order = self.trade.order_of(&self.save.0, work).map(|order| order.id.to_string());
         if !is_exercise(work) {
             save::remove_work(&mut self.save.0, &self.trade.work_name(work));
             if self.trade.is_open() {
                 self.trade.give_up(&mut self.save.0, self.trade.mode());
+            }
+            if self.trade.is_open() && order.is_none() {
                 // The other sheets can be too small. Then the first screen says what to buy.
                 let leather = self.trade.leather_to_use(&self.save.0, item, leather);
                 let leather = leather.unwrap_or_else(|| work.leather().into());
@@ -227,7 +244,10 @@ impl Game<'_, '_> {
         // If the new work cannot start, `leave` must not save the old work again.
         self.commands.remove_resource::<Bench>();
         self.screens.close(Panel::Menu);
-        self.start_again(work);
+        match order {
+            Some(order) => self.make_order(&order),
+            None => self.start_again(work),
+        }
     }
 
     fn show_error(&mut self, result: Result<(), String>) {
@@ -258,7 +278,6 @@ fn act(
     mut saves: MessageWriter<SaveInput>,
     mut loaded: MessageWriter<SaveOutput>,
     bench: Option<Res<Bench>>,
-    (made_before, pictures): (Res<Made>, Res<Pictures>),
     mut game: Game,
 ) {
     for action in actions.read() {
@@ -337,30 +356,13 @@ fn act(
             }
             UiAction::NewScrap => game.trade.new_scrap(&mut game.save.0),
             UiAction::StartExercise(id) => game.start_exercise(id),
-            UiAction::MakeOrder(id) => {
-                let result = game.trade.make_order(&mut game.save.0, id, &mut game.choice);
-                let is_good = result.is_ok();
-                game.show_error(result);
-                // The screen goes to the bench when the player has the leather and the tools.
-                if game.screens.place() == Place::Bench {
-                    let Choice { item, leather } = game.choice.clone();
-                    match item.zip(leather).filter(|_| is_good) {
-                        Some((item, leather)) => game.start(&item, &leather, Mode::Shop),
-                        None => game.screens.go(Place::Orders),
-                    }
-                }
-            }
+            UiAction::MakeOrder(id) => game.make_order(id),
             // The names of the parts for the open work are different in the two modes.
             UiAction::SetFreeMode(free) => {
                 if bench.is_none() {
                     save::store_mode(&mut game.save.0, *free);
                     loaded.write(SaveOutput::Loaded);
                 }
-            }
-            UiAction::PutBackOrder => game.trade.put_back_order(&mut game.save.0),
-            UiAction::RefuseOrder(id) => {
-                let result = game.trade.refuse_order(&mut game.save.0, id);
-                game.show_error(result);
             }
             UiAction::UseFinish(id) => game.finds.choose(&mut game.save.0, id.as_deref()),
             // `guide` does these.
@@ -369,18 +371,6 @@ fn act(
             UiAction::QuickFinish => {}
             // `rush` does this.
             UiAction::StartRush | UiAction::StartDaily => {}
-            UiAction::GiveOrder { order, made } => {
-                let used = finds::used_leathers(&game.save.0, &made_before);
-                let result = game.trade.give_order(
-                    &mut game.save.0,
-                    order,
-                    made,
-                    &mut game.finds,
-                    &used,
-                    &pictures,
-                );
-                game.show_error(result);
-            }
         }
     }
 }

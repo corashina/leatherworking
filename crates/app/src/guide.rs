@@ -17,7 +17,7 @@ use leather_data::{StepKind, catalog};
 use shop::ecs::Save;
 
 use crate::flow::FlowSet;
-use crate::levels::{Progress, Special, is_level, special, tier};
+use crate::levels::{Progress, tier};
 use crate::quick;
 use crate::rush::Rush;
 use crate::show_me::ShowMe;
@@ -88,8 +88,6 @@ struct Tries {
     at: Option<PlaceInWork>,
     wrong: Vec<String>,
     line: Option<String>,
-    /// The first wrong tool of this work was in this step.
-    lost_star: bool,
 }
 
 fn place_in(work: &ItemWork) -> Option<PlaceInWork> {
@@ -97,17 +95,13 @@ fn place_in(work: &ItemWork) -> Option<PlaceInWork> {
     Some((item, work.step()?.id.clone(), work.part()?.index))
 }
 
-#[expect(clippy::too_many_arguments, reason = "the tool changes the work, the stars and the save")]
 fn take_tool(
     mut actions: MessageReader<UiAction>,
     keys: Res<ButtonInput<KeyCode>>,
     screens: Res<Screens>,
     bench: Option<Res<Bench>>,
-    (stages, on_bench): (Res<Stages>, Res<OnBench>),
     mut picked: ResMut<Picked>,
     mut tries: ResMut<Tries>,
-    mut progress: ResMut<Progress>,
-    mut save: ResMut<Save>,
     mut ruler: ResMut<Ruler>,
 ) {
     let mut wanted = None;
@@ -132,14 +126,8 @@ fn take_tool(
             tries.at.as_ref().map(|at| &at.0) != at.as_ref().map(|at| &at.0) && at.is_some();
         if is_new_work {
             picked.tool = None;
-            let steps = work.own_steps();
-            let is_first = steps.first().map(|s| &s.id) == work.step().map(|s| &s.id);
-            if is_first && work.progress() == 0.0 && is_level(work, &stages, &on_bench) {
-                progress.bypass_change_detection().start(work);
-            }
         }
-        let lost_star = tries.lost_star && same_step(tries.at.as_ref(), at.as_ref());
-        *tries = Tries { at, lost_star, ..default() };
+        *tries = Tries { at, ..default() };
     }
     if screens.bench_is_active()
         && let Some(key) = KEYS.iter().position(|key| keys.just_pressed(*key))
@@ -161,10 +149,6 @@ fn take_tool(
         if !tries.wrong.contains(&tool) {
             tries.wrong.push(tool.clone());
         }
-        if let Some(step) = work.step().filter(|_| is_level(work, &stages, &on_bench)) {
-            tries.lost_star |= progress.bypass_change_detection().add_wrong_tool(work, &step.id);
-            progress.store(&mut save.0);
-        }
     }
     tries.line = line;
     picked.set_if_neq(Picked { on: true, tool: Some(tool) });
@@ -173,10 +157,6 @@ fn take_tool(
 /// True when this tool guides the tool in the hand. A zip can need the ruler itself.
 fn is_guide(tool: &str, work: &ItemWork) -> bool {
     tool == RULER && work.fit(tool) != Fit::Correct && work.has_straights()
-}
-
-fn same_step(a: Option<&PlaceInWork>, b: Option<&PlaceInWork>) -> bool {
-    matches!((a, b), (Some(a), Some(b)) if (&a.0, &a.1) == (&b.0, &b.1))
 }
 
 /// Why this tool does not work now. `None` for the correct tool.
@@ -214,7 +194,7 @@ fn show_score(
     mut outputs: MessageReader<CraftOutput>,
     mut gained: MessageReader<Gained>,
     bench: Option<Res<Bench>>,
-    (tries, stages, by_game): (Res<Tries>, Res<Stages>, Res<quick::ByGame>),
+    (stages, by_game): (Res<Stages>, Res<quick::ByGame>),
     mut result: ResMut<StepResult>,
     mut progress: ResMut<Progress>,
     mut save: ResMut<Save>,
@@ -249,9 +229,6 @@ fn show_score(
     let line = change.map(|f| format!("{} {}", f.text, f.change));
     // The number is sufficient, and only bad work gets one short piece of advice.
     let quick_line = || change.filter(|_| score < NEEDS_ADVICE).map(|f| f.change.to_string());
-    // In the first item, the player still learns the tools. The result tells it.
-    let tells = tries.lost_star && !progress.is_first_item();
-    let lost = tells && matches!(special(work.item()), Special::Tools);
     *result = StepResult {
         count: result.count + 1,
         name: name_of(kind),
@@ -261,7 +238,6 @@ fn show_score(
         } else {
             line.or_else(|| good.map(|f| f.text.clone())).unwrap_or_default()
         },
-        lost_star: lost.then(|| Special::Tools.text()),
         points: clear.map_or(0, |clear| clear.points),
         clean: clear.is_some_and(|clear| clear.clean),
     };

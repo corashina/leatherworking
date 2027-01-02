@@ -5,7 +5,8 @@ use bevy::prelude::*;
 /// A full screen. One is always at the bottom of the stack.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
 pub enum Place {
-    /// The choice of item and leather. The game starts here.
+    /// The workshop with the customers. Without orders, it is the choice of an item. The game starts
+    /// here.
     #[default]
     Choose,
     Bench,
@@ -19,14 +20,14 @@ pub enum Place {
     Character,
     /// The choice of an exercise on a scrap of leather.
     Exercises,
-    /// What the customers ask for. It opens with the shop.
-    Orders,
     /// The choice of the leather. The `workshop` crate shows the finished item in the middle.
     Leather,
     /// The player selects a sheet of leather that holds all pieces. See `amount::PlanView`.
     Plan,
     /// The start and the result of rush mode. See `rush::RushView`.
     Rush,
+    /// The items that the player can make for the shelf, without a customer.
+    Items,
 }
 
 /// A panel above a full screen.
@@ -45,6 +46,8 @@ pub enum Panel {
     Collection,
     /// The goals with their badges. See `goals::GoalsView`.
     Goals,
+    /// The order of one customer. See `nav::OpenOrder`.
+    Order,
 }
 
 /// The open screens. Change it only with its functions.
@@ -100,7 +103,7 @@ impl Screens {
 
     /// The Escape key: closes the top panel. With no panel, it opens the menu on the bench, and it
     /// goes back from the photo to the result, from the plan to the leathers, and from the leathers
-    /// to the levels.
+    /// to the first screen.
     pub fn escape(&mut self) {
         if self.close_top() {
             return;
@@ -108,7 +111,7 @@ impl Screens {
         match self.place {
             Place::Bench => self.open(Panel::Menu),
             Place::Photo => self.go(Place::Result),
-            Place::Leather => self.go(Place::Choose),
+            Place::Leather | Place::Items => self.go(Place::Choose),
             Place::Plan => self.go(Place::Leather),
             _ => {}
         }

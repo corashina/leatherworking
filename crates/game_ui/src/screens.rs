@@ -5,9 +5,9 @@ mod choose;
 mod collection;
 mod exercises;
 mod goals;
+mod home;
 mod leather;
 mod menu;
-mod orders;
 mod plan;
 mod question;
 mod result;
@@ -84,6 +84,7 @@ pub(crate) struct Views<'w> {
     pub notice: Res<'w, Notice>,
     pub exercises: Res<'w, Exercises>,
     pub orders: Res<'w, OrdersView>,
+    pub open_order: Res<'w, crate::nav::OpenOrder>,
     pub plan: Res<'w, crate::amount::PlanView>,
     pub leather_used: Res<'w, crate::amount::LeatherUsed>,
     pub levels: Res<'w, Levels>,
@@ -142,7 +143,13 @@ impl Views<'_> {
             return true;
         }
         match root {
-            ScreenRoot::Place(Place::Choose) => {
+            ScreenRoot::Place(Place::Choose) if self.stages.orders => {
+                self.orders.is_changed()
+                    || self.stages.is_changed()
+                    || self.settings.is_changed()
+                    || self.canvas.is_changed()
+            }
+            ScreenRoot::Place(Place::Choose | Place::Items) => {
                 self.catalog.is_changed()
                     || self.choice.is_changed()
                     || self.stages.is_changed()
@@ -199,11 +206,11 @@ impl Views<'_> {
             ScreenRoot::Place(Place::Exercises) => {
                 self.exercises.is_changed() || self.stages.is_changed()
             }
-            ScreenRoot::Place(Place::Orders) => {
-                self.orders.is_changed() || self.stages.is_changed()
-            }
             ScreenRoot::Place(Place::Plan) => self.plan.is_changed() || self.stages.is_changed(),
             ScreenRoot::Panel(Panel::Question) => self.question.is_changed(),
+            ScreenRoot::Panel(Panel::Order) => {
+                self.orders.is_changed() || self.open_order.is_changed()
+            }
             ScreenRoot::Notice => self.notice.is_changed(),
             ScreenRoot::Panel(Panel::Help) => self.help.is_changed(),
             ScreenRoot::Panel(Panel::Sold) => self.shelf.is_changed(),
@@ -254,7 +261,10 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             entity.insert((Skin::Wood, Pickable::default()));
         }
         entity.with_children(|p| match root {
-            ScreenRoot::Place(Place::Choose) => choose::build(p, &v),
+            ScreenRoot::Place(Place::Choose) if v.stages.orders => home::build(p, &v),
+            ScreenRoot::Place(here @ (Place::Choose | Place::Items)) => {
+                choose::build(p, &v, *here);
+            }
             ScreenRoot::Place(Place::Bench) if v.rush.on => rush::build_bar(p, &v),
             ScreenRoot::Place(Place::Bench) => bench::build(p, &v),
             ScreenRoot::Place(Place::Rush) => rush::build(p, &v),
@@ -264,11 +274,11 @@ pub(crate) fn build_screens(mut commands: Commands, v: Views, roots: Query<(Enti
             ScreenRoot::Place(Place::Shelf) => shelf::build(p, &v),
             ScreenRoot::Place(Place::Shop) => shop::build(p, &v),
             ScreenRoot::Place(Place::Exercises) => exercises::build(p, &v),
-            ScreenRoot::Place(Place::Orders) => orders::build(p, &v),
             ScreenRoot::Place(Place::Plan) => plan::build(p, &v),
             // A different crate builds this. It finds the root with `ScreenRoot`.
             ScreenRoot::Place(Place::Character | Place::Photo) => {}
             ScreenRoot::Panel(Panel::Question) => question::build(p, &v),
+            ScreenRoot::Panel(Panel::Order) => home::build_order(p, &v),
             ScreenRoot::Notice => question::build_notice(p, &v),
             ScreenRoot::Panel(Panel::Help) => bench::build_help(p, &v),
             ScreenRoot::Panel(Panel::ToolBook) => tool_book::build(p, &v),
@@ -287,7 +297,7 @@ fn has_wood(root: ScreenRoot, stages: &Stages) -> bool {
         ScreenRoot::Place(
             Place::Choose
             | Place::Exercises
-            | Place::Orders
+            | Place::Items
             | Place::Shop
             | Place::Plan
             | Place::Rush,
@@ -388,12 +398,11 @@ const TAB_SECONDS: f32 = 0.035;
 /// The parent must start at the top of the window.
 pub fn place_buttons(p: &mut ChildSpawnerCommands, theme: &Theme, stages: &Stages, here: Place) {
     let places = [
-        ("Levels", Place::Choose, true),
+        (if stages.orders { "Workshop" } else { "Items" }, Place::Choose, true),
         ("Rush", Place::Rush, true),
         ("Exercises", Place::Exercises, true),
         ("Shelf", Place::Shelf, true),
         ("Shop", Place::Shop, stages.shop),
-        ("Orders", Place::Orders, stages.orders),
         ("Character", Place::Character, stages.character),
     ];
     // These two are for one level.

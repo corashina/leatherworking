@@ -76,6 +76,7 @@ fn open_stages(mut stages: ResMut<Stages>) {
     // The browser tests make all items without coins. `?shop=1` opens the shop for them.
     let is_set = |name| probe::read_body_attribute(name).is_some();
     stages.shop = !is_set("data-test") || is_set("data-shop");
+    stages.orders = stages.shop;
     // The browser tests go to each step themselves. `?quick=1` plays like the game of the player.
     stages.quick = !is_set("data-test") || is_set("data-quick");
 }
@@ -119,6 +120,7 @@ impl Plugin for GamePlugin {
                         daily::DailyPlugin,
                         goals::GoalsPlugin,
                         missions::MissionsPlugin,
+                        orders::OrdersPlugin,
                     ),
                 ),
                 model::ModelPlugin,
@@ -164,7 +166,7 @@ fn hide_scene(
         Place::Choose
         | Place::Shop
         | Place::Exercises
-        | Place::Orders
+        | Place::Items
         | Place::Plan
         | Place::Rush
             if !stages.room_scene =>

@@ -13,8 +13,9 @@ use leather_data::shape::bounds;
 use leather_data::{Amount, Job, catalog as data};
 use leather_render::LeatherLook;
 use shop::ecs::ShopCatalog;
-use shop::{Catalog, Grade, Mode, Shop, ShopError, SizeMm, fits, pack};
+use shop::{Catalog, Grade, Shop, ShopError, SizeMm, fits, pack};
 
+use crate::orders::own_job;
 use crate::shop_views::Known;
 use crate::trade::{self, OnBench, read_leather_id};
 use crate::views::show_catalog;
@@ -203,7 +204,7 @@ fn add_shop(
     let (item, leather) = (job.item.id.as_str(), job.leather.id.as_str());
     let wanted = now.choice.leather.as_deref().and_then(|id| read_leather_id(id).1);
     let is_on_bench =
-        shop.job(Mode::Shop).is_some_and(|job| (&*job.item, &*job.leather) == (item, leather));
+        own_job(shop).is_some_and(|job| (&*job.item, &*job.leather) == (item, leather));
     if is_on_bench || trade::usable_grade(shop, catalog, item, leather, wanted).is_some() {
         view.tools = trade::to_buy(shop, catalog, item, leather).filter(|_| !is_on_bench);
         view.ready = view.tools.is_none();
@@ -216,9 +217,10 @@ fn add_shop(
         return;
     }
     let facts = catalog.facts();
-    let tiers = [facts.leathers.get(leather), facts.items.get(item).map(|item| &item.tier)];
-    if let Some(tier) = tiers.into_iter().flatten().max().filter(|t| **t > shop.open_tier()) {
-        view.locked = Some(ShopError::TierClosed { tier: *tier }.to_string());
+    let leather_level = facts.leathers.get(leather).map(|tier| catalog.level_of_tier(*tier));
+    let levels = [leather_level, catalog.item_level(item)];
+    if let Some(level) = levels.into_iter().flatten().max().filter(|level| *level > shop.level()) {
+        view.locked = Some(ShopError::LevelClosed { level }.to_string());
         return;
     }
     let units = now.settings.units;

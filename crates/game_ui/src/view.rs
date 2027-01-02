@@ -6,9 +6,6 @@
 
 use bevy::prelude::*;
 
-use crate::action::UiAction;
-use crate::guide::FindView;
-
 pub type Id = String;
 
 /// The tools and the leather that the player must buy before the work can start.
@@ -31,8 +28,6 @@ pub struct Catalog {
     pub leathers: Vec<LeatherView>,
     /// The item and the leather that the player started. The player can continue this work.
     pub on_bench: Option<(Id, Id)>,
-    /// The item of the selected order, and one line about the order.
-    pub order: Option<(Id, String)>,
     /// What the selected item still needs from the shop.
     pub to_buy: Option<ToBuy>,
     /// How much of the selected leather the selected item needs, in one short line.
@@ -247,8 +242,8 @@ pub struct ResultView {
     pub price: Option<u32>,
     /// The player cannot keep or sell a practice item.
     pub practice: bool,
-    /// What a customer pays for this item. `None` when no order fits.
-    pub order: Option<OrderOffer>,
+    /// The customer who has the item now. `None` when the player made it without an order.
+    pub order: Option<Delivery>,
     /// `None` when the 3D item itself is behind the screen.
     pub picture: Option<Handle<Image>>,
     /// Only after an exercise. Then the screen shows this and not the parts.
@@ -261,14 +256,27 @@ pub struct ResultView {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sale {
     pub price: u32,
-    /// What the customer says. `None` for the shop.
-    pub thanks: Option<String>,
-    /// The customer. `None` for the shop.
+}
+
+/// What the customer thinks of the item.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Delivery {
+    /// The name of the customer.
+    pub name: String,
     pub face: Option<Face>,
-    /// The item met the bonus goal, so the customer smiles.
-    pub happy: bool,
-    /// A parcel from a customer who is happy for the first time.
-    pub gift: Option<FindView>,
+    /// One to three.
+    pub stars: u8,
+    /// The coins that the customer paid.
+    pub price: u32,
+    pub words: String,
+    /// Each one has `met`.
+    pub wishes: Vec<WishView>,
+}
+
+impl Delivery {
+    pub fn is_happy(&self) -> bool {
+        self.stars == 3
+    }
 }
 
 /// The face of a customer. One picture has all faces: each column is a customer, the calm face is
@@ -289,17 +297,24 @@ impl Face {
     }
 }
 
-/// The bonus goal of an order.
+/// A customer behind the counter, without a background. One picture has all customers: 8 in a row,
+/// and the happy ones are below the calm ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BonusView {
-    /// For example `Hot streak`.
-    pub name: String,
-    /// For example `20 in a row`.
-    pub text: String,
-    /// The price rises by this percentage.
-    pub bonus: u32,
-    /// `None` without an item.
-    pub met: Option<bool>,
+pub struct Bust {
+    pub image: Handle<Image>,
+    /// The place in the list of customers.
+    pub number: usize,
+}
+
+impl Bust {
+    pub const SIZE: Vec2 = Vec2::new(320.0, 400.0);
+    pub const COLUMNS: usize = 8;
+
+    pub fn rect(&self, happy: bool) -> Rect {
+        let row = self.number / Self::COLUMNS * 2 + usize::from(happy);
+        let corner = Vec2::new((self.number % Self::COLUMNS) as f32, row as f32) * Self::SIZE;
+        Rect::from_corners(corner, corner + Self::SIZE)
+    }
 }
 
 /// What an exercise shows. The marks on the leather have the numbers of `changes`.
@@ -454,76 +469,63 @@ pub struct Offer {
     pub owned: bool,
 }
 
-/// The orders of the customers.
+/// The customers in the workshop, and the level of the workshop.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct OrdersView {
-    pub coins: u32,
-    /// The number of orders that the player completed.
-    pub done: usize,
+    /// Starts at 1.
+    pub level: usize,
+    /// The stars of this level, and the stars that it needs. `None` at the last level.
+    pub stars: Option<(usize, usize)>,
+    /// The customers who wait. The order on the bench is also here.
     pub orders: Vec<OrderView>,
-    /// What the customer says after a delivery.
-    pub thanks: Option<String>,
-    /// All customers, and which of them are happy.
-    pub people: Vec<Person>,
+    /// The number of places for customers.
+    pub places: usize,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Person {
-    pub name: String,
-    pub face: Option<Face>,
-    /// An item met the bonus goal of this customer.
-    pub happy: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct OrderView {
-    pub id: Id,
-    pub item: String,
-    pub picture: Option<Handle<Image>>,
-    /// For example `Rosa, baker`.
-    pub customer: String,
-    pub face: Option<Face>,
-    pub reason: String,
-    pub wishes: Vec<WishView>,
-    pub goal: Option<BonusView>,
-    /// One line about the price.
-    pub price: String,
-    /// The player has the tools and the leather, so one click starts the work.
-    pub starts: bool,
-    /// What the player must do first, for example buy a tool.
-    pub need: Option<String>,
-    /// The player makes this order now.
-    pub chosen: bool,
-    /// The best item that the player has for this order.
-    pub offer: Option<OrderOffer>,
-}
-
-/// What a customer pays for one item.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct OrderOffer {
-    pub order: Id,
-    pub made: Id,
-    /// Only the name.
-    pub customer: String,
-    pub face: Option<Face>,
-    pub price: u32,
-    pub quality: u8,
-    pub wishes: Vec<WishView>,
-    pub goal: Option<BonusView>,
-}
-
-impl OrderOffer {
-    pub fn action(&self) -> UiAction {
-        UiAction::GiveOrder { order: self.order.clone(), made: self.made.clone() }
+impl OrdersView {
+    pub fn order(&self, id: &str) -> Option<&OrderView> {
+        self.orders.iter().find(|order| order.id == id)
     }
 }
 
+/// A customer and the item that the customer wants.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OrderView {
+    pub id: Id,
+    /// The id of the item, for `guide::Cutouts`.
+    pub item: Id,
+    pub item_name: String,
+    pub picture: Option<Handle<Image>>,
+    /// For example `Rosa`.
+    pub name: String,
+    /// For example `baker`.
+    pub work: String,
+    pub face: Option<Face>,
+    pub bust: Option<Bust>,
+    /// Why the customer wants the item, in the words of the customer.
+    pub reason: String,
+    /// The leather that the customer brings.
+    pub leather: String,
+    pub wishes: Vec<WishView>,
+    /// The coins for three stars.
+    pub price: u32,
+    /// The stars of the workshop count this many times: 1 easy, 2 normal, 3 hard.
+    pub effort: u8,
+    /// The order is on the bench: the complete part of the work, 0..=1.
+    pub started: Option<f32>,
+    /// The tools that are missing. `UiAction::MakeOrder` buys them.
+    pub to_buy: Option<ToBuy>,
+    /// The other item on the bench. The player loses it when this order starts.
+    pub replaces: Option<String>,
+    /// The customer came since the player was here.
+    pub is_new: bool,
+}
+
+/// What a customer wants to see on the item.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WishView {
     pub text: String,
-    /// The price rises by this percentage.
-    pub bonus: u32,
-    /// `None` without an item.
+    /// `None` before the customer has the item.
     pub met: Option<bool>,
 }
 
@@ -543,9 +545,10 @@ pub struct Stages {
     pub room_scene: bool,
     /// The player selects the tools, and the items are levels with stars. See `guide`.
     pub levels: bool,
-    /// Customers order items. This needs the shop.
+    /// Customers wait in the workshop with orders. This needs the shop. Without it, the first screen
+    /// shows all items.
     pub orders: bool,
-    /// Stars bring small things into the workshop. This needs the levels, and a room that shows
+    /// The levels bring small things into the workshop. This needs the shop, and a room that shows
     /// `RoomThings`.
     pub things: bool,
     /// A loading screen covers the change to a different scene. See `cover`.

@@ -1,9 +1,12 @@
-//! The levels: each item is a round patch on a large piece of leather, and a sewn thread goes from
-//! one to the next. A paper tag at the right shows the selected level.
+//! The items: each one is a round patch on a large piece of leather, and a sewn thread goes from one
+//! to the next. A paper tag at the right shows the selected item.
+//!
+//! It is the first screen in free mode. In the normal game, it is the list of the items that the
+//! player can make without a customer.
 
 use super::*;
 use crate::UiAction;
-use crate::guide::{LevelGroup, LevelView, Star, Thing, group_name};
+use crate::guide::{LevelGroup, LevelView, Star, group_name};
 use crate::lively::Calls;
 use crate::widgets::{picture, star};
 
@@ -22,7 +25,7 @@ const TURN: f32 = 30.0;
 const INSIDE: f32 = 30.0;
 const INSIDE_TOP: f32 = 22.0;
 
-pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
+pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views, here: Place) {
     let theme = &v.theme;
     let full = Node { width: percent(100), height: percent(100), ..default() };
     p.spawn((full, Pickable::IGNORE)).with_children(|p| {
@@ -34,7 +37,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             ..column(12.0)
         };
         p.spawn((left, Pickable::IGNORE)).with_children(|p| {
-            place_buttons(p, theme, &v.stages, Place::Choose);
+            place_buttons(p, theme, &v.stages, here);
             let mut node = Node {
                 flex_grow: 1.0,
                 min_height: px(0),
@@ -52,7 +55,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
             let rise = Arrive::from_below(120.0, 0.0);
             p.spawn((dark_panel(node), rise)).with_children(|p| {
                 if v.stages.levels {
-                    top_line(p, v);
+                    top_line(p, v, here);
                 }
                 levels(p, v);
             });
@@ -156,15 +159,15 @@ fn levels(p: &mut ChildSpawnerCommands, v: &Views) {
                     thread(p, &path, index, is_done(&group.levels[index - 1]));
                 }
                 for (index, level) in group.levels.iter().enumerate() {
-                    patch(p, v, level, group.locked.is_some(), &path, path.patch(index));
+                    patch(p, v, level, &path, path.patch(index));
                 }
             });
         }
     });
 }
 
-/// The mode at the right, and what the player gets for more stars at the left.
-fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
+/// The mode at the right, and what this list is at the left.
+fn top_line(p: &mut ChildSpawnerCommands, v: &Views, here: Place) {
     let theme = &v.theme;
     let node = Node {
         min_height: px(Path::new(v).line),
@@ -176,15 +179,19 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
         ..row(12.0)
     };
     p.spawn(node).with_children(|p| {
-        if v.stages.free {
-            let text = Node { flex_shrink: 1.0, ..wrapped_row(12.0) };
-            p.spawn(text).with_children(|p| {
-                p.spawn(theme.light_text(TextStyle::Name, "Free mode"));
-                let line = "All levels, leathers and tools are open. You need no coins.";
-                p.spawn(theme.light_text(TextStyle::Body, line));
-            });
+        let (title, line) = if v.stages.free {
+            ("Free mode", "All items, leathers and tools are open. You need no coins.")
+        } else if here == Place::Items {
+            ("Make for myself", "You made these items before. Choose your own leather.")
         } else {
-            next_thing(p, v);
+            ("Items", "Choose one to make.")
+        };
+        p.spawn(Node { flex_shrink: 1.0, ..wrapped_row(12.0) }).with_children(|p| {
+            p.spawn(theme.light_text(TextStyle::Name, title));
+            p.spawn(theme.light_text(TextStyle::Body, line));
+        });
+        if here == Place::Items {
+            return;
         }
         let label = if v.stages.free { "Back to my game" } else { "Free mode" };
         p.spawn(Node { flex_shrink: 0.0, margin: UiRect::left(auto()), ..row(10.0) })
@@ -195,29 +202,6 @@ fn top_line(p: &mut ChildSpawnerCommands, v: &Views) {
                     .insert(Do::Send(UiAction::SetFreeMode(!v.stages.free)));
             });
     });
-}
-
-/// How many stars are missing for the next thing of the workshop.
-fn next_thing(p: &mut ChildSpawnerCommands, v: &Views) {
-    let theme = &v.theme;
-    let Some(thing) = v.levels.next_thing() else { return };
-    let earned = v.levels.earned();
-    p.spawn(Node { flex_shrink: 1.0, ..wrapped_row(12.0) }).with_children(|p| {
-        p.spawn(star(26.0, true, Ground::Dark));
-        p.spawn(theme.light_text(TextStyle::Name, format!("{earned} of {} stars", thing.stars)));
-        let bar = Node { width: px(110), height: px(18), ..default() };
-        p.spawn((bar, Skin::row(earned, thing.stars, 9, Ground::Dark)));
-        p.spawn(theme.light_text(TextStyle::Body, missing_stars(thing, earned)));
-    });
-}
-
-/// For example `2 more stars bring a mug to your workshop.`
-pub(super) fn missing_stars(thing: &Thing, earned: usize) -> String {
-    let (more, bring) = match thing.stars - earned {
-        1 => ("1 more star".into(), "brings"),
-        more => (format!("{more} more stars"), "bring"),
-    };
-    format!("{more} {bring} {} to your workshop.", thing.name)
 }
 
 fn is_done(level: &LevelView) -> bool {
@@ -239,21 +223,10 @@ fn heading(p: &mut ChildSpawnerCommands, theme: &Theme, group: &LevelGroup, path
             format!("{}  {}", group.number, group_name(group.number)),
         ));
         let all: usize = group.levels.iter().map(|level| level.stars.len()).sum();
-        let line = match &group.locked {
-            Some(reason) => reason.clone(),
-            None if all == 0 => return,
-            None => {
-                let earned: usize = group.levels.iter().map(LevelView::earned).sum();
-                format!("{earned} of {all} stars")
-            }
-        };
-        p.spawn(theme.soft_light_text(TextStyle::Body, line));
-        if group.locked.is_some() && group.open_all > 0 {
-            let row = Skin::row(group.open_done, group.open_all, 12, Ground::Dark);
-            let width = px(26 * group.open_all.min(12) as i32);
-            p.spawn((Node { width, height: px(18), ..default() }, row));
-            let line = format!("{} of {}", group.open_done, group.open_all);
-            p.spawn(theme.light_text(TextStyle::Body, line));
+        if all > 0 {
+            let earned: usize = group.levels.iter().map(LevelView::earned).sum();
+            let line = format!("{earned} of {all} stars");
+            p.spawn(theme.soft_light_text(TextStyle::Body, line));
         }
     });
 }
@@ -272,7 +245,6 @@ fn thread(p: &mut ChildSpawnerCommands, path: &Path, index: usize, sewn: bool) {
         let rect = Rect::new(left, low.y - MARGIN, left + bend, high.y + MARGIN);
         (rect, Skin::Turn { right, sewn })
     } else {
-        // A locked patch is a hole, so the thread must not go below it.
         let end = (to - from).normalize() * (PATCH * 0.5 - 2.0);
         let (from, to) = (from + end, to - end);
         let (low, high) = (from.min(to), from.max(to));
@@ -291,14 +263,7 @@ fn thread(p: &mut ChildSpawnerCommands, path: &Path, index: usize, sewn: bool) {
     p.spawn((node, skin, Pickable::IGNORE));
 }
 
-fn patch(
-    p: &mut ChildSpawnerCommands,
-    v: &Views,
-    level: &LevelView,
-    locked: bool,
-    path: &Path,
-    at: Vec2,
-) {
+fn patch(p: &mut ChildSpawnerCommands, v: &Views, level: &LevelView, path: &Path, at: Vec2) {
     let theme = &v.theme;
     let selected = v.choice.item.as_ref() == Some(&level.id);
     let node = Node {
@@ -312,20 +277,12 @@ fn patch(
         justify_content: JustifyContent::Center,
         ..default()
     };
-    let look = if locked { ButtonLook::Hole } else { ButtonLook::Patch };
-    let mut button = own_button(p, look, &level.name, selected, node, |p| {
+    let mut button = own_button(p, ButtonLook::Patch, &level.name, selected, node, |p| {
         if let Some(cutout) = v.cutouts.items.get(&level.id) {
-            let mut entity = p.spawn(cutout_in(cutout, Vec2::splat(PATCH * 1.16)));
-            if locked {
-                entity.insert(ImageNode {
-                    color: Color::srgba(0.05, 0.03, 0.02, 0.62),
-                    ..ImageNode::new(cutout.image.clone())
-                });
-            }
+            p.spawn(cutout_in(cutout, Vec2::splat(PATCH * 1.16)));
         } else {
             let number = level.number.to_string();
-            let color = if locked { theme.palette.soft_cream } else { theme.palette.ink };
-            let text = theme.text_in(TextStyle::Title, Weight::Bold, color, number);
+            let text = theme.text_in(TextStyle::Title, Weight::Bold, theme.palette.ink, number);
             p.spawn((text, Pickable::IGNORE));
         }
     });
@@ -334,7 +291,7 @@ fn patch(
     if selected || is_next && v.choice.item.is_none() {
         button.insert(crate::scroll::ShowFirst);
     }
-    if is_next && !locked {
+    if is_next {
         button.insert(Calls);
     }
     // The patches of the first rows appear one after the other. The others are not visible yet.
@@ -348,7 +305,7 @@ fn patch(
         ..column(0.0)
     };
     p.spawn((below, Pickable::IGNORE)).with_children(|p| {
-        if !locked && !level.stars.is_empty() {
+        if !level.stars.is_empty() {
             p.spawn((row(1.0), Pickable::IGNORE)).with_children(|p| {
                 for (i, one) in level.stars.iter().enumerate() {
                     // The star in the middle is a little lower, like on a badge.
@@ -358,8 +315,7 @@ fn patch(
                 }
             });
         }
-        let color = if locked { theme.palette.soft_cream } else { theme.palette.cream };
-        let name = level.name.clone();
+        let (color, name) = (theme.palette.cream, level.name.clone());
         p.spawn((
             theme.light_text_in(TextStyle::Small, Weight::Strong, color, name),
             TextLayout { justify: Justify::Center, ..default() },
@@ -393,7 +349,7 @@ fn tag(p: &mut ChildSpawnerCommands, v: &Views) {
     let swing = Arrive::from_right(TAG + EDGE, 0.05);
     let Some(item) = v.choice.item.as_deref().and_then(|id| v.catalog.item(id)) else {
         p.spawn((node, Skin::Tag, swing)).with_children(|p| {
-            p.spawn(theme.text(TextStyle::Title, "Select a level"));
+            p.spawn(theme.text(TextStyle::Title, "Select an item"));
             p.spawn(theme.text(TextStyle::Body, "Each patch is one item to make."));
             p.spawn(Node { flex_grow: 1.0, ..default() });
             open(p, v);
@@ -423,11 +379,6 @@ fn about(p: &mut ChildSpawnerCommands, v: &Views, item: &ItemView, level: Option
         p.spawn(line).with_children(|p| {
             p.spawn(Node { flex_shrink: 1.0, ..default() })
                 .with_child(theme.text(TextStyle::Title, item.name.clone()));
-            if let Some(level) = level.filter(|_| v.stages.levels) {
-                p.spawn(Node { flex_shrink: 0.0, ..default() }).with_child(
-                    theme.soft_text(TextStyle::Name, format!("Level {}", level.number)),
-                );
-            }
         });
         if !v.stages.quick {
             let line =
@@ -492,14 +443,10 @@ fn open(p: &mut ChildSpawnerCommands, v: &Views) {
     let item = v.choice.item.as_deref().and_then(|id| v.catalog.item(id));
     let on_bench =
         v.catalog.on_bench.as_ref().filter(|work| Some(&work.0) == v.choice.item.as_ref());
-    let order = v.catalog.order.as_ref().filter(|(id, _)| Some(id) == v.choice.item.as_ref());
     p.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|p| {
         if on_bench.is_some() {
             let line = "This item is on the bench. It is not finished.";
             p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.ink, line));
-        }
-        if let Some((_, line)) = order {
-            p.spawn(theme.text(TextStyle::Body, line.clone()));
         }
         let ready = v.choice.check(&v.catalog).ok().filter(|_| v.stages.quick);
         let leather = ready.as_ref().and_then(|(_, leather)| v.catalog.leather(leather));

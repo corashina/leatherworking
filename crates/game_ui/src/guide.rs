@@ -1,6 +1,6 @@
 //! What the screens show about levels, tools and guidance. `app` fills it, `game_ui` draws it.
 //!
-//! A level is one item. The texts are ready for the player.
+//! A level of the guide is one item. The texts are ready for the player.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -22,6 +22,7 @@ impl Plugin for GuidePlugin {
             .init_resource::<ScoreResult>()
             .init_resource::<CustomerView>()
             .add_message::<CustomerSays>()
+            .add_message::<CustomerCame>()
             .add_message::<ScorePop>();
     }
 }
@@ -34,35 +35,12 @@ pub struct Star {
     pub earned: bool,
 }
 
-/// All levels, in the order of the path.
+/// The items that the player can make without a customer.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct Levels {
     pub groups: Vec<LevelGroup>,
-    /// The level that the player should make now.
+    /// The item that the player should make now. `None` when customers order the items.
     pub next: Option<Id>,
-    /// The small things that stars bring into the workshop, from few stars to many.
-    pub things: Vec<Thing>,
-}
-
-impl Levels {
-    /// All stars of the player.
-    pub fn earned(&self) -> usize {
-        self.groups.iter().flat_map(|group| &group.levels).map(LevelView::earned).sum()
-    }
-
-    /// The first thing that the player does not have.
-    pub fn next_thing(&self) -> Option<&Thing> {
-        let earned = self.earned();
-        self.things.iter().find(|thing| thing.stars > earned)
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Thing {
-    /// For example `a small plant`.
-    pub name: String,
-    /// The player gets it with this many stars.
-    pub stars: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,11 +48,6 @@ pub struct LevelGroup {
     /// Starts at 1.
     pub number: usize,
     pub levels: Vec<LevelView>,
-    /// What opens this group. `None` when it is open.
-    pub locked: Option<String>,
-    /// How much of `locked` is done, for example 1 of 2 items.
-    pub open_done: usize,
-    pub open_all: usize,
 }
 
 /// `Catalog` has the picture, the skills and the minutes of the item with this id.
@@ -238,8 +211,6 @@ pub struct StepResult {
     pub score: u8,
     /// What was good, or what to change.
     pub line: String,
-    /// A star that is not possible now, because of this step. The text of its goal.
-    pub lost_star: Option<String>,
     /// The points of the live score for this step. 0: it was paid before.
     pub points: u32,
     /// All work of the step was great or perfect, so `points` are doubled.
@@ -263,21 +234,29 @@ pub struct ScoreView {
     pub next: Option<u32>,
 }
 
-/// The customer who gets the item on the bench, and the bonus goal.
+/// The customer who gets the item on the bench, and what the customer wants.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomerView {
     /// `false`: nobody ordered the item on the bench.
     pub on: bool,
     pub name: String,
     pub face: Option<Face>,
-    /// The name and the text of the goal. See `view::BonusView`.
+    /// The wishes that have no number, for example `Blue thread`.
+    pub wishes: Vec<String>,
+    /// For example `20 in a row`. Empty without such a wish.
     pub goal: String,
-    pub text: String,
     /// How near the goal is, for example 12 of 20. `all` is 0 for a goal without a number.
     pub done: u32,
     pub all: u32,
     /// The player reached the goal.
     pub met: bool,
+}
+
+/// A new customer came into the workshop during the work.
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
+pub struct CustomerCame {
+    pub name: String,
+    pub face: Option<Face>,
 }
 
 /// The customer says one short line to the player.
@@ -351,30 +330,21 @@ pub struct LevelResult {
     pub new_stars: usize,
     /// `None` after the first time.
     pub best_before: Option<u8>,
-    /// What is open now, for example `Folding wallet`.
-    pub opened: Vec<String>,
-    /// What else is new, in one line. For example that customers order items now.
-    pub news: Option<String>,
-    /// The things that are new in the workshop, for example `a small plant`.
-    pub new_things: Vec<String>,
-    /// The next level on the path.
+    /// The workshop has a new level.
+    pub new_level: Option<NewLevel>,
+    /// The next item. `None` when customers order the items.
     pub next: Option<Id>,
     /// It becomes larger with each finished item. A new number starts the reveal.
     pub number: u32,
     /// The quality is higher than `best_before`.
     pub is_best: bool,
-    /// The ids of `opened`.
-    pub opened_items: Vec<Id>,
-    /// The name of the group that is open now.
-    pub opened_group: Option<String>,
     /// The first item in this leather.
     pub swatch: Option<NewSwatch>,
     /// The surprises. They are extra: the player already has the stars and the item.
     pub finds: Vec<FindView>,
     /// What is near now. The nearest is first.
     pub goals: Vec<NearGoal>,
-    /// For each wish of the customer, then for the bonus goal: the item meets it. Empty without an
-    /// order.
+    /// For each wish of the customer: the item meets it. Empty without an order.
     pub order: Vec<bool>,
 }
 
@@ -386,8 +356,22 @@ impl LevelResult {
 
     /// The number of lines about new things.
     pub fn news_lines(&self) -> usize {
-        usize::from(!self.new_things.is_empty()) + usize::from(self.swatch.is_some())
+        usize::from(self.swatch.is_some())
     }
+}
+
+/// What a new level of the workshop brings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NewLevel {
+    pub level: usize,
+    /// The ids of the new items, and their names.
+    pub items: Vec<(Id, String)>,
+    /// The small thing for the workshop, for example `a mug`.
+    pub thing: Option<String>,
+    /// A customer who comes from now on.
+    pub customer: Option<(String, Option<Face>)>,
+    /// The number of places for customers, when there is a new one.
+    pub places: Option<usize>,
 }
 
 /// A new leather in the collection.
@@ -429,7 +413,7 @@ pub enum FindPicture {
 /// A goal that the player can reach soon.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NearGoal {
-    /// For example `1 more good item opens Pouches and cases.`
+    /// For example `3 more stars for level 4`.
     pub text: String,
     /// The value before this item, the value now and the value of the goal.
     pub before: usize,
@@ -483,7 +467,7 @@ impl CollectionView {
     }
 }
 
-/// The name of a group of levels.
+/// The name of a group of items.
 pub fn group_name(number: usize) -> String {
     match number {
         1 => "First pieces",

@@ -288,7 +288,7 @@ fn set_mode(
     }
     stages.free = free;
     stages.shop = !free && *normal_shop;
-    stages.orders &= stages.shop;
+    stages.orders = stages.shop;
 }
 
 /// Reads all parts after the start, an import, a new game or a change of the mode.
@@ -352,7 +352,8 @@ fn load(
     }
     let mut reached: Progress =
         read_part(save, levels_name(free), &mut notice, from_json).unwrap_or_default();
-    reached.add_old_items(old_items(&made, save));
+    let prices = &trade.catalog.0.prices().orders;
+    reached.add_old_items(old_items(&made, save), |quality| prices.stars(quality, 0));
     // Help does not start again after a change of the mode.
     let other = save.part(levels_name(!free)).and_then(|text| from_json(text).ok());
     reached.learn_from(&other.unwrap_or_default());
@@ -372,11 +373,15 @@ fn load(
             close_work(save);
             trade.close(save);
             commands.remove_resource::<Bench>();
-            // A new player starts to cut at once, and sees the levels after the first item.
+            // A new player starts to cut at once, and sees the workshop after the first item.
             let is_new = stages.quick && progress.is_new_player() && save.shop().made().is_empty();
             if is_new {
-                let (item, leather) = (FIRST_ITEM.into(), FIRST_LEATHER.into());
-                actions.write(UiAction::Start { item, leather });
+                actions.write(match save.shop().orders().first().filter(|_| stages.orders) {
+                    Some(order) => UiAction::MakeOrder(order.id.to_string()),
+                    None => {
+                        UiAction::Start { item: FIRST_ITEM.into(), leather: FIRST_LEATHER.into() }
+                    }
+                });
             }
             screens.go(if is_new { Place::Bench } else { Place::Choose });
         }

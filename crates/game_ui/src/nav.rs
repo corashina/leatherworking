@@ -16,8 +16,8 @@ use crate::screen::{Panel, Place, Screens};
 use crate::settings::Settings;
 use crate::units::Units;
 use crate::view::{
-    Catalog, Choice, Exercises, Id, Notice, OrderView, OrdersView, ResultView, Shelf, Stages,
-    StepView, ToolBook,
+    Catalog, Choice, Exercises, Id, Notice, OrdersView, ResultView, Shelf, Stages, StepView,
+    ToolBook,
 };
 
 /// The page that is open in the tool book.
@@ -107,10 +107,16 @@ pub struct ModelView {
     pub waits: bool,
 }
 
+/// The order that `Panel::Order` shows.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenOrder(pub Option<Id>);
+
 /// What a control does when the player uses it. Add it to a button.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub enum Do {
     Go(Place),
+    /// Opens the card of this order.
+    ShowOrder(Id),
     Open(Panel),
     Close(Panel),
     Toggle(Panel),
@@ -197,15 +203,6 @@ impl SceneChange<'_> {
         }
     }
 
-    fn order(&self, id: &Id) -> Option<&OrderView> {
-        self.orders.orders.iter().find(|order| order.id == *id)
-    }
-
-    fn can_start(&self, action: &UiAction) -> bool {
-        let UiAction::MakeOrder(id) = action else { return false };
-        self.stages.quick && self.order(id).is_some_and(|order| order.starts)
-    }
-
     /// The name of the item, or the name of the place.
     fn title(&self, place: Option<Place>, action: Option<&UiAction>) -> String {
         let name = match action {
@@ -222,7 +219,7 @@ impl SceneChange<'_> {
                 self.shelf.items.iter().find(|item| item.id == *id).map(|item| &item.name)
             }
             Some(UiAction::MakeAgain) => Some(&self.result.item),
-            Some(UiAction::MakeOrder(id)) => self.order(id).map(|order| &order.item),
+            Some(UiAction::MakeOrder(id)) => self.orders.order(id).map(|order| &order.item_name),
             Some(UiAction::StartRush) => return "Rush".into(),
             Some(UiAction::StartDaily) => return "Today's challenge".into(),
             _ => None,
@@ -251,7 +248,7 @@ pub(crate) fn on_activate(
     mut settings: ResMut<Settings>,
     mut page: ResMut<OpenPage>,
     (mut shop_page, mut sheet): (ResMut<ShopPage>, ResMut<SheetPick>),
-    mut question: ResMut<Question>,
+    (mut question, mut open_order): (ResMut<Question>, ResMut<OpenOrder>),
     mut notice: ResMut<Notice>,
     mut actions: MessageWriter<UiAction>,
     book: Res<ToolBook>,
@@ -277,6 +274,10 @@ pub(crate) fn on_activate(
                 *sheet = SheetPick::default();
             }
             screens.go(place);
+        }
+        Do::ShowOrder(id) => {
+            open_order.0 = Some(id);
+            screens.open(Panel::Order);
         }
         Do::PickSheet(id) => sheet.pick(id),
         Do::Open(panel) => {
@@ -342,10 +343,14 @@ pub(crate) fn on_activate(
         Do::Yes => {
             screens.close(Panel::Question);
             let action = question.action.clone();
-            if matches!(action, UiAction::Replace { .. }) {
-                scene.start(&mut screens, &mut actions, None, Some(action));
-            } else {
-                actions.write(action);
+            match action {
+                UiAction::Replace { .. } => {
+                    scene.start(&mut screens, &mut actions, None, Some(action));
+                }
+                UiAction::MakeOrder(_) => {
+                    scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(action));
+                }
+                _ => drop(actions.write(action)),
             }
         }
         Do::CloseNotice => notice.0 = None,
@@ -371,36 +376,23 @@ pub(crate) fn on_activate(
         Do::Send(action @ (UiAction::StartRush | UiAction::StartDaily)) => {
             scene.start_rush(&mut screens, &mut actions, action);
         }
-        // One click starts the work, as on a level.
-        Do::Send(action @ UiAction::MakeOrder(_)) if scene.can_start(&action) => {
-            scene.start(&mut screens, &mut actions, Some(Place::Bench), Some(action));
-        }
         Do::Send(action) => {
             let place = match action {
                 UiAction::PutOnShelf => Some(Place::Shelf),
-                UiAction::MakeAgain | UiAction::StartExercise(_) | UiAction::BuyAndStart { .. } => {
-                    Some(Place::Bench)
-                }
+                UiAction::MakeAgain
+                | UiAction::StartExercise(_)
+                | UiAction::BuyAndStart { .. }
+                | UiAction::MakeOrder(_) => Some(Place::Bench),
                 // `app` goes to the result.
                 UiAction::ShowItem(_) => None,
-                _ => return send(action, &mut screens, &mut actions),
+                _ => {
+                    actions.write(action);
+                    return;
+                }
             };
             scene.start(&mut screens, &mut actions, place, Some(action));
         }
     }
-}
-
-/// Sends an action that does not change the 3D scene.
-fn send(action: UiAction, screens: &mut Screens, actions: &mut MessageWriter<UiAction>) {
-    match action {
-        UiAction::MakeOrder(_) => screens.go(Place::Leather),
-        // The coins fly to the purse on the result, so the player stays there.
-        UiAction::GiveOrder { .. } if screens.place() != Place::Result => {
-            screens.go(Place::Orders);
-        }
-        _ => {}
-    }
-    actions.write(action);
 }
 
 /// Selects the item. A leather that is not possible for it changes to the first good one.

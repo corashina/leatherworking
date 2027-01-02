@@ -15,7 +15,7 @@
 //! | `design <id>` | Selects a design to carve or stamp |
 //! | `scene <on or off>` | Without the 3D scene, a computer without a graphics card is much faster |
 //! | `exercise <id>` | Starts an exercise |
-//! | `go <choose, shelf, shop, photo, character, exercises, orders, leather or plan>` | Leaves the bench. `photo` needs a finished item |
+//! | `go <choose, shelf, shop, photo, character, exercises, items, leather or plan>` | Leaves the bench. `photo` needs a finished item |
 //! | `pick <item> <leather>` | Selects them on the first screen. Then `go plan` shows their sheets |
 //! | `sheet <size>` | Selects a sheet on the page `plan` |
 //! | `practice <item> <leather>` | Opens the bench in practice mode. Only with the shop |
@@ -25,15 +25,17 @@
 //! | `screen` | Writes the buttons and the texts of the screen to `data-screen`. See `screen.rs` |
 //! | `buy <offer>`, `sell` | The buttons of the shop and of the result. See `trade::tool_offer` |
 //! | `free <on or off>` | Goes to free mode, or back to the normal game |
-//! | `make_order <id>`, `refuse_order <id>` | The buttons of an order. The first order of a new game has the id 1 |
+//! | `make_order <id>` | Buys the tools that are missing, then starts or continues the order. `data-orders` has all of them |
+//! | `order <id>` | Opens the card of this order |
 
 use bevy::prelude::*;
 use craft::Gesture;
 use craft::ecs::{Bench, CraftInput};
 use craft::robot::{self, Player};
 use game_ui::amount::SheetPick;
+use game_ui::nav::OpenOrder;
 use game_ui::view::Choice;
-use game_ui::{Place, Screens, UiAction};
+use game_ui::{Panel, Place, Screens, UiAction};
 use leather_core::ecs::BenchSet;
 
 use crate::aim::aim;
@@ -93,6 +95,7 @@ pub enum Command {
     /// The id of an exercise.
     Exercise(String),
     Order(String),
+    ShowOrder(String),
     Aim,
     ReadScreen,
 }
@@ -181,12 +184,12 @@ fn parse(text: &str) -> Option<Command> {
         ["go", "plan"] => Command::Go(Place::Plan),
         ["pick", item, leather] => Command::Pick { item: item.into(), leather: leather.into() },
         ["sheet", size] => Command::Sheet(size.into()),
-        ["go", "orders"] => Command::Go(Place::Orders),
+        ["go", "items"] => Command::Go(Place::Items),
         ["practice", item, leather] => {
             Command::Practice { item: item.into(), leather: leather.into() }
         }
         ["make_order", id] => Command::Order(id.into()),
-        ["refuse_order", id] => Command::Do(UiAction::RefuseOrder(id.into())),
+        ["order", id] => Command::ShowOrder(id.into()),
         ["buy", offer] => Command::Do(UiAction::Buy(offer.into())),
         ["free", "on"] => Command::Do(UiAction::SetFreeMode(true)),
         ["free", "off"] => Command::Do(UiAction::SetFreeMode(false)),
@@ -206,6 +209,7 @@ fn act(
     mut screens: ResMut<Screens>,
     mut no_scene: ResMut<NoScene>,
     (mut choice, mut sheet): (ResMut<Choice>, ResMut<SheetPick>),
+    mut open_order: ResMut<OpenOrder>,
     mut actions: MessageWriter<UiAction>,
     (mut aim_now, mut read_screen): (MessageWriter<AimNow>, MessageWriter<ReadScreen>),
 ) {
@@ -234,8 +238,12 @@ fn act(
                 actions.write(UiAction::StartExercise(id));
             }
             Command::Order(id) => {
-                screens.go(Place::Leather);
+                screens.go(Place::Bench);
                 actions.write(UiAction::MakeOrder(id));
+            }
+            Command::ShowOrder(id) => {
+                open_order.0 = Some(id);
+                screens.open(Panel::Order);
             }
         }
     }

@@ -1,8 +1,9 @@
-"""Makes the faces of the customers: crates/app/pictures/customers.webp.
+"""Makes the pictures of the customers in crates/app/pictures: the faces in customers.webp, and the
+customers behind the counter in busts.webp.
 
     python3 crates/character/tools/faces.py list <folder>     writes <folder>/list.json
     cargo run -p character --example view -- <folder>/list.json
-    python3 crates/character/tools/faces.py join <folder>     writes customers.webp
+    python3 crates/character/tools/faces.py join <folder>     writes customers.webp and busts.webp
 
 Needs Pillow. The order is the order of crates/shop/data/customers.json. The first row is calm, and
 the second row is happy. A third argument selects one customer for `list`.
@@ -37,6 +38,9 @@ P=[
 ]
 
 SIZE = 160
+BUST = (320, 400)
+# The busts are in this many columns. The happy ones are in the row below the calm ones.
+COLUMNS = 8
 MOODS = ("calm", "happy")
 
 
@@ -63,6 +67,14 @@ def pictures(folder, only):
             look = dict(values=values, colors=colors, hair=q["hair"], facial_hair=q["fh"],
                         outfit=dict(wear=wear, top_color=q["tc"]))
             yield {
+                "file": os.path.join(folder, f"{q['id']}_{mood}_bust.png"),
+                "look": look,
+                "from": [0, top(q) - 24, 148],
+                "to": [0, top(q) - 27, 0],
+                "size": [BUST[0] * 2, BUST[1] * 2],
+                "turn": 3 if happy else -10,
+            }
+            yield {
                 "file": os.path.join(folder, f"{q['id']}_{mood}.png"),
                 "look": look,
                 "from": [0, top(q) - 11, 80],
@@ -72,25 +84,40 @@ def pictures(folder, only):
             }
 
 
-def join(folder):
+def cut_out(path):
+    """The picture, and a mask without the background of the example, which has one colour."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-    sheet = Image.new("RGB", (SIZE * len(P), SIZE * 2))
-    for column, q in enumerate(P):
-        for row, (mood, back) in enumerate(zip(MOODS, [(122, 98, 74), (226, 172, 84)])):
-            face = Image.open(os.path.join(folder, f"{q['id']}_{mood}.png")).convert("RGB")
-            # The background of the example has one colour.
-            plain = Image.new("RGB", face.size, face.getpixel((2, 2)))
-            change = ImageChops.difference(face, plain).convert("L")
-            mask = change.point(lambda v: 255 if v > 2 else 0)
-            # A light on the hair can have the same colour, so only the outer area counts.
-            for corner in [(0, 0), (face.width - 1, 0)]:
-                ImageDraw.floodfill(mask, corner, 128)
-            mask = mask.point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.BoxBlur(1))
-            face = Image.composite(face, Image.new("RGB", face.size, back), mask)
-            sheet.paste(face.resize((SIZE, SIZE), Image.LANCZOS), (column * SIZE, row * SIZE))
+    picture = Image.open(path).convert("RGB")
+    plain = Image.new("RGB", picture.size, picture.getpixel((2, 2)))
+    change = ImageChops.difference(picture, plain).convert("L")
+    mask = change.point(lambda v: 255 if v > 2 else 0)
+    # A light on the hair can have the same colour, so only the outer area counts.
+    for corner in [(0, 0), (picture.width - 1, 0)]:
+        ImageDraw.floodfill(mask, corner, 128)
+    return picture, mask.point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.BoxBlur(1))
+
+
+def join(folder):
+    from PIL import Image, ImageFilter
+
     here = os.path.dirname(os.path.abspath(__file__))
-    sheet.save(os.path.join(here, "../../app/pictures/customers.webp"), quality=86, method=6)
+    target = os.path.join(here, "../../app/pictures")
+    faces = Image.new("RGB", (SIZE * len(P), SIZE * 2))
+    rows = (len(P) + COLUMNS - 1) // COLUMNS
+    busts = Image.new("RGBA", (BUST[0] * COLUMNS, BUST[1] * rows * 2))
+    for i, q in enumerate(P):
+        for row, (mood, back) in enumerate(zip(MOODS, [(122, 98, 74), (226, 172, 84)])):
+            face, mask = cut_out(os.path.join(folder, f"{q['id']}_{mood}.png"))
+            face = Image.composite(face, Image.new("RGB", face.size, back), mask)
+            faces.paste(face.resize((SIZE, SIZE), Image.LANCZOS), (i * SIZE, row * SIZE))
+            bust, mask = cut_out(os.path.join(folder, f"{q['id']}_{mood}_bust.png"))
+            # One pixel less, so the edge has no light from the background.
+            bust.putalpha(mask.filter(ImageFilter.MinFilter(3)))
+            place = (i % COLUMNS * BUST[0], (i // COLUMNS * 2 + row) * BUST[1])
+            busts.paste(bust.resize(BUST, Image.LANCZOS), place)
+    faces.save(os.path.join(target, "customers.webp"), quality=86, method=6)
+    busts.save(os.path.join(target, "busts.webp"), quality=86, alpha_quality=90, method=6)
 
 
 if __name__ == "__main__":

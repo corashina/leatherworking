@@ -32,9 +32,9 @@ pub enum RevealCue {
     Star { number: usize, last: bool },
     /// The quality is better than before.
     NewBest,
-    /// A thing for the workshop, or a new leather for the collection.
+    /// A new leather for the collection.
     New,
-    /// A new group of levels is open.
+    /// The workshop has a new level.
     Opened,
     /// The parcel with a surprise shakes.
     Parcel,
@@ -42,7 +42,7 @@ pub enum RevealCue {
     Find,
     /// All is visible. `skipped`: the player did not wait.
     End { skipped: bool },
-    /// The customer looks at one wish. `last`: it is the bonus goal.
+    /// The customer looks at one wish. `last`: it is the last one.
     Wish { met: bool, last: bool },
 }
 
@@ -64,8 +64,6 @@ pub struct Plan {
     pub goals: f32,
     pub opened: Option<f32>,
     pub finds: Vec<f32>,
-    /// The parcel of a customer, after the delivery.
-    pub gift: Option<f32>,
     pub end: f32,
     /// For each of `wishes`: the item meets it.
     met: Vec<bool>,
@@ -84,44 +82,20 @@ impl Plan {
             at += wait;
             now
         };
+        // The stars are the answer of the customer, so the wishes come before them.
+        plan.met.clone_from(&result.order);
+        plan.wishes = result.order.iter().map(|_| next(0.4)).collect();
         let earned = result.stars.iter().filter(|star| star.earned).count();
         // The last star needs a little more time, so the player waits for it.
         plan.stars = (0..earned).map(|i| next(if i == 1 { 0.5 } else { 0.38 })).collect();
         plan.best = result.is_new_best().then(|| next(0.3));
         plan.price = next(0.25);
-        plan.met.clone_from(&result.order);
-        let count = result.order.len();
-        plan.wishes = (1..=count).map(|i| next(if i == count { 0.45 } else { 0.24 })).collect();
-        plan.pay = if count == 0 { plan.price + 0.1 } else { next(0.7) };
+        plan.pay = plan.price + 0.1;
         plan.news = (0..result.news_lines()).map(|_| next(0.3)).collect();
         plan.goals = next(0.35);
-        plan.opened = (!result.opened.is_empty()).then(|| next(0.6));
+        plan.opened = result.new_level.as_ref().map(|_| next(0.6));
         plan.finds = result.finds.iter().map(|_| next(PARCEL_SECONDS + 0.45)).collect();
         plan.end = next(0.0) + 0.2;
-        plan
-    }
-
-    /// After a delivery, all is there and only the parcel of the customer comes.
-    fn with_gift(result: &LevelResult) -> Self {
-        const LONG_AGO: f32 = -60.0;
-        let mut plan = Self::new(result);
-        for time in
-            [&mut plan.title, &mut plan.panel, &mut plan.quality, &mut plan.price, &mut plan.pay]
-                .into_iter()
-                .chain([&mut plan.goals])
-                .chain(&mut plan.stars)
-                .chain(&mut plan.best)
-                .chain(&mut plan.news)
-                .chain(&mut plan.wishes)
-                .chain(&mut plan.opened)
-                .chain(&mut plan.finds)
-        {
-            *time = LONG_AGO;
-        }
-        // The coins fly first.
-        let gift = 1.0;
-        plan.gift = Some(gift);
-        plan.end = gift + PARCEL_SECONDS + 0.5;
         plan
     }
 
@@ -135,13 +109,9 @@ impl Plan {
         let wishes = wishes.map(|(i, (at, met))| {
             (*at, RevealCue::Wish { met: *met, last: i + 1 == self.met.len() })
         });
-        let start = self.gift.is_none().then_some((0.0, RevealCue::Start));
-        start
-            .into_iter()
+        std::iter::once((0.0, RevealCue::Start))
             .chain(stars)
             .chain(wishes)
-            .chain(self.gift.map(|at| (at, RevealCue::Parcel)))
-            .chain(self.gift.map(|at| (at + PARCEL_SECONDS, RevealCue::Find)))
             .chain(self.best.map(|at| (at, RevealCue::NewBest)))
             .chain(self.news.iter().map(|at| (*at, RevealCue::New)))
             .chain(self.opened.map(|at| (at, RevealCue::Opened)))
@@ -158,8 +128,6 @@ pub struct Reveal {
     age: f32,
     pub plan: Plan,
     is_running: bool,
-    /// The parcel of the customer came for this item.
-    gift_came: bool,
 }
 
 impl Reveal {
@@ -193,7 +161,7 @@ pub(crate) fn run(
     time: Res<Time<Real>>,
     settings: Res<Settings>,
     screens: Res<Screens>,
-    (result, view): (Res<LevelResult>, Res<ResultView>),
+    result: Res<LevelResult>,
     mouse: Res<ButtonInput<MouseButton>>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut reveal: ResMut<Reveal>,
@@ -204,15 +172,6 @@ pub(crate) fn run(
     if is_here && result.id.is_some() && result.number != reveal.number {
         let plan = Plan::new(&result);
         *reveal = Reveal { number: result.number, plan, is_running: true, ..default() };
-        before = -1.0;
-    } else if is_here
-        && !reveal.is_running
-        && !reveal.gift_came
-        && result.id.is_some()
-        && view.sale.as_ref().is_some_and(|sale| sale.gift.is_some())
-    {
-        let (number, plan) = (reveal.number, Plan::with_gift(&result));
-        *reveal = Reveal { number, age: 0.0, plan, is_running: true, gift_came: true };
         before = -1.0;
     } else if reveal.is_running {
         // The first picture of a new screen can take long. The movement must still be visible.
@@ -561,8 +520,7 @@ mod tests {
     fn each_part_comes_after_the_one_before() {
         let full = LevelResult {
             best_before: None,
-            opened: vec!["Belt".into()],
-            new_things: vec!["a mug".into()],
+            new_level: Some(default()),
             finds: vec![FindView::default(), FindView::default()],
             ..result(3)
         };

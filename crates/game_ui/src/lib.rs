@@ -103,6 +103,7 @@ impl Plugin for GameUiPlugin {
             .init_resource::<nav::Liked>()
             .init_resource::<nav::GoalsOf>()
             .init_resource::<nav::OpenPage>()
+            .init_resource::<nav::OpenOrder>()
             .init_resource::<nav::ShopPage>()
             .init_resource::<nav::LeatherList>()
             .init_resource::<nav::ModelView>()
@@ -178,6 +179,7 @@ impl Plugin for GameUiPlugin {
                         combo::show_pops,
                         combo::move_pops,
                         (customer::show_lines, customer::show_card).chain(),
+                        customer::show_visitor,
                         follow::place_stack,
                         follow::let_mouse_through,
                     )

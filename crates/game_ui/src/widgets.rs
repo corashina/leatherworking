@@ -39,6 +39,8 @@ pub enum ButtonLook {
     Pocket,
     /// The pocket of the tool in the hand.
     InHand,
+    /// Only your own content, for example a customer.
+    Clear,
 }
 
 /// The selected card in a group. It has a coloured line.
@@ -263,7 +265,7 @@ pub fn own_button<'a>(
     content: impl FnOnce(&mut ChildSpawnerCommands),
 ) -> EntityCommands<'a> {
     let mut entity = parent.spawn((button_base(look, label), node));
-    if matches!(look, ButtonLook::Pocket | ButtonLook::Hole) {
+    if matches!(look, ButtonLook::Pocket | ButtonLook::Hole | ButtonLook::Clear) {
         entity.remove::<BoxShadow>();
     }
     if selected {
@@ -294,6 +296,7 @@ fn skin_of(look: ButtonLook, light: Light, selected: bool) -> Skin {
     match look {
         ButtonLook::Main => Skin::sewn(Hide::Red, 6),
         ButtonLook::Chosen => Skin::sewn(Hide::Dark, 5),
+        ButtonLook::Clear => Skin::Bare,
         ButtonLook::Pocket if light == Light::Rest => Skin::Bare,
         ButtonLook::Normal | ButtonLook::Pocket => Skin::leather(Hide::Tan),
         ButtonLook::Patch => Skin::sewn(Hide::Tan, 5),

@@ -1,5 +1,5 @@
 //! An order is a small mission: the customer stands beside the bench, looks at the work and smiles
-//! when the player reaches the bonus goal. The rules of the goals are in `shop::Goal`.
+//! when the player reaches the goal. A goal is one kind of wish. The rules are in `shop::Goal`.
 //!
 //! A customer says only good things. A goal that is not possible now has no line.
 
@@ -7,13 +7,13 @@ use bevy::prelude::*;
 use craft::ecs::{Bench, Gained, LiveScore};
 use craft::{Gain, ItemWork, Run};
 use game_ui::guide::{CustomerSays, CustomerView};
-use game_ui::view::{BonusView, Face, Person, Stages};
+use game_ui::view::{Bust, Face, Stages};
 use leather_core::ecs::{BenchSet, Burst, Impact, ImpactSet, Tier, ToolPose, to_world};
 use leather_data::{ColorUse, StepKind, catalog as data};
 use shop::ecs::Save;
-use shop::{Answer, CleanWork, Customer, Details, Feats, Goal, Order, Shop, customers};
+use shop::{Answer, CleanWork, Details, Feats, Goal, Order, customers};
 
-use crate::orders::{color_text, design_text};
+use crate::orders::{color_text, design_text, plain_wishes};
 use crate::pictures::read_picture;
 use crate::trade::Trade;
 
@@ -26,33 +26,32 @@ impl Plugin for MissionsPlugin {
     }
 }
 
-/// The faces of all customers. `crates/app/pictures/customers.webp` has the order of the list in
-/// `customers.json`.
+/// The pictures of all customers, in the order of `customers.json`.
 #[derive(Resource)]
-pub struct Faces(Handle<Image>);
+pub struct Faces {
+    faces: Handle<Image>,
+    busts: Handle<Image>,
+}
 
 const FACES: &[u8] = include_bytes!("../pictures/customers.webp");
+const BUSTS: &[u8] = include_bytes!("../pictures/busts.webp");
 
 impl FromWorld for Faces {
     fn from_world(world: &mut World) -> Self {
-        Self(world.resource_mut::<Assets<Image>>().add(read_picture(FACES)))
+        let mut images = world.resource_mut::<Assets<Image>>();
+        Self { faces: images.add(read_picture(FACES)), busts: images.add(read_picture(BUSTS)) }
     }
 }
 
 impl Faces {
     pub fn get(&self, customer: &str) -> Option<Face> {
         let column = customers().index(customer)?;
-        Some(Face { image: self.0.clone(), column })
+        Some(Face { image: self.faces.clone(), column })
     }
 
-    pub fn people(&self, shop: &Shop) -> Vec<Person> {
-        let happy = shop.happy_customers();
-        let person = |customer: &Customer| Person {
-            name: customer.name.clone(),
-            face: self.get(&customer.id),
-            happy: happy.contains(customer.id.as_str()),
-        };
-        customers().customers.iter().map(person).collect()
+    pub fn bust(&self, customer: &str) -> Option<Bust> {
+        let number = customers().index(customer)?;
+        Some(Bust { image: self.busts.clone(), number })
     }
 }
 
@@ -70,26 +69,24 @@ pub fn feats(run: &Run) -> Feats {
     }
 }
 
-/// For example `Hot streak`, `20 in a row`. `met`: the item is finished, so a riddle has its answer.
-pub fn goal_view(goal: &Goal, bonus: u32, met: Option<bool>) -> BonusView {
+/// For example `20 in a row`. `met`: the item is finished, so a riddle has its answer.
+pub fn goal_text(goal: &Goal, met: Option<bool>) -> String {
     let only = |work: &str| format!("{work} with only Great and Perfect");
-    let (name, text) = match goal {
-        Goal::Row(count) => ("Hot streak", format!("{count} in a row")),
-        Goal::Perfect(count) => ("Sharp eye", format!("{count} times Perfect")),
-        Goal::Clean(CleanWork::Cut) => ("Clean cut", only("Cut")),
-        Goal::Clean(CleanWork::Stitches) => ("Clean stitches", only("Stitch")),
-        Goal::Surprise(what) => ("Surprise me", surprise_text(*what)),
+    match goal {
+        Goal::Row(count) => format!("{count} in a row"),
+        Goal::Perfect(count) => format!("{count} times Perfect"),
+        Goal::Clean(CleanWork::Cut) => only("Cut"),
+        Goal::Clean(CleanWork::Stitches) => only("Stitch"),
+        Goal::Surprise(what) => surprise_text(*what),
         Goal::Riddle(answer) => {
             let riddle = goal.riddle().unwrap_or_default();
-            let text = match met {
+            match met {
                 None => format!("{}? {riddle}", riddle_word(answer)),
                 Some(true) => format!("{riddle} {}!", answer_text(answer)),
                 Some(false) => format!("{riddle} {}.", answer_text(answer)),
-            };
-            ("Riddle", text)
+            }
         }
-    };
-    BonusView { name: name.into(), text, bonus, met }
+    }
 }
 
 /// What the player must find.
@@ -129,7 +126,7 @@ fn surprise_text(what: ColorUse) -> String {
 /// `what` is `None` at a step with a design.
 pub fn choice_line(order: &Order, what: Option<ColorUse>) -> Option<String> {
     let name = &order.customer()?.name;
-    match (order.goal.as_ref()?, what) {
+    match (order.goal()?, what) {
         (Goal::Surprise(wanted), Some(what)) if *wanted == what => {
             Some(format!("{name}: \"Surprise me!\""))
         }
@@ -212,7 +209,7 @@ fn follow(
     let work = bench.as_ref().map(|bench| &bench.0).filter(|_| stages.orders && !live.chain);
     let order = work.and_then(|work| {
         let order = trade.order_of(&save.0, work)?;
-        Some((work, order, order.customer()?, order.goal.as_ref()?))
+        Some((work, order, order.customer()?, order.goal()))
     });
     let Some((work, order, customer, goal)) = order else {
         gained.clear();
@@ -227,19 +224,18 @@ fn follow(
         gained.clear();
         return;
     }
-    let (done, all, met) = progress(goal, &live.run, work);
-    let shown = goal_view(goal, 0, None);
+    let (done, all, met) = goal.map_or((0, 0, false), |goal| progress(goal, &live.run, work));
     view.set_if_neq(CustomerView {
         on: work.step().is_some(),
         name: customer.name.clone(),
         face: faces.get(&customer.id),
-        goal: shown.name,
-        text: shown.text,
+        wishes: plain_wishes(&trade.catalog.0, order),
+        goal: goal.map_or(String::new(), |goal| goal_text(goal, None)),
         done,
         all,
         met,
     });
-    let answered = has_answered(goal, work);
+    let answered = goal.is_some_and(|goal| has_answered(goal, work));
     let mut say = |talk: &mut Talk, text: &str, happy: bool| {
         says.write(CustomerSays { text: text.into(), happy });
         talk.quiet = 0.0;
@@ -292,6 +288,9 @@ mod tests {
         let picture = read_picture(FACES);
         let count = customers().customers.len() as f32;
         assert_eq!(picture.size_f32(), Vec2::new(count, 2.0) * Face::SIZE);
+        let rows = customers().customers.len().div_ceil(Bust::COLUMNS) * 2;
+        let size = Vec2::new(Bust::COLUMNS as f32, rows as f32) * Bust::SIZE;
+        assert_eq!(read_picture(BUSTS).size_f32(), size);
     }
 
     #[test]
@@ -299,7 +298,7 @@ mod tests {
         for what in ColorUse::ALL {
             for color in &data().colors_for(what)[1..] {
                 let goal = Goal::Riddle(Answer::Color(what, color.id.clone()));
-                let text = |met| goal_view(&goal, 25, met).text.to_lowercase();
+                let text = |met| goal_text(&goal, met).to_lowercase();
                 let name = color.name.to_lowercase();
                 assert!(!text(None).contains(&name), "{}", text(None));
                 assert!(text(Some(false)).contains(&name) && text(Some(true)).contains(&name));
@@ -307,7 +306,7 @@ mod tests {
         }
         for design in leather_data::DESIGNS {
             let goal = Goal::Riddle(Answer::Design(design.id.into()));
-            let text = goal_view(&goal, 25, None).text.to_lowercase();
+            let text = goal_text(&goal, None).to_lowercase();
             assert!(!text.contains(&design.name.to_lowercase()), "{text}");
         }
     }

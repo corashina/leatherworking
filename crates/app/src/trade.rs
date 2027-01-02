@@ -5,10 +5,9 @@
 
 use bevy::prelude::*;
 use craft::{ItemWork, Run};
-use game_ui::guide::FindView;
+use game_ui::UiAction;
 use game_ui::nav::Question;
-use game_ui::view::{Notice, Stages, StepView, ToBuy};
-use game_ui::{Place, Screens, UiAction};
+use game_ui::view::{Stages, StepView, ToBuy};
 use leather_core::Point;
 use leather_data::catalog as data;
 use shop::ecs::{ShopCatalog, ShopOutput};
@@ -18,29 +17,16 @@ use shop::{
 };
 
 use crate::exercises::is_exercise;
-use crate::orders::details;
+use crate::orders::{Delivered, details, own_job};
 use crate::own_sheet;
 use crate::save::{self, Made};
-use crate::shop_views::ORDERS_TIER;
-use crate::views::{ITEMS, LEATHERS};
+use crate::views::LEATHERS;
 
 pub struct TradePlugin;
 
 impl Plugin for TradePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<OnBench>()
-            .add_systems(Update, close_news.run_if(resource_changed::<Screens>));
-    }
-}
-
-/// The start of the line about a new tier.
-const NEWS: &str = "New: you can make";
-
-/// The line about a new tier is only for the result screen. Other notices stay.
-fn close_news(screens: Res<Screens>, mut notice: ResMut<Notice>) {
-    let is_news = notice.0.as_ref().is_some_and(|line| line.starts_with(NEWS));
-    if is_news && screens.place() != Place::Result {
-        notice.0 = None;
+        app.init_resource::<OnBench>();
     }
 }
 
@@ -52,21 +38,13 @@ pub struct OnBench {
     pub grade: Option<Grade>,
     /// The id of a finished item.
     pub made: Option<u32>,
-    /// The tier that this finished item opened.
-    pub opened: Option<u8>,
-    /// The parcel of the customer for the last delivery, with the id of the item.
-    pub gift: Option<(u32, FindView)>,
-}
-
-impl OnBench {
-    pub fn gift_for(&self, made: u32) -> Option<&FindView> {
-        self.gift.as_ref().filter(|(id, _)| *id == made).map(|(_, gift)| gift)
-    }
+    /// The customer who has the finished item now.
+    pub delivered: Option<Delivered>,
 }
 
 impl Default for OnBench {
     fn default() -> Self {
-        Self { mode: Mode::Shop, grade: None, made: None, opened: None, gift: None }
+        Self { mode: Mode::Shop, grade: None, made: None, delivered: None }
     }
 }
 
@@ -139,13 +117,7 @@ impl Trade<'_> {
             view.item.push_str(" (practice)");
             return;
         }
-        if let Some(name) = self.customer_name(save, work) {
-            view.item.push_str(&format!(" for {name}"));
-        }
-        if let Some(line) = self.wish_line(save, work) {
-            view.note =
-                Some(view.note.take().map_or(line.clone(), |note| format!("{note} {line}")));
-        }
+        self.name_order(save, work, view);
         let tool = work.step().and_then(|step| step.tools.first());
         let level = tool.and_then(|tool| save.shop().tool_level(tool));
         if let Some(level) = level.filter(|level| *level > ToolLevel::Basic) {
@@ -164,7 +136,10 @@ impl Trade<'_> {
     ) -> Result<(), CannotStart> {
         let (leather, grade) = read_leather_id(leather);
         let grade = usable_grade(save.shop(), &self.catalog.0, item, leather, grade).or(grade);
-        let same = |job: &&Job| (job.item.as_str(), job.leather.as_str()) == (item, leather);
+        // The work for a customer is not the work of the player, also with the same item.
+        let same = |job: &&Job| {
+            (job.item.as_str(), job.leather.as_str()) == (item, leather) && job.order.is_none()
+        };
         if let Some(job) = save.shop().job(mode).filter(same) {
             *self.on_bench = OnBench { mode, grade: job.grade.or(grade), ..default() };
             return Ok(());
@@ -230,8 +205,8 @@ impl Trade<'_> {
         };
         let leather = work.leather().to_string();
         let sheets = |save: &SaveGame| -> Vec<Sheet> {
-            let sheets = stock(save.shop(), &leather).filter(|sheet| sheet.grade == grade);
-            sheets.cloned().collect()
+            let sheets = sheets_for_job(save.shop(), &leather);
+            sheets.filter(|sheet| sheet.grade == grade).cloned().collect()
         };
         let mut own = sheets(save);
         if work.hide().is_some_and(|hide| own.iter().any(|sheet| sheet.id == hide.id)) {
@@ -264,7 +239,7 @@ impl Trade<'_> {
             return Ok(());
         }
         let own = work.hide().and_then(|hide| {
-            let sheet = stock(save.shop(), &leather).find(|sheet| sheet.id == hide.id)?;
+            let sheet = sheets_for_job(save.shop(), &leather).find(|sheet| sheet.id == hide.id)?;
             Some((sheet.id, own_sheet::outlines(work, hide, sheet)))
         });
         if let Some((sheet, outlines)) = own {
@@ -277,10 +252,14 @@ impl Trade<'_> {
             return self.cut_from(save, sheet, outlines);
         }
         let grade = self.on_bench.grade.ok_or(NO_LEATHER)?;
-        let mut layout = find_in_stock(save.shop(), &pieces, &leather, grade);
+        let find = |save: &SaveGame| {
+            let sheets = sheets_for_job(save.shop(), &leather);
+            find_layout(&sheets.filter(|sheet| sheet.grade == grade).collect::<Vec<_>>(), &pieces)
+        };
+        let mut layout = find(save);
         if layout.is_none() && grade == Grade::Scrap {
             new_free_sheet(save, &self.catalog.0, mode);
-            layout = find_in_stock(save.shop(), &pieces, &leather, grade);
+            layout = find(save);
         }
         for (sheet, outlines) in layout.ok_or(NO_LEATHER)? {
             self.cut_from(save, sheet, outlines)?;
@@ -298,21 +277,19 @@ impl Trade<'_> {
         self.act(save, action).map(drop).map_err(|error| explain(&error))
     }
 
-    /// The item is complete. Its records go from the bench to the shelf. Practice leaves nothing.
-    /// Gives a line for the player when new items are open.
+    /// The item is complete. Its records go from the bench to the shelf, and the customer takes an
+    /// ordered item at once. Practice leaves nothing. Gives a line for the player after an error.
     pub fn finish(&mut self, save: &mut SaveGame, work: &ItemWork, run: &Run) -> Option<String> {
         let mode = self.mode();
+        let order = self.order_of(save, work).cloned();
         save.set_part(work_part(mode), work.to_text());
         save::close_work(save);
         let (parts, details) = (work.part_scores(), details(work, Some(run)));
         let result = self.act(save, ShopAction::Finish { mode, parts, details });
         match result {
-            Ok(ShopEvent::Finished { made, opened_tier, .. }) => {
+            Ok(ShopEvent::Finished { made, .. }) => {
                 self.on_bench.made = Some(made);
-                self.on_bench.opened = opened_tier;
-                // The result of a level has its own place for the news.
-                let tier = opened_tier.filter(|_| !self.stages.levels)?;
-                new_items_line(save.shop(), &self.catalog.0, tier)
+                self.deliver(save, order?, made).err()
             }
             Ok(_) => None,
             Err(error) => Some(explain(&error)),
@@ -404,35 +381,6 @@ pub fn item_name(id: &str) -> String {
     data().item(id).map_or_else(|| id.into(), |item| item.name.clone())
 }
 
-/// The items of a tier that this version of the game has. For example `card holder`.
-pub fn items_of_tier(catalog: &Catalog, tier: u8) -> String {
-    let items = ITEMS.iter();
-    let items = items.filter(|id| catalog.facts().items.get(**id).is_some_and(|i| i.tier == tier));
-    let mut names: Vec<_> = items.map(|id| item_name(id).to_lowercase()).collect();
-    let last = names.pop().unwrap_or_default();
-    if names.is_empty() { last } else { format!("{} or {last}", names.join(", ")) }
-}
-
-/// Tells the player about a new tier. `None` when this version has no items of it.
-fn new_items_line(shop: &Shop, catalog: &Catalog, tier: u8) -> Option<String> {
-    let items = items_of_tier(catalog, tier);
-    let facts = &catalog.facts().items;
-    let mut ids = ITEMS.iter().filter(|id| facts.get(**id).is_some_and(|i| i.tier == tier));
-    let no_tools = |id: &&str| {
-        // The other leathers do not suit the item, or their tier is not open.
-        let mut starts = LEATHERS.iter().map(|leather| shop.check_start(catalog, id, leather));
-        starts.all(|start| start.is_err())
-    };
-    let more = if ids.any(no_tools) { " First buy its tools in the shop." } else { "" };
-    let orders = orders_line(tier).map_or(String::new(), |line| format!(" {line}"));
-    (!items.is_empty()).then(|| format!("{NEWS} a {items}.{more}{orders}"))
-}
-
-/// The news when the customers come.
-pub fn orders_line(tier: u8) -> Option<&'static str> {
-    (tier == ORDERS_TIER).then_some("Customers now order items from you.")
-}
-
 /// The things to buy with one button.
 #[derive(Default)]
 struct Basket {
@@ -481,13 +429,13 @@ impl Basket {
         if price > shop.coins() {
             let missing = price - shop.coins();
             // The leather of an unfinished item is already cut. A key fob in its place loses it.
-            let unfinished = shop.job(Mode::Shop).filter(|job| job.grade.is_some());
+            let unfinished = own_job(shop).filter(|job| job.grade.is_some());
             let how = if shop.shelf().next().is_some() {
                 "Sell an item to earn coins.".into()
             } else if let Some(job) = unfinished {
                 format!("Finish and sell the {}.", item_name(&job.item).to_lowercase())
             } else {
-                "Make a key fob and sell it. Its leather is free.".into()
+                "The customers in your workshop pay you coins.".into()
             };
             text = format!("{text} You need {missing} more coins. {how}");
         }
@@ -531,7 +479,7 @@ pub fn cheapest<'a>(
     options.min_by_key(|sheets| (sheets.price, sheets.count, sheets.size))
 }
 
-/// The grade to buy: the one of the customer, or `wanted`. A better grade must not stop a player
+/// The grade to buy: `wanted`, if the player can pay for it. A better grade must not stop a player
 /// with few coins.
 pub fn grade_to_buy(
     shop: &Shop,
@@ -541,13 +489,11 @@ pub fn grade_to_buy(
     wanted: Option<Grade>,
 ) -> Grade {
     let tools = Basket::with_tools(shop, catalog, item, leather).map_or(0, |tools| tools.price);
-    let order = shop.chosen_order().filter(|order| order.item == item);
     let can_pay = |grade: &Grade| {
         cheapest(catalog, item, leather, *grade)
             .is_some_and(|sheets| tools + sheets.price <= shop.coins())
     };
-    let better = order.and_then(|order| order.grade()).into_iter().chain(wanted);
-    better.into_iter().find(can_pay).unwrap_or(Grade::Standard)
+    wanted.filter(can_pay).unwrap_or(Grade::Standard)
 }
 
 /// What the player must buy before this item can start in this leather. `None` when nothing is
@@ -674,6 +620,17 @@ fn read_offer_id(id: &str) -> Option<ShopAction> {
 pub fn pieces<'a>(catalog: &'a Catalog, item: &str, leather: &str) -> &'a [SizeMm] {
     let item = catalog.facts().items.get(item);
     item.and_then(|item| item.leathers.get(leather)).map_or(&[], |needs| &needs.pieces_mm)
+}
+
+/// The sheets for the work on the bench: the ones of the customer, or the ones of the player.
+fn sheets_for_job<'a>(
+    shop: &'a Shop,
+    leather: &'a str,
+) -> Box<dyn Iterator<Item = &'a Sheet> + 'a> {
+    match shop.job(Mode::Shop) {
+        Some(job) if job.order.is_some() => Box::new(job.sheets.iter()),
+        _ => Box::new(stock(shop, leather)),
+    }
 }
 
 /// The bought sheets and the free scrap.

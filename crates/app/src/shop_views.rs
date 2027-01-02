@@ -6,12 +6,11 @@ use craft::ecs::Bench;
 use game_ui::view::*;
 use game_ui::{Settings, Units};
 use leather_data::catalog as data;
-use shop::ecs::{Save, ShopCatalog, ShopOutput};
-use shop::{Grade, Job, Mode, Shop, ShopError, ShopEvent, ToolLevel, customers};
+use shop::ecs::{Save, ShopCatalog};
+use shop::{Grade, Job, Mode, Shop, ShopError, ToolLevel, customers};
 
 use crate::flow::FlowSet;
-use crate::missions::Faces;
-use crate::orders::{order_line, show_order_offer, show_orders, thanks_line};
+use crate::orders::{own_job, show_delivery, show_orders};
 use crate::photos::Photos;
 use crate::pictures::Pictures;
 use crate::trade::{self, OnBench, leather_id, read_leather_id};
@@ -29,10 +28,9 @@ impl Plugin for ShopViewsPlugin {
             Update,
             (
                 read_shop,
-                open_orders,
                 select_work,
                 (show_choice, keep_leather).chain(),
-                (show_goods, show_shelf, show_price, show_orders, show_order_offer),
+                (show_goods, show_shelf, show_price, show_orders, show_delivery),
             )
                 .chain()
                 .in_set(ShopViewsSet)
@@ -42,9 +40,6 @@ impl Plugin for ShopViewsPlugin {
         );
     }
 }
-
-/// Orders start when this tier opens.
-pub const ORDERS_TIER: u8 = 2;
 
 pub fn is_open(stages: Res<Stages>) -> bool {
     stages.shop
@@ -62,14 +57,6 @@ fn read_shop(save: Res<Save>, stages: Res<Stages>, mut known: ResMut<Known>) {
     }
 }
 
-/// The customers come after the first group of items, so the start of the game stays simple.
-fn open_orders(known: Res<Known>, mut stages: ResMut<Stages>) {
-    let open = known.0.as_ref().is_some_and(|shop| shop.open_tier() >= ORDERS_TIER);
-    if stages.orders != open {
-        stages.orders = open;
-    }
-}
-
 /// After the player leaves the bench, the first screen has the unfinished item selected.
 fn select_work(
     bench: Option<Res<Bench>>,
@@ -80,7 +67,7 @@ fn select_work(
     mut was_open: Local<bool>,
 ) {
     let left = std::mem::replace(&mut *was_open, bench.is_some()) && bench.is_none();
-    let job = known.0.as_ref().and_then(|shop| shop.job(Mode::Shop));
+    let job = known.0.as_ref().and_then(own_job);
     if let Some(job) = job.filter(|_| left && on_bench.mode == Mode::Shop) {
         let shop = known.0.as_ref().expect("the job is from this shop");
         let leather = Some(job_leather(shop, &catalog.0, job, &on_bench));
@@ -144,7 +131,7 @@ fn keep_leather(view: Res<Catalog>, mut choice: ResMut<Choice>) {
 /// The leathers that can start this item now. For the item on the bench, this is its leather.
 /// Free scrap is last, because its items have a lower price.
 fn ready_leathers(shop: &Shop, catalog: &shop::Catalog, item: &str, on_bench: &OnBench) -> Vec<Id> {
-    if let Some(job) = shop.job(Mode::Shop).filter(|job| job.item == item) {
+    if let Some(job) = own_job(shop).filter(|job| job.item == item) {
         return vec![job_leather(shop, catalog, job, on_bench)];
     }
     let mut ready: Vec<(bool, Id)> = Vec::new();
@@ -190,7 +177,7 @@ fn choice_view(
 ) -> Catalog {
     let leather = choice.leather.as_deref().map_or(LEATHERS[0], |id| read_leather_id(id).0);
     let mut view = catalog_view(leather);
-    let job = shop.job(Mode::Shop);
+    let job = own_job(shop);
     for item in &mut view.items {
         item.locked = item_lock(shop, catalog, &item.id, leather);
         // The refusal is for each grade of the leather.
@@ -213,7 +200,6 @@ fn choice_view(
             leather_choices(shop, catalog, leather, item, cut)
         })
         .collect();
-    view.order = order_line(shop, catalog);
     view.on_bench = job.map(|job| (job.item.clone(), job_leather(shop, catalog, job, on_bench)));
     let is_on_bench = job.is_some_and(|job| Some(job.item.as_str()) == item);
     view.to_buy =
@@ -222,13 +208,9 @@ fn choice_view(
 }
 
 fn item_lock(shop: &Shop, catalog: &shop::Catalog, item: &str, leather: &str) -> Option<String> {
-    let tier = catalog.facts().items.get(item)?.tier;
-    if tier > shop.open_tier() {
-        let next = next_tier(shop, catalog).filter(|_| tier == shop.open_tier() + 1);
-        return Some(next.map_or_else(
-            || ShopError::TierClosed { tier }.to_string(),
-            |next| format!("{} You have {} of {}.", next.text, next.done, next.needed),
-        ));
+    let level = catalog.item_level(item)?;
+    if level > shop.level() {
+        return Some(ShopError::LevelClosed { level }.to_string());
     }
     match shop.check_start(catalog, item, leather) {
         Err(error @ ShopError::MissingTools(_)) => Some(trade::explain(&error)),
@@ -247,8 +229,8 @@ fn leather_choices(
 ) -> Vec<LeatherView> {
     let tier = catalog.facts().leathers.get(&leather.id).copied().unwrap_or(1);
     let locked = |reason: String| LeatherView { locked: Some(reason), ..leather.clone() };
-    if tier > shop.open_tier() {
-        return vec![locked(ShopError::TierClosed { tier }.to_string())];
+    if let Some(reason) = tier_lock(shop, catalog, tier) {
+        return vec![locked(reason)];
     }
     let grades: Vec<_> = match cut {
         Some(grade) => vec![grade],
@@ -312,20 +294,20 @@ fn price_change(catalog: &shop::Catalog, grade: Grade) -> Option<String> {
     }
 }
 
-/// `None` when this version has no harder item.
-fn next_tier(shop: &Shop, catalog: &shop::Catalog) -> Option<NextTier> {
-    let (done, needed) = shop.unlock_progress(catalog)?;
-    if trade::items_of_tier(catalog, shop.open_tier() + 1).is_empty() {
-        return None;
-    }
-    let quality = catalog.prices().unlock_quality;
-    let items = trade::items_of_tier(catalog, shop.open_tier());
-    let times = if needed == 2 { "twice".into() } else { format!("{needed} times") };
-    let tries = catalog.prices().unlock_tries;
-    let text = format!(
-        "Make a {items} {times} with quality {quality} or more, or {tries} times with any quality."
-    );
-    Some(NextTier { text, done: done.min(needed), needed })
+/// Why these tools and leathers are not in the shop yet.
+fn tier_lock(shop: &Shop, catalog: &shop::Catalog, tier: u8) -> Option<String> {
+    let level = catalog.level_of_tier(tier);
+    (tier > shop.open_tier(catalog)).then(|| ShopError::LevelClosed { level }.to_string())
+}
+
+/// `None` at the last level.
+fn next_level(shop: &Shop, catalog: &shop::Catalog) -> Option<NextTier> {
+    let (done, needed) = shop.level_stars(catalog)?;
+    Some(NextTier {
+        text: format!("Help customers to reach workshop {}.", shop.level() + 1),
+        done: done as usize,
+        needed: needed as usize,
+    })
 }
 
 /// The goods have the pictures of the tool book.
@@ -350,8 +332,7 @@ fn show_goods(
 }
 
 fn shop_view(shop: &Shop, catalog: &shop::Catalog, units: Units) -> ShopView {
-    let tier_lock =
-        |tier: u8| (tier > shop.open_tier()).then(|| ShopError::TierClosed { tier }.to_string());
+    let tier_lock = |tier: u8| tier_lock(shop, catalog, tier);
     let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<_>>();
     let tools = data().tools.iter().filter(|tool| is_used(catalog, &tool.id)).map(|tool| Goods {
         id: tool.id.clone(),
@@ -394,7 +375,7 @@ fn shop_view(shop: &Shop, catalog: &shop::Catalog, units: Units) -> ShopView {
     let used = if scrap.used.is_empty() { "" } else { " A part of it is used." };
     ShopView {
         coins: shop.coins(),
-        next: next_tier(shop, catalog),
+        next: next_level(shop, catalog),
         tools: tools.collect(),
         leathers: leathers.collect(),
         scrap: Some(format!("{scrap_name}, {}.{used}", units.size(scrap.size_mm))),
@@ -484,30 +465,15 @@ fn show_shelf(
 /// `views` fills the other parts of the result.
 fn show_price(
     known: Res<Known>,
-    faces: Res<Faces>,
     on_bench: Res<OnBench>,
     catalog: Res<ShopCatalog>,
-    mut outputs: MessageReader<ShopOutput>,
     mut view: ResMut<ResultView>,
 ) {
     let made = on_bench.made.zip(known.0.as_ref());
-    let mut thanks = view.sale.as_ref().and_then(|sale| sale.thanks.clone());
-    for ShopOutput(result) in outputs.read() {
-        if let (Ok(ShopEvent::Delivered { made, all_met, .. }), Some(shop)) = (result, &known.0) {
-            thanks = thanks_line(shop, *made, *all_met)
-                .map(|(name, words)| format!("{name}: \"{words}\""));
-        }
-    }
     let sold = made.and_then(|(id, shop)| shop.made().iter().find(|made| made.id == id));
-    let sale = sold.and_then(|made| {
-        Some(Sale {
-            price: made.sold_for?,
-            thanks,
-            face: made.customer.as_ref().and_then(|customer| faces.get(customer)),
-            happy: made.goal_met,
-            gift: on_bench.gift_for(made.id).cloned(),
-        })
-    });
+    // What a customer pays is in `ResultView::order`.
+    let sold = sold.filter(|made| made.customer.is_none());
+    let sale = sold.and_then(|made| Some(Sale { price: made.sold_for? }));
     if view.sale != sale {
         view.sale = sale;
     }

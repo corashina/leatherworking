@@ -6,8 +6,8 @@ use crate::action::UiAction;
 use crate::combo::with_spaces;
 use crate::enter::{Enter, Way};
 use crate::follow::praise;
-use crate::guide::{FindPicture, FindView, NearGoal, NewSwatch, Star};
-use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show, coins_text};
+use crate::guide::{FindPicture, FindView, NearGoal, NewLevel, NewSwatch, Star};
+use crate::reveal::{Act, CoinSource, PARCEL_SECONDS, Show};
 use crate::widgets::{bar, coin, coins, face, number, picture, rivet, star};
 
 /// The width of the side with the numbers. The 3D item is in the middle of the space at its left.
@@ -25,7 +25,7 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
     if result.picture.is_some() {
         p.spawn((full_screen(), Skin::Wood));
     }
-    if v.reveal.is_running() && plan.gift.is_none() {
+    if v.reveal.is_running() {
         let color = BackgroundColor(theme.palette.shade.with_alpha(1.0));
         p.spawn((full_screen(), color, Show::new(Act::Veil, 0.3), Pickable::IGNORE));
     }
@@ -121,7 +121,10 @@ pub(super) fn build(p: &mut ChildSpawnerCommands, v: &Views) {
                 }
                 None => {
                     parts(p, v);
-                    goals(p, theme, &v.level_result.stars, &plan.stars);
+                    // The wishes of the customer tell more than the general goals.
+                    if result.order.as_ref().is_none_or(|order| order.wishes.is_empty()) {
+                        goals(p, theme, &v.level_result.stars, &plan.stars);
+                    }
                 }
             }
         });
@@ -352,14 +355,6 @@ fn news(p: &mut ChildSpawnerCommands, v: &Views) {
     let mut times = plan.news.iter().copied();
     let mut next = || times.next().unwrap_or(0.0);
     let line = || (row(10.0), Pickable::IGNORE);
-    if !result.new_things.is_empty() {
-        let text = format!("New in your workshop: {}", names(&result.new_things));
-        let gold = theme.palette.gold;
-        p.spawn((line(), Show::new(Act::Pop, next()))).with_children(|p| {
-            p.spawn(star(28.0, true, Ground::Dark));
-            p.spawn(theme.light_text_in(TextStyle::Heading, Weight::Bold, gold, text));
-        });
-    }
     if let Some(swatch) = &result.swatch {
         p.spawn((line(), Show::new(Act::Pop, next()))).with_children(|p| {
             p.spawn(round_picture(swatch.picture.as_ref(), 40.0));
@@ -373,7 +368,7 @@ fn news(p: &mut ChildSpawnerCommands, v: &Views) {
     // Two cards or more need the space of this line.
     let has_order = v.result.order.is_some();
     let cards =
-        result.finds.len() + usize::from(!result.opened.is_empty()) + usize::from(has_order);
+        result.finds.len() + usize::from(result.new_level.is_some()) + usize::from(has_order);
     let badge = v.goals.near.first().filter(|_| cards < 2);
     for goal in result.goals.iter().chain(badge) {
         p.spawn((line(), Show::new(Act::Appear, plan.goals)))
@@ -450,12 +445,6 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
     let plan = &v.reveal.plan;
     let node = Node { align_items: AlignItems::FlexEnd, flex_shrink: 0.0, ..wrapped_row(14.0) };
     p.spawn((node, Pickable::IGNORE)).with_children(|p| {
-        // The parcel of a customer takes the place of the other papers.
-        if let Some(gift) = v.result.sale.as_ref().and_then(|sale| sale.gift.as_ref()) {
-            // The thanks stay where the price was.
-            worth(p, v);
-            return self::find(p, v, gift, plan.gift.unwrap_or(0.0));
-        }
         // The customer is first, so the price is visible in a small window too.
         let has_order = v.result.order.is_some();
         if has_order {
@@ -464,13 +453,13 @@ fn notes(p: &mut ChildSpawnerCommands, v: &Views) {
         for (i, find) in level.finds.iter().enumerate() {
             self::find(p, v, find, plan.finds.get(i).copied().unwrap_or(0.0));
         }
-        if !level.opened.is_empty() {
-            opened(p, v, plan.opened.unwrap_or(0.0));
+        if let Some(new) = &level.new_level {
+            new_level(p, v, new, plan.opened.unwrap_or(0.0));
         }
         if has_order {
             return;
         }
-        if level.finds.is_empty() && level.opened.is_empty() {
+        if level.finds.is_empty() && level.new_level.is_none() {
             practise(p, v);
         }
         worth(p, v);
@@ -492,7 +481,7 @@ fn practise(p: &mut ChildSpawnerCommands, v: &Views) {
     .insert(Show::new(Act::Appear, v.reveal.plan.price));
 }
 
-/// The price, and after the sale the thanks. The coins fly from here.
+/// What the customer says and pays, or the price of the item. The coins fly from here.
 fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
     let theme = &v.theme;
     let result = &v.result;
@@ -504,74 +493,47 @@ fn worth(p: &mut ChildSpawnerCommands, v: &Views) {
             p.spawn((text, Show::new(Act::Count(price), plan.pay)));
         });
     };
-    let mut card = if let Some(sale) = &result.sale {
-        let width = if sale.thanks.is_some() { 340.0 } else { 200.0 };
-        note(p, theme, width, "Sold".into(), |p| {
-            price_row(p, sale.price);
-            if let Some(thanks) = &sale.thanks {
-                p.spawn(row(12.0)).with_children(|p| {
-                    let mut face = p.spawn(face(sale.face.as_ref(), sale.happy, 72.0));
-                    if sale.happy {
-                        face.insert(Arrive::new(Way::Hop, 0.0));
-                    }
-                    p.spawn(Node { flex_shrink: 1.0, ..default() })
-                        .with_child(theme.text(TextStyle::Name, thanks.clone()));
-                });
+    let (mut card, at) = if let Some(order) = &result.order {
+        let width = if v.grow() > 1.3 { 440.0 } else { 350.0 };
+        let card = note(p, theme, width, order.name.clone(), |p| {
+            if !order.wishes.is_empty() {
+                super::home::wish_list(p, theme, &order.wishes, &plan.wishes);
             }
-        })
-    } else if let Some(order) = &result.order {
-        let width = if v.grow() > 1.3 { 440.0 } else { 300.0 };
-        note(p, theme, width, format!("{} pays", order.customer), |p| {
-            p.spawn(row(14.0)).with_children(|p| {
-                let happy = order.goal.as_ref().is_some_and(|goal| goal.met == Some(true));
-                p.spawn(Node { width: px(72), height: px(72), ..default() }).with_children(|p| {
-                    p.spawn(face(order.face.as_ref(), false, 72.0));
-                    // The customer smiles when the bonus goal lands.
-                    if let Some(at) = plan.wishes.last().filter(|_| happy) {
-                        let mut smile = p.spawn(face(order.face.as_ref(), true, 72.0));
-                        smile.insert(Show::new(Act::Pop, *at));
-                        smile
-                            .entry::<Node>()
-                            .and_modify(|mut node| node.position_type = PositionType::Absolute);
-                    }
-                });
-                p.spawn(column(0.0)).with_children(|p| {
+            let line = Node { margin: UiRect::top(px(4)), ..row(14.0) };
+            p.spawn((line, Show::new(Act::Appear, plan.price))).with_children(|p| {
+                let is_happy = order.is_happy();
+                let mut face = p.spawn(face(order.face.as_ref(), is_happy, 76.0));
+                if is_happy {
+                    face.insert(Show::new(Act::Pop, plan.price));
+                }
+                p.spawn(Node { flex_shrink: 1.0, ..column(2.0) }).with_children(|p| {
+                    p.spawn(theme.text(TextStyle::Name, format!("\"{}\"", order.words)));
                     price_row(p, order.price);
-                    if let Some(price) = result.price.filter(|price| *price < order.price) {
-                        p.spawn(theme.soft_text(TextStyle::Small, format!("The shop: {price}")));
-                    }
                 });
             });
-            super::orders::wish_list(p, theme, &order.wishes, &plan.wishes);
-            if let Some(goal) = &order.goal {
-                let mut goal = super::orders::goal(p, theme, goal);
-                if let Some(at) = plan.wishes.last() {
-                    goal.insert(Show::new(Act::Land, *at));
-                }
-            }
-        })
+        });
+        // The customer looks at the wishes before the stars land.
+        (card, plan.wishes.first().map_or(plan.price, |first| first - 0.2))
+    } else if let Some(sale) = &result.sale {
+        (note(p, theme, 200.0, "Sold".into(), |p| price_row(p, sale.price)), plan.price)
     } else if let Some(price) = result.price {
-        note(p, theme, 200.0, "It is worth".into(), |p| price_row(p, price))
+        (note(p, theme, 200.0, "It is worth".into(), |p| price_row(p, price)), plan.price)
     } else {
         return;
     };
-    card.insert((CoinSource, Show::new(Act::Appear, plan.price)));
+    card.insert((CoinSource, Show::new(Act::Appear, at)));
 }
 
-/// The new levels, as patches that come one after the other.
-fn opened(p: &mut ChildSpawnerCommands, v: &Views, at: f32) {
+/// What the new level of the workshop brings. The new items come one after the other.
+fn new_level(p: &mut ChildSpawnerCommands, v: &Views, new: &NewLevel, at: f32) {
     const PATCH: f32 = 58.0;
     const MOST: usize = 8;
     let theme = &v.theme;
-    let level = &v.level_result;
-    let title = level.opened_group.as_ref().map_or_else(
-        || "New levels are open".into(),
-        |group| format!("Open now: {}", group.to_lowercase()),
-    );
-    let is_tight = v.result.order.is_some() && !level.finds.is_empty();
-    note(p, theme, if is_tight { 200.0 } else { 270.0 }, title, |p| {
+    let is_tight = v.result.order.is_some() && !v.level_result.finds.is_empty();
+    let title = format!("Workshop {}", new.level);
+    note(p, theme, if is_tight { 216.0 } else { 286.0 }, title, |p| {
         p.spawn(Node { padding: UiRect::vertical(px(4)), ..wrapped_row(8.0) }).with_children(|p| {
-            for (i, id) in level.opened_items.iter().take(MOST).enumerate() {
+            for (i, (id, _)) in new.items.iter().take(MOST).enumerate() {
                 let node = Node {
                     width: px(PATCH),
                     height: px(PATCH),
@@ -589,11 +551,21 @@ fn opened(p: &mut ChildSpawnerCommands, v: &Views, at: f32) {
                 });
             }
         });
-        if level.opened_items.is_empty() {
-            p.spawn(theme.text(TextStyle::Body, format!("{}.", names(&level.opened))));
+        let items: Vec<String> = new.items.iter().map(|(_, name)| name.clone()).collect();
+        if !items.is_empty() {
+            p.spawn(theme.text(TextStyle::Body, format!("New: {}.", names(&items))));
         }
-        if let Some(news) = &level.news {
-            p.spawn(theme.text(TextStyle::Name, news.clone()));
+        if let Some(thing) = &new.thing {
+            p.spawn(theme.text(TextStyle::Body, format!("You get {thing} for the workshop.")));
+        }
+        if let Some(places) = new.places {
+            p.spawn(theme.text(TextStyle::Body, format!("Now {places} customers can wait.")));
+        }
+        if let Some((name, picture)) = &new.customer {
+            p.spawn(row(10.0)).with_children(|p| {
+                p.spawn(face(picture.as_ref(), true, 42.0));
+                p.spawn(theme.text(TextStyle::Name, format!("{name} comes now too.")));
+            });
         }
     })
     .insert(Show::new(Act::Appear, at));
@@ -710,29 +682,27 @@ fn buttons(p: &mut ChildSpawnerCommands, v: &Views) {
                 normal("Leave", Do::Go(Place::Choose));
                 return main.push(("Again".into(), again));
             }
+            let home = ("To the workshop".to_string(), Do::Go(Place::Choose));
+            if result.order.is_some() {
+                // The customer has the item, so there is only one way.
+                normal("Photo", Do::Send(UiAction::SavePhoto));
+                return main.push(("Next customer".into(), Do::Go(Place::Choose)));
+            }
             // A sold item is not on the shelf.
             if result.sale.is_none() {
                 normal("See your shelf", Do::Send(UiAction::PutOnShelf));
                 if let Some(price) = result.price.filter(|_| v.stages.shop) {
-                    normal(&format!("Sell for {}", coins_text(price)), Do::Send(UiAction::Sell));
+                    normal(&format!("Sell for {price} coins"), Do::Send(UiAction::Sell));
                 }
                 normal("Photo", Do::Send(UiAction::SavePhoto));
             }
             normal("Make again", again);
             let next = v.level_result.next.as_deref().and_then(|id| v.catalog.item(id));
-            let next = match next {
+            main.push(match next {
                 Some(item) => (format!("Next: {}", item.name), Do::NextLevel(item.id.clone())),
-                None => ("All levels".into(), Do::Go(Place::Choose)),
-            };
-            if result.sale.as_ref().is_some_and(|sale| sale.face.is_some()) {
-                normal(&next.0, next.1);
-                main.push(("Next order".into(), Do::Go(Place::Orders)));
-            } else if let Some(order) = &result.order {
-                normal(&next.0, next.1);
-                main.push((format!("Give to {}", order.customer), Do::Send(order.action())));
-            } else {
-                main.push(next);
-            }
+                None if v.stages.orders => home,
+                None => ("All items".into(), Do::Go(Place::Choose)),
+            });
         });
         for (name, control) in main {
             let mut entity = button(p, theme, ButtonLook::Main, &name);

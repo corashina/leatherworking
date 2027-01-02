@@ -58,7 +58,7 @@ impl Spring {
 fn growth(look: ButtonLook) -> f32 {
     match look {
         ButtonLook::Main => 14.0,
-        ButtonLook::Patch => 11.0,
+        ButtonLook::Patch | ButtonLook::Clear => 11.0,
         ButtonLook::Normal | ButtonLook::Chosen => 8.0,
         ButtonLook::Card => 6.0,
         ButtonLook::Pocket | ButtonLook::InHand | ButtonLook::Hole => 3.0,

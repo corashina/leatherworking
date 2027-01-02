@@ -447,8 +447,7 @@ pub(crate) fn show_score(
     if !(is_new && here) || screens.is_open(Panel::Help) {
         return;
     }
-    let has_advice = !result.line.is_empty() || result.lost_star.is_some();
-    let seconds = if has_advice { ADVICE_SECONDS } else { SCORE_SECONDS };
+    let seconds = if result.line.is_empty() { SCORE_SECONDS } else { ADVICE_SECONDS };
     commands.spawn(patch(seconds)).with_children(|p| {
         p.spawn(theme.light_text(TextStyle::Name, result.name.clone()));
         p.spawn(row(12.0)).with_children(|p| {
@@ -468,10 +467,6 @@ pub(crate) fn show_score(
         }
         if !result.line.is_empty() {
             p.spawn(theme.light_text(TextStyle::Small, result.line.clone()));
-        }
-        if let Some(star) = &result.lost_star {
-            let line = format!("This star is not possible now: {star}.");
-            p.spawn(theme.soft_light_text(TextStyle::Small, line));
         }
     });
 }

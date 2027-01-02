@@ -63,12 +63,18 @@ fn show_points(live: Res<LiveScore>) {
     }
 }
 
-/// `data-order` is the selected order as JSON. It is empty without an order.
+/// `data-order` is the order on the bench as JSON. It is empty without an order. `data-orders` has all
+/// orders.
 fn show_order(known: Res<Known>) {
     if known.is_changed() {
-        let order = known.0.as_ref().and_then(|shop| shop.chosen_order());
+        let shop = known.0.as_ref();
+        let order = shop.and_then(|shop| shop.order_on_bench());
         let text = order.and_then(|order| serde_json::to_string(order).ok());
-        set_body_attributes(&[("data-order", text.unwrap_or_default())]);
+        let all = shop.and_then(|shop| serde_json::to_string(shop.orders()).ok());
+        set_body_attributes(&[
+            ("data-order", text.unwrap_or_default()),
+            ("data-orders", all.unwrap_or_default()),
+        ]);
     }
 }
 
@@ -126,7 +132,7 @@ fn place_name(place: Place) -> &'static str {
         Place::Plan => "plan",
         Place::Character => "character",
         Place::Exercises => "exercises",
-        Place::Orders => "orders",
+        Place::Items => "items",
         Place::Leather => "leather",
         Place::Rush => "rush",
     }

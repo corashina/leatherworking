@@ -516,10 +516,6 @@ fn start(
         if let Some(line) = line {
             p.spawn(theme.text_in(TextStyle::Body, Weight::Strong, theme.palette.mark, line));
         }
-        let order = v.catalog.order.as_ref();
-        if let Some((_, line)) = order.filter(|(id, _)| Some(id) == v.choice.item.as_ref()) {
-            p.spawn(theme.text(TextStyle::Body, line.clone()));
-        }
         p.spawn(wrapped_row(8.0)).with_children(|p| {
             // Without a shop nothing is locked, so practice is not different.
             if v.stages.shop {

@@ -1,13 +1,14 @@
-//! The customer on the bench: the face, the bonus goal, and short lines while the player works.
+//! The customer on the bench: the face, the wishes, and short lines while the player works. A new
+//! customer who comes into the workshop has a small sign.
 //!
-//! The goal can change many times in one second, so it does not build the screen again.
+//! A wish can change many times in one second, so it does not build the screen again.
 
 use bevy::prelude::*;
 use bevy::ui::Val2;
 
 use crate::enter::{Enter, Way};
 use crate::follow::{InStack, PATCH, PATCH_LEFT};
-use crate::guide::{CustomerSays, CustomerView};
+use crate::guide::{CustomerCame, CustomerSays, CustomerView};
 use crate::screen::{Panel, Place, Screens};
 use crate::skin::{Ground, Hide, Skin};
 use crate::theme::{TextStyle, Theme, Weight};
@@ -32,7 +33,6 @@ pub(crate) struct CustomerCard;
 pub(crate) enum CardPart {
     Face,
     Goal,
-    Amount,
     Row,
 }
 
@@ -43,14 +43,12 @@ pub(crate) struct Line {
     happy: bool,
 }
 
-fn goal_name(view: &CustomerView) -> String {
-    if view.met { format!("{}: done!", view.goal) } else { view.goal.clone() }
-}
-
-fn amount(view: &CustomerView) -> String {
-    match view.all {
-        0 => view.text.clone(),
-        all => format!("{} of {}", view.done.min(all), view.text),
+/// The wish with a number. It has its own line, because it changes during the work.
+fn goal_line(view: &CustomerView) -> String {
+    match (view.met, view.all) {
+        (true, _) => format!("{}: done!", view.goal),
+        (false, 0) => view.goal.clone(),
+        (false, all) => format!("{} of {}", view.done.min(all), view.goal),
     }
 }
 
@@ -83,7 +81,8 @@ pub(crate) fn show_card(
 ) {
     let here = view.on && screens.place() == Place::Bench;
     let happy = view.met || lines.iter().any(|line| line.happy);
-    let is_other = (&view.name, &view.goal) != (&shown.0.name, &shown.0.goal);
+    let is_other =
+        (&view.name, &view.goal, &view.wishes) != (&shown.0.name, &shown.0.goal, &shown.0.wishes);
     let Some((card, mut node)) = cards.iter_mut().next() else {
         if here {
             *shown = (view.clone(), happy);
@@ -117,16 +116,14 @@ pub(crate) fn show_card(
                     commands.entity(entity).insert(Enter::new(Way::Hop, 0.0));
                 }
             }
-            CardPart::Goal | CardPart::Amount => {
-                let new = if *part == CardPart::Goal { goal_name(&view) } else { amount(&view) };
+            CardPart::Goal => {
+                let new = goal_line(&view);
                 if let Some(mut text) = text.filter(|text| text.0 != new) {
                     text.0 = new;
                 }
-                if *part == CardPart::Goal {
-                    color.into_iter().for_each(|mut color| color.0 = goal_color(&theme, &view));
-                    if now_met {
-                        commands.entity(entity).insert(Enter::new(Way::Pop, 0.0));
-                    }
+                color.into_iter().for_each(|mut color| color.0 = goal_color(&theme, &view));
+                if now_met {
+                    commands.entity(entity).insert(Enter::new(Way::Pop, 0.0));
                 }
             }
             CardPart::Row => {
@@ -154,12 +151,15 @@ fn spawn_card(commands: &mut Commands, theme: &Theme, view: &CustomerView, happy
             p.spawn((face(view.face.as_ref(), happy, FACE), CardPart::Face));
             let side = Node { flex_shrink: 1.0, ..column(0.0) };
             p.spawn((side, Pickable::IGNORE)).with_children(|p| {
-                let color = goal_color(theme, view);
-                let goal =
-                    theme.light_text_in(TextStyle::Name, Weight::Bold, color, goal_name(view));
-                p.spawn((goal, CardPart::Goal, Pickable::IGNORE));
-                let amount = theme.light_text(TextStyle::Small, amount(view));
-                p.spawn((amount, CardPart::Amount, Pickable::IGNORE));
+                p.spawn((theme.light_text(TextStyle::Name, view.name.clone()), Pickable::IGNORE));
+                for wish in &view.wishes {
+                    p.spawn((theme.light_text(TextStyle::Small, wish.clone()), Pickable::IGNORE));
+                }
+                if !view.goal.is_empty() {
+                    let (style, color) = (TextStyle::Small, goal_color(theme, view));
+                    let goal = theme.light_text_in(style, Weight::Strong, color, goal_line(view));
+                    p.spawn((goal, CardPart::Goal, Pickable::IGNORE));
+                }
             });
         });
         if view.all > 0 {
@@ -205,21 +205,71 @@ pub(crate) fn show_lines(
         .with_child((theme.text(TextStyle::Name, text.clone()), Pickable::IGNORE));
 }
 
+/// The sign of a customer who came during the work.
+#[derive(Component)]
+pub(crate) struct Visitor {
+    left: f32,
+}
+
+/// The sign stays for this time.
+const VISITOR_SECONDS: f32 = 4.5;
+
+/// A small sign at the top: the face of the new customer, and that the customer waits.
+pub(crate) fn show_visitor(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    theme: Res<Theme>,
+    screens: Res<Screens>,
+    mut new: MessageReader<CustomerCame>,
+    mut signs: Query<(Entity, &mut Visitor, &mut UiTransform)>,
+) {
+    let here = screens.place() == Place::Bench;
+    let new = new.read().last().filter(|_| here);
+    for (entity, mut sign, mut place) in &mut signs {
+        sign.left -= time.delta_secs().min(0.1);
+        if new.is_some() || sign.left <= 0.0 || !here {
+            commands.entity(entity).despawn();
+        } else if sign.left < LEAVE_SECONDS {
+            place.translation = Val2::px(0.0, (sign.left - LEAVE_SECONDS) * 1000.0);
+        }
+    }
+    let Some(CustomerCame { name, face: picture }) = new else { return };
+    let full = Node {
+        position_type: PositionType::Absolute,
+        top: px(74),
+        width: percent(100),
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let node = Node {
+        padding: UiRect { left: px(10), right: px(22), top: px(8), bottom: px(8) },
+        border_radius: BorderRadius::MAX,
+        ..row(12.0)
+    };
+    let sign = (Visitor { left: VISITOR_SECONDS }, UiTransform::default());
+    commands.spawn((full, sign, GlobalZIndex(1), Pickable::IGNORE)).with_children(|p| {
+        let look = (Skin::sewn(Hide::Red, 6), shadow(7.0), Enter::new(Way::Pop, 0.0));
+        p.spawn((node, look, Pickable::IGNORE)).with_children(|p| {
+            p.spawn(face(picture.as_ref(), false, 48.0));
+            let text = theme.light_text(TextStyle::Name, format!("{name} waits for you"));
+            p.spawn((text, Pickable::IGNORE));
+        });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn view(done: u32, met: bool) -> CustomerView {
-        let (goal, text) = ("Hot streak".into(), "20 in a row".into());
-        CustomerView { goal, text, done, all: 20, met, ..default() }
+        CustomerView { goal: "20 in a row".into(), done, all: 20, met, ..default() }
     }
 
     #[test]
     fn the_card_counts_to_the_goal() {
-        assert_eq!(amount(&view(12, false)), "12 of 20 in a row");
-        assert_eq!(amount(&view(31, true)), "20 of 20 in a row");
-        assert_eq!(goal_name(&view(31, true)), "Hot streak: done!");
-        let riddle = CustomerView { all: 0, text: "A crow.".into(), ..view(0, false) };
-        assert_eq!(amount(&riddle), "A crow.");
+        assert_eq!(goal_line(&view(12, false)), "12 of 20 in a row");
+        assert_eq!(goal_line(&view(31, true)), "20 in a row: done!");
+        let riddle = CustomerView { all: 0, goal: "A crow.".into(), ..view(0, false) };
+        assert_eq!(goal_line(&riddle), "A crow.");
     }
 }
